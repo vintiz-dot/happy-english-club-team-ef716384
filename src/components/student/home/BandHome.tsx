@@ -17,6 +17,7 @@ import { MonitorStatusCard } from "@/components/student/MonitorStatusCard";
 import { GradeCelebration } from "@/components/student/GradeCelebration";
 import { BUTTON_QUIET } from "@/components/student/nova/ivory";
 import { Page } from "@/components/aurelia";
+import { WeatherBackdrop } from "@/components/fx/WeatherAtmosphere";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import { cn } from "@/lib/utils";
 import type { HomeData } from "./types";
@@ -68,6 +69,7 @@ export function BandHome({
   const homework = data.homework.all;
   return (
     <>
+      <WeatherBackdrop surface="light" fixed density="light" />
       {/* C3 STU (R6 N5): the grade moment reaches a child who works from Home, who never sees the homework list
           without a sheet over it. The same rule and the same "seen" record as on the homework page
           (celebration_seen_<child>), so a grade is celebrated once, on whichever page comes first; held while a sheet

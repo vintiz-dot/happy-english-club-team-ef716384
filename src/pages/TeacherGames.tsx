@@ -9,6 +9,7 @@ import { FOCUS } from "@/components/aurelia/shared";
 import { TeacherSpeakContent } from "./TeacherSpeakGames";
 import { GateLog, type GateReport } from "@/components/arcade/GateLog";
 import { MODES, type Mode, type ModeProps, type ModeSummary } from "@/components/arcade/modes";
+import { WeatherBackdrop, WeatherPill } from "@/components/fx/WeatherAtmosphere";
 import { HomeGames } from "@/components/arcade/teacher/HomeGames";
 import { MissionsPanel } from "@/components/arcade/teacher/Missions";
 import { ProgressPanel } from "@/components/arcade/teacher/Progress";
@@ -236,6 +237,7 @@ export default function TeacherGames() {
       <GateLog.Provider value={onGate}>
         <Suspense fallback={<div className="fixed inset-0 grid place-items-center bg-[#0b0a1e] text-white" role="status">Loading the game</div>}>
           <Screen title={running.set.title} classId={classId ?? undefined} players={players} questions={running.questions} earlier={earlierReadyQuestions(running.set.id)} ear={running.ear} onSave={keep} onClose={close} {...running.props} />
+          <WeatherBackdrop surface="dark" fixed className="z-30" />
         </Suspense>
       </GateLog.Provider>
     );
@@ -276,9 +278,10 @@ export default function TeacherGames() {
             )}
 
             <section className={cn(CARD, "space-y-6")} aria-labelledby="arcade-play-title">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <span aria-hidden="true" className="inline-flex h-12 w-12 items-center justify-center rounded-hec-md bg-hec-brass-fill text-hec-on-brass"><Gamepad2 className="h-7 w-7" /></span>
                 <h2 id="arcade-play-title" className="font-display text-hec-h2 font-medium text-hec-ink">Play on the class screen</h2>
+                <WeatherPill allowOverride className="ml-auto" />
               </div>
 
               <div role="radiogroup" aria-label="Game" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

@@ -23,6 +23,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { WeatherBackdrop } from "@/components/fx/WeatherAtmosphere";
 import type { BoardStyle } from "./types";
 
 export const BOARD_W = 1920;
@@ -136,6 +137,7 @@ export function BoardFrame({
           }}
         >
           {children}
+          <WeatherBackdrop surface="dark" className="z-20" />
         </div>
       )}
     </div>

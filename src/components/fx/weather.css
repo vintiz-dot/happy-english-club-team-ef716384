@@ -1,0 +1,272 @@
+/* Live Hanoi weather simulation: falling particles, accumulating top-edge drift/beads, and crystalline frosted corners. */
+
+.wx-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+.wx-backdrop[data-fixed="true"] {
+  position: fixed;
+  z-index: 0;
+}
+
+.wx-particle {
+  position: absolute;
+  top: -12%;
+  left: var(--wx-x, 50%);
+  will-change: transform, opacity;
+}
+
+/* Snowflakes: soft glowing ice crystals drifting down with gentle wind sway */
+.wx-backdrop[data-kind="snow"] .wx-particle {
+  width: var(--wx-s, 5px);
+  height: var(--wx-s, 5px);
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.96) 0%, rgba(219, 238, 255, 0.78) 60%, rgba(219, 238, 255, 0) 100%);
+  box-shadow: 0 0 8px rgba(210, 234, 255, 0.7);
+  animation: wx-snow-fall var(--wx-d, 10s) linear var(--wx-dl, 0s) infinite;
+}
+.wx-backdrop[data-surface="light"][data-kind="snow"] .wx-particle {
+  background: radial-gradient(circle, rgba(162, 198, 235, 0.9) 0%, rgba(196, 222, 248, 0.55) 70%, rgba(196, 222, 248, 0) 100%);
+  box-shadow: 0 0 6px rgba(130, 175, 222, 0.45);
+}
+
+@keyframes wx-snow-fall {
+  0% {
+    transform: translate3d(0, -10px, 0);
+    opacity: 0;
+  }
+  10% {
+    opacity: var(--wx-o, 0.85);
+  }
+  50% {
+    transform: translate3d(var(--wx-sway, 24px), 54vh, 0);
+    opacity: var(--wx-o, 0.85);
+  }
+  92% {
+    opacity: var(--wx-o, 0.75);
+  }
+  100% {
+    transform: translate3d(calc(var(--wx-sway, 24px) * -0.5), 112vh, 0);
+    opacity: 0;
+  }
+}
+
+/* Rain & Storm: crisp angled raindrops streaking cleanly */
+.wx-backdrop[data-kind="rain"] .wx-particle,
+.wx-backdrop[data-kind="storm"] .wx-particle {
+  width: 2px;
+  height: var(--wx-len, 22px);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(186, 224, 255, 0), rgba(186, 224, 255, 0.72));
+  animation: wx-rain-fall var(--wx-d, 1.5s) linear var(--wx-dl, 0s) infinite;
+}
+.wx-backdrop[data-surface="light"][data-kind="rain"] .wx-particle,
+.wx-backdrop[data-surface="light"][data-kind="storm"] .wx-particle {
+  background: linear-gradient(180deg, rgba(84, 134, 196, 0), rgba(84, 134, 196, 0.45));
+}
+
+@keyframes wx-rain-fall {
+  0% {
+    transform: translate3d(0, -30px, 0) rotate(13deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: var(--wx-o, 0.65);
+  }
+  88% {
+    opacity: var(--wx-o, 0.65);
+  }
+  100% {
+    transform: translate3d(-110px, 112vh, 0) rotate(13deg);
+    opacity: 0;
+  }
+}
+
+/* Distant soft storm sky glow (never strobe) */
+.wx-storm-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 75% 45% at 50% 0%, rgba(190, 222, 255, 0.2), transparent 72%);
+  opacity: 0;
+  animation: wx-storm-pulse 11s ease-in-out infinite;
+}
+@keyframes wx-storm-pulse {
+  0%, 84%, 100% { opacity: 0; }
+  87% { opacity: 0.7; }
+  90% { opacity: 0.15; }
+  93% { opacity: 0.5; }
+}
+
+/* Fog & Cloudy: slow drifting atmospheric mist ribbons */
+.wx-backdrop[data-kind="fog"] .wx-particle,
+.wx-backdrop[data-kind="cloudy"] .wx-particle {
+  top: var(--wx-y, 20%);
+  width: var(--wx-w, 260px);
+  height: var(--wx-h, 58px);
+  border-radius: 999px;
+  background: radial-gradient(ellipse at center, rgba(214, 228, 245, 0.24) 0%, rgba(214, 228, 245, 0) 70%);
+  animation: wx-mist-drift var(--wx-d, 22s) ease-in-out var(--wx-dl, 0s) infinite alternate;
+}
+.wx-backdrop[data-surface="light"][data-kind="fog"] .wx-particle,
+.wx-backdrop[data-surface="light"][data-kind="cloudy"] .wx-particle {
+  background: radial-gradient(ellipse at center, rgba(132, 158, 188, 0.16) 0%, rgba(132, 158, 188, 0) 70%);
+}
+@keyframes wx-mist-drift {
+  0% { transform: translate3d(-60px, 0, 0); opacity: 0.25; }
+  50% { opacity: 0.6; }
+  100% { transform: translate3d(80px, -12px, 0); opacity: 0.25; }
+}
+
+/* Clear day: gentle floating golden sun motes */
+.wx-backdrop[data-kind="clear-day"] .wx-particle {
+  top: var(--wx-y, 30%);
+  width: var(--wx-s, 6px);
+  height: var(--wx-s, 6px);
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(255, 232, 166, 0.92) 0%, rgba(246, 202, 108, 0.35) 55%, rgba(246, 202, 108, 0) 100%);
+  animation: wx-sun-float var(--wx-d, 13s) ease-in-out var(--wx-dl, 0s) infinite;
+}
+@keyframes wx-sun-float {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(0.8); opacity: 0.18; }
+  50% { transform: translate3d(24px, -38px, 0) scale(1.2); opacity: 0.72; }
+}
+
+/* Clear night: soft twinkling stars */
+.wx-backdrop[data-kind="clear-night"] .wx-particle {
+  top: var(--wx-y, 18%);
+  width: var(--wx-s, 4px);
+  height: var(--wx-s, 4px);
+  border-radius: 999px;
+  background: #f4f8ff;
+  box-shadow: 0 0 8px rgba(206, 228, 255, 0.75);
+  animation: wx-star-twinkle var(--wx-d, 5s) ease-in-out var(--wx-dl, 0s) infinite;
+}
+.wx-backdrop[data-surface="light"][data-kind="clear-night"] .wx-particle {
+  background: #6c8ec6;
+  box-shadow: 0 0 6px rgba(108, 142, 198, 0.45);
+}
+@keyframes wx-star-twinkle {
+  0%, 100% { opacity: 0.18; transform: scale(0.75); }
+  50% { opacity: 0.9; transform: scale(1.25); }
+}
+
+/* ---------------------------------------------------------------- Signature Card / Bar Top Accumulation + Frosted Corners */
+
+.wx-card-accent {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  z-index: 4;
+}
+
+/* Top crest sitting cleanly on the top edge of the card/composer */
+.wx-crest {
+  position: absolute;
+  left: 2%;
+  right: 2%;
+  bottom: calc(100% - 2px);
+  height: 15px;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  overflow: visible;
+}
+.wx-card-accent[data-variant="arcade"] .wx-crest {
+  height: 18px;
+}
+.wx-card-accent[data-variant="composer"] .wx-crest {
+  height: 14px;
+}
+
+.wx-crest-snow {
+  animation: wx-snow-accumulate 14s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes wx-snow-accumulate {
+  0% { transform: scaleY(0.18); opacity: 0.45; }
+  100% { transform: scaleY(1); opacity: 1; }
+}
+
+.wx-crest-rain {
+  animation: wx-rain-shimmer 2.8s ease-in-out infinite;
+}
+@keyframes wx-rain-shimmer {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+.wx-crest-mist {
+  animation: wx-mist-breathe 7s ease-in-out infinite;
+}
+@keyframes wx-mist-breathe {
+  0%, 100% { opacity: 0.52; transform: translateX(-4px); }
+  50% { opacity: 0.85; transform: translateX(4px); }
+}
+
+.wx-crest-sun {
+  animation: wx-sun-rim 5s ease-in-out infinite;
+}
+@keyframes wx-sun-rim {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 0.95; }
+}
+
+/* Corner frost & dew filigree clipped inside the card's rounded corners */
+.wx-corners {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.wx-frost-bl,
+.wx-frost-tr {
+  position: absolute;
+  width: 112px;
+  height: 76px;
+  opacity: 0.85;
+}
+.wx-frost-bl {
+  left: 0;
+  bottom: 0;
+}
+.wx-frost-tr {
+  right: 0;
+  top: 0;
+  transform: rotate(180deg);
+}
+.wx-card-accent[data-variant="auth"] .wx-frost-bl,
+.wx-card-accent[data-variant="auth"] .wx-frost-tr {
+  opacity: 0.5;
+}
+
+/* Calm / reduced motion: keep delicate static look, stop continuous movement */
+@media (prefers-reduced-motion: reduce) {
+  .wx-particle,
+  .wx-storm-glow,
+  .wx-crest-snow,
+  .wx-crest-rain,
+  .wx-crest-mist,
+  .wx-crest-sun {
+    animation: none !important;
+  }
+}
+html[data-hec-motion="off"] .wx-backdrop,
+html[data-hec-motion="off"] .wx-card-accent {
+  display: none !important;
+}
+html[data-hec-motion="calm"] .wx-particle,
+html[data-hec-motion="calm"] .wx-storm-glow {
+  animation: none !important;
+  opacity: 0.25;
+}
+html[data-hec-motion="calm"] .wx-crest-snow,
+html[data-hec-motion="calm"] .wx-crest-rain,
+html[data-hec-motion="calm"] .wx-crest-mist,
+html[data-hec-motion="calm"] .wx-crest-sun {
+  animation: none !important;
+  opacity: 0.9;
+}
