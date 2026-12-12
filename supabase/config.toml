@@ -359,3 +359,8 @@ verify_jwt = true
 # session. The link's 32 random hex characters are the key; the function answers with calendar text or 404.
 [functions.calendar-feed]
 verify_jwt = false
+
+# Nightly copy of project-level settings, secret names, deployed functions and service versions (12 Dec 2026).
+# Called by pg_cron (anon key + schedule_runner token) or an admin JWT.
+[functions.rebuild-kit]
+verify_jwt = true

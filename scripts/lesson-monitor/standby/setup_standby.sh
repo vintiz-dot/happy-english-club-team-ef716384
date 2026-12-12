@@ -7,6 +7,8 @@
 #             the two passwords (made here, never shown), the service hec-standby-sync (standby_sync.py), and the
 #             nightly database backup (hec-db-backup.timer, 03:23 Hanoi -> db_backup.py; 10 Dec 2026). The first
 #             install of the timer makes one copy at once when this server has none from the last 20 hours.
+#             With the timer: hec-backup-retest.service (12 Dec 2026), the test of last night's copy that Admin >
+#             Control center's "Test last night's backup" starts through server/control.sh; it has no timer.
 #   status    what runs, and the service's last lines
 #
 # The password for the main database is made here; only its SCRAM verifier goes out, through the lesson monitor
@@ -20,6 +22,7 @@ CODE=/opt/hec-monitor/code/scripts/lesson-monitor/standby
 UNIT=/etc/systemd/system/hec-standby-sync.service
 BUNIT=/etc/systemd/system/hec-db-backup.service
 BTIMER=/etc/systemd/system/hec-db-backup.timer
+RUNIT=/etc/systemd/system/hec-backup-retest.service   # the path server/control.sh looks for before it starts the test
 BHAND=/var/lib/hec-monitor/backup       # the night's file and its result, for the lesson monitor (backup_hook.py)
 IMAGE=${HEC_STANDBY_IMAGE:-supabase/postgres:17.6.1.054}
 NAME=hec-standby-db
@@ -94,6 +97,11 @@ PY
 install_backup_timer() {
   install -m 0644 "$CODE/hec-db-backup.service" $BUNIT || return 1
   install -m 0644 "$CODE/hec-db-backup.timer" $BTIMER || return 1
+  # The test of last night's copy, by hand (owner, 12 Dec 2026: "how can i test to see that i can run the site
+  # safely if superbase goes down or locks me out?"). No timer and nothing to enable: server/control.sh starts it
+  # when "Test last night's backup" is pressed. It never stops the nightly backup's install: without it the button
+  # answers that the server needs an update.
+  install -m 0644 "$CODE/hec-backup-retest.service" $RUNIT || echo "standby: the backup test (hec-backup-retest) is NOT installed"
   systemctl daemon-reload
   systemctl enable --now hec-db-backup.timer >/dev/null 2>&1 || return 1
   # No copy here from the last 20 hours (the first install, or nights missed): make one now, in the background. It

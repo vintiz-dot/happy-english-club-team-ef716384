@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { backupWords, type BackupRow } from "../src/lib/ops/backupCheck";
+import { backupWords, gdriveWords, type BackupRow } from "../src/lib/ops/backupCheck";
 
 const NOW = Date.parse("2026-12-09T02:00:00Z");
 const row = (hAgo: number, ok: boolean, extra: Partial<BackupRow> = {}): BackupRow =>
@@ -47,5 +47,35 @@ describe("Fix it backup line, made on the lesson server (10 Dec 2026)", () => {
     expect(w.level).toBe("act");
     expect(w.why).toContain("tried 3 times");
     expect(w.runUrl).toBeNull();
+  });
+});
+
+describe("Fix it Google Drive secondary backup line (12 Dec 2026)", () => {
+  test("returns null before any row carries gdrive", () => {
+    expect(gdriveWords([row(6, true)], NOW)).toBeNull();
+  });
+  test("says not set up when configured is false", () => {
+    const w = gdriveWords([row(6, true, { gdrive: { ok: false, configured: false } })], NOW);
+    expect(w?.level).toBe("unknown");
+  });
+  test("reports encrypted upload and restore verification details when ok", () => {
+    const w = gdriveWords([row(4, true, {
+      gdrive: {
+        ok: true, configured: true, encrypted: true, cipher_bytes: 18_000_000,
+        decrypt_ok: true, restore_ok: true, restore_tables: 80, restore_rows: 4500,
+        uploaded_at: new Date(NOW - 3 * 3.6e6).toISOString(),
+        verified_at: new Date(NOW - 3 * 3.6e6).toISOString(),
+      },
+    })], NOW);
+    expect(w?.level).toBe("ok");
+    expect(w?.title).toBe("Encrypted copy in Google Drive");
+    expect(w?.why).toContain("restore-checked (80 tables, 4,500 rows)");
+  });
+  test("reassures R2 still holds copy when Google Drive failed", () => {
+    const w = gdriveWords([row(4, true, {
+      gdrive: { ok: false, configured: true, error: "token expired", verified_at: new Date(NOW - 2 * 3.6e6).toISOString() },
+    })], NOW);
+    expect(w?.level).toBe("act");
+    expect(w?.fix).toContain("Cloudflare R2 still holds the primary copy");
   });
 });

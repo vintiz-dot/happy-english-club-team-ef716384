@@ -1,0 +1,25 @@
+# The test of last night's database backup, by hand (owner, 12 Dec 2026: "how can i test to see that i can run the
+# site safely if superbase goes down or locks me out?"). Started only by the control helper (server/control.sh) when
+# "Test last night's backup" was pressed in Admin > Control center; there is no timer, the nightly run
+# (hec-db-backup.service) tests each new copy by itself. db_backup.py --retest restores the newest copy kept on this
+# server into a throwaway database, compares it and runs the rebuild drill, then leaves the result for the lesson
+# monitor (backup_hook.py), which writes it where Admin > Fix it reads it. It never connects to the main database.
+# The same user (root, because it runs Docker), Python and limits as hec-db-backup.service; installed by
+# setup_standby.sh. 30 minutes at most: a test takes about 5, the first one longer (it may download three container
+# images). Its log: journalctl -u hec-backup-retest
+[Unit]
+Description=HEC test of last night's database backup (restore it here and check the school can run from it)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/hec-standby/venv/bin/python -I /opt/hec-monitor/code/scripts/lesson-monitor/standby/db_backup.py --retest
+TimeoutStartSec=30min
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=true
+ProtectHome=true
+NoNewPrivileges=true
+StandardOutput=journal
+StandardError=journal

@@ -404,6 +404,8 @@ console.log('\n2. every RPC called is pinned');
     voice_gold_third_next: "read (admin only, someone who gave neither answer: a disputed turn and its two answers, not who gave them)",
     voice_gold_label: 'no (admin only: this person\'s answer for one turn, changeable only while it is the only one)',
     voice_gold_decide: 'no (admin only, someone who gave neither answer: the third look that settles a disputed turn)',
+    // Backup rebuild-kit audit log (20261212041000_ops_rebuild_kit.sql, 12 Dec 2026): admin only, no money anywhere.
+    ops_rebuild_kit_note: 'no (service role, from rebuild-kit: records an admin download of the disaster-recovery rebuild kit in ops_rebuild_kit_downloads)',
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));

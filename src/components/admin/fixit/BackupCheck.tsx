@@ -6,7 +6,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { StatusBadge, Surface } from "@/components/aurelia";
-import { backupWords, filesWords, restoreWords, type LineWords } from "@/lib/ops/backupCheck";
+import { backupWords, filesWords, gdriveWords, restoreWords, type LineWords } from "@/lib/ops/backupCheck";
 import { readBackups, readFilesBackup } from "./backupData";
 
 /** One more line under the backup: the restore test, the stored files (11 Dec 2026). */
@@ -30,6 +30,7 @@ export function BackupCheck() {
   if (q.isLoading || q.isError || q.data == null) return null;
   const w = backupWords(q.data, Date.now());
   const restored = restoreWords(q.data, Date.now());
+  const gdriveLine = gdriveWords(q.data, Date.now());
   const filesLine = files.data ? filesWords(files.data, Date.now()) : null;
   const tone = w.level === "ok" ? "success" : w.level === "act" ? "danger" : "neutral";
   return (
@@ -46,6 +47,7 @@ export function BackupCheck() {
         </a>
       ) : null}
       {restored ? <SubLine w={restored} label="Restore test" /> : null}
+      {gdriveLine ? <SubLine w={gdriveLine} label="Google Drive backup" /> : null}
       {filesLine ? <SubLine w={filesLine} label="Stored files backup" /> : null}
     </Surface>
   );

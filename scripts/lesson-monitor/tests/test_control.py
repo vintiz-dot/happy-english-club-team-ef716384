@@ -67,6 +67,24 @@ def test_a_command_this_code_does_not_know_is_answered_as_failed_not_handed_on()
     assert api.calls[-1] == ("ops_server_command_done", {"p_id": RID, "p_ok": False, "p_note": "unknown_command"})
 
 
+def test_test_last_nights_backup_is_a_command_this_server_knows(here):
+    # 12 Dec 2026: "Test last night's backup" in Admin > Control center.
+    assert "test_backup" in control.COMMANDS
+    api = FakeApi({"ops_server_command_take": {"id": RID, "command": "test_backup"}})
+    control.look(api, lambda m: None, where=here)
+    assert (here / "request").read_text() == f"{RID} test_backup\n"
+    assert [c[0] for c in api.calls] == ["ops_server_command_take"], "handed on, not answered as unknown"
+
+
+def test_the_backup_tests_notes_reach_the_page_as_they_are(here):
+    f = here / "result.json"
+    for ok, note in ((True, "testing"), (False, "no_test"), (False, "test_failed")):
+        f.write_text(json.dumps({"request": RID, "ok": ok, "note": note, "command": "test_backup"}))
+        api = FakeApi()
+        assert control.report(api, lambda m: None, here) is True
+        assert api.calls == [("ops_server_command_done", {"p_id": RID, "p_ok": ok, "p_note": note})]
+
+
 def test_look_hands_the_ask_to_the_helper_as_one_line(here):
     api = FakeApi({"ops_server_command_take": {"id": RID, "command": "fresh_copy"}})
     control.look(api, lambda m: None, where=here)
@@ -174,6 +192,8 @@ def box(tmp_path):
     (standby / "state.json").write_text('{"copied_at": "2026-12-09T06:27:00+00:00"}')
     unit = tmp_path / "hec-standby-sync.service"
     unit.write_text("[Service]\n")
+    retest_unit = tmp_path / "hec-backup-retest.service"  # the test of last night's backup (12 Dec 2026)
+    retest_unit.write_text("[Service]\n")
     log = tmp_path / "calls.log"
     stubs = {}
     for name in ("systemctl", "docker"):
@@ -184,12 +204,13 @@ def box(tmp_path):
         stubs[name] = p
     env = {**os.environ, "HEC_CONTROL_DIR": str(d), "HEC_CONTROL_USER": getpass.getuser(),
            "HEC_CONTROL_SYSTEMCTL": str(stubs["systemctl"]), "HEC_CONTROL_DOCKER": str(stubs["docker"]),
-           "HEC_CONTROL_STANDBY": str(standby), "HEC_CONTROL_SYNC_UNIT": str(unit)}
+           "HEC_CONTROL_STANDBY": str(standby), "HEC_CONTROL_SYNC_UNIT": str(unit),
+           "HEC_CONTROL_RETEST_UNIT": str(retest_unit)}
 
     class Box:
         pass
     b = Box()
-    b.dir, b.standby, b.unit = d, standby, unit
+    b.dir, b.standby, b.unit, b.retest_unit = d, standby, unit, retest_unit
 
     def run(line: str | None, **extra):
         if line is not None:
@@ -279,3 +300,171 @@ def test_helper_never_follows_a_link_it_did_not_make(box, tmp_path):
 def test_helper_with_no_request_does_nothing(box):
     assert box.run(None) is None
     assert box.calls() == []
+
+
+# --- "Test last night's backup" (12 Dec 2026): the helper starts hec-backup-retest.service and answers at once ----
+
+def test_helper_starts_the_test_of_last_nights_backup_and_answers_at_once(box):
+    r = box.run(f"{RID} test_backup\n")
+    assert r == {"request": RID, "ok": True, "note": "testing", "command": "test_backup"}
+    # One call, not waited for (--no-block): the test takes minutes, and nothing else is stopped or restarted for it.
+    assert box.calls() == ["systemctl start --no-block hec-backup-retest.service"]
+    assert not (box.dir / "request").exists()
+
+
+def test_helper_says_no_test_where_the_test_is_not_installed(box):
+    box.retest_unit.unlink()
+    r = box.run(f"{RID} test_backup\n")
+    assert r == {"request": RID, "ok": False, "note": "no_test", "command": "test_backup"}
+    assert box.calls() == [], "nothing is started without its unit file"
+    assert not (box.dir / "request").exists()
+
+
+def test_helper_says_so_when_the_test_will_not_start(box):
+    r = box.run(f"{RID} test_backup\n", FAIL_SYSTEMCTL="start --no-block")
+    assert r == {"request": RID, "ok": False, "note": "test_failed", "command": "test_backup"}
+    assert box.calls() == ["systemctl start --no-block hec-backup-retest.service"]
+
+
+def test_helper_takes_only_the_one_word_for_the_backup_test(box):
+    for line in [f"{RID} test_backupx\n", f"{RID} TEST_BACKUP\n", f"{RID} test_backup;reboot\n",
+                 f"{RID} test_backup|reboot\n", f"{RID} --retest\n", f"{RID}  test_backup\n"]:
+        assert box.run(line) is None, line
+        assert not (box.dir / "request").exists(), line
+    assert box.calls() == []
+    # Words after the command are never read: still exactly the one fixed call.
+    r = box.run(f"{RID} test_backup --retest /etc/passwd; reboot\n")
+    assert r["note"] == "testing"
+    assert box.calls() == ["systemctl start --no-block hec-backup-retest.service"]
+
+
+def test_the_backup_test_never_touches_the_backup_copy_or_the_monitor(box):
+    box.unit.unlink()  # the live copy is not installed here: the test of the nightly file does not depend on it
+    r = box.run(f"{RID} test_backup\n")
+    assert r["ok"] is True and r["note"] == "testing"
+    assert (box.standby / "state.json").exists()
+    assert all("hec-standby" not in c and "hec-lesson-monitor" not in c and "docker" not in c for c in box.calls())
+
+
+# --- the unit the helper starts, and how it reaches the server -------------------------------------------------
+
+STANDBY_DIR = SERVER_DIR.parent / "standby"
+RETEST_PATH = "/etc/systemd/system/hec-backup-retest.service"
+
+
+def _unit(name: str) -> dict:
+    """A unit file as {section: {key: value}} (comments and blank lines left out)."""
+    out, section = {}, None
+    for line in (STANDBY_DIR / name).read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("["):
+            section = line.strip("[]")
+            out[section] = {}
+        else:
+            k, v = line.split("=", 1)
+            out[section][k] = v
+    return out
+
+
+def test_the_test_unit_is_the_nightly_backups_unit_with_retest_and_no_timer():
+    nightly, test = _unit("hec-db-backup.service"), _unit("hec-backup-retest.service")
+    assert test["Service"]["Type"] == "oneshot"
+    assert test["Service"]["ExecStart"] == nightly["Service"]["ExecStart"] + " --retest"
+    assert test["Service"]["ExecStart"].endswith("/standby/db_backup.py --retest")
+    assert test["Service"]["TimeoutStartSec"] == "30min"
+    # The same user (root: neither names one), environment, working directory, Python and limits as the nightly run.
+    differ = {"ExecStart", "TimeoutStartSec"}
+    assert {k: v for k, v in test["Service"].items() if k not in differ} \
+        == {k: v for k, v in nightly["Service"].items() if k not in differ}
+    assert {k: v for k, v in test["Unit"].items() if k != "Description"} \
+        == {k: v for k, v in nightly["Unit"].items() if k != "Description"}
+    assert test["Unit"]["Description"] and test["Unit"]["Description"] != nightly["Unit"]["Description"]
+    # Started by the button only: nothing enables it, and it has no timer of its own.
+    assert set(test) == {"Unit", "Service"}
+    assert not (STANDBY_DIR / "hec-backup-retest.timer").exists()
+
+
+def test_the_helper_and_the_set_up_agree_on_the_unit():
+    helper = (SERVER_DIR / "control.sh").read_text(encoding="utf-8")
+    setup = (STANDBY_DIR / "setup_standby.sh").read_text(encoding="utf-8")
+    assert f"RETEST_UNIT=${{HEC_CONTROL_RETEST_UNIT:-{RETEST_PATH}}}" in helper
+    assert '"$SYSTEMCTL" start --no-block hec-backup-retest.service' in helper
+    assert f"\nRUNIT={RETEST_PATH} " in setup or f"\nRUNIT={RETEST_PATH}\n" in setup
+    assert 'install -m 0644 "$CODE/hec-backup-retest.service" $RUNIT' in setup
+    assert (STANDBY_DIR / "hec-backup-retest.service").is_file()
+
+
+def test_update_the_server_reaches_the_part_that_installs_the_unit():
+    """The chain an ordinary "Update the server" runs as root, read from the scripts themselves: the updater runs the
+    NEW code's setup_oracle_vm.sh install, whose last step runs the new code's setup_standby.sh install, whose
+    install ends in install_backup_timer, which writes the unit before systemd is told to read its files again."""
+    updater = (SERVER_DIR / "self_update.sh").read_text(encoding="utf-8")
+    assert "local SETUP_REL=scripts/lesson-monitor/server/setup_oracle_vm.sh" in updater
+    assert 'if bash "$work/src/$SETUP_REL" install; then' in updater
+    vm = (SERVER_DIR / "setup_oracle_vm.sh").read_text(encoding="utf-8")
+    assert "bash $BASE/code/scripts/lesson-monitor/standby/setup_standby.sh install || true" in vm
+    assert vm.index("rm -rf $BASE/code && mv $BASE/code.new $BASE/code") < vm.index("standby/setup_standby.sh install"), \
+        "the new code is in place before its set-up runs"
+    setup = (STANDBY_DIR / "setup_standby.sh").read_text(encoding="utf-8")
+    assert "CODE=/opt/hec-monitor/code/scripts/lesson-monitor/standby\n" in setup
+    body = setup[setup.index("cmd_install() {"):setup.index("\ncmd_status() {")]
+    assert "install_backup_timer || echo" in body.split("\ninstall_backup_timer() {")[0], "install calls it"
+    fn = setup[setup.index("\ninstall_backup_timer() {"):setup.index("\ncmd_status() {")]
+    assert fn.index("hec-backup-retest.service") < fn.index("systemctl daemon-reload")
+    assert "install) cmd_install" in setup
+
+
+def _run_install_backup_timer(tmp_path, code: Path):
+    """setup_standby.sh's own install_backup_timer, run alone: the unit folder is a temp one and systemd is a stub
+    that writes down what it was asked (and whether the test's unit was already there when told to reload)."""
+    if not shutil.which("bash") or not shutil.which("install") or not shutil.which("sed"):
+        pytest.skip("needs bash, install and sed")
+    etc, data, log = tmp_path / "etc", tmp_path / "standby-data", tmp_path / "systemctl.log"
+    etc.mkdir()
+    (data / "backups" / "daily").mkdir(parents=True)
+    script = f"""
+set -uo pipefail
+DATA='{data}'; CODE='{code}'
+BUNIT='{etc}/hec-db-backup.service'; BTIMER='{etc}/hec-db-backup.timer'; RUNIT='{etc}/hec-backup-retest.service'
+systemctl() {{
+  if [ "$1" = daemon-reload ] && [ -f "$RUNIT" ]; then echo "daemon-reload (the test unit is in place)" >> '{log}'
+  else echo "$*" >> '{log}'; fi
+  [ "$1" = is-active ] && return 3
+  return 0
+}}
+eval "$(sed -n '/^install_backup_timer() {{/,/^}}/p' '{STANDBY_DIR / "setup_standby.sh"}')"
+install_backup_timer
+"""
+    p = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=60)
+    calls = log.read_text().splitlines() if log.exists() else []
+    return p, etc, calls
+
+
+def test_the_set_up_installs_the_test_unit_with_the_nightly_backup(tmp_path):
+    p, etc, calls = _run_install_backup_timer(tmp_path, STANDBY_DIR)
+    assert p.returncode == 0, p.stdout + p.stderr
+    installed = etc / "hec-backup-retest.service"
+    assert installed.read_text() == (STANDBY_DIR / "hec-backup-retest.service").read_text()
+    assert installed.stat().st_mode & 0o777 == 0o644
+    assert (etc / "hec-db-backup.service").exists() and (etc / "hec-db-backup.timer").exists()
+    # systemd reads the unit files again only after the test's unit is there, so the button works right after.
+    assert calls[0] == "daemon-reload (the test unit is in place)"
+    assert "enable --now hec-db-backup.timer" in calls
+    # Installing never starts or enables the test: only the button does.
+    assert not any("hec-backup-retest" in c for c in calls)
+    assert "NOT installed" not in p.stdout
+
+
+def test_a_missing_test_unit_never_stops_the_nightly_backups_install(tmp_path):
+    code = tmp_path / "older-code"
+    code.mkdir()
+    for name in ("hec-db-backup.service", "hec-db-backup.timer"):
+        shutil.copy(STANDBY_DIR / name, code / name)
+    p, etc, calls = _run_install_backup_timer(tmp_path, code)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "standby: the backup test (hec-backup-retest) is NOT installed" in p.stdout
+    assert not (etc / "hec-backup-retest.service").exists()
+    assert (etc / "hec-db-backup.timer").exists()
+    assert calls[0] == "daemon-reload" and "enable --now hec-db-backup.timer" in calls
