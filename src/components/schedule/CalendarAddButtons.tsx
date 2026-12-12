@@ -2,7 +2,9 @@
  * The buttons that put a calendar link into a person's own calendar app (owner, 11 Dec 2026: "can you sync the school
  * calendar with google or other types o calendar like apple calendar?"). Drawn on the page a parent opens from Zalo
  * (/cal/<token>) and on the card inside the app. The device's own button comes first; the written steps stay beneath,
- * because a button is only an address the phone may or may not hand to its calendar app.
+ * because a button is only an address the phone may or may not hand to its calendar app. The Apple button is drawn
+ * on an iPhone, iPad or Mac only: its webcal: address opens nothing on an Android phone or a Windows computer, and a
+ * button that does nothing is worse than none.
  *
  * `parent` writes each line in Vietnamese with the English beneath (as the parents' report page does); without it
  * the lines are English only (staff screens).
@@ -25,6 +27,10 @@ export const ADD_WORDS = {
   stepApple: {
     vi: "iPhone, iPad hoặc Mac: chạm “Thêm vào Lịch của iPhone”, chọn Đăng ký (Subscribe), rồi Thêm (Add).",
     en: "iPhone, iPad or Mac: tap “Add to Apple Calendar”, then Subscribe, then Add.",
+  },
+  stepAppleElsewhere: {
+    vi: "iPhone, iPad hoặc Mac: mở trang này trên máy đó, rồi chạm “Thêm vào Lịch của iPhone”.",
+    en: "iPhone, iPad or Mac: open this page on that device, then tap “Add to Apple Calendar”.",
   },
   stepGoogle: {
     vi: "Google Calendar: chạm “Thêm vào Google Calendar” và chọn Thêm (Add). Nếu trên điện thoại không thêm được, hãy làm một lần trên máy tính: mở calendar.google.com, bấm dấu + cạnh “Lịch khác” (Other calendars), chọn “Từ URL” (From URL) rồi dán đường dẫn đã sao chép. Sau đó lịch hiện trong ứng dụng Google Calendar trên điện thoại.",
@@ -80,7 +86,7 @@ export function CalendarAddButtons({
   const size = parent ? BUTTON_PARENT : BUTTON;
 
   const apple = (
-    <Button asChild key="apple" variant={device === "apple" ? "default" : "outline"} className={size}>
+    <Button asChild key="apple" className={size}>
       <a href={webcalUrl(url)} data-calendar-add="apple"><CalendarPlus aria-hidden="true" className="h-4 w-4 shrink-0" /><ButtonWords w={ADD_WORDS.apple} parent={parent} /></a>
     </Button>
   );
@@ -102,14 +108,15 @@ export function CalendarAddButtons({
       <span aria-live="polite"><ButtonWords w={copied ? ADD_WORDS.copied : ADD_WORDS.copy} parent={parent} /></span>
     </Button>
   );
-  const steps = device === "apple"
+  const onApple = device === "apple";
+  const steps = onApple
     ? [ADD_WORDS.stepApple, ADD_WORDS.stepGoogle, ADD_WORDS.stepOutlook]
-    : [ADD_WORDS.stepGoogle, ADD_WORDS.stepApple, ADD_WORDS.stepOutlook];
+    : [ADD_WORDS.stepGoogle, ADD_WORDS.stepOutlook, ADD_WORDS.stepAppleElsewhere];
 
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        {device === "apple" ? [apple, google, outlook, copy] : [google, apple, outlook, copy]}
+        {onApple ? [apple, google, outlook, copy] : [google, outlook, copy]}
       </div>
       <details className="rounded-hec-md border border-hec-line bg-hec-sunken px-4 py-3" open={stepsOpen}>
         <summary className="cursor-pointer text-hec-body font-medium text-hec-ink">{both(ADD_WORDS.stepsTitle, parent)}</summary>

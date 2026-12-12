@@ -27,14 +27,17 @@ export function webcalUrl(url: string): string {
   return String(url ?? "").replace(/^https?:/i, "webcal:");
 }
 
+// The two addresses below are the ones the open-source "add-to-calendar-button" (v3.7.0, read 11 Dec 2026) uses for
+// a subscription, both given the webcal: form of the file's address.
+
 /** Google Calendar's own "add a calendar by its address" page, filled in. */
 export function googleAddUrl(url: string): string {
-  return url ? `https://calendar.google.com/calendar/render?cid=${encodeURIComponent(webcalUrl(url))}` : "";
+  return url ? `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcalUrl(url))}` : "";
 }
 
 /** Outlook on the web's "subscribe from web" page, filled in. */
 export function outlookAddUrl(url: string, name: string): string {
-  return url ? `https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name)}` : "";
+  return url ? `https://outlook.live.com/calendar/0/addfromweb/?url=${encodeURIComponent(webcalUrl(url))}&name=${encodeURIComponent(name)}` : "";
 }
 
 export type Device = "apple" | "android" | "computer";
@@ -66,14 +69,16 @@ export function classMessage(className: string, token: string, site?: string | n
   ].join("\n");
 }
 
-/** "2 hours ago", for "a calendar app last read this link ...". Empty when it never did. */
-export function agoWords(iso: string | null | undefined, nowMs: number): string {
+/** "2 hours ago" ("2 giờ trước" for `vi`), for "a calendar app last read this link ...". Empty when it never did. */
+export function agoWords(iso: string | null | undefined, nowMs: number, lang: "en" | "vi" = "en"): string {
   const t = iso ? Date.parse(iso) : NaN;
   if (!Number.isFinite(t)) return "";
+  const vi = lang === "vi";
   const min = Math.max(0, Math.round((nowMs - t) / 60_000));
-  if (min < 2) return "just now";
-  if (min < 60) return `${min} minutes ago`;
+  if (min < 2) return vi ? "vừa xong" : "just now";
+  if (min < 60) return vi ? `${min} phút trước` : `${min} minutes ago`;
   const h = Math.round(min / 60);
-  if (h < 48) return h === 1 ? "1 hour ago" : `${h} hours ago`;
-  return `${Math.round(h / 24)} days ago`;
+  if (h < 48) return vi ? `${h} giờ trước` : h === 1 ? "1 hour ago" : `${h} hours ago`;
+  const d = Math.round(h / 24);
+  return vi ? `${d} ngày trước` : `${d} days ago`;
 }

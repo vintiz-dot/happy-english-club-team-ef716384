@@ -57,9 +57,14 @@ function siteBase(): string | null {
   return OWN_HOSTS.has(window.location.hostname) ? null : window.location.origin;
 }
 
-function ReadBadge({ link }: { link: FeedLink }) {
-  const ago = agoWords(link.last_read_at, Date.now());
-  return <StatusBadge tone={ago ? "success" : "neutral"}>{ago ? `A calendar app read it ${ago}` : "Not added to a calendar yet"}</StatusBadge>;
+/** Whether a calendar app has read the link, and when: a badge for staff, a Vietnamese-first line for a family. */
+function ReadBadge({ link, parent = false }: { link: FeedLink; parent?: boolean }) {
+  const now = Date.now();
+  const ago = agoWords(link.last_read_at, now);
+  const en = ago ? `A calendar app read it ${ago}` : "Not added to a calendar yet";
+  if (!parent) return <StatusBadge tone={ago ? "success" : "neutral"}>{en}</StatusBadge>;
+  const vi = ago ? `Ứng dụng lịch đã đọc đường dẫn này ${agoWords(link.last_read_at, now, "vi")}` : "Chưa có ứng dụng lịch nào thêm đường dẫn này";
+  return <p className="basis-full text-hec-small text-hec-ink-soft" data-calendar-read=""><Line w={{ vi, en }} parent /></p>;
 }
 
 function LinkTools({
@@ -188,7 +193,7 @@ export function CalendarSync({ family = false }: { family?: boolean }) {
           <CalendarClock aria-hidden="true" className="h-5 w-5 shrink-0" />
           <Line w={W.title} parent={family} />
         </h2>
-        {mine ? <ReadBadge link={mine} /> : null}
+        {mine ? <ReadBadge link={mine} parent={family} /> : null}
       </div>
       <p className="text-hec-body text-hec-ink"><Line w={W.intro} parent={family} /></p>
       {mine ? (

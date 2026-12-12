@@ -12,6 +12,8 @@
 //   - A cancelled lesson stays in the file with "Cancelled" in its title and is marked free time. It is NOT sent as
 //     STATUS:CANCELLED: some apps then silently drop the entry and the parent cannot tell it was cancelled.
 //   - No alarms: calendar apps ignore or strip a subscription's alarms, so a promise of a reminder would be false.
+//   - The file is the same, byte for byte, until a lesson or a homework date changes (nothing in it comes from the
+//     clock when every row has its change time), so the edge function can answer "you have it already".
 
 export type FeedLang = "vi" | "en";
 
@@ -135,6 +137,15 @@ export function dayValue(date: string, addDays = 0): string {
   return `${x.getUTCFullYear()}${two(x.getUTCMonth() + 1)}${two(x.getUTCDate())}`;
 }
 
+/**
+ * A number that only grows when the row changes (minutes since 2020), so an app that compares versions of an entry
+ * takes the moved lesson over the one it holds. 0 for a time before 2020.
+ */
+export function sequenceOf(changedMs: number): number {
+  const minutes = Math.floor((changedMs - Date.UTC(2020, 0, 1)) / 60_000);
+  return Number.isFinite(minutes) && minutes > 0 ? minutes : 0;
+}
+
 const minutesOf = (hhmm: string) => {
   const t = /^(\d{1,2}):(\d{2})/.exec(String(hhmm ?? ""));
   return t ? Number(t[1]) * 60 + Number(t[2]) : NaN;
@@ -162,7 +173,10 @@ export function eventTitle(e: FeedEvent, lang: FeedLang): string {
 function eventLines(e: FeedEvent, lang: FeedLang, nowMs: number): string[] {
   const w = WORDS[lang];
   const changed = Number.isFinite(Number(e.changed)) && Number(e.changed) > 0 ? Number(e.changed) * 1000 : nowMs;
-  const lines = ["BEGIN:VEVENT", `UID:${e.k}-${e.id}@hanoienglish.com`, `DTSTAMP:${stamp(changed)}`, `LAST-MODIFIED:${stamp(changed)}`];
+  const lines = [
+    "BEGIN:VEVENT", `UID:${e.k}-${e.id}@hanoienglish.com`, `DTSTAMP:${stamp(changed)}`, `LAST-MODIFIED:${stamp(changed)}`,
+    `SEQUENCE:${sequenceOf(changed)}`,
+  ];
   const notes: string[] = [];
   if (e.k === "lesson") {
     const start = hanoiToUtc(e.date, e.start);
@@ -232,4 +246,28 @@ export function nameInFile(file: string): string {
   const m = /^X-WR-CALNAME:(.*)$/m.exec(unfolded);
   if (!m) return "";
   return m[1].replace(/\\n/gi, " ").replace(/\\([\\;,])/g, "$1").trim();
+}
+
+/**
+ * Does the calendar app already hold this version? `ifNoneMatch` is the request's If-None-Match header (one tag or a
+ * list, weak or strong), `tag` the file's own. A match is answered 304 with no body, which costs almost no data.
+ */
+export function sameTag(ifNoneMatch: string | null | undefined, tag: string): boolean {
+  const bare = (t: string) => t.trim().replace(/^W\//i, "");
+  const mine = bare(String(tag ?? ""));
+  if (!mine) return false;
+  return String(ifNoneMatch ?? "").split(",").some((t) => t.trim() === "*" || bare(t) === mine);
+}
+
+/**
+ * Does the caller take the file packed with gzip? `acceptEncoding` is the request's Accept-Encoding header; "gzip;q=0"
+ * is a no. A packed file is about a tenth of the size.
+ */
+export function takesGzip(acceptEncoding: string | null | undefined): boolean {
+  return String(acceptEncoding ?? "").split(",").some((part) => {
+    const [name, ...rest] = part.trim().toLowerCase().split(";");
+    if (name.trim() !== "gzip" && name.trim() !== "x-gzip") return false;
+    const q = rest.map((r) => /^\s*q\s*=\s*([0-9.]+)\s*$/.exec(r)).find(Boolean);
+    return !q || Number(q[1]) > 0;
+  });
 }

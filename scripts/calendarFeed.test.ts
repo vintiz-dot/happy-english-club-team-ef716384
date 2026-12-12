@@ -6,8 +6,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  FEED_TOKEN, SCHOOL, SITE, buildCalendar, calendarName, dayValue, escapeText, eventTitle, fold, hanoiToUtc, nameInFile, stamp,
-  type Feed, type FeedEvent,
+  FEED_TOKEN, SCHOOL, SITE, buildCalendar, calendarName, dayValue, escapeText, eventTitle, fold, hanoiToUtc, nameInFile, sameTag,
+  sequenceOf, stamp, takesGzip, type Feed, type FeedEvent,
 } from "../src/lib/calendarFeed/ics";
 import {
   agoWords, classMessage, deviceOf, feedUrl, googleAddUrl, inAppBrowser, outlookAddUrl, pageUrl, webcalUrl,
@@ -70,6 +70,15 @@ describe("times and days", () => {
   test("a stamp", () => {
     expect(stamp(NOW)).toBe("20261211T200000Z");
   });
+  test("an entry's version number only grows with its change time (minutes since 2020)", () => {
+    expect(sequenceOf(Date.UTC(2020, 0, 1, 0, 1))).toBe(1);
+    expect(sequenceOf(1797004800000)).toBe(3652800);
+    expect(sequenceOf(1797008400000)).toBeGreaterThan(sequenceOf(1797004800000));
+    expect(sequenceOf(1797004800000 + 59_000)).toBe(3652800);
+    expect(sequenceOf(Date.UTC(2019, 5, 1))).toBe(0);
+    expect(sequenceOf(NaN)).toBe(0);
+    expect(sequenceOf(Date.UTC(2100, 0, 1))).toBeLessThan(2 ** 31);
+  });
 });
 
 describe("text in a calendar line", () => {
@@ -107,14 +116,14 @@ describe("the file", () => {
   });
   test("a lesson: its own id, UTC start and end, the class in the title, the teacher in the notes", () => {
     expect(block(feed, "lesson-a1@hanoienglish.com")).toEqual([
-      "BEGIN:VEVENT", "UID:lesson-a1@hanoienglish.com", "DTSTAMP:20261211T160000Z", "LAST-MODIFIED:20261211T160000Z",
+      "BEGIN:VEVENT", "UID:lesson-a1@hanoienglish.com", "DTSTAMP:20261211T160000Z", "LAST-MODIFIED:20261211T160000Z", "SEQUENCE:3652800",
       "DTSTART:20261212T103000Z", "DTEND:20261212T120000Z", `LOCATION:${SCHOOL}`, "TRANSP:OPAQUE",
       "SUMMARY:HEC Venus", "DESCRIPTION:Teacher: Victor", "STATUS:CONFIRMED", "END:VEVENT",
     ]);
   });
   test("a homework date: an all-day entry that does not block the day", () => {
     expect(block(feed, "homework-h1@hanoienglish.com")).toEqual([
-      "BEGIN:VEVENT", "UID:homework-h1@hanoienglish.com", "DTSTAMP:20261211T160000Z", "LAST-MODIFIED:20261211T160000Z",
+      "BEGIN:VEVENT", "UID:homework-h1@hanoienglish.com", "DTSTAMP:20261211T160000Z", "LAST-MODIFIED:20261211T160000Z", "SEQUENCE:3652800",
       "DTSTART;VALUE=DATE:20261231", "DTEND;VALUE=DATE:20270101", "TRANSP:TRANSPARENT",
       "SUMMARY:Homework due: Unit 3 review quiz", `DESCRIPTION:Homework for Venus\\nOpen the app: ${SITE}`, "STATUS:CONFIRMED", "END:VEVENT",
     ]);
@@ -132,6 +141,7 @@ describe("the file", () => {
     expect(after[1]).toBe(before[1]);
     expect(after).toContain("DTSTART:20261214T110000Z");
     expect(after).toContain("LAST-MODIFIED:20261211T170000Z");
+    expect(after).toContain("SEQUENCE:3652860");
   });
   test("a family's own children are named when the database sent their names, and only then", () => {
     const mine: Feed = { kind: "user", lang: "en", events: [lesson({ kids: ["An", "Bao"] }), homework({ kids: ["An"] }), lesson({ id: "a2", kids: null })] };
@@ -168,6 +178,11 @@ describe("the file", () => {
     expect(b).toContain("SUMMARY:Homework due: Read\\; write\\, and\\nEND:VCALENDAR");
     expect(lines({ ...feed, events: [homework({ title: "x\nEND:VCALENDAR" })] }).filter((l) => l === "END:VCALENDAR").length).toBe(1);
   });
+  test("the file is the same, byte for byte, an hour later when nothing changed, and differs when a lesson moved", () => {
+    const file = buildCalendar(feed, NOW);
+    expect(buildCalendar(feed, NOW + 3_600_000)).toBe(file);
+    expect(buildCalendar({ ...feed, events: [lesson({ start: "18:00", changed: 1797008400 }), homework()] }, NOW)).not.toBe(file);
+  });
   test("there is no alarm: a calendar app strips a subscription's alarms, so none is promised", () => {
     expect(buildCalendar(feed, NOW)).not.toMatch(/VALARM/);
   });
@@ -177,6 +192,37 @@ describe("the file", () => {
     expect(nameInFile(buildCalendar({ kind: "class", name: "Lớp tiếng Anh thiếu nhi buổi tối thứ ba và thứ năm, phòng 2; nhóm B", events: [] }, NOW)))
       .toBe("HEC Lớp tiếng Anh thiếu nhi buổi tối thứ ba và thứ năm, phòng 2; nhóm B");
     expect(nameInFile("<html>not a calendar</html>")).toBe("");
+  });
+});
+
+describe("small answers: 'you have it already' and a packed file", () => {
+  const tag = 'W/"0a1b2c3d4e5f0a1b2c3d4e5f"';
+  test("the tag a calendar app sends back matches, weak or strong, alone or in a list", () => {
+    expect(sameTag(tag, tag)).toBe(true);
+    expect(sameTag('"0a1b2c3d4e5f0a1b2c3d4e5f"', tag)).toBe(true);
+    expect(sameTag(`"older", ${tag}`, tag)).toBe(true);
+    expect(sameTag("*", tag)).toBe(true);
+  });
+  test("another version, nothing, or no tag of our own does not", () => {
+    expect(sameTag('W/"ffffffffffffffffffffffff"', tag)).toBe(false);
+    expect(sameTag(null, tag)).toBe(false);
+    expect(sameTag("", tag)).toBe(false);
+    expect(sameTag(tag, "")).toBe(false);
+  });
+  test("a caller that takes gzip, and one that does not", () => {
+    for (const yes of ["gzip", "br, gzip", "gzip, deflate, br", "GZIP;q=0.5", "x-gzip", "deflate;q=0, gzip ; q=1"]) expect(takesGzip(yes)).toBe(true);
+    for (const no of [null, undefined, "", "br", "identity", "gzip;q=0", "gzip; q=0.0, br", "gzipped", "deflate"]) expect(takesGzip(no)).toBe(false);
+  });
+  test("the edge function reads the token from a header, never from the address (the platform logs addresses)", () => {
+    const fn = read("supabase/functions/calendar-feed/index.ts");
+    expect(fn).toContain('req.headers.get("X-Calendar-Token")');
+    expect(fn).not.toMatch(/searchParams[^;]*get[(]"t"[)]|asked[.]get[(]"t"[)]/);
+    expect(fn).toContain('"X-Calendar-Link": "unknown"');
+    expect(fn).not.toMatch(/console[.](log|error|warn)[(][^)]*token/i);
+  });
+  test("the app leaves calendar links to the network: a stopped link is never answered from a kept copy", () => {
+    expect(read("public/service-worker.js")).toContain('url.pathname.startsWith("/cal/")');
+    expect(read("src/pages/CalendarLink.tsx")).toContain('cache: "no-store"');
   });
 });
 
@@ -202,10 +248,17 @@ describe("a link's two addresses and the buttons", () => {
     expect(webcalUrl("http://localhost:8080/cal/x.ics")).toBe("webcal://localhost:8080/cal/x.ics");
   });
   test("Google and Outlook: their own add pages, with the address encoded", () => {
-    expect(googleAddUrl(feedUrl(T))).toBe(`https://calendar.google.com/calendar/render?cid=${encodeURIComponent(`webcal://user.hanoienglish.com/cal/${T}.ics`)}`);
-    expect(outlookAddUrl(feedUrl(T), "HEC Venus & co")).toBe(`https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(feedUrl(T))}&name=HEC%20Venus%20%26%20co`);
+    const webcal = encodeURIComponent(`webcal://user.hanoienglish.com/cal/${T}.ics`);
+    expect(googleAddUrl(feedUrl(T))).toBe(`https://calendar.google.com/calendar/r?cid=${webcal}`);
+    expect(outlookAddUrl(feedUrl(T), "HEC Venus & co")).toBe(`https://outlook.live.com/calendar/0/addfromweb/?url=${webcal}&name=HEC%20Venus%20%26%20co`);
     expect(googleAddUrl("")).toBe("");
     expect(outlookAddUrl("", "x")).toBe("");
+  });
+  test("the Apple button is drawn on an iPhone, iPad or Mac only (its address opens nothing elsewhere)", () => {
+    const buttons = read("src/components/schedule/CalendarAddButtons.tsx");
+    expect(buttons).toContain("{onApple ? [apple, google, outlook, copy] : [google, outlook, copy]}");
+    expect(buttons).toContain('const onApple = device === "apple";');
+    expect(buttons).toContain("[ADD_WORDS.stepGoogle, ADD_WORDS.stepOutlook, ADD_WORDS.stepAppleElsewhere]");
   });
   test("which button goes first", () => {
     expect(deviceOf("Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 Version/27.2 Mobile Safari/604.1")).toBe("apple");
@@ -233,6 +286,11 @@ describe("a link's two addresses and the buttons", () => {
     expect(agoWords(new Date(NOW - 60 * 60_000).toISOString(), NOW)).toBe("1 hour ago");
     expect(agoWords(new Date(NOW - 5 * 3600_000).toISOString(), NOW)).toBe("5 hours ago");
     expect(agoWords(new Date(NOW - 72 * 3600_000).toISOString(), NOW)).toBe("3 days ago");
+    expect(agoWords(new Date(NOW - 30_000).toISOString(), NOW, "vi")).toBe("vừa xong");
+    expect(agoWords(new Date(NOW - 25 * 60_000).toISOString(), NOW, "vi")).toBe("25 phút trước");
+    expect(agoWords(new Date(NOW - 60 * 60_000).toISOString(), NOW, "vi")).toBe("1 giờ trước");
+    expect(agoWords(new Date(NOW - 72 * 3600_000).toISOString(), NOW, "vi")).toBe("3 ngày trước");
+    expect(agoWords(null, NOW, "vi")).toBe("");
   });
 });
 
@@ -248,6 +306,11 @@ describe("where it shows and what it may not do", () => {
     expect(page).toContain("?peek=1");
     expect(page).not.toMatch(/supabase/);
     expect(page).not.toMatch(/VEVENT|SUMMARY/);
+  });
+  test("the family's card says in Vietnamese first whether a calendar app has read the link", () => {
+    const card = read("src/components/schedule/CalendarSync.tsx");
+    expect(card).toContain("<ReadBadge link={mine} parent={family} />");
+    expect(card).toContain('agoWords(link.last_read_at, now, "vi")');
   });
   test("the family's card never offers a class's link", () => {
     expect(read("src/components/schedule/CalendarSync.tsx")).toMatch(/!family && data\.classes\.length > 0 \? <ClassLinks/);

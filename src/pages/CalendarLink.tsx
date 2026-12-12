@@ -22,7 +22,8 @@ import { browserHandover } from "@/lib/parentAlerts";
 /** "stopped" for a link that no longer exists; the calendar's name otherwise ("" when the file could not be read now). */
 async function look(token: string): Promise<{ stopped: boolean; name: string }> {
   try {
-    const res = await fetch(`/cal/${token}.ics?peek=1`, { headers: { Accept: "text/calendar" } });
+    // Never a kept copy: a link stopped a minute ago must say so.
+    const res = await fetch(`/cal/${token}.ics?peek=1`, { headers: { Accept: "text/calendar" }, cache: "no-store" });
     if (res.status === 404) return { stopped: true, name: "" };
     const type = res.headers.get("Content-Type") || "";
     if (!res.ok || !type.includes("text/calendar")) return { stopped: false, name: "" };
