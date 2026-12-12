@@ -4,7 +4,7 @@
  * teacher's Zalo at 20:00 and, when the school keeps it on paper, on top of the printed pile.
  */
 import { Section, StatusBadge, Surface, Table, Tbody, Td, TdNum, Th, Thead, Tr } from "@/components/aurelia";
-import type { RunSheet } from "@/lib/lessonPack/runSheet";
+import { recallWords, shortenedWords, type RunSheet } from "@/lib/lessonPack/runSheet";
 
 const list = (xs: string[]) => xs.join(", ");
 
@@ -41,12 +41,13 @@ export function RunSheetView({ sheet }: { sheet: RunSheet }) {
         {sheet.last.homework ? <p className="mt-3 text-hec-body text-hec-ink">{sheet.last.homework}</p> : null}
         {sheet.recall.on ? (
           <p className="mt-1 text-hec-small text-hec-ink-soft">
-            Start with the paper recall check: {sheet.recall.questions} questions, about {sheet.recall.minutes} minutes, then mark it together.
+            {recallWords(sheet.recall)}
           </p>
         ) : null}
       </Section>
 
       <Section title="Plan" size="md">
+        {sheet.shortened > 0 ? <p className="mb-3 text-hec-small text-hec-muted">{shortenedWords(sheet.shortened)}</p> : null}
         {sheet.over > 0 ? (
           <p role="status" className="mb-3 text-hec-small font-medium text-hec-danger">This plan is {sheet.over} minutes longer than the lesson: cut a step.</p>
         ) : null}

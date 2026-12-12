@@ -22,7 +22,11 @@ export const FEELS: { value: QuizFeel; label: string; note: string }[] = [
 const KIND_WORDS: Record<string, string> = {
   gap: "fill the gap", choice: "choose one", order: "put in order", fix: "find the mistake",
   transform: "rewrite", combine: "join", write: "paragraph",
+  listen: "listen and choose", match: "match", trace: "trace", copy: "copy", say: "say",
 };
+/** "3 listen and choose, 1 match, 1 trace, 1 say": a quiz for children who cannot read or write yet. */
+const floorWords = (f: NonNullable<QuizLevel["made"]["floor"]>) =>
+  (["listen", "match", "trace", "copy", "say"] as const).filter((k) => f[k] > 0).map((k) => `${f[k]} ${KIND_WORDS[k]}`).join(", ");
 
 const dayLabel = (iso?: string) => {
   if (!iso) return "the last lesson";
@@ -75,8 +79,9 @@ export default function QuizLevelPanel({ sessionId, level, canEdit }: { sessionI
           <div className="space-y-2">
             <p>
               <span className="font-semibold">Level {level.level} of 8</span>: {level.band}.
-              {made && made.questions > 0 && (
-                <> {made.questions} questions: {made.warm} from memory, {made.fix} find the mistake, {made.stretch} stretch{made.write ? ", 1 paragraph" : ""}.</>
+              {made && made.questions > 0 && (made.floor
+                ? <> {made.questions} questions: {floorWords(made.floor)}. Nothing is written from memory.</>
+                : <> {made.questions} questions: {made.warm} from memory, {made.fix} find the mistake, {made.stretch} stretch{made.write ? ", 1 paragraph" : ""}.</>
               )}
             </p>
             {level.why.length > 0 && (

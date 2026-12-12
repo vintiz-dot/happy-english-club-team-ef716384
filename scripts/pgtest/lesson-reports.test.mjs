@@ -22,6 +22,7 @@ const LR_MIG = find("20261121130000_lesson_reports");
 const GUARD_MIG = find("lesson_report_approval_guard"); // 20261202130000: section G, applied last
 const CLOSE_MIG = find("lesson_report_approval_closes_the_old_door"); // 20261202160000: section G2, after G
 const GW_MIG = find("review_quiz_grammar_writing"); // 20261209160000: section H, after G2
+const PRE_MIG = find("review_quiz_pre_readers"); // 20261211220000: section I, after H
 const EXTRA = MIGS.filter((f) => /2026112113\d{4}_lesson_report/.test(f) && f !== LR_MIG).sort(); // stage migrations after the contract
 if (!PIPE_MIG || !TA_MIG || !REC_MIG || !LM_MIG || !COVER_MIG || !LR_MIG) {
   console.log("usage: lesson-reports.test.mjs <the lesson monitor's 5 migrations> <20261121130000_lesson_reports.sql> [stage migrations]");
@@ -573,6 +574,59 @@ if (GW_MIG) {
   const res = await as(PARENT, async () => (await db.query(`SELECT public.submit_lesson_review($1,$2,$3::jsonb) r`, [HW3, k1, JSON.stringify(
     { q1: "I really like it", q2: "Does she play football?", q3: "I stayed home because it was raining.", q4: "I went to the zoo.", q5: "cats" })])).rows[0].r);
   eq("H: graded 4/5 with points to match; the short paragraph is the one wrong", [res.score, res.total, res.points_awarded, res.results[3].correct], [4, 5, 8, false]);
+}
+
+// ---------------------------------------------------------------- I: the quiz for children who cannot read yet (20261211220000)
+// Owner's research review, 11 Dec 2026: quiz levels 0 and 1 listen, point, match and trace; nothing is written from
+// memory. New kinds listen / match / trace / copy / say.
+ok("I: the pre-readers migration is among the arguments", !!PRE_MIG, PRE_MIG ? "" : "review_quiz_pre_readers missing");
+if (PRE_MIG && GW_MIG) {
+  // What the seven older kinds do before it, to prove they are untouched after.
+  const OLD = [
+    { id: "q1", kind: "choice", prompt: "I ___ a pen.", options: ["have", "has", "having"], answer: "have" },
+    { id: "q2", kind: "gap", prompt: "Two ___", answer: "cats", accept: ["dogs"] },
+    { id: "q3", kind: "order", prompt: "Order.", options: ["is", "This", "cat", "a"], answer: "This is a cat" },
+    { id: "q4", kind: "fix", prompt: "He go home.", answer: "He goes home." },
+    { id: "q5", kind: "write", prompt: "Write.", frames: ["I ..."], min_words: 3, min_sentences: 1, checks: [{ label: "Use and", any: ["and"] }], answer: "I run and jump." },
+  ];
+  const OLD_ANS = { q1: "have", q2: "Dogs", q3: ["This", "is", "a", "cat"], q4: "he goes home", q5: "I sing and dance." };
+  const before = [(await one(`SELECT public.lesson_quiz_mark($1::jsonb, $2::jsonb) r`, [JSON.stringify(OLD), JSON.stringify(OLD_ANS)])).r,
+    (await one(`SELECT public.lesson_quiz_public($1::jsonb) r`, [JSON.stringify(OLD)])).r];
+  await db.exec(readFileSync(PRE_MIG, "utf8"));
+  await db.exec(readFileSync(PRE_MIG, "utf8")); // idempotent
+  const after = [(await one(`SELECT public.lesson_quiz_mark($1::jsonb, $2::jsonb) r`, [JSON.stringify(OLD), JSON.stringify(OLD_ANS)])).r,
+    (await one(`SELECT public.lesson_quiz_public($1::jsonb) r`, [JSON.stringify(OLD)])).r];
+  eq("I: the seven older kinds mark and show exactly as before", after, before);
+  eq("I: ...and all five were right", after[0].map((r) => r.correct), [true, true, true, true, true]);
+
+  const YOUNG = [
+    { id: "q1", kind: "listen", prompt: "Listen and choose the picture.", heard: "It's a cat.", show: "picture", options: ["dog", "cat", "bird"], answer: "cat", explain: "A cat says meow." },
+    { id: "q2", kind: "listen", prompt: "Listen and circle the word.", heard: "", show: "word", options: ["hat", "mat", "cat"], answer: "mat" },
+    { id: "q3", kind: "match", prompt: "Match the pictures and the words.", options: ["apple", "banana", "egg"], answer: "apple banana egg" },
+    { id: "q4", kind: "trace", prompt: "Trace the word.", answer: "cat" },
+    { id: "q5", kind: "copy", prompt: "Copy the word.", answer: "dog" },
+    { id: "q6", kind: "say", prompt: "What is it?", picture: "banana", answer: "It's a banana.", explain: "We say: It's a banana." },
+  ];
+  const markY = async (ans) => (await one(`SELECT public.lesson_quiz_mark($1::jsonb, $2::jsonb) r`, [JSON.stringify(YOUNG), JSON.stringify(ans)])).r;
+  eq("I: the right picture, the right word, the right pairs, a traced word, a copied word and a said answer all count",
+    (await markY({ q1: "cat", q2: "mat", q3: ["apple", "banana", "egg"], q4: "traced", q5: " Dog ", q6: "said" })).map((r) => r.correct), [true, true, true, true, true, true]);
+  eq("I: the wrong picture, the wrong word, pairs crossed and a miscopied word are wrong; tracing and saying count once done",
+    (await markY({ q1: "dog", q2: "cat", q3: ["banana", "apple", "egg"], q4: "x", q5: "dag", q6: "ok" })).map((r) => r.correct), [false, false, false, true, false, true]);
+  eq("I: nothing done is wrong for every kind", (await markY({})).map((r) => r.correct), [false, false, false, false, false, false]);
+  eq("I: a blank traced or said answer is not done", (await markY({ q4: "  ", q6: "" })).slice(3).map((r) => r.correct), [false, false, false]);
+  const res = await markY({ q6: "said" });
+  eq("I: the adult sees the model answer and what to say after", [res[5].answer, res[5].explain], ["It's a banana.", "We say: It's a banana."]);
+
+  const pubY = (await one(`SELECT public.lesson_quiz_public($1::jsonb) r`, [JSON.stringify(YOUNG)])).r;
+  ok("I: the child's side holds no answer or explanation field", !/"answer"|"explain/.test(JSON.stringify(pubY)));
+  eq("I: listen shows what to say aloud, how to show the choices, and the choices", [pubY[0].heard, pubY[0].show, pubY[0].options, pubY[1].heard, pubY[1].show],
+    ["It's a cat.", "picture", ["dog", "cat", "bird"], "mat", "word"]);
+  eq("I: a match gives the pictures in order and the same words shuffled, never already matched",
+    [pubY[2].pictures, [...pubY[2].options].sort(), pubY[2].options.join(" ") !== "apple banana egg"], [["apple", "banana", "egg"], ["apple", "banana", "egg"], true]);
+  eq("I: trace and copy show their word; say shows its picture and no choices", [pubY[3].word, pubY[4].word, pubY[5].picture, pubY[5].options, pubY[3].options], ["cat", "dog", "banana", null, null]);
+  eq("I: the marking helpers stay closed to signed-in callers",
+    (await one(`SELECT has_function_privilege('authenticated','public.lesson_quiz_mark(jsonb, jsonb)','EXECUTE') a,
+                       has_function_privilege('authenticated','public.lesson_quiz_public(jsonb)','EXECUTE') b`)), { a: false, b: false });
 }
 
 console.log(`${pass} passed, ${fail} failed`);

@@ -178,5 +178,16 @@ ok("the back is the sentence the front came from", cards.every((c) => {
   return c.back.startsWith(pre) && c.back.replace(/\.$/, "").endsWith(post.replace(/\.$/, ""));
 }));
 
+// Owner's research review, 11 Dec 2026 (Engineering Backlog 2.2): the talk block is ONE set of three rounds at most, with
+// two partner changes. The research's sample lesson had a second set near the end (75-82 minutes); it is not built and
+// must not come back: the home recording and next week's repeat do that job, and the time goes to the review.
+console.log("one talk set a lesson");
+const EVERY_TALK = [...LONG, "chunk sprint", "question chain"];
+const setsIn = (d) => d.slides.filter((x) => x.kind === "fluency" && EVERY_TALK.includes(x.routine));
+const twoSets = UNITS.flatMap((u) => u.decks).filter((d) => setsIn(d).length > 1).map((d) => d.id);
+ok(`no lesson has a second talk set (${UNITS.flatMap((u) => u.decks).length} lessons)`, twoSets.length === 0, twoSets.slice(0, 8).join(", "));
+const manyRounds = UNITS.flatMap((u) => u.decks).flatMap((d) => setsIn(d).filter((x) => x.rounds.length > 3).map((x) => `${d.id} / ${x.title}`));
+ok("a talk set has three rounds at most", manyRounds.length === 0, manyRounds.slice(0, 8).join(" | "));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

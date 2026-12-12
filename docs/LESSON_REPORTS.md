@@ -153,3 +153,38 @@ nothing had ever matched a quiz to a class's level: a 5-year-old's class got the
 - Tests: `lesson-quiz-level.test.mjs` (levels for the live classes, steps, the old Venus quiz losing its guessable
   items, every check, the three sample quizzes in `fixtures/quiz-level-samples.json` kept whole) and
   `quiz-level-feel.test.mjs` (the feel table and its functions: which quiz, who may, RLS).
+
+### Children who cannot read or write yet (owner's research review, 11 Dec 2026; `20261211220000_review_quiz_pre_readers.sql`)
+The review found that levels 0 and 1 (Stars, Stars 2, Mars) still asked for gaps written from memory, a mistake to
+fix and a short paragraph, from children of 4 to 6. The owner's rule: these levels **listen, point, match and trace
+only; nothing is written from memory**. The formats and counts are the table in "Research: Teaching and games", Piece 3.
+- **The floor** (`quiz-level.ts` `QuizFloor`, `FLOOR_TOP = 1`): level 0 = 6 questions (3 listen, 1 match, 1 trace,
+  1 say); level 1 = 8 (4 listen, 2 of them words to circle, 1 match, 1 trace, 1 copy, 1 say). The floor belongs to
+  the CLASS (its book and ages), not its scores: a class that starts at 0 or 1 never steps above 1, and a class that
+  starts at 2 or more never steps below 2. The reason is in the level's `why`, which the teacher reads.
+- **Five kinds**: `listen` (`heard` is said aloud; the child chooses from `options`, shown as photos, or as written
+  words when `show` is "word"), `match` (three photos and their words; `answer` is the words in order, joined by one
+  space, written by the app), `trace` and `copy` (`answer` is the word), `say` (`prompt` is the question the adult
+  asks, `picture` the word whose photo is shown, `answer` a model answer).
+- **Only real photos** (`src/lib/lessonQuizPictures.ts`): the first words' and the lesson decks' photos in
+  `public/deck-photos`. The edge function cannot import from `src`, so the words are copied to
+  `_lib/picture-words.ts` by `node scripts/quiz-picture-words.mjs`; the draft's evidence carries them as
+  `quiz_pictures` for a class on the floor. `cleanQuiz` leaves out a photo question with a word that has no photo
+  (these children cannot read the word instead), every written kind on the floor, and every floor kind above it.
+  Where a level has no room for a kind it becomes the nearest one it has (copy is traced; a word to circle becomes
+  photos when every word has one).
+- **Marking** (SQL): listen as a choice, copy as a gap, match as an order. `trace` and `say` count once done (any
+  answer sent): the adult beside the child is the judge, as with the microphone in the games. The child's side gains
+  `heard`, `show`, `pictures` (a match's photos in order; its `options` come back shuffled), `word` and `picture`.
+- **The child's screen** (`QuizFloorQuestion.tsx`): the device says the word (browser speech, nothing recorded); the
+  line above each question tells the adult what to do, in English and Vietnamese. **The teacher's editor** has the
+  five kinds, and warns under a question when a word has no real photo.
+- **Paper** (`paper.ts`, `hec-docs` question-list `layout`): one block, "Listen and do", said aloud by the teacher:
+  photos to circle, photos and words to join with a line, a pale word to trace, a word to copy, and a "Said it" box
+  the teacher ticks. The key prints what to say and marks the right one. After changing the template or its styles
+  run `npm run build:app` in `hec-docs`.
+- Tests: `quiz-floor.test.mjs` (photos, every check, the player's rules, approval, the sheet and key through the real
+  document engine), section I of `lesson-reports.test.mjs` (marking; the seven older kinds unchanged),
+  `lesson-quiz-level.test.mjs` (the floor's levels and steps; Mars's sample is now a floor quiz).
+- Not done: no child has used it yet; whether 3 choices is right for age 4 and whether a tracing pad on a phone is
+  worth having are for the first classes to show.

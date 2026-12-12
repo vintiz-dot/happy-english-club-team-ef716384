@@ -26,7 +26,21 @@
       "properties": {
         "q": { "$ref": "#/$defs/text" },
         "options": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 600 } },
-        "answer": { "type": "string", "maxLength": 2000, "description": "Teacher copy only." }
+        "answer": { "type": "string", "maxLength": 2000, "description": "Teacher copy only." },
+        "layout": { "enum": ["circle", "match", "trace", "copy", "say"], "description": "For children who cannot read or write yet. circle: circle one of `pictures` (or one of `words`); match: join each of `pictures` to one of `words` with a line; trace: `model` in pale letters to trace over; copy: `model` with a line to copy it on; say: `pictures` beside a question answered aloud." },
+        "pictures": { "type": "array", "maxItems": 6, "items": { "$ref": "#/$defs/picture" } },
+        "words": { "type": "array", "maxItems": 6, "items": { "type": "string", "minLength": 1, "maxLength": 60 } },
+        "model": { "type": "string", "minLength": 1, "maxLength": 24, "description": "The word to trace or copy." },
+        "key": { "type": "string", "maxLength": 60, "description": "Teacher copy only: the picture label or word that is right." }
+      }
+    },
+    "picture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["src"],
+      "properties": {
+        "src": { "type": "string", "pattern": "^/deck-photos/[a-z0-9-]{1,80}\\.(jpg|png|svg)$", "description": "A photo on the app's own site (public/deck-photos)." },
+        "label": { "type": "string", "maxLength": 60, "description": "The word the photo shows. Printed on the teacher copy only." }
       }
     },
     "questions": {

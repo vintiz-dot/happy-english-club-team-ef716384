@@ -1,0 +1,104 @@
+{
+  "$comment": "A recall check for children who cannot read or write yet (quiz levels 0 and 1), teacher copy: what to say aloud and the right one. Made-up items; the photos are the app's own in public/deck-photos.",
+  "generatedAt": "2026-12-12T08:00:00+07:00",
+  "data": {
+    "variant": "teacher",
+    "kind": "worksheet",
+    "title": "Recall check · answer key",
+    "course": "Stars · from the lesson on Thu 10 Dec",
+    "subtitle": "For the teacher: mark it together at the start of class",
+    "scoreOutOf": 6,
+    "blocks": [
+      {
+        "heading": "Listen and do",
+        "chips": [
+          "No writing from memory"
+        ],
+        "questions": {
+          "instructions": "Say each one aloud, twice, and give the children time. Tick \"Said it\" on the child's sheet yourself.",
+          "space": "none",
+          "items": [
+            {
+              "q": "Listen. Circle the picture.",
+              "layout": "circle",
+              "pictures": [
+                {
+                  "src": "/deck-photos/dog.jpg",
+                  "label": "dog"
+                },
+                {
+                  "src": "/deck-photos/cat.jpg",
+                  "label": "cat"
+                },
+                {
+                  "src": "/deck-photos/bird.jpg",
+                  "label": "bird"
+                }
+              ],
+              "key": "cat",
+              "answer": "Say: \"It's a cat.\"  ·  cat"
+            },
+            {
+              "q": "Listen. Circle the word.",
+              "layout": "circle",
+              "words": [
+                "hat",
+                "mat",
+                "cat"
+              ],
+              "key": "mat",
+              "answer": "Say: \"mat\"  ·  mat"
+            },
+            {
+              "q": "Draw a line from each picture to its word.",
+              "layout": "match",
+              "pictures": [
+                {
+                  "src": "/deck-photos/apple.jpg",
+                  "label": "apple"
+                },
+                {
+                  "src": "/deck-photos/banana.jpg",
+                  "label": "banana"
+                },
+                {
+                  "src": "/deck-photos/egg.jpg",
+                  "label": "egg"
+                }
+              ],
+              "words": [
+                "egg",
+                "apple",
+                "banana"
+              ],
+              "answer": "Read each word aloud. Top to bottom: apple, banana, egg"
+            },
+            {
+              "q": "Trace the word.",
+              "layout": "trace",
+              "model": "cat",
+              "answer": "Say: \"cat\""
+            },
+            {
+              "q": "Copy the word.",
+              "layout": "copy",
+              "model": "dog",
+              "answer": "Say: \"dog\""
+            },
+            {
+              "q": "Ask: \"What is it?\"",
+              "layout": "say",
+              "pictures": [
+                {
+                  "src": "/deck-photos/banana.jpg",
+                  "label": "banana"
+                }
+              ],
+              "answer": "It's a banana."
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

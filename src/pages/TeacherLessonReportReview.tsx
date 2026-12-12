@@ -37,6 +37,7 @@ import {
   approvalProblems, buildApproval, isApprovalChanged, readDraft, type ApprovalSent, type Draft, type Met, type QuizKind,
   type QuizQuestion, type Review,
 } from "@/lib/lessonReportApproval";
+import { quizPicture } from "@/lib/lessonQuizPictures";
 import {
   useApprovedReport, useApproveReport, useBuildDraft, useChildPartsFreshness, useLessonDraft, useLessonInfo, useLessonPhotos,
   useLessonRecords, useLessonReportTeacherCan, useReadApprovalNow, useReadApproverName, useReadWorkspaceAgain, useWriteChildParts,
@@ -1473,11 +1474,24 @@ function Sources({ draft, model, toApprove }: { draft: Draft; model: string | nu
 const promptLabel = (k: QuizKind) => ({
   gap: "Question (___ for the gap)", fix: "The sentence with one mistake", transform: "Instruction and sentence",
   combine: "The sentences and the word to join them with", write: "The writing task",
+  listen: "What the child is told to do", match: "What the child is told to do", trace: "What the child is told to do",
+  copy: "What the child is told to do", say: "The question the adult asks",
 } as Partial<Record<QuizKind, string>>)[k] ?? "Question";
 const answerLabel = (k: QuizKind) => ({
   order: "The sentence in order", fix: "The corrected sentence", transform: "The rewritten sentence",
   combine: "The joined sentence", write: "A model paragraph (shown after)",
+  listen: "The one that is said", trace: "The word to trace", copy: "The word to copy", say: "A model answer (shown after)",
 } as Partial<Record<QuizKind, string>>)[k] ?? "Answer";
+const optionsLabel = (k: QuizKind) => ({
+  order: "Pieces, one per line (shuffled)", listen: "Things to choose from, one per line",
+  match: "Words to match to their photos, one per line",
+} as Partial<Record<QuizKind, string>>)[k] ?? "Choices, one per line";
+/** The words of a question that will be shown as photos, and those that have no real photo (the child then sees the word). */
+function photoWords(x: QuizQuestion): { shown: string[]; missing: string[] } {
+  const shown = x.kind === "match" || (x.kind === "listen" && x.show !== "word") ? x.options.map((o) => o.trim()).filter(Boolean)
+    : x.kind === "say" && x.picture?.trim() ? [x.picture.trim()] : [];
+  return { shown, missing: shown.filter((w) => !quizPicture(w)) };
+}
 
 /** A guided paragraph: sentence starters, length, and the checks it is marked on (label: words that show it). */
 function WritingFields({ x, i, edit }: { x: QuizQuestion; i: number; edit: (fn: (d: Draft) => void) => void }) {
@@ -1547,6 +1561,9 @@ function QuizEditor({ draft, review, setReview, edit, objectives }: {
                           <SelectItem value="fix">Fix the mistake</SelectItem><SelectItem value="transform">Rewrite it</SelectItem>
                           <SelectItem value="combine">Join the sentences</SelectItem><SelectItem value="write">Guided writing</SelectItem>
                           <SelectItem value="choice">Choice</SelectItem><SelectItem value="gap">Fill the gap</SelectItem><SelectItem value="order">Put in order</SelectItem>
+                          {/* For children who cannot read or write yet: nothing here is written from memory. */}
+                          <SelectItem value="listen">Listen and choose</SelectItem><SelectItem value="match">Match photos and words</SelectItem>
+                          <SelectItem value="trace">Trace a word</SelectItem><SelectItem value="copy">Copy a word</SelectItem><SelectItem value="say">Say it to an adult</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
@@ -1577,20 +1594,46 @@ function QuizEditor({ draft, review, setReview, edit, objectives }: {
                       <Input value={x.prompt_vi} aria-label={`Hint in Vietnamese, question ${i + 1}`} onChange={(e) => edit((d) => { d.quiz.questions[i].prompt_vi = e.target.value; })} />
                     </Labelled>
                   </div>
-                  {(x.kind === "choice" || x.kind === "order") && (
-                    <Labelled label={x.kind === "order" ? "Pieces, one per line (shuffled)" : "Choices, one per line"}>
-                      <Textarea rows={3} value={x.options.join("\n")} aria-label={`${x.kind === "order" ? "Pieces, one per line (shuffled)" : "Choices, one per line"}, question ${i + 1}`}
+                  {(x.kind === "choice" || x.kind === "order" || x.kind === "listen" || x.kind === "match") && (
+                    <Labelled label={optionsLabel(x.kind)}>
+                      <Textarea rows={3} value={x.options.join("\n")} aria-label={`${optionsLabel(x.kind)}, question ${i + 1}`}
                         onChange={(e) => edit((d) => { d.quiz.questions[i].options = e.target.value.split("\n"); })} />
                     </Labelled>
                   )}
+                  {photoWords(x).missing.length > 0 && (
+                    <p className="text-hec-small text-hec-ink" data-testid={`quiz-no-photo-${i + 1}`}>
+                      No real photo for {photoWords(x).missing.map((w) => `"${w}"`).join(", ")}: the child will see the written word instead. Choose a word that has a photo, or leave it for children who can read it.
+                    </p>
+                  )}
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Labelled label={answerLabel(x.kind)}>
+                    {x.kind === "listen" && (
+                      <>
+                        <Labelled label="What is said aloud">
+                          <Input value={x.heard ?? ""} aria-label={`What is said aloud, question ${i + 1}`} placeholder="It's a cat."
+                            onChange={(e) => edit((d) => { d.quiz.questions[i].heard = e.target.value; })} />
+                        </Labelled>
+                        <div className="space-y-1">
+                          <span aria-hidden="true" className="block text-hec-caption font-medium text-hec-ink-soft">The child chooses from</span>
+                          <Select value={x.show === "word" ? "word" : "picture"} onValueChange={(v) => edit((d) => { d.quiz.questions[i].show = v as "picture" | "word"; })}>
+                            <SelectTrigger aria-label={`The child chooses from, question ${i + 1}`}><SelectValue /></SelectTrigger>
+                            <SelectContent><SelectItem value="picture">Photos</SelectItem><SelectItem value="word">Written words</SelectItem></SelectContent>
+                          </Select>
+                        </div>
+                      </>
+                    )}
+                    {x.kind === "say" && (
+                      <Labelled label="Photo to show (a word that has one)">
+                        <Input value={x.picture ?? ""} aria-label={`Photo to show, question ${i + 1}`} placeholder="banana"
+                          onChange={(e) => edit((d) => { d.quiz.questions[i].picture = e.target.value; })} />
+                      </Labelled>
+                    )}
+                    {x.kind !== "match" && <Labelled label={answerLabel(x.kind)}>
                       {x.kind === "write" ? (
                         <Textarea rows={3} value={x.answer} aria-label={`${answerLabel(x.kind)}, question ${i + 1}`} onChange={(e) => edit((d) => { d.quiz.questions[i].answer = e.target.value; })} />
                       ) : (
                         <Input value={x.answer} aria-label={`${answerLabel(x.kind)}, question ${i + 1}`} onChange={(e) => edit((d) => { d.quiz.questions[i].answer = e.target.value; })} />
                       )}
-                    </Labelled>
+                    </Labelled>}
                     {x.kind === "transform" && (
                       <Labelled label="Start words (the child begins with these)">
                         <Input value={x.start ?? ""} aria-label={`Start words, question ${i + 1}`} onChange={(e) => edit((d) => { d.quiz.questions[i].start = e.target.value; })} />
