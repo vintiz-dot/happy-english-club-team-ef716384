@@ -403,13 +403,16 @@ function ChildTuition() {
             <>
               {childName}
               {/* R6 Minor 4: what the page is stays in the heading for a screen reader too (as on the class reports) */}
-              <span className="sr-only"> · {fill(familyTuitionCopy["tuition.forMonth"].en, { month: monthLabel })}</span>
+              <span className="sr-only">
+                {" "}
+                · <span lang="vi">{fill(familyTuitionCopy["tuition.forMonth"].vi, viMonth)}</span> · {fill(familyTuitionCopy["tuition.forMonth"].en, { month: monthLabel })}
+              </span>
             </>
           ) : (
             <TuitionBi k="tuition.title" />
           )
         }
-        announce={switched && childName ? fill(familyTuitionCopy["tuition.showing"].en, { name: childName }) : ""}
+        announce={switched && childName ? `${fill(familyTuitionCopy["tuition.showing"].vi, { name: childName })} · ${fill(familyTuitionCopy["tuition.showing"].en, { name: childName })}` : ""}
       />
       {/* R6 Major 2: a child who has left, shown from a bill that holds money: said under the name. */}
       {shownLeft && childName ? (
@@ -534,10 +537,10 @@ function ChildTuition() {
   // This child's answer for this month is not in yet (a first visit, or just after a switch): the name above is
   // already the new child's; the statement waits for its own answer and is then drawn whole.
   if (!tuitionData) {
-    // English with the Vietnamese (R5 Minor 8): the Vietnamese month in numbers.
+    // Vietnamese with the English (Vietnamese month in numbers).
     const loading = familyTuitionCopy["tuition.loading"];
     return frame(
-      <TuitionStatementSkeleton label={`${fill(loading.en, { month: monthLabel })} · ${fill(loading.vi, viMonth)}`} />,
+      <TuitionStatementSkeleton label={`${fill(loading.vi, viMonth)} · ${fill(loading.en, { month: monthLabel })}`} />,
     );
   }
 
@@ -557,7 +560,7 @@ function ChildTuition() {
   const statusBadge = (
     <Badge variant={stateLook.variant} className="whitespace-nowrap">
       <StateIcon className="h-3.5 w-3.5 shrink-0" aria-hidden />
-      {stateWords.en}
+      <span lang="vi">{stateWords.vi}</span>
     </Badge>
   );
 
@@ -686,8 +689,8 @@ function ChildTuition() {
               {statusBadge && (
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   {statusBadge}
-                  <span lang="vi" className="text-hec-caption text-hec-ink-soft">
-                    {stateWords.vi}
+                  <span className="text-hec-caption text-hec-ink-soft">
+                    {stateWords.en}
                   </span>
                 </div>
               )}
@@ -697,7 +700,9 @@ function ChildTuition() {
 
           {/* The lines that make it up, in the order the data gives (calculate-tuition's figures, as given). */}
           <div>
-            <h3 className="sr-only">{familyTuitionCopy["tuition.lines"].en}</h3>
+            <h3 className="sr-only">
+              {familyTuitionCopy["tuition.lines"].vi} · {familyTuitionCopy["tuition.lines"].en}
+            </h3>
             <dl className="space-y-3 text-hec-body text-hec-ink">
               {showLessonsLine && (
                 <TuitionLine label={<TuitionBi k="tuition.lessons" />} value={formatVND(tuitionData.baseAmount)} />
@@ -752,8 +757,8 @@ function ChildTuition() {
                 since.tone === "check" ? "border-hec-warn/40" : "border-hec-line",
               )}
             >
-              <p className="text-hec-body text-hec-ink">{since.en}</p>
-              <p lang="vi" className="mt-1 text-hec-small text-hec-ink-soft">{since.vi}</p>
+              <p lang="vi" className="text-hec-body text-hec-ink">{since.vi}</p>
+              <p className="mt-1 text-hec-small text-hec-ink-soft">{since.en}</p>
             </div>
           )}
           {tuitionData.heldMessage && (
@@ -790,7 +795,7 @@ function ChildTuition() {
             // showing a word that might change. The figures above are already the function's.
             <SkeletonRows
               rows={Math.min(Math.max(tuitionData.sessionDetails.length, 1), 6)}
-              label={`${fill(familyTuitionCopy["tuition.marksChecking"].en, { month: monthLabel })} · ${fill(familyTuitionCopy["tuition.marksChecking"].vi, viMonth)}`}
+              label={`${fill(familyTuitionCopy["tuition.marksChecking"].vi, viMonth)} · ${fill(familyTuitionCopy["tuition.marksChecking"].en, { month: monthLabel })}`}
             />
           ) : (
             <div className="space-y-4">
@@ -814,10 +819,10 @@ function ChildTuition() {
                       {/* R9 Minor 6: the date in a cell of its own width, so the state words form a column; they wrap
                           under the date only when the row cannot hold them */}
                       <span className="min-w-[6.5em] shrink-0 whitespace-nowrap text-hec-body tabular-nums text-hec-ink">{dayjs(session.date).format("D MMM YYYY")}</span>
-                      {/* the lesson's state word with its Vietnamese (R5 Minor 8); Absent red with its word, as elsewhere */}
+                      {/* the lesson's state word, Vietnamese first; Absent red with its word, as elsewhere */}
                       <StatusBadge tone={word.tone}>
+                        {word.vi ? <span lang="vi">{word.vi} · </span> : null}
                         {word.en}
-                        {word.vi ? <> · <span lang="vi">{word.vi}</span></> : null}
                       </StatusBadge>
                     </div>
                     <span className="shrink-0 whitespace-nowrap text-hec-body tabular-nums text-hec-ink">{formatVND(session.rate)}</span>

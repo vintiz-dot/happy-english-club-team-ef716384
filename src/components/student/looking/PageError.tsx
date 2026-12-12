@@ -37,7 +37,7 @@ export function PageError({
   className,
   always = false,
 }: PageErrorProps) {
-  const { beneath } = useCopy();
+  const { beneath, viFirst } = useCopy();
   const words = studentCopy[retrying ? "next.retrying" : "hwd.retry"];
   if (!(beneath || always) || !onRetry) {
     // (English only: the primitive, with the caller's own words for its button when it gave them)
@@ -71,7 +71,7 @@ export function PageError({
             className={cn(BUTTON_SECONDARY, pressClass, "max-w-full shrink-0 justify-start px-4 text-hec-small")}
           >
             <RotateCw className={cn("h-4 w-4 shrink-0", retrying && "motion-safe:animate-spin")} aria-hidden />
-            <BiLines en={words.en} vi={words.vi} always={always} className="inline-block text-left" viClassName="text-hec-caption" />
+            <BiLines en={words.en} vi={words.vi} always={always} viFirst={viFirst} className="inline-block text-left" viClassName="text-hec-caption" />
           </button>
         </span>
       }

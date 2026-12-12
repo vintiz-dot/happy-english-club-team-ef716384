@@ -35,8 +35,8 @@ export function FamilyAssistant({ className }: { className?: string }) {
           </h2>
           {/* Round 4: one icon per heading (the sparkle), the note aligned under the heading's text */}
           <p className="max-w-prose pl-7 text-pretty text-hec-small text-hec-ink-soft">
-            {familyCopy["assistant.note"].en}
-            <span lang="vi" className="mt-0.5 block text-hec-caption text-hec-ink-faint">{familyCopy["assistant.note"].vi}</span>
+            <span lang="vi">{familyCopy["assistant.note"].vi}</span>
+            <span className="mt-0.5 block text-hec-caption text-hec-ink-faint">{familyCopy["assistant.note"].en}</span>
           </p>
         </div>
         <button
@@ -60,8 +60,8 @@ export function FamilyAssistant({ className }: { className?: string }) {
           <p className="inline-flex items-center gap-2 rounded-full border border-hec-line bg-hec-surface px-3 py-1 text-hec-caption font-medium text-hec-ink-soft">
             <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden />
             <span>
-              {familyCopy["assistant.label"].en}
-              <span lang="vi" className="text-hec-ink-faint"> · {familyCopy["assistant.label"].vi}</span>
+              <span lang="vi">{familyCopy["assistant.label"].vi}</span>
+              <span className="text-hec-ink-faint"> · {familyCopy["assistant.label"].en}</span>
             </span>
           </p>
           <div className="h-[min(72vh,600px)] min-h-0">

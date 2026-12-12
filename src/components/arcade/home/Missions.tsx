@@ -67,6 +67,8 @@ export interface MissionsProps {
   missions: Assigned[];
   /** show the Vietnamese beneath */
   vi?: boolean;
+  /** show Vietnamese first and English beneath (for family viewers) */
+  viFirst?: boolean;
   /** a game was kept, or the list may have changed */
   onChanged?: () => void;
   /** the tests: a stand-in for the microphone (the typed ear), or false for none */
@@ -86,12 +88,18 @@ export function Missions(p: MissionsProps) {
   runningRef.current = running;
   useEffect(() => () => { runningRef.current?.ear?.close(); }, []);
 
-  const L = (w: { en: string; vi: string }, extra = "") => (
-    <>
-      <span>{w.en}{extra}</span>
-      {p.vi && <span lang="vi" className="block text-hec-small font-normal opacity-80">{w.vi}{extra}</span>}
-    </>
-  );
+  const L = (w: { en: string; vi: string }, extra = "") =>
+    p.viFirst && p.vi ? (
+      <>
+        <span lang="vi">{w.vi}{extra}</span>
+        <span className="block text-hec-small font-normal opacity-80">{w.en}{extra}</span>
+      </>
+    ) : (
+      <>
+        <span>{w.en}{extra}</span>
+        {p.vi && <span lang="vi" className="block text-hec-small font-normal opacity-80">{w.vi}{extra}</span>}
+      </>
+    );
 
   const play = async (a: Assigned) => {
     const mode = HOME_MODES.find((m) => m.id === a.game);
@@ -166,13 +174,35 @@ export function Missions(p: MissionsProps) {
                   <p className="text-hec-body font-medium text-hec-ink">{shortName(mode)}</p>
                   <p className="text-hec-small text-hec-ink-soft">{a.title}</p>
                 </div>
-                <span className={a.done > 0 ? BADGE_SUCCESS : BADGE_NEUTRAL}>{a.done > 0 ? `${WORDS.played.en} ${a.done}×` : WORDS.fresh.en}</span>
+                <span className={a.done > 0 ? BADGE_SUCCESS : BADGE_NEUTRAL}>
+                  {p.viFirst && p.vi
+                    ? a.done > 0
+                      ? <><span lang="vi">{WORDS.played.vi}</span> {a.done}×</>
+                      : <span lang="vi">{WORDS.fresh.vi}</span>
+                    : a.done > 0
+                      ? `${WORDS.played.en} ${a.done}×`
+                      : WORDS.fresh.en}
+                </span>
               </div>
               {a.dueOn && <p className="text-hec-small text-hec-ink-soft">{L(WORDS.by, ` ${dateLabel(a.dueOn)}`)}</p>}
               <button type="button" className={cn(BUTTON_BRASS, "flex-col self-start")} disabled={!!busy} onClick={() => void play(a)} data-arcade-mission-play={a.id}>
                 {busy === a.id ? L(WORDS.opening) : L(a.done > 0 ? WORDS.again : WORDS.play)}
               </button>
-              {note && <p role="alert" className="text-hec-small text-hec-ink">{note.en}{p.vi && note.vi && <span lang="vi" className="block text-hec-ink-soft">{note.vi}</span>}</p>}
+              {note && (
+                <p role="alert" className="text-hec-small text-hec-ink">
+                  {p.viFirst && p.vi && note.vi ? (
+                    <>
+                      <span lang="vi">{note.vi}</span>
+                      <span className="block text-hec-ink-soft">{note.en}</span>
+                    </>
+                  ) : (
+                    <>
+                      {note.en}
+                      {p.vi && note.vi && <span lang="vi" className="block text-hec-ink-soft">{note.vi}</span>}
+                    </>
+                  )}
+                </p>
+              )}
             </li>
           );
         })}

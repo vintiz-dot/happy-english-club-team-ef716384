@@ -45,7 +45,7 @@ const BTN = cn(
 const PRIMARY = cn(BTN, "border-hec-action bg-hec-action text-hec-on-action hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50");
 const SECONDARY = cn(BTN, "border-hec-line-strong bg-hec-raised text-hec-ink hover:bg-hec-sunken disabled:cursor-not-allowed disabled:opacity-50");
 
-export default function LessonSlidesShelf({ studentId, classes, beneath }: { studentId: string; classes: ShelfClass[]; beneath: boolean }) {
+export default function LessonSlidesShelf({ studentId, classes, beneath, viFirst = false }: { studentId: string; classes: ShelfClass[]; beneath: boolean; viFirst?: boolean }) {
   const [open, setOpen] = useState<Open | null>(null);
 
   // Where each class is: the deck the teacher last presented. Optional (the function may not be installed yet).
@@ -87,21 +87,22 @@ export default function LessonSlidesShelf({ studentId, classes, beneath }: { stu
           ielts={book?.curriculum === "hec-ielts-sl" ? book.level : null}
           nowDeckId={nowByClass[cls.id] ?? null}
           beneath={beneath}
+          viFirst={viFirst}
           onOpen={setOpen}
         />
       ))}
-      <Viewer open={open} onClose={() => setOpen(null)} onOpen={setOpen} beneath={beneath} />
+      <Viewer open={open} onClose={() => setOpen(null)} onOpen={setOpen} beneath={beneath} viFirst={viFirst} />
     </div>
   );
 }
 
 /** Downloads only this class's book (its units' files), then shows the shelf. */
-function ClassShelfLoader({ units: entries, ...rest }: { name: string; units: UnitEntry[]; ielts: number | null; nowDeckId: string | null; beneath: boolean; onOpen: (o: Open) => void }) {
+function ClassShelfLoader({ units: entries, ...rest }: { name: string; units: UnitEntry[]; ielts: number | null; nowDeckId: string | null; beneath: boolean; viFirst?: boolean; onOpen: (o: Open) => void }) {
   const units = useUnits(entries);
   if (!units) {
     return (
       <p role="status" className="rounded-hec-lg border border-hec-line bg-hec-raised p-5 text-hec-small text-hec-ink-soft">
-        {readingLine(`Loading ${rest.name}'s lesson slides…`, `Đang tải bài giảng của lớp ${rest.name}…`, rest.beneath)}
+        {readingLine(`Loading ${rest.name}'s lesson slides…`, `Đang tải bài giảng của lớp ${rest.name}…`, rest.beneath, undefined, rest.viFirst)}
       </p>
     );
   }
@@ -109,8 +110,8 @@ function ClassShelfLoader({ units: entries, ...rest }: { name: string; units: Un
 }
 
 function ClassShelf({
-  name, units, ielts, nowDeckId, beneath, onOpen,
-}: { name: string; units: Unit[]; ielts: number | null; nowDeckId: string | null; beneath: boolean; onOpen: (o: Open) => void }) {
+  name, units, ielts, nowDeckId, beneath, viFirst = false, onOpen,
+}: { name: string; units: Unit[]; ielts: number | null; nowDeckId: string | null; beneath: boolean; viFirst?: boolean; onOpen: (o: Open) => void }) {
   const now = findDeck(units, nowDeckId);
   const nowUnit = now ? units[now.unit] : null;
   const nowDeck = now && nowUnit ? nowUnit.decks[now.deck] : null;
@@ -126,7 +127,7 @@ function ClassShelf({
         <Presentation className="mt-1 h-8 w-8 shrink-0" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h2 id={`shelf-${name}`} className="font-display text-2xl font-semibold leading-tight">
-            {readingLine(`${name}: lesson slides`, `${name}: bài giảng trên lớp`, beneath, "[&>span:last-child]:text-hec-on-action/80")}
+            {readingLine(`${name}: lesson slides`, `${name}: bài giảng trên lớp`, beneath, "[&>span:last-child]:text-hec-on-action/80", viFirst)}
           </h2>
           <p className="mt-1 text-hec-small opacity-90">
             {readingLine(
@@ -134,6 +135,7 @@ function ClassShelf({
               `Tất cả bài giảng và phiếu luyện tập (${lessonCount} buổi). Xem lại bài cũ hoặc chuẩn bị cho buổi sau.`,
               beneath,
               "[&>span:last-child]:text-hec-on-action/80",
+              viFirst,
             )}
           </p>
         </div>
@@ -145,7 +147,7 @@ function ClassShelf({
             <Sparkles className="h-7 w-7 shrink-0 text-amber-700 dark:text-amber-200" aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <p className="text-hec-caption font-semibold uppercase tracking-wide text-amber-900 dark:text-amber-100">
-                {readingLine("This week's lesson", "Bài học tuần này", beneath)}
+                {readingLine("This week's lesson", "Bài học tuần này", beneath, undefined, viFirst)}
               </p>
               <p className="text-xl font-semibold text-hec-ink">Lesson {nowDeck.lesson}: {nowDeck.title}</p>
               <p className="text-hec-small text-hec-ink-soft">{unitLabel(nowUnit)}</p>
@@ -157,7 +159,7 @@ function ClassShelf({
           </div>
         )}
 
-        {ielts && topics.length > 0 && <DebateList topics={topics} units={units} nowDeckId={nowDeckId} beneath={beneath} onOpen={onOpen} />}
+        {ielts && topics.length > 0 && <DebateList topics={topics} units={units} nowDeckId={nowDeckId} beneath={beneath} viFirst={viFirst} onOpen={onOpen} />}
 
         <div className="space-y-3">
           {units.map((u, ui) => (
@@ -221,8 +223,8 @@ function ClassShelf({
 
 /** Sun Class: every debate topic of the year, lesson by lesson, grouped by term. */
 function DebateList({
-  topics, units, nowDeckId, beneath, onOpen,
-}: { topics: DebateTopic[]; units: Unit[]; nowDeckId: string | null; beneath: boolean; onOpen: (o: Open) => void }) {
+  topics, units, nowDeckId, beneath, viFirst = false, onOpen,
+}: { topics: DebateTopic[]; units: Unit[]; nowDeckId: string | null; beneath: boolean; viFirst?: boolean; onOpen: (o: Open) => void }) {
   const terms = [...new Set(topics.map((t) => t.term))];
   const openDebate = (t: DebateTopic) => {
     for (const u of units) {
@@ -234,13 +236,15 @@ function DebateList({
     <div className="rounded-hec-md border-2 border-sky-400 bg-sky-50 p-4 dark:bg-sky-950/30">
       <h3 className="flex items-center gap-2 font-display text-xl font-semibold text-hec-ink">
         <Mic className="h-6 w-6 text-sky-700 dark:text-sky-300" aria-hidden="true" />
-        {readingLine("Debate topics, lesson by lesson", "Chủ đề tranh biện từng buổi", beneath)}
+        {readingLine("Debate topics, lesson by lesson", "Chủ đề tranh biện từng buổi", beneath, undefined, viFirst)}
       </h3>
       <p className="mt-1 text-hec-small text-hec-ink-soft">
         {readingLine(
           "Think about both sides before class: one reason and one example for each side.",
           "Hãy nghĩ trước cả hai phía: mỗi phía một lý do và một ví dụ.",
           beneath,
+          undefined,
+          viFirst,
         )}
       </p>
       <div className="mt-3 space-y-3">
@@ -282,7 +286,7 @@ function DebateList({
 }
 
 /** The student copy of a deck, slide by slide (or a practice sheet), in a full-screen dialog. */
-function Viewer({ open, onClose, onOpen, beneath }: { open: Open | null; onClose: () => void; onOpen: (o: Open) => void; beneath: boolean }) {
+function Viewer({ open, onClose, onOpen, beneath, viFirst = false }: { open: Open | null; onClose: () => void; onOpen: (o: Open) => void; beneath: boolean; viFirst?: boolean }) {
   const deck = useMemo(() => (open?.kind === "deck" ? studentDeck(open.deck) : null), [open]);
   const unit = useMemo(() => (open ? studentUnit(open.unit) : undefined), [open]);
   const slides = useMemo(
@@ -309,7 +313,7 @@ function Viewer({ open, onClose, onOpen, beneath }: { open: Open | null; onClose
           <>
             <div className="pr-8">
               <DialogTitle className="text-xl">Lesson {deck.lesson}: {deck.title}</DialogTitle>
-              <DialogDescription>{unitLabel(open.unit)} · {readingLine("Student copy", "Bản dành cho học sinh", beneath)}</DialogDescription>
+              <DialogDescription>{unitLabel(open.unit)} · {readingLine("Student copy", "Bản dành cho học sinh", beneath, undefined, viFirst)}</DialogDescription>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto rounded-hec-md border border-hec-line bg-hec-raised p-4 sm:p-8">
               <SlideContext.Provider value={{ unit, deck, audience: "student" }}>
@@ -335,7 +339,7 @@ function Viewer({ open, onClose, onOpen, beneath }: { open: Open | null; onClose
           <>
             <div className="pr-8">
               <DialogTitle className="text-xl">{open.ws.title}</DialogTitle>
-              <DialogDescription>{unitLabel(open.unit)} · {readingLine("Practice sheet", "Phiếu luyện tập", beneath)}</DialogDescription>
+              <DialogDescription>{unitLabel(open.unit)} · {readingLine("Practice sheet", "Phiếu luyện tập", beneath, undefined, viFirst)}</DialogDescription>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto rounded-hec-md border border-hec-line bg-white p-4 sm:p-8">
               <WorksheetView ws={studentWorksheet(open.ws)} answers={false} />

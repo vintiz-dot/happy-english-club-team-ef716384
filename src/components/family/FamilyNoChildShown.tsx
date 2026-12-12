@@ -132,9 +132,9 @@ export function FamilyNoChildShown({ page }: { page: NoChildPage }) {
       <PageHeader
         title={
           <span className="inline-block">
-            <span>{title.en}</span>
-            <span lang="vi" className="block font-sans text-hec-small font-normal text-hec-ink-soft">
-              {title.vi}
+            <span lang="vi">{title.vi}</span>
+            <span className="block font-sans text-hec-small font-normal text-hec-ink-soft">
+              {title.en}
             </span>
           </span>
         }

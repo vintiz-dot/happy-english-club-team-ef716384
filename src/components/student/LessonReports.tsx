@@ -103,9 +103,27 @@ async function fetchReportFile(kind: "photo" | "work", id: string, studentId: st
   return await res.blob();
 }
 
-/** English, with the Vietnamese under it. */
-function Bi({ text, className, viClassName }: { text: Bilingual | null; className?: string; viClassName?: string }) {
+/** Bilingual text: Vietnamese first when `viFirst` is true (family viewers), otherwise English first. */
+function Bi({
+  text,
+  className,
+  viClassName,
+  viFirst = false,
+}: {
+  text: Bilingual | null;
+  className?: string;
+  viClassName?: string;
+  viFirst?: boolean;
+}) {
   if (!text) return null;
+  if (viFirst && text.vi) {
+    return (
+      <span className="block min-w-0">
+        <span lang="vi" className={cn("block break-words", className)}>{text.vi}</span>
+        <span className={cn("block break-words text-hec-ink-soft", viClassName ?? "text-hec-small")}>{text.en}</span>
+      </span>
+    );
+  }
   return (
     <span className="block min-w-0">
       <span className={cn("block break-words", className)}>{text.en}</span>
@@ -114,13 +132,22 @@ function Bi({ text, className, viClassName }: { text: Bilingual | null; classNam
   );
 }
 
-function SectionTitle({ icon: Icon, en, vi }: { icon: typeof BookOpen; en: string; vi: string }) {
+function SectionTitle({ icon: Icon, en, vi, viFirst = false }: { icon: typeof BookOpen; en: string; vi: string; viFirst?: boolean }) {
   return (
     <h3 className="flex items-start gap-2">
       <Icon className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
       <span className="min-w-0">
-        <span className={cn(LABEL, "block")}>{en}</span>
-        <span lang="vi" className="block text-hec-caption text-hec-ink-faint">{vi}</span>
+        {viFirst ? (
+          <>
+            <span lang="vi" className="block text-hec-small font-medium text-hec-ink">{vi}</span>
+            <span className={cn(LABEL, "block")}>{en}</span>
+          </>
+        ) : (
+          <>
+            <span className={cn(LABEL, "block")}>{en}</span>
+            <span lang="vi" className="block text-hec-caption text-hec-ink-faint">{vi}</span>
+          </>
+        )}
       </span>
     </h3>
   );
@@ -178,24 +205,46 @@ function ReportPicture({ kind, id, studentId, alt, ratio, onOpenBig }: {
   );
 }
 
-function MetChip({ met }: { met: LessonReportView["objectives"][number]["met"] }) {
+function MetChip({ met, viFirst = false }: { met: LessonReportView["objectives"][number]["met"]; viFirst?: boolean }) {
   const chip = metChip(met);
   const tone = chip.tone === "good" ? "success" : chip.tone === "partly" ? "brass" : "neutral";
   return (
     <StatusBadge tone={tone} className="shrink-0">
-      {chip.label.en}{chip.label.vi ? <> · <span lang="vi">{chip.label.vi}</span></> : null}
+      {viFirst && chip.label.vi ? (
+        <>
+          <span lang="vi">{chip.label.vi}</span> · {chip.label.en}
+        </>
+      ) : (
+        <>
+          {chip.label.en}{chip.label.vi ? <> · <span lang="vi">{chip.label.vi}</span></> : null}
+        </>
+      )}
     </StatusBadge>
   );
 }
 
-/** The attendance chip: icon and word, English with the Vietnamese, for every band. Absent is the one red. */
-function AttendanceChip({ attendance }: { attendance: NonNullable<NonNullable<LessonReportView["child"]>["attendance"]> }) {
+/** The attendance chip: icon and word, Vietnamese first for family viewers, English first for child. */
+function AttendanceChip({
+  attendance,
+  viFirst = false,
+}: {
+  attendance: NonNullable<NonNullable<LessonReportView["child"]>["attendance"]>;
+  viFirst?: boolean;
+}) {
   const label = attendanceLabel(attendance);
   const tone = attendance === "Present" ? "success" : attendance === "Late" ? "warn" : attendance === "Absent" ? "danger" : "neutral";
   const icon = attendance === "Present" ? CircleCheck : attendance === "Late" ? Clock : attendance === "Absent" ? CircleAlert : CircleDot;
   return (
     <StatusBadge tone={tone} icon={icon}>
-      {label.en}{label.vi ? <> · <span lang="vi">{label.vi}</span></> : null}
+      {viFirst && label.vi ? (
+        <>
+          <span lang="vi">{label.vi}</span> · {label.en}
+        </>
+      ) : (
+        <>
+          {label.en}{label.vi ? <> · <span lang="vi">{label.vi}</span></> : null}
+        </>
+      )}
     </StatusBadge>
   );
 }
@@ -209,7 +258,7 @@ function AttendanceChip({ attendance }: { attendance: NonNullable<NonNullable<Le
  *  - signed in as nobody: the button goes to sign-in, worded "Sign in as your child to do the quiz";
  *  - signed in as a child or family: the homework, as before (the homework page itself refuses another family's).
  */
-function ReviewQuizLink({ homeworkId }: { homeworkId: string }) {
+function ReviewQuizLink({ homeworkId, viFirst = false }: { homeworkId: string; viFirst?: boolean }) {
   const linkToken = useContext(ParentLinkToken);
   const linkSignIn = useContext(LinkSignIn);
   const { user, role, loading } = useAuth();
@@ -218,11 +267,21 @@ function ReviewQuizLink({ homeworkId }: { homeworkId: string }) {
   if (target === "staff") {
     return (
       <p className="text-hec-small text-hec-ink-soft">
-        <span className="block">Review quiz: the child does it in their own account. You are signed in as staff on this device, so it does not open here.</span>
-        <span lang="vi" className="block text-hec-caption">Bài ôn tập: học sinh làm trong tài khoản của con. Thiết bị này đang đăng nhập bằng tài khoản giáo viên nên không mở được ở đây.</span>
+        {viFirst ? (
+          <>
+            <span lang="vi" className="block">Bài ôn tập: học sinh làm trong tài khoản của con. Thiết bị này đang đăng nhập bằng tài khoản giáo viên nên không mở được ở đây.</span>
+            <span className="block text-hec-caption">Review quiz: the child does it in their own account. You are signed in as staff on this device, so it does not open here.</span>
+          </>
+        ) : (
+          <>
+            <span className="block">Review quiz: the child does it in their own account. You are signed in as staff on this device, so it does not open here.</span>
+            <span lang="vi" className="block text-hec-caption">Bài ôn tập: học sinh làm trong tài khoản của con. Thiết bị này đang đăng nhập bằng tài khoản giáo viên nên không mở được ở đây.</span>
+          </>
+        )}
       </p>
     );
   }
+  const label = viFirst ? <span><span lang="vi">Bài ôn tập</span> · Review quiz</span> : <span>Review quiz · <span lang="vi">Bài ôn tập</span></span>;
   if (target === "signin" && linkSignIn) {
     // The few-tap sign-up: the phone is signed in to the child's account and lands on this quiz.
     return (
@@ -233,12 +292,21 @@ function ReviewQuizLink({ homeworkId }: { homeworkId: string }) {
           className={cn(BUTTON_SECONDARY, "gap-2")}
         >
           <Lightbulb className="h-4 w-4" aria-hidden="true" />
-          <span>Review quiz · <span lang="vi">Bài ôn tập</span></span>
+          {label}
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </button>
         <p className="text-hec-caption text-hec-ink-soft">
-          <span className="block">The quiz opens in your child's HEC app. One tap signs this phone in.</span>
-          <span lang="vi" className="block">Bài ôn tập mở trong ứng dụng HEC của con. Một chạm để đăng nhập trên điện thoại này.</span>
+          {viFirst ? (
+            <>
+              <span lang="vi" className="block">Bài ôn tập mở trong ứng dụng HEC của con. Một chạm để đăng nhập trên điện thoại này.</span>
+              <span className="block">The quiz opens in your child's HEC app. One tap signs this phone in.</span>
+            </>
+          ) : (
+            <>
+              <span className="block">The quiz opens in your child's HEC app. One tap signs this phone in.</span>
+              <span lang="vi" className="block">Bài ôn tập mở trong ứng dụng HEC của con. Một chạm để đăng nhập trên điện thoại này.</span>
+            </>
+          )}
         </p>
       </div>
     );
@@ -248,12 +316,21 @@ function ReviewQuizLink({ homeworkId }: { homeworkId: string }) {
       <div className="space-y-2">
         <Link to="/auth" className={cn(BUTTON_SECONDARY, "gap-2")}>
           <Lightbulb className="h-4 w-4" aria-hidden="true" />
-          <span>Review quiz · <span lang="vi">Bài ôn tập</span></span>
+          {label}
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
         <p className="text-hec-caption text-hec-ink-soft">
-          <span className="block">Sign in with your child's account to do the quiz.</span>
-          <span lang="vi" className="block">Đăng nhập bằng tài khoản của con để làm bài.</span>
+          {viFirst ? (
+            <>
+              <span lang="vi" className="block">Đăng nhập bằng tài khoản của con để làm bài.</span>
+              <span className="block">Sign in with your child's account to do the quiz.</span>
+            </>
+          ) : (
+            <>
+              <span className="block">Sign in with your child's account to do the quiz.</span>
+              <span lang="vi" className="block">Đăng nhập bằng tài khoản của con để làm bài.</span>
+            </>
+          )}
         </p>
       </div>
     );
@@ -261,7 +338,7 @@ function ReviewQuizLink({ homeworkId }: { homeworkId: string }) {
   return (
     <Link to={`/student/assignments?homework=${encodeURIComponent(homeworkId)}`} className={cn(BUTTON_SECONDARY, "gap-2")}>
       <Lightbulb className="h-4 w-4" aria-hidden="true" />
-      <span>Review quiz · <span lang="vi">Bài ôn tập</span></span>
+      {label}
       <ArrowRight className="h-4 w-4" aria-hidden="true" />
     </Link>
   );
@@ -273,8 +350,9 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience, c
 }) {
   const linkToken = useContext(ParentLinkToken);
   const c = v.child;
-  // STU-PAGES-R2 (ruling 5): the child's own page speaks to the child; the family's page keeps its words exactly.
+  // STU-PAGES-R2 (ruling 5): the child's own page speaks to the child; the family's page keeps its words and puts Vietnamese first.
   const kid = audience === "child";
+  const viFirst = audience === "family";
   const childToday = kid ? P["rep.child.today"] : { en: "Your child today", vi: "Con hôm nay" };
   const tipsTitle = kid ? P["rep.child.tryAtHome"] : { en: "Tips for home", vi: "Gợi ý ở nhà" };
   // STU-PAGES-R3 (m14): the questions are written for a parent to ask, so the child's page says who asks them.
@@ -298,10 +376,10 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience, c
             <span className="block text-hec-caption font-medium tabular-nums text-hec-ink-soft">
               <time dateTime={v.date}>{when}</time>{v.startTime ? ` · ${v.startTime}` : ""} · {v.className}
             </span>
-            <Bi text={v.title} className="font-display text-hec-h2 font-medium text-hec-ink" />
+            <Bi text={v.title} viFirst={viFirst} className="font-display text-hec-h2 font-medium text-hec-ink" />
             {c?.attendance || clips.length > 0 ? (
               <span className="flex flex-wrap items-center gap-2">
-                {c?.attendance ? <AttendanceChip attendance={c.attendance} /> : null}
+                {c?.attendance ? <AttendanceChip attendance={c.attendance} viFirst={viFirst} /> : null}
                 {clips.length > 0 ? (
                   <StatusBadge tone="neutral" icon={Video}>
                     {clips.length === 1 ? "1 video" : `${clips.length} videos`}
@@ -312,6 +390,7 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience, c
             {v.summary && (
               <Bi
                 text={v.summary}
+                viFirst={viFirst}
                 className={cn("text-hec-body text-hec-ink", !open && "line-clamp-2")}
                 viClassName={cn("text-hec-small", !open && "line-clamp-2")}
               />
@@ -325,12 +404,12 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience, c
         <div id={bodyId} className="mt-6 space-y-8">
           {v.objectives.length > 0 && (
             <section className="space-y-3">
-              <SectionTitle icon={Target} en="Today's goals" vi="Mục tiêu hôm nay" />
+              <SectionTitle icon={Target} en="Today's goals" vi="Mục tiêu hôm nay" viFirst={viFirst} />
               <ul className="divide-y divide-hec-line">
                 {v.objectives.map((o, i) => (
                   <li key={i} className="flex items-start justify-between gap-3 py-2">
-                    <Bi text={o.text} className="text-hec-small text-hec-ink" viClassName="text-hec-caption" />
-                    <MetChip met={o.met} />
+                    <Bi text={o.text} viFirst={viFirst} className="text-hec-small text-hec-ink" viClassName="text-hec-caption" />
+                    <MetChip met={o.met} viFirst={viFirst} />
                   </li>
                 ))}
               </ul>
@@ -339,13 +418,13 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience, c
 
           {hasLearned(v) && (
             <section className="space-y-4">
-              <SectionTitle icon={BookOpen} en="What we learned" vi="Chúng con đã học" />
+              <SectionTitle icon={BookOpen} en="What we learned" vi="Chúng con đã học" viFirst={viFirst} />
               {v.taught.length > 0 && (
                 <ul className="space-y-2">
                   {v.taught.map((t, i) => (
                     <li key={i} className="text-hec-small text-hec-ink">
                       <span className="font-medium">{t.topic}</span>
-                      {t.detail && <Bi text={t.detail} className="text-hec-small text-hec-ink-soft" viClassName="text-hec-caption" />}
+                      {t.detail && <Bi text={t.detail} viFirst={viFirst} className="text-hec-small text-hec-ink-soft" viClassName="text-hec-caption" />}
                     </li>
                   ))}
                 </ul>
@@ -354,8 +433,17 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience, c
                 <ul className="flex flex-wrap gap-2">
                   {v.words.map((w, i) => (
                     <li key={i} className="rounded-hec-md border border-hec-line bg-hec-sunken px-3 py-1.5" title={w.example ?? undefined}>
-                      <span className="block text-hec-small font-medium text-hec-ink">{w.en}</span>
-                      {w.vi && <span lang="vi" className="block text-hec-caption text-hec-ink-soft">{w.vi}</span>}
+                      {viFirst && w.vi ? (
+                        <>
+                          <span lang="vi" className="block text-hec-small font-medium text-hec-ink">{w.vi}</span>
+                          <span className="block text-hec-caption text-hec-ink-soft">{w.en}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="block text-hec-small font-medium text-hec-ink">{w.en}</span>
+                          {w.vi && <span lang="vi" className="block text-hec-caption text-hec-ink-soft">{w.vi}</span>}
+                        </>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -375,7 +463,7 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience, c
                   {v.activities.map((a, i) => (
                     <li key={i} className="text-hec-small text-hec-ink">
                       <span className="font-medium">{a.name}</span>
-                      {a.description && <Bi text={a.description} className="text-hec-small text-hec-ink-soft" viClassName="text-hec-caption" />}
+                      {a.description && <Bi text={a.description} viFirst={viFirst} className="text-hec-small text-hec-ink-soft" viClassName="text-hec-caption" />}
                     </li>
                   ))}
                 </ul>
@@ -385,7 +473,7 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience, c
 
           {v.photos.length > 0 && (
             <section className="space-y-3">
-              <SectionTitle icon={Camera} en="Photos from class" vi="Hình ảnh buổi học" />
+              <SectionTitle icon={Camera} en="Photos from class" vi="Hình ảnh buổi học" viFirst={viFirst} />
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {v.photos.map((p) => (
                   <li key={p.id} className="min-w-0 space-y-1">
@@ -394,7 +482,7 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience, c
                       alt={p.caption?.en ?? "Class photo"}
                       onOpenBig={(url) => onOpenBig(url, p.caption?.en ?? "Class photo")}
                     />
-                    {p.caption && <Bi text={p.caption} className="text-hec-caption text-hec-ink" viClassName="text-hec-caption" />}
+                    {p.caption && <Bi text={p.caption} viFirst={viFirst} className="text-hec-caption text-hec-ink" viClassName="text-hec-caption" />}
                   </li>
                 ))}
               </ul>
@@ -403,20 +491,28 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience, c
 
           {clips.length > 0 && (
             <section className="space-y-3">
-              <SectionTitle icon={Video} en="Moments from class" vi="Khoảnh khắc trong lớp" />
-              <ReportClips clips={clips} studentId={studentId} linkToken={linkToken} />
+              <SectionTitle icon={Video} en="Moments from class" vi="Khoảnh khắc trong lớp" viFirst={viFirst} />
+              <ReportClips clips={clips} studentId={studentId} linkToken={linkToken} viFirst={viFirst} />
             </section>
           )}
 
           {c && (
             <Surface tone="sunken" padding="md" className="space-y-4">
-              <SectionTitle icon={Star} en={childToday.en} vi={childToday.vi} />
+              <SectionTitle icon={Star} en={childToday.en} vi={childToday.vi} viFirst={viFirst} />
               {c.points !== null && c.points !== 0 && (
                 <StatusBadge tone="brass" icon={Star} className="tabular-nums">
-                  {c.points > 0 ? `+${c.points}` : c.points} points · <span lang="vi">điểm</span>
+                  {viFirst ? (
+                    <>
+                      {c.points > 0 ? `+${c.points}` : c.points} <span lang="vi">điểm</span> · points
+                    </>
+                  ) : (
+                    <>
+                      {c.points > 0 ? `+${c.points}` : c.points} points · <span lang="vi">điểm</span>
+                    </>
+                  )}
                 </StatusBadge>
               )}
-              {c.highlight && <Bi text={c.highlight} className="text-hec-body text-hec-ink" />}
+              {c.highlight && <Bi text={c.highlight} viFirst={viFirst} className="text-hec-body text-hec-ink" />}
               {c.workIds.length > 0 && (
                 <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                   {c.workIds.map((id) => (
@@ -431,14 +527,34 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience, c
               )}
               {c.teacherComment && (
                 <div className="border-l-2 border-hec-brass pl-3">
-                  <p className={LABEL}>From the teacher · <span lang="vi" className="normal-case">Lời cô/thầy</span></p>
-                  <Bi text={c.teacherComment} className="text-hec-body text-hec-ink" />
+                  <p className={LABEL}>
+                    {viFirst ? (
+                      <>
+                        <span lang="vi" className="normal-case">Lời cô/thầy</span> · From the teacher
+                      </>
+                    ) : (
+                      <>
+                        From the teacher · <span lang="vi" className="normal-case">Lời cô/thầy</span>
+                      </>
+                    )}
+                  </p>
+                  <Bi text={c.teacherComment} viFirst={viFirst} className="text-hec-body text-hec-ink" />
                 </div>
               )}
               {c.focusNext && (
                 <div>
-                  <p className={LABEL}>Next focus · <span lang="vi" className="normal-case">Cần chú ý</span></p>
-                  <Bi text={c.focusNext} className="text-hec-small text-hec-ink" />
+                  <p className={LABEL}>
+                    {viFirst ? (
+                      <>
+                        <span lang="vi" className="normal-case">Cần chú ý</span> · Next focus
+                      </>
+                    ) : (
+                      <>
+                        Next focus · <span lang="vi" className="normal-case">Cần chú ý</span>
+                      </>
+                    )}
+                  </p>
+                  <Bi text={c.focusNext} viFirst={viFirst} className="text-hec-small text-hec-ink" />
                 </div>
               )}
             </Surface>
@@ -446,29 +562,29 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience, c
 
           {v.classFocus.length > 0 && (
             <section className="space-y-3">
-              <SectionTitle icon={Sparkles} en="What the class is working on" vi="Cả lớp đang luyện" />
+              <SectionTitle icon={Sparkles} en="What the class is working on" vi="Cả lớp đang luyện" viFirst={viFirst} />
               <ul className="list-disc space-y-1 pl-5">
-                {v.classFocus.map((f, i) => <li key={i}><Bi text={f} className="text-hec-small text-hec-ink" viClassName="text-hec-caption" /></li>)}
+                {v.classFocus.map((f, i) => <li key={i}><Bi text={f} viFirst={viFirst} className="text-hec-small text-hec-ink" viClassName="text-hec-caption" /></li>)}
               </ul>
             </section>
           )}
 
           {v.tips.length > 0 && (
             <section className="space-y-3">
-              <SectionTitle icon={Home} en={tipsTitle.en} vi={tipsTitle.vi} />
+              <SectionTitle icon={Home} en={tipsTitle.en} vi={tipsTitle.vi} viFirst={viFirst} />
               <ul className="list-disc space-y-1 pl-5">
-                {v.tips.map((t, i) => <li key={i}><Bi text={t} className="text-hec-small text-hec-ink" viClassName="text-hec-caption" /></li>)}
+                {v.tips.map((t, i) => <li key={i}><Bi text={t} viFirst={viFirst} className="text-hec-small text-hec-ink" viClassName="text-hec-caption" /></li>)}
               </ul>
             </section>
           )}
 
           {v.askYourChild.length > 0 && (
             <section className="space-y-3">
-              <SectionTitle icon={HelpCircle} en={askTitle.en} vi={askTitle.vi} />
+              <SectionTitle icon={HelpCircle} en={askTitle.en} vi={askTitle.vi} viFirst={viFirst} />
               <ul className="space-y-2">
                 {v.askYourChild.map((t, i) => (
                   <li key={i} className="border-l-2 border-hec-line pl-3">
-                    <Bi text={t} className="text-hec-small font-medium text-hec-ink" viClassName="text-hec-caption" />
+                    <Bi text={t} viFirst={viFirst} className="text-hec-small font-medium text-hec-ink" viClassName="text-hec-caption" />
                   </li>
                 ))}
               </ul>
@@ -477,7 +593,7 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience, c
 
           {(v.homework.length > 0 || v.reviewHomeworkId) && (
             <section className="space-y-3">
-              <SectionTitle icon={NotebookPen} en="Homework" vi="Bài tập về nhà" />
+              <SectionTitle icon={NotebookPen} en="Homework" vi="Bài tập về nhà" viFirst={viFirst} />
               {v.homework.length > 0 && (
                 <ul className="space-y-1">
                   {v.homework.map((h, i) => (
@@ -487,14 +603,14 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience, c
                   ))}
                 </ul>
               )}
-              {v.reviewHomeworkId && <ReviewQuizLink homeworkId={v.reviewHomeworkId} />}
+              {v.reviewHomeworkId && <ReviewQuizLink homeworkId={v.reviewHomeworkId} viFirst={viFirst} />}
             </section>
           )}
 
           {v.nextLesson && (
             <section className="space-y-3">
-              <SectionTitle icon={ArrowRight} en="Next lesson" vi="Buổi học tới" />
-              <Bi text={v.nextLesson} className="text-hec-small text-hec-ink" viClassName="text-hec-caption" />
+              <SectionTitle icon={ArrowRight} en="Next lesson" vi="Buổi học tới" viFirst={viFirst} />
+              <Bi text={v.nextLesson} viFirst={viFirst} className="text-hec-small text-hec-ink" viClassName="text-hec-caption" />
             </section>
           )}
         </div>
@@ -573,10 +689,11 @@ export function LessonReports({ studentId, audience = "family", parentLinkToken,
   const reportIds = useMemo(() => reports.map((v) => v.reportId), [reports]);
   const clips = useReportClips(parentLinkToken ? undefined : studentId, reportIds, parentLinkToken ?? null);
 
+  const viFirst = audience === "family";
   if (!studentId) {
     // Before the saved choice of child has been read, wait; after it, ask for a child.
     return isHydrated
-      ? <EmptyState kind="none" title={<LkText k="lk.reports.pickChild" always />} />
+      ? <EmptyState kind="none" title={<LkText k="lk.reports.pickChild" always viFirst={viFirst} />} />
       : <ReportsSkeleton label={en("lk.loading")} />;
   }
   if (q.isLoading) return <ReportsSkeleton label={en("lk.loading")} />;
@@ -585,8 +702,8 @@ export function LessonReports({ studentId, audience = "family", parentLinkToken,
       // C11 STU (R14 2.4): Try again in both languages, like the title and body above it (PageError)
       <PageError
         always
-        title={<BiText k="reports.error" always />}
-        body={<LkText k="lk.loadFailedBody" always />}
+        title={<BiText k="reports.error" always viFirst={viFirst} />}
+        body={<LkText k="lk.loadFailedBody" always viFirst={viFirst} />}
         onRetry={() => { void q.refetch(); }}
         retrying={q.isFetching}
       />
@@ -596,8 +713,8 @@ export function LessonReports({ studentId, audience = "family", parentLinkToken,
     return (
       <EmptyState
         kind="none"
-        title={<BiText k="reports.empty" always />}
-        body={<BiText k="reports.emptyHelp" always />}
+        title={<BiText k="reports.empty" always viFirst={viFirst} />}
+        body={<BiText k="reports.emptyHelp" always viFirst={viFirst} />}
       />
     );
   }
@@ -621,7 +738,7 @@ export function LessonReports({ studentId, audience = "family", parentLinkToken,
       {q.hasNextPage && (
         <div className="flex justify-center border-t border-hec-line pt-6">
           <button type="button" className={BUTTON_SECONDARY} disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
-            {q.isFetchingNextPage ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-label={en("lk.loading")} /> : <BiText k="reports.older" always />}
+            {q.isFetchingNextPage ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-label={en("lk.loading")} /> : <BiText k="reports.older" always viFirst={viFirst} />}
           </button>
         </div>
       )}

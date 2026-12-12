@@ -1147,7 +1147,7 @@ check("Tuition keeps the month and its year together in a title and sets its Vie
   }
   assert.ok(tuition.includes('const TITLE_VI = "font-sans text-hec-small";'));
   const bi = read("src/components/family/tuition/TuitionCopy.tsx");
-  assert.ok(bi.includes('className={cn("block text-hec-small font-normal text-hec-ink-soft", viClassName)}'));
+  assert.ok(bi.includes("const secondaryClass = enClassName ?? viClassName;") && bi.includes('className={cn("block text-hec-small font-normal text-hec-ink-soft", secondaryClass)}'));
 });
 
 check("the home's Homework row names and selects its child; the reports' code is fetched on demand (R13 section 5)", () => {
@@ -1254,11 +1254,11 @@ async function renderJournal() {
   }
 }
 const journalHtml = await renderJournal();
-/** the visible words left once every English line with its Vietnamese beneath is taken out, and every tag */
+/** the visible words left once every Vietnamese line with its English beneath is taken out, and every tag */
 const unpaired = (html) =>
   html
     .replace(/<svg[\s\S]*?<\/svg>/g, "")
-    .replace(/<span>[^<]+<\/span><span lang="vi"[^>]*>[^<]+<\/span>/g, "")
+    .replace(/<span lang="vi"[^>]*>[^<]+<\/span><span[^>]*>[^<]+<\/span>/g, "")
     .replace(/<[^>]+>/g, " ")
     .replace(/&#x27;|&amp;|&quot;/g, " ")
     .replace(/\s+/g, " ")
@@ -1273,27 +1273,27 @@ check("a family login's journal is ONE list, the notes about the child shown, an
   assert.ok(!html.includes('role="tablist"') && !html.includes("<button"), "no tabs and no write");
   assert.ok(!html.includes("EDITOR"));
   for (const word of ["Personal", "Collaborate", "Class Journals", "Notes your child keeps", "About Me"]) assert.ok(!html.includes(word), word);
-  // what the page shows, said, in both languages; the title names the child
-  assert.ok(html.includes("<span>Khôi&#x27;s journal</span><span lang=\"vi\""));
-  assert.ok(html.includes("<span>What the teachers write about Khôi.</span><span lang=\"vi\""));
+  // what the page shows, said, in both languages (Vietnamese first); the title names the child
+  assert.ok(html.includes('<span lang="vi">Nhật ký của Khôi</span><span class="block text-hec-small font-normal text-hec-ink-soft font-sans">Khôi&#x27;s journal</span>'));
+  assert.ok(html.includes('<span lang="vi">Những gì thầy cô viết về Khôi.</span><span class="block text-hec-small font-normal text-hec-ink-soft">What the teachers write about Khôi.</span>'));
   // the parent's empty state: what is not shown (never "none exists"), and where the teachers' word on each lesson is
-  assert.ok(html.includes("<span>No notes to show about Khôi yet</span>"));
+  assert.ok(html.includes('<span lang="vi">Chưa có ghi chép nào về Khôi để hiển thị</span><span class="block text-hec-small font-normal text-hec-ink-soft font-sans">No notes to show about Khôi yet</span>'));
   assert.ok(html.includes('href="/student/lesson-reports?student=kid-khoi"'), "the class reports of THIS child");
-  // every visible line is English with its Vietnamese beneath: nothing left once the pairs are taken out
+  // every visible line is Vietnamese with its English beneath: nothing left once the pairs are taken out
   assert.equal(unpaired(html), "");
 });
 
 check("each child's journal page is that child's: another child, another list, another name (R14 Major 1)", () => {
   const html = journalHtml.familyOther;
   assert.ok(html.includes('data-list="student" data-student="kid-chau" data-parent="1"'));
-  assert.ok(html.includes("<span>Châu&#x27;s journal</span>") && html.includes("<span>No notes to show about Châu yet</span>"));
+  assert.ok(html.includes('<span lang="vi">Nhật ký của Châu</span><span') && html.includes('<span lang="vi">Chưa có ghi chép nào về Châu để hiển thị</span><span'));
   assert.ok(!html.includes("Khôi") && !html.includes("kid-khoi"));
   assert.ok(html.includes('href="/student/lesson-reports?student=kid-chau"'));
   assert.equal(unpaired(html), "");
   // the list has not named him yet: the menu's name and "your child", never an empty name
   const bare = journalHtml.familyNoName;
-  assert.ok(bare.includes("<span>Journal</span>") && bare.includes("<span>What the teachers write about your child.</span>"));
-  assert.ok(bare.includes("<span>No notes to show about your child yet</span>") && !bare.includes("{name}"));
+  assert.ok(bare.includes('<span lang="vi">Nhật ký</span><span') && bare.includes('<span lang="vi">Những gì thầy cô viết về con.</span><span'));
+  assert.ok(bare.includes('<span lang="vi">Chưa có ghi chép nào về con để hiển thị</span><span') && !bare.includes("{name}"));
   assert.equal(unpaired(bare), "");
 });
 

@@ -29,6 +29,15 @@ const db = supabase as any;
 function Lead({ audience, name }: { audience: "child" | "family"; name: string }) {
   const lead = jw(audience === "child" ? "lead.child" : "lead.family", { name });
   const draft = jw("viDraft");
+  if (audience === "family") {
+    return (
+      <>
+        <span lang="vi" className="block">{lead.vi}</span>
+        <span className="block text-hec-small">{lead.en}</span>
+        <span className="mt-2 block text-hec-caption text-hec-ink-faint"><span lang="vi">{draft.vi}</span> · {draft.en}</span>
+      </>
+    );
+  }
   return (
     <>
       <span className="block">{lead.en}</span>
@@ -115,7 +124,7 @@ export default function MyJourney() {
         ) : null}
         <ChildHeading
           lead={<FamilyBi k="journey.lead" inline viClassName="text-hec-caption" />}
-          title={shownName ? <>{t.en}<span lang="vi" className="block text-hec-body font-normal text-hec-ink-soft">{t.vi}</span></> : <FamilyBi k="journey.lead" viClassName="font-sans" />}
+          title={shownName ? <><span lang="vi">{t.vi}</span><span className="block text-hec-body font-normal text-hec-ink-soft">{t.en}</span></> : <FamilyBi k="journey.lead" viClassName="font-sans" />}
           description={shownName ? <Lead audience="family" name={name} /> : undefined}
           announce=""
         />

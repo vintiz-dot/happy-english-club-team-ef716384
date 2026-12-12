@@ -15,10 +15,11 @@ import { fill, studentCopy, type StudentCopyKey } from "@/lib/copy/student";
 type Vars = Record<string, string | number>;
 
 export function useCopy() {
-  const { viBeneath } = useAgeBand();
+  const { viBeneath, viFirst } = useAgeBand();
   return {
     en: (key: StudentCopyKey, vars?: Vars) => fill(studentCopy[key].en, vars),
     vi: (key: StudentCopyKey, vars?: Vars) => fill(studentCopy[key].vi, vars),
     beneath: viBeneath,
+    viFirst: viFirst ?? false,
   };
 }

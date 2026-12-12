@@ -37,6 +37,7 @@ export default function ProfileSwitcher() {
   const { user, role } = useAuth();
   // In the shell of every area (Layout): the system only where the route is listed.
   const ivory = useIvory();
+  const isFamily = role === "family";
   // C9 (R12-FAMILY Minor 1): the child Homework and the Schedule draw, by the same rule they use (the shell's cached
   // roster, nothing new fetched). While they draw none, they say a failed list themselves, with their own Try again.
   const { studentId: pageChild } = useRememberedChildShown();
@@ -121,16 +122,31 @@ export default function ProfileSwitcher() {
         className={ivory ? "flex h-auto min-h-hec-target max-w-full items-center gap-2 whitespace-normal py-2" : "flex items-center gap-2"}
       >
         <RotateCw aria-hidden="true" className={cn(ivory ? "h-4 w-4 shrink-0 text-hec-ink-soft" : "h-4 w-4", retrying && "motion-safe:animate-spin")} />
-        {/* C11 FAM (R14-FAMILY Minor 6): "Try again" never splits ("Try / again" at 1280); the English line holds at lg. */}
+        {/* C11 FAM (R14-FAMILY Minor 6): keep the short primary label together cleanly across breakpoints. */}
         <span className={cn(ivory && "whitespace-normal break-words text-left")}>
-          <span className={cn(ivory && "lg:whitespace-nowrap")}>
-            {familyCopy["switcher.failed"].en} · <span className="whitespace-nowrap">{retryWord.en}</span>
-          </span>
-          {ivory ? (
-            <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">
-              {familyCopy["switcher.failed"].vi} · <span className="whitespace-nowrap">{retryWord.vi}</span>
-            </span>
-          ) : null}
+          {isFamily ? (
+            <>
+              <span lang="vi" className={cn(ivory && "lg:whitespace-nowrap")}>
+                {familyCopy["switcher.failed"].vi} · <span className="whitespace-nowrap">{retryWord.vi}</span>
+              </span>
+              {ivory ? (
+                <span className="block text-hec-caption font-normal text-hec-ink-soft">
+                  {familyCopy["switcher.failed"].en} · <span className="whitespace-nowrap">{retryWord.en}</span>
+                </span>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <span className={cn(ivory && "lg:whitespace-nowrap")}>
+                {familyCopy["switcher.failed"].en} · <span className="whitespace-nowrap">{retryWord.en}</span>
+              </span>
+              {ivory ? (
+                <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">
+                  {familyCopy["switcher.failed"].vi} · <span className="whitespace-nowrap">{retryWord.vi}</span>
+                </span>
+              ) : null}
+            </>
+          )}
         </span>
       </Button>
     );
@@ -178,18 +194,30 @@ export default function ProfileSwitcher() {
           className={ivory ? "flex h-auto min-h-hec-target max-w-full items-center gap-2 whitespace-normal py-2" : "flex items-center gap-2"}
           aria-label={
             currentStudent
-              ? `${familyCopy["switcher.label"].en}: ${currentStudent.full_name}`
-              : `${familyCopy["home.chooseChild"].en} · ${familyCopy["home.chooseChild"].vi}`
+              ? isFamily
+                ? `${familyCopy["switcher.label"].vi} · ${familyCopy["switcher.label"].en}: ${currentStudent.full_name}`
+                : `${familyCopy["switcher.label"].en}: ${currentStudent.full_name}`
+              : isFamily
+                ? `${familyCopy["home.chooseChild"].vi} · ${familyCopy["home.chooseChild"].en}`
+                : `${familyCopy["home.chooseChild"].en} · ${familyCopy["home.chooseChild"].vi}`
           }
         >
           <User className={ivory ? "h-4 w-4 shrink-0" : "h-4 w-4"} />
           <span className={ivory ? "whitespace-normal break-words text-left" : undefined}>
-            {currentStudent?.full_name || (
-              <>
-                {familyCopy["home.chooseChild"].en}
-                {ivory ? <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{familyCopy["home.chooseChild"].vi}</span> : null}
-              </>
-            )}
+            {currentStudent?.full_name ||
+              (isFamily ? (
+                <>
+                  <span lang="vi">{familyCopy["home.chooseChild"].vi}</span>
+                  {ivory ? (
+                    <span className="block text-hec-caption font-normal text-hec-ink-soft">{familyCopy["home.chooseChild"].en}</span>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  {familyCopy["home.chooseChild"].en}
+                  {ivory ? <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{familyCopy["home.chooseChild"].vi}</span> : null}
+                </>
+              ))}
           </span>
           <ChevronDown className={ivory ? "h-4 w-4 shrink-0 text-hec-ink-soft" : "h-4 w-4 opacity-50"} />
         </Button>
@@ -197,8 +225,17 @@ export default function ProfileSwitcher() {
       <DropdownMenuContent align="end" className={ivory ? "w-72 max-w-[calc(100vw-2rem)]" : "w-56"}>
         {ivory && (
           <DropdownMenuLabel className="text-hec-caption font-medium text-hec-ink-soft">
-            {familyCopy["home.chooseChild"].en}
-            <span lang="vi" className="block font-normal text-hec-ink-faint">{familyCopy["home.chooseChild"].vi}</span>
+            {isFamily ? (
+              <>
+                <span lang="vi">{familyCopy["home.chooseChild"].vi}</span>
+                <span className="block font-normal text-hec-ink-faint">{familyCopy["home.chooseChild"].en}</span>
+              </>
+            ) : (
+              <>
+                {familyCopy["home.chooseChild"].en}
+                <span lang="vi" className="block font-normal text-hec-ink-faint">{familyCopy["home.chooseChild"].vi}</span>
+              </>
+            )}
           </DropdownMenuLabel>
         )}
         {students.map((student) => {
@@ -220,8 +257,17 @@ export default function ProfileSwitcher() {
                 {student.full_name}
                 {age ? (
                   <span className="block text-hec-caption tabular-nums text-hec-ink-faint">
-                    {age.en}
-                    <span lang="vi"> · {age.vi}</span>
+                    {isFamily ? (
+                      <>
+                        <span lang="vi">{age.vi}</span>
+                        <span> · {age.en}</span>
+                      </>
+                    ) : (
+                      <>
+                        {age.en}
+                        <span lang="vi"> · {age.vi}</span>
+                      </>
+                    )}
                   </span>
                 ) : null}
               </span>
@@ -229,8 +275,17 @@ export default function ProfileSwitcher() {
               {current && (
                 <span className={ivory ? "ml-auto flex shrink-0 items-center gap-1 text-hec-caption text-hec-ink-soft" : "ml-auto flex items-center gap-1 text-xs"}>
                   <Check className={ivory ? "h-4 w-4 text-hec-brass" : "h-4 w-4"} aria-hidden />
-                  <span>{familyCopy["switcher.viewing"].en}</span>
-                  <span lang="vi" className="text-hec-ink-faint">· {familyCopy["switcher.viewing"].vi}</span>
+                  {isFamily ? (
+                    <>
+                      <span lang="vi">{familyCopy["switcher.viewing"].vi}</span>
+                      <span className="text-hec-ink-faint">· {familyCopy["switcher.viewing"].en}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{familyCopy["switcher.viewing"].en}</span>
+                      <span lang="vi" className="text-hec-ink-faint">· {familyCopy["switcher.viewing"].vi}</span>
+                    </>
+                  )}
                 </span>
               )}
             </DropdownMenuItem>

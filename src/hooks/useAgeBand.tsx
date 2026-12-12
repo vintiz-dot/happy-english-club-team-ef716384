@@ -55,6 +55,8 @@ export interface AgeBandState {
    * languages, as every other family page, whatever the child's age. A child's own login is unchanged.
    */
   viBeneath: boolean;
+  /** True for a family login: bilingual copy shows Vietnamese first, English second. */
+  viFirst?: boolean;
   viSwitch: boolean;
   setViSwitch: (next: boolean) => void;
   studentId?: string;
@@ -77,6 +79,7 @@ const FALLBACK: AgeBandState = {
   showPip: true,
   setShowPip: () => {},
   viBeneath: false,
+  viFirst: false,
   viSwitch: false,
   setViSwitch: () => {},
   schoolYear: 2000,
@@ -175,10 +178,11 @@ function useAgeBandValue(): AgeBandState {
   const youngScale = band === "early" || band === "young";
   const showPip = pip ?? band !== "teen";
   const viBeneath = band === "early" || band === "young" || viSwitch || role === "family";
+  const viFirst = role === "family";
 
   const value = useMemo<AgeBandState>(
-    () => ({ band, natural, youngScale, banded, look, setLook, showPip, setShowPip, viBeneath, viSwitch, setViSwitch, studentId, schoolYear, dateOfBirth: dob }),
-    [band, natural, youngScale, banded, look, setLook, showPip, setShowPip, viBeneath, viSwitch, setViSwitch, studentId, schoolYear, dob],
+    () => ({ band, natural, youngScale, banded, look, setLook, showPip, setShowPip, viBeneath, viFirst, viSwitch, setViSwitch, studentId, schoolYear, dateOfBirth: dob }),
+    [band, natural, youngScale, banded, look, setLook, showPip, setShowPip, viBeneath, viFirst, viSwitch, setViSwitch, studentId, schoolYear, dob],
   );
 
   return value;

@@ -49,7 +49,7 @@ export function SiblingLinks({
   if (kids.length < 2) return null;
   const today = todayKey();
   return (
-    <nav aria-label={`${familyCopy["child.switch"].en} · ${familyCopy["child.switch"].vi}`} className={cn("min-w-0", className)}>
+    <nav aria-label={`${familyCopy["child.switch"].vi} · ${familyCopy["child.switch"].en}`} className={cn("min-w-0", className)}>
       <ul className="flex min-w-0 flex-wrap gap-x-6 gap-y-1 shadow-[inset_0_-1px_0_0_hsl(var(--hec-line))]">
         {kids.map((kid) => {
           const current = kid.id === currentId;
@@ -59,8 +59,8 @@ export function SiblingLinks({
               <span className={cn(NAME, "block text-hec-small font-medium")}>{kid.full_name}</span>
               {age ? (
                 <span className="block text-hec-caption font-normal tabular-nums text-hec-ink-faint">
-                  {age.en}
-                  <span lang="vi"> · {age.vi}</span>
+                  <span lang="vi">{age.vi}</span>
+                  <span> · {age.en}</span>
                 </span>
               ) : null}
               {current ? <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-hec-brass" /> : null}
@@ -90,7 +90,7 @@ export function SiblingLinks({
                   // its state in words, for a screen reader (the brass rule is not colour alone either: it is a mark)
                   <span className="sr-only">
                     {" "}
-                    ({familyCopy["switcher.viewing"].en} · <span lang="vi">{familyCopy["switcher.viewing"].vi}</span>)
+                    (<span lang="vi">{familyCopy["switcher.viewing"].vi}</span> · {familyCopy["switcher.viewing"].en})
                   </span>
                 ) : null}
               </Link>

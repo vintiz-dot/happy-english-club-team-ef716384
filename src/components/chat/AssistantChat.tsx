@@ -116,12 +116,13 @@ const ROLE_COPY: Record<string, { intro: string; placeholder: string; scope: str
   },
 };
 
-/** One line of the panel's own words: English, with the Vietnamese beneath for a family (staff read English only). */
+/** One line of the panel's own words: Vietnamese first with English beneath for a family (staff/students read English only). */
 function Words({ k, vi }: { k: FamilyCopyKey; vi: boolean }) {
+  if (!vi) return <>{familyCopy[k].en}</>;
   return (
     <>
-      {familyCopy[k].en}
-      {vi && <span lang="vi" className="block font-normal opacity-80">{familyCopy[k].vi}</span>}
+      <span lang="vi">{familyCopy[k].vi}</span>
+      <span className="block font-normal opacity-80">{familyCopy[k].en}</span>
     </>
   );
 }
@@ -404,10 +405,14 @@ export function AssistantChat({ className }: { className?: string }) {
                       : "text-[11px] rounded-full border px-3 py-1.5 hover:bg-muted/60 transition-colors text-muted-foreground"
                   }
                 >
-                  {s.send}
                   {s.vi ? (
-                    <span lang="vi" className="block text-hec-caption text-hec-ink-soft">{s.vi}</span>
-                  ) : null}
+                    <>
+                      <span lang="vi">{s.vi}</span>
+                      <span className="block text-hec-caption text-hec-ink-soft">{s.send}</span>
+                    </>
+                  ) : (
+                    s.send
+                  )}
                 </button>
               ))}
             </div>
@@ -487,8 +492,14 @@ export function AssistantChat({ className }: { className?: string }) {
               <span className="block text-hec-ink-soft">{failed.detail}</span>
             </span>
             <Button size="sm" variant="outline" disabled={busy} onClick={() => send(input.trim() || failed.text)}>
-              <Words k="assistant.retry" vi={false} />
-              {bilingual && <span lang="vi" className="ml-1 font-normal text-hec-ink-soft">· {familyCopy["assistant.retry"].vi}</span>}
+              {bilingual ? (
+                <>
+                  <span lang="vi">{familyCopy["assistant.retry"].vi}</span>
+                  <span className="ml-1 font-normal text-hec-ink-soft">· {familyCopy["assistant.retry"].en}</span>
+                </>
+              ) : (
+                <Words k="assistant.retry" vi={false} />
+              )}
             </Button>
           </div>
         )}

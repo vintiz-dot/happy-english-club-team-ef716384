@@ -38,14 +38,24 @@ import { cn } from "@/lib/utils";
 const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
 
-/** English, with the Vietnamese beneath in the small type (parents always get both, as FamilyBi does). */
-function NavText({ k, vars, viClassName }: { k: NavCopyKey; vars?: Record<string, string>; viClassName?: string }) {
+/** Vietnamese, with the English beneath in the small type (parents always get both, Vietnamese first). */
+function NavText({
+  k,
+  vars,
+  enClassName,
+  viClassName,
+}: {
+  k: NavCopyKey;
+  vars?: Record<string, string>;
+  enClassName?: string;
+  viClassName?: string;
+}) {
   const entry = navCopy[k];
   return (
     <span className="inline-block">
-      <span>{fill(entry.en, vars)}</span>
-      <span lang="vi" className={cn("block text-hec-caption font-normal text-hec-ink-soft", viClassName)}>
-        {fill(entry.vi, vars)}
+      <span lang="vi">{fill(entry.vi, vars)}</span>
+      <span className={cn("block text-hec-caption font-normal text-hec-ink-soft", enClassName ?? viClassName)}>
+        {fill(entry.en, vars)}
       </span>
     </span>
   );
@@ -78,9 +88,9 @@ function Viewing({ name, className }: { name: string; className?: string }) {
   // The name wraps, never cut (DESIGN_SYSTEM s.13).
   return (
     <p className={cn("min-w-0 whitespace-normal break-words text-hec-small text-hec-ink-soft", className)}>
-      <span>{fill(navCopy["family.viewing"].en, { name: "" })}</span>
+      <span lang="vi">{fill(navCopy["family.viewing"].vi, { name: "" })}</span>
       <span className="font-medium text-hec-ink">{name}</span>
-      <span lang="vi" className="block text-hec-caption">{fill(navCopy["family.viewing"].vi, { name })}</span>
+      <span className="block text-hec-caption">{fill(navCopy["family.viewing"].en, { name })}</span>
     </p>
   );
 }
@@ -113,7 +123,7 @@ export function FamilyNav() {
       {/* Round 2: the row holds the five everyday places and More at every desktop width (it used to unfold all ten
           two-line items from xl, which read as a wall). It sits inside the shell's sticky header block (Layout). */}
       <nav
-        aria-label={`${navCopy["family.nav"].en} · ${navCopy["family.nav"].vi}`}
+        aria-label={`${navCopy["family.nav"].vi} · ${navCopy["family.nav"].en}`}
         className="hidden border-b border-hec-line bg-hec-paper md:block"
       >
         <div className="container mx-auto flex flex-wrap items-center gap-x-6 px-4">
@@ -193,8 +203,8 @@ export function FamilyNav() {
                 <div className="mt-2 min-w-0">
                   <Viewing name={viewing} />
                   <p className="mt-1 text-hec-caption text-hec-ink-soft">
-                    {navCopy["family.switchHint"].en}
-                    <span lang="vi" className="block">{navCopy["family.switchHint"].vi}</span>
+                    <span lang="vi">{navCopy["family.switchHint"].vi}</span>
+                    <span className="block">{navCopy["family.switchHint"].en}</span>
                   </p>
                 </div>
               )}
@@ -228,7 +238,7 @@ export function FamilyNav() {
       {/* Phone: the bottom bar (DESIGN_SYSTEM s.15). Its height is published as --hec-bottom-bar (useBottomBarHeight). */}
       <nav
         ref={barRef}
-        aria-label={`${navCopy["family.nav"].en} · ${navCopy["family.nav"].vi}`}
+        aria-label={`${navCopy["family.nav"].vi} · ${navCopy["family.nav"].en}`}
         className="fixed inset-x-0 bottom-0 z-[45] border-t border-hec-line bg-hec-surface pb-[env(safe-area-inset-bottom)] shadow-hec-2 md:hidden"
       >
         <ul className="flex items-stretch">

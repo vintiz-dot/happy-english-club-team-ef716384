@@ -36,7 +36,7 @@ async function clipUrl(clipId: string, studentId: string, linkToken: string | nu
   return url;
 }
 
-function Clip({ clip, studentId, linkToken }: { clip: ReportClip; studentId: string; linkToken: string | null }) {
+function Clip({ clip, studentId, linkToken, viFirst }: { clip: ReportClip; studentId: string; linkToken: string | null; viFirst?: boolean }) {
   const [state, setState] = useState<"idle" | "asking" | "failed">("idle");
   const [url, setUrl] = useState<string | null>(null);
   const length = clipLength(clip.seconds);
@@ -89,15 +89,37 @@ function Clip({ clip, studentId, linkToken }: { clip: ReportClip; studentId: str
         {clip.title ? <p className="break-words text-hec-small font-medium text-hec-ink">{clip.title}</p> : null}
         {clip.caption ? (
           <p className="break-words text-hec-small text-hec-ink">
-            <span className="block">{clip.caption.en}</span>
-            {clip.caption.vi ? <span lang="vi" className="block text-hec-caption text-hec-ink-soft">{clip.caption.vi}</span> : null}
+            {viFirst && clip.caption.vi ? (
+              <>
+                <span lang="vi" className="block">{clip.caption.vi}</span>
+                <span className="block text-hec-caption text-hec-ink-soft">{clip.caption.en}</span>
+              </>
+            ) : (
+              <>
+                <span className="block">{clip.caption.en}</span>
+                {clip.caption.vi ? <span lang="vi" className="block text-hec-caption text-hec-ink-soft">{clip.caption.vi}</span> : null}
+              </>
+            )}
           </p>
         ) : null}
-        {clip.mine ? <StatusBadge tone="brass">In this video · <span lang="vi">Có con trong video</span></StatusBadge> : null}
+        {clip.mine ? (
+          <StatusBadge tone="brass">
+            {viFirst ? <><span lang="vi">Có con trong video</span> · In this video</> : <>In this video · <span lang="vi">Có con trong video</span></>}
+          </StatusBadge>
+        ) : null}
         {state === "failed" ? (
           <p role="alert" className="text-hec-caption text-hec-danger">
-            <span className="block">The video did not open. Check the connection and press play again.</span>
-            <span lang="vi" className="block">Chưa mở được video. Vui lòng kiểm tra mạng và bấm lại.</span>
+            {viFirst ? (
+              <>
+                <span lang="vi" className="block">Chưa mở được video. Vui lòng kiểm tra mạng và bấm lại.</span>
+                <span className="block">The video did not open. Check the connection and press play again.</span>
+              </>
+            ) : (
+              <>
+                <span className="block">The video did not open. Check the connection and press play again.</span>
+                <span lang="vi" className="block">Chưa mở được video. Vui lòng kiểm tra mạng và bấm lại.</span>
+              </>
+            )}
           </p>
         ) : null}
       </div>
@@ -105,11 +127,11 @@ function Clip({ clip, studentId, linkToken }: { clip: ReportClip; studentId: str
   );
 }
 
-export function ReportClips({ clips, studentId, linkToken }: { clips: ReportClip[]; studentId: string; linkToken: string | null }) {
+export function ReportClips({ clips, studentId, linkToken, viFirst = false }: { clips: ReportClip[]; studentId: string; linkToken: string | null; viFirst?: boolean }) {
   if (!clips.length) return null;
   return (
     <ul className={cn("grid gap-4", clips.length > 1 && "sm:grid-cols-2")}>
-      {clips.map((c) => <Clip key={c.clipId} clip={c} studentId={studentId} linkToken={linkToken} />)}
+      {clips.map((c) => <Clip key={c.clipId} clip={c} studentId={studentId} linkToken={linkToken} viFirst={viFirst} />)}
     </ul>
   );
 }

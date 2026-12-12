@@ -6,18 +6,26 @@ import { createContext, useContext, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { sw, type SpeakCopyKey } from "@/lib/speakGames/copy";
 
-const ViContext = createContext(false);
+const ViContext = createContext({ vi: false, viFirst: false });
 
-/** `vi`: show the Vietnamese beneath every line inside. */
-export function SpeakWords({ vi, children }: { vi: boolean; children: ReactNode }) {
-  return <ViContext.Provider value={vi}>{children}</ViContext.Provider>;
+/** `vi`: show the Vietnamese beneath every line inside (`viFirst`: Vietnamese first for family viewers). */
+export function SpeakWords({ vi, viFirst = false, children }: { vi: boolean; viFirst?: boolean; children: ReactNode }) {
+  return <ViContext.Provider value={{ vi, viFirst }}>{children}</ViContext.Provider>;
 }
 
-export const useSpeakVi = () => useContext(ViContext);
+export const useSpeakVi = () => useContext(ViContext).vi;
 
 export function T({ k, vars, className, viClassName, noVi }: { k: SpeakCopyKey; vars?: Record<string, string | number>; className?: string; viClassName?: string; noVi?: boolean }) {
-  const vi = useContext(ViContext);
+  const { vi, viFirst } = useContext(ViContext);
   const line = sw(k, vars);
+  if (vi && !noVi && viFirst) {
+    return (
+      <span className={cn("inline-block", className)}>
+        <span lang="vi">{line.vi}</span>
+        <span className={cn("block text-hec-small font-normal text-hec-ink-soft", viClassName)}>{line.en}</span>
+      </span>
+    );
+  }
   return (
     <span className={cn("inline-block", className)}>
       <span>{line.en}</span>

@@ -106,7 +106,7 @@ export function ClassVideoWall({
   return (
     <section
       className="space-y-3 rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1 sm:p-6"
-      aria-label={forParent ? `${wallName("en")} · ${wallName("vi")}` : className ? `${className} videos` : "Class videos"}
+      aria-label={forParent ? `${wallName("vi")} · ${wallName("en")}` : className ? `${className} videos` : "Class videos"}
     >
       <div className="space-y-1">
         <h2 className="break-words font-display text-hec-h3 font-medium text-hec-ink">
@@ -153,8 +153,8 @@ export function ClassVideoWall({
                     {v.homework_title} ·{" "}
                     {forParent ? (
                       <>
-                        {dayEn(v.submitted_at)}
-                        <span lang="vi" className="text-hec-ink-faint"> · {dayVi(v.submitted_at)}</span>
+                        <span lang="vi">{dayVi(v.submitted_at)}</span>
+                        <span className="text-hec-ink-faint"> · {dayEn(v.submitted_at)}</span>
                       </>
                     ) : (
                       shortDate(dayjs(v.submitted_at).tz())

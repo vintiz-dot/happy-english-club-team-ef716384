@@ -137,8 +137,8 @@ export function AttendanceStrip({
   ) : null;
   const shortNote = framing.caveat ? (
     <p className="text-pretty text-hec-caption text-hec-ink-soft">
-      {framing.caveat.en}
-      <span lang="vi" className="block text-hec-caption text-hec-ink-faint">{framing.caveat.vi}</span>
+      <span lang="vi">{framing.caveat.vi}</span>
+      <span className="block text-hec-caption text-hec-ink-faint">{framing.caveat.en}</span>
     </p>
   ) : null;
   // Round 4: the one-sentence summary comes FIRST, before the strip or the rows.
@@ -170,7 +170,7 @@ export function AttendanceStrip({
       {drawnNote}
       {unmarkedNote}
       {asRows && (
-        <ul className="divide-y divide-hec-line" aria-label={`${familyCopy["att.title"].en} · ${familyCopy["att.title"].vi}`}>
+        <ul className="divide-y divide-hec-line" aria-label={`${familyCopy["att.title"].vi} · ${familyCopy["att.title"].en}`}>
           {/* oldest first, as the strip reads left to right (R3 Minor 4: one direction for the same list) */}
           {shown.map((m, i) => {
             const spec = isKnown(m.status) ? MARK[m.status] : null;
@@ -179,8 +179,8 @@ export function AttendanceStrip({
             return (
               <li key={`${m.date}-${i}`} className="flex min-h-hec-target items-center gap-3 py-2">
                 <span className="w-28 shrink-0 text-hec-small text-hec-ink">
-                  <time dateTime={m.date}>{dayEn(m.date)}</time>
-                  <span lang="vi" className="block text-hec-caption text-hec-ink-soft">{dayVi(m.date)}</span>
+                  <time dateTime={m.date} lang="vi">{dayVi(m.date)}</time>
+                  <span className="block text-hec-caption text-hec-ink-soft">{dayEn(m.date)}</span>
                 </span>
                 <span
                   aria-hidden="true"
@@ -189,8 +189,8 @@ export function AttendanceStrip({
                   <Icon className="h-4 w-4" />
                 </span>
                 <span className={cn("min-w-0 flex-1 text-hec-small font-medium", TONE_TEXT[tone])}>
-                  {spec ? familyCopy[spec.key].en : m.status}
-                  {spec ? <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{familyCopy[spec.key].vi}</span> : null}
+                  {spec ? <span lang="vi">{familyCopy[spec.key].vi}</span> : m.status}
+                  {spec ? <span className="block text-hec-caption font-normal text-hec-ink-soft">{familyCopy[spec.key].en}</span> : null}
                 </span>
               </li>
             );
@@ -199,37 +199,38 @@ export function AttendanceStrip({
       )}
 
       {!asRows && shown.length > 0 && (
-        <ol className="flex flex-wrap gap-x-1 gap-y-3" aria-label={`${familyCopy["att.title"].en} · ${familyCopy["att.title"].vi}`}>
+        <ol className="flex flex-wrap gap-x-1 gap-y-3" aria-label={`${familyCopy["att.title"].vi} · ${familyCopy["att.title"].en}`}>
           {shown.map((m, i) => {
             const spec = isKnown(m.status) ? MARK[m.status] : null;
             const Icon = spec ? spec.icon : CircleDot;
             const tone: Tone = spec ? spec.tone : "neutral";
-            const word = spec ? familyCopy[spec.key].en : m.status;
+            const wordEn = spec ? familyCopy[spec.key].en : m.status;
+            const wordVi = spec ? familyCopy[spec.key].vi : m.status;
             return (
               <li key={`${m.date}-${i}`} className="flex w-14 flex-col items-center gap-0.5 text-center">
                 <span
                   aria-hidden="true"
-                  title={`${shortEn(m.date)}: ${word}`}
+                  title={`${shortVi(m.date)}: ${wordVi}`}
                   className={cn("mb-0.5 flex h-8 w-8 items-center justify-center rounded-full border", TONE_PANEL[tone], TONE_TEXT[tone])}
                 >
                   <Icon className="h-4 w-4" />
                 </span>
-                {/* the date, English over the Vietnamese numeric form */}
-                <span aria-hidden="true" className="whitespace-nowrap text-hec-caption tabular-nums text-hec-ink-soft">
-                  {shortEn(m.date)}
-                </span>
-                <span aria-hidden="true" lang="vi" className="whitespace-nowrap text-hec-caption leading-tight tabular-nums text-hec-ink-faint">
+                {/* the date, Vietnamese numeric form over English */}
+                <span aria-hidden="true" lang="vi" className="whitespace-nowrap text-hec-caption tabular-nums text-hec-ink-soft">
                   {shortVi(m.date)}
                 </span>
-                {/* Absent keeps its word on the mark itself, English over Vietnamese, not only in the key */}
+                <span aria-hidden="true" className="whitespace-nowrap text-hec-caption leading-tight tabular-nums text-hec-ink-faint">
+                  {shortEn(m.date)}
+                </span>
+                {/* Absent keeps its word on the mark itself, Vietnamese over English, not only in the key */}
                 {m.status === "Absent" ? (
                   <span aria-hidden="true" className={cn("text-hec-caption font-medium leading-tight", TONE_TEXT.danger)}>
-                    {familyCopy["att.Absent"].en}
-                    <span lang="vi" className="block whitespace-nowrap font-normal">{familyCopy["att.Absent"].vi}</span>
+                    <span lang="vi" className="whitespace-nowrap">{familyCopy["att.Absent"].vi}</span>
+                    <span className="block whitespace-nowrap font-normal">{familyCopy["att.Absent"].en}</span>
                   </span>
                 ) : null}
-                <span className="sr-only">{`${spokenEn(m.date)}: ${word}`}</span>
-                <span className="sr-only" lang="vi">{`${dayVi(m.date)}: ${spec ? familyCopy[spec.key].vi : m.status}`}</span>
+                <span className="sr-only" lang="vi">{`${dayVi(m.date)}: ${wordVi}`}</span>
+                <span className="sr-only">{`${spokenEn(m.date)}: ${wordEn}`}</span>
               </li>
             );
           })}
@@ -238,7 +239,7 @@ export function AttendanceStrip({
 
       {!asRows && shown.length > 0 && (
         <ul
-          aria-label={`${familyCopy["att.legend"].en} · ${familyCopy["att.legend"].vi}`}
+          aria-label={`${familyCopy["att.legend"].vi} · ${familyCopy["att.legend"].en}`}
           className="flex flex-wrap gap-x-5 gap-y-2 border-t border-hec-line pt-3 text-hec-caption text-hec-ink-soft"
         >
           {KNOWN.filter((k) => used.has(k)).map((k) => {
@@ -249,10 +250,10 @@ export function AttendanceStrip({
                 <span aria-hidden="true" className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full border", TONE_PANEL[spec.tone], TONE_TEXT[spec.tone])}>
                   <Icon className="h-3 w-3" />
                 </span>
-                {/* each state's word, English over its Vietnamese */}
+                {/* each state's word, Vietnamese over its English */}
                 <span className="leading-tight">
-                  <span className={cn("font-medium", TONE_TEXT[spec.tone])}>{familyCopy[spec.key].en}</span>
-                  <span lang="vi" className="block text-hec-ink-faint">{familyCopy[spec.key].vi}</span>
+                  <span lang="vi" className={cn("font-medium", TONE_TEXT[spec.tone])}>{familyCopy[spec.key].vi}</span>
+                  <span className="block text-hec-ink-faint">{familyCopy[spec.key].en}</span>
                 </span>
               </li>
             );

@@ -135,13 +135,22 @@ export default function StudentGames() {
   return (
     <Layout title={title.en}>
       <Page variant="workspace">
-        <SpeakWords vi={vi}>
+        <SpeakWords vi={vi} viFirst={family}>
           <PageHeader
             title={<T k="title" viClassName="font-sans" />}
             description={
               <>
-                <span className="block">{lead.en}</span>
-                {vi && <span lang="vi" className="block text-hec-small">{lead.vi}</span>}
+                {family && vi ? (
+                  <>
+                    <span lang="vi" className="block">{lead.vi}</span>
+                    <span className="block text-hec-small">{lead.en}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="block">{lead.en}</span>
+                    {vi && <span lang="vi" className="block text-hec-small">{lead.vi}</span>}
+                  </>
+                )}
                 {vi && <span className="mt-2 block text-hec-caption text-hec-ink-faint"><T k="viDraft" /></span>}
               </>
             }
@@ -168,7 +177,7 @@ export default function StudentGames() {
           ) : (
             <>
               {missions.length > 0 && (
-                <Missions key={`m:${child}:${cls.id}`} studentId={child} name={childName || me.data || ""} cls={cls} missions={missions} vi={vi} onChanged={() => { void set.refetch(); }} />
+                <Missions key={`m:${child}:${cls.id}`} studentId={child} name={childName || me.data || ""} cls={cls} missions={missions} vi={vi} viFirst={family} onChanged={() => { void set.refetch(); }} />
               )}
               {allowed && allowed.length === 0 ? (
                 missions.length === 0 && <EmptyState kind="none" title={<T k="notSet" />} body={<T k="notSet.body" />} data-games-not-set />

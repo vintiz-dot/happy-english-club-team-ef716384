@@ -35,7 +35,7 @@
 import { flushSync } from "react-dom";
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ChevronRight, ClipboardList, GraduationCap, Mic, NotebookPen, Receipt, RotateCw, Sprout } from "lucide-react";
+import { Award, CalendarDays, ChevronRight, ClipboardList, GraduationCap, Mic, NotebookPen, Receipt, RotateCw, Sprout } from "lucide-react";
 import { ErrorState, EmptyState, Section, Split, Stat, StatusBadge, surfaceClass } from "@/components/aurelia";
 import { FOCUS, NAME } from "@/components/aurelia/shared";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -113,12 +113,12 @@ function byNewest(lessons: PortraitLesson[]): PortraitLesson[] {
   return [...lessons].sort((a, b) => (a.lesson_date < b.lesson_date ? 1 : a.lesson_date > b.lesson_date ? -1 : 0));
 }
 
-/** A date for reading, English with the Vietnamese numeric form after it. */
+/** A date for reading, Vietnamese numeric form first with the English form after it. */
 function BiDay({ d, className, bare = false }: { d: string; className?: string; bare?: boolean }) {
   const text = (
     <>
-      {dayEn(d)}
-      <span lang="vi" className="font-normal normal-case tracking-normal text-hec-ink-faint"> · {dayVi(d)}</span>
+      <span lang="vi">{dayVi(d)}</span>
+      <span className="font-normal normal-case tracking-normal text-hec-ink-faint"> · {dayEn(d)}</span>
     </>
   );
   // `bare`: the caller already wraps it in <time> (TimelineItem does)
@@ -159,12 +159,12 @@ function LessonNote({ id, summary }: { id: string; summary: string }) {
   );
 }
 
-/** A short English eyebrow over its Vietnamese (the Vietnamese is never uppercased). */
+/** Vietnamese eyebrow first (never uppercased) with its short English label after it. */
 function Eyebrow({ k, className }: { k: FamilyCopyKey; className?: string }) {
   return (
     <p className={cn("text-hec-caption font-medium text-hec-ink-soft", className)}>
-      <span className="uppercase tracking-wider">{familyCopy[k].en}</span>
-      <span lang="vi" className="font-normal text-hec-ink-faint"> · {familyCopy[k].vi}</span>
+      <span lang="vi">{familyCopy[k].vi}</span>
+      <span className="font-normal uppercase tracking-wider text-hec-ink-faint"> · {familyCopy[k].en}</span>
     </p>
   );
 }
@@ -172,19 +172,18 @@ function Eyebrow({ k, className }: { k: FamilyCopyKey; className?: string }) {
 /**
  * One part of the portrait, as the Aurelia `Section` (C1 FAM: the portal-local `Part` copy is gone, R4 design
  * consistency). `lead` is the letter from the classroom (the `lg` heading, with its eyebrow above the section);
- * the attendance and the aside parts are `md`. A heading in the school's own words carries its Vietnamese beneath, in
- * the sans, smaller and quieter (a teacher's lesson title has none). `divided="phone"` draws the hairline only below
- * lg, where the aside follows the main column.
+ * the attendance and the aside parts are `md`. A heading in the school's own words sets Vietnamese first and
+ * carries its English beneath in the sans, smaller and quieter (a teacher's lesson title has no Vietnamese subline).
+ * `divided="phone"` draws the hairline only below lg, where the aside follows the main column.
  */
 function PartTitle({ title, titleVi }: { title: ReactNode; titleVi?: string }) {
+  if (!titleVi) return <>{title}</>;
   return (
     <>
-      {title}
-      {titleVi ? (
-        <span lang="vi" className="mt-1 block font-sans text-hec-small font-normal text-hec-ink-soft">
-          {titleVi}
-        </span>
-      ) : null}
+      <span lang="vi">{titleVi}</span>
+      <span className="mt-1 block font-sans text-hec-small font-normal text-hec-ink-soft">
+        {title}
+      </span>
     </>
   );
 }
@@ -397,24 +396,60 @@ export function ChildPortrait({
     />
   );
 
-  // ---- the band: who, the approved level, this week
+  // ---- the band: who, approved level or good news first, this week
   const levelLine = child.cefr ? (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <StatusBadge tone="brass" icon={GraduationCap} className="text-hec-small">
         {child.cefr}
       </StatusBadge>
       <span className="min-w-0 text-hec-small text-hec-ink-soft">
-        {familyCopy["portrait.level"].en}
-        {child.cefrAt ? ` · ${fill(familyCopy["portrait.levelOn"].en, { date: longEn(child.cefrAt) })}` : ""}
-        <span lang="vi" className="mt-0.5 block text-hec-caption text-hec-ink-faint">
+        <span lang="vi">
           {familyCopy["portrait.level"].vi}
           {child.cefrAt ? ` · ${fill(familyCopy["portrait.levelOn"].vi, { date: longVi(child.cefrAt) })}` : ""}
         </span>
+        <span className="mt-0.5 block text-hec-caption text-hec-ink-faint">
+          {familyCopy["portrait.level"].en}
+          {child.cefrAt ? ` · ${fill(familyCopy["portrait.levelOn"].en, { date: longEn(child.cefrAt) })}` : ""}
+        </span>
       </span>
     </div>
+  ) : child.levelFailed ? (
+    <p className="text-hec-small text-hec-ink-soft">
+      <FamilyBi k="err.level" enClassName="mt-0.5 text-hec-caption text-hec-ink-faint" />
+    </p>
+  ) : !child.pointsFailed && child.total_points > 0 ? (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <StatusBadge tone="brass" icon={Award} className="text-hec-small">
+        <FamilyBi k="portrait.goodNews.pointsBadge" vars={{ points: child.total_points.toLocaleString("en-US") }} inline />
+      </StatusBadge>
+      <span className="min-w-0 text-hec-small text-hec-ink-soft">
+        <FamilyBi
+          k={child.total_points === 1 ? "portrait.goodNews.pointsOne" : "portrait.goodNews.points"}
+          vars={{ name: given, points: child.total_points.toLocaleString("en-US") }}
+          enClassName="mt-0.5 text-hec-caption text-hec-ink-faint"
+        />
+      </span>
+    </div>
+  ) : !attendanceFailed && child.attendance.present > 0 ? (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <StatusBadge tone="success" icon={CalendarDays} className="text-hec-small">
+        <FamilyBi k="portrait.goodNews.attendedBadge" vars={{ present: child.attendance.present }} inline />
+      </StatusBadge>
+      <span className="min-w-0 text-hec-small text-hec-ink-soft">
+        <FamilyBi
+          k={child.attendance.present === 1 ? "portrait.goodNews.attendedOne" : "portrait.goodNews.attended"}
+          vars={{ name: given, present: child.attendance.present }}
+          enClassName="mt-0.5 text-hec-caption text-hec-ink-faint"
+        />
+      </span>
+    </div>
+  ) : latest ? (
+    <p className="text-hec-small text-hec-ink-soft">
+      <FamilyBi k="portrait.goodNews.lesson" enClassName="mt-0.5 text-hec-caption text-hec-ink-faint" />
+    </p>
   ) : (
     <p className="text-hec-small text-hec-ink-soft">
-      <FamilyBi k={child.levelFailed ? "err.level" : "portrait.noLevel"} viClassName="mt-0.5 text-hec-caption text-hec-ink-faint" />
+      <FamilyBi k="portrait.goodNews.ready" vars={{ name: given }} enClassName="mt-0.5 text-hec-caption text-hec-ink-faint" />
     </p>
   );
 
@@ -473,11 +508,11 @@ export function ChildPortrait({
       titleVi={latest.title ? undefined : familyCopy["lesson.title"].vi}
       fact={
         <p className="text-hec-small text-hec-ink-soft">
-          <time dateTime={latest.lesson_date.slice(0, 10)}>
-            {fill(familyCopy["sec.lessonFact"].en, { day: dayEn(latest.lesson_date) })}
-          </time>
-          <span lang="vi" className="mt-0.5 block text-hec-caption text-hec-ink-faint">
+          <time dateTime={latest.lesson_date.slice(0, 10)} lang="vi">
             {fill(familyCopy["sec.lessonFact"].vi, { day: dayVi(latest.lesson_date) })}
+          </time>
+          <span className="mt-0.5 block text-hec-caption text-hec-ink-faint">
+            {fill(familyCopy["sec.lessonFact"].en, { day: dayEn(latest.lesson_date) })}
           </span>
         </p>
       }
@@ -493,8 +528,8 @@ export function ChildPortrait({
             <div data-portrait-practice="" className="max-w-prose rounded-r-hec-md border border-l-2 border-hec-line border-l-hec-brass bg-hec-surface px-4 py-4 sm:px-6">
               <p className="flex items-center gap-2 text-hec-caption font-medium text-hec-ink-soft">
                 <NotebookPen className="h-4 w-4 shrink-0 text-hec-brass" aria-hidden />
-                <span className="uppercase tracking-wider">{familyCopy["sec.practice"].en}</span>
-                <span lang="vi" className="font-normal text-hec-ink-faint">· {familyCopy["sec.practice"].vi}</span>
+                <span lang="vi">{familyCopy["sec.practice"].vi}</span>
+                <span className="font-normal uppercase tracking-wider text-hec-ink-faint">· {familyCopy["sec.practice"].en}</span>
               </p>
               <p className="mt-3 whitespace-pre-line text-pretty text-hec-body leading-relaxed text-hec-ink">{latest.homework}</p>
             </div>

@@ -211,6 +211,8 @@ const SUITES = [
   // the file - so this is the type check, not that.
   { name: "app typecheck", file: "app-typecheck.test.mjs", migrations: [] },
   { name: "nav sections", file: "nav-sections.test.mjs", migrations: [] },
+  // Parent screens Vietnamese-first ordering and good-news-first ChildPortrait when level is not yet approved.
+  { name: "family vietnamese first", file: "family-vietnamese-first.test.mjs", migrations: [] },
   { name: "materials entry", file: "materials-entry.test.mjs", migrations: [] },
   // Defend My Level: the combined case, the facts, standardized score bands.
   { name: "level defense", file: "level-defense.test.mjs", migrations: [] },

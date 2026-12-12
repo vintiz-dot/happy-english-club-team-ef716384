@@ -82,9 +82,9 @@ export function StudentJournal({ studentId }: StudentJournalProps) {
           forParent
           emptyTitle={
             childName ? (
-              <FamilyBi k="childPage.journal.emptyTitle" vars={named} viClassName="font-sans text-hec-small" />
+              <FamilyBi k="childPage.journal.emptyTitle" vars={named} viClassName="font-sans" />
             ) : (
-              <FamilyBi k="childPage.journal.emptyTitleNoName" viClassName="font-sans text-hec-small" />
+              <FamilyBi k="childPage.journal.emptyTitleNoName" viClassName="font-sans" />
             )
           }
           emptyBody={<FamilyBi k="childPage.journal.emptyBody" viClassName="text-hec-caption" />}

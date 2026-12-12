@@ -77,8 +77,8 @@ export function ChildMore({ name, earlier }: { name: string; earlier: EarlierLes
                         <NotebookPen className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
                         <span className="min-w-0 whitespace-pre-line">
                           <span className="font-semibold">
-                            {familyCopy["lesson.practice"].en}
-                            <span lang="vi" className="font-normal text-hec-ink-soft"> · {familyCopy["lesson.practice"].vi}</span>:
+                            <span lang="vi">{familyCopy["lesson.practice"].vi}</span>
+                            <span className="font-normal text-hec-ink-soft"> · {familyCopy["lesson.practice"].en}</span>:
                           </span>{" "}
                           {l.homework}
                         </span>

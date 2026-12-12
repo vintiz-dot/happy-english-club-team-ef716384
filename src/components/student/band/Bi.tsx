@@ -16,11 +16,12 @@ import { useAgeBand } from "@/hooks/useAgeBand";
 /** The Vietnamese line under the English: a block, the small type, soft ink (each caller may size it). */
 export const VI_BENEATH = "block text-hec-small font-normal text-hec-ink-soft";
 
-/** The one bilingual line: `en`, then `vi` beneath when the band reads it (or `always`). */
+/** The one bilingual line: `en`, then `vi` beneath when the band reads it (or `always`), or `vi` first for family viewers. */
 export function BiLines({
   en,
   vi,
   always = false,
+  viFirst,
   className,
   viClassName,
 }: {
@@ -28,14 +29,28 @@ export function BiLines({
   vi: ReactNode;
   /** show the Vietnamese whatever the band (a page every reader gets in both languages) */
   always?: boolean;
+  /** show Vietnamese first and English beneath (defaults to `useAgeBand().viFirst`, true for family logins) */
+  viFirst?: boolean;
   className?: string;
   viClassName?: string;
 }) {
-  const { viBeneath } = useAgeBand();
+  const { viBeneath, viFirst: bandViFirst } = useAgeBand();
+  const showVi = viBeneath || always;
+  const leadVi = (viFirst ?? bandViFirst ?? false) && showVi;
+  if (leadVi) {
+    return (
+      <span className={className}>
+        <span lang="vi">{vi}</span>
+        <span className={cn(VI_BENEATH, viClassName)}>
+          {en}
+        </span>
+      </span>
+    );
+  }
   return (
     <span className={className}>
       <span>{en}</span>
-      {(viBeneath || always) && (
+      {showVi && (
         <span lang="vi" className={cn(VI_BENEATH, viClassName)}>
           {vi}
         </span>

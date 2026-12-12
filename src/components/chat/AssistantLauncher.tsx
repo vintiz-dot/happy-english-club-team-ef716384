@@ -97,11 +97,15 @@ export function AssistantLauncher() {
               <p className="flex items-center gap-2 text-hec-body font-medium">
                 <Sparkles className="h-4 w-4 shrink-0 text-hec-brass" aria-hidden />
                 <span className="min-w-0">
-                  {familyCopy["assistant.panelTitle"].en}
-                  {bilingual && (
-                    <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">
-                      {familyCopy["assistant.panelTitle"].vi}
-                    </span>
+                  {bilingual ? (
+                    <>
+                      <span lang="vi">{familyCopy["assistant.panelTitle"].vi}</span>
+                      <span className="block text-hec-caption font-normal text-hec-ink-soft">
+                        {familyCopy["assistant.panelTitle"].en}
+                      </span>
+                    </>
+                  ) : (
+                    familyCopy["assistant.panelTitle"].en
                   )}
                 </span>
               </p>

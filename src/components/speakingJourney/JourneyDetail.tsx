@@ -17,12 +17,13 @@ const shortDay = (iso: string) => lessonDay(iso).replace(/\s\d{4}$/, "");
  * (their rows do not carry it). Words only from src/lib/speakingJourney.ts.
  */
 export function JourneyDetail({
-  rows, beforeRows, range, audience, classNameOf,
+  rows, beforeRows, range, audience, viFirst = false, classNameOf,
 }: {
   rows: JourneyRow[];
   beforeRows: JourneyRow[];
   range: Range;
   audience: "staff" | "family";
+  viFirst?: boolean;
   classNameOf?: (id: string) => string;
 }) {
   const s = useMemo(() => summarize(rows), [rows]);
@@ -48,32 +49,43 @@ export function JourneyDetail({
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge tone={CONFIDENCE_TONE[s.confidence]}>{family ? `${conf.label} · ${conf.vi}` : conf.label}</StatusBadge>
+        <StatusBadge tone={CONFIDENCE_TONE[s.confidence]}>
+          {family ? (viFirst ? `${conf.vi} · ${conf.label}` : `${conf.label} · ${conf.vi}`) : conf.label}
+        </StatusBadge>
         <span className="text-hec-small text-hec-ink-soft">
           {pct(s.coverage.share)} of the children's speech in these lessons was tied to a child. {conf.meaning}
         </span>
       </div>
 
       <StatRow columns={4}>
-        <Stat label={family ? "Speaking time · Thời gian nói" : "Talk time a lesson"} value={talkTime(s.secondsPerLesson)}
+        <Stat label={family ? (viFirst ? "Thời gian nói · Speaking time" : "Speaking time · Thời gian nói") : "Talk time a lesson"} value={talkTime(s.secondsPerLesson)}
           period={`${s.lessonsObserved} recorded lesson${s.lessonsObserved === 1 ? "" : "s"}`}
           comparison={cmp ? `${DIRECTION_WORDS[cmp.direction].label}: ${talkTime(cmp.before)} a lesson the period before` : undefined}
           direction={cmp ? (cmp.direction === "steady" ? "same" : cmp.direction) : undefined}
           hint={`${talkTime(s.seconds)} in all`} />
-        <Stat label={family ? "Turns a lesson · Lượt nói mỗi buổi" : "Turns a lesson"} value={one(s.turnsPerLesson)}
+        <Stat label={family ? (viFirst ? "Lượt nói mỗi buổi · Turns a lesson" : "Turns a lesson · Lượt nói mỗi buổi") : "Turns a lesson"} value={one(s.turnsPerLesson)}
           hint={`${s.turns} turns in all, longest ${talkTime(s.longestTurn)}`} />
-        <Stat label={family ? "Words per turn · Số từ mỗi lượt" : "Words per turn"} value={one(s.wordsPerTurn)}
+        <Stat label={family ? (viFirst ? "Số từ mỗi lượt · Words per turn" : "Words per turn · Số từ mỗi lượt") : "Words per turn"} value={one(s.wordsPerTurn)}
           hint={s.wordsPerTurn === null ? "Shown from 10 turns" : `${s.words} words; about ${one(s.distinctPerLesson)} different words a lesson`} />
-        <Stat label={family ? "Questions asked · Câu hỏi" : "Questions asked"} value={String(s.questions)}
+        <Stat label={family ? (viFirst ? "Câu hỏi · Questions asked" : "Questions asked · Câu hỏi") : "Questions asked"} value={String(s.questions)}
           hint={s.englishShare === null ? "No turns yet" : `${pct(s.englishShare)} of turns in English (other languages undercounted)`} />
       </StatRow>
 
       <p className="text-hec-body text-hec-ink">
-        {trend ? <><strong>{DIRECTION_WORDS[trend.direction].label}{family ? ` · ${DIRECTION_WORDS[trend.direction].vi}` : ""}.</strong> </> : null}
+        {trend ? (
+          <>
+            <strong>
+              {family && viFirst
+                ? `${DIRECTION_WORDS[trend.direction].vi} · ${DIRECTION_WORDS[trend.direction].label}`
+                : `${DIRECTION_WORDS[trend.direction].label}${family ? ` · ${DIRECTION_WORDS[trend.direction].vi}` : ""}`}
+              .
+            </strong>{" "}
+          </>
+        ) : null}
         {trendSentence(trend)}
       </p>
 
-      <ChartFrame title={family ? "Speaking, lesson by lesson · Từng buổi học" : "Talk time, lesson by lesson"}
+      <ChartFrame title={family ? (viFirst ? "Từng buổi học · Speaking, lesson by lesson" : "Speaking, lesson by lesson · Từng buổi học") : "Talk time, lesson by lesson"}
         unit="seconds" period={period} summary={summary} empty={s.points.length === 0}
         emptyTitle={family ? "No recorded lessons in this period" : "No recorded lesson in this period"}
         legend={[

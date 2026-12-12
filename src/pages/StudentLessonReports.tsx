@@ -183,7 +183,7 @@ export default function StudentLessonReports() {
     content = (
       <>
         <LessonReports key={familyChildId} studentId={familyChildId} audience={audience} />
-        <MySpeakingJourney key={`sj-${familyChildId}`} studentId={familyChildId} />
+        <MySpeakingJourney key={`sj-${familyChildId}`} studentId={familyChildId} viFirst />
         <RememberedAlerts key={`al-${familyChildId}`} studentId={familyChildId} />
       </>
     );
@@ -203,7 +203,10 @@ export default function StudentLessonReports() {
           {shownName}
         </span>
         {/* what the page is stays in the heading for a screen reader too */}
-        <span className="sr-only"> · {reportsTitle.en}</span>
+        <span className="sr-only">
+          {" "}
+          · <span lang="vi">{reportsTitle.vi}</span> · {reportsTitle.en}
+        </span>
       </>
     ) : (
       // C7 FAM (R10 Minor 4): the menu's name for the page ("Class reports"), as in the bar, the header and the tab
@@ -233,7 +236,7 @@ export default function StudentLessonReports() {
           }
           title={title}
           description={quietState ? undefined : <LkText k="lk.reports.sub" always />}
-          announce={switched && shownName ? fill(familyCopy["reports.showing"].en, { name: shownName }) : ""}
+          announce={switched && shownName ? `${fill(familyCopy["reports.showing"].vi, { name: shownName })} · ${fill(familyCopy["reports.showing"].en, { name: shownName })}` : ""}
         />
         {rosterFailed && shownName ? (
           <RosterFailedNote name={shownName} onRetry={family.retry} retrying={family.retrying} />

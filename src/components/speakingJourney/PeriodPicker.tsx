@@ -8,20 +8,23 @@ import { cn } from "@/lib/utils";
  * Controlled: the page keeps the choice (in the address for the teacher's page).
  */
 export function PeriodPicker({
-  value, range, onChange, onCustom, bilingual = false, sinceJoining,
+  value, range, onChange, onCustom, bilingual = false, viFirst = false, sinceJoining,
 }: {
   value: PeriodKey;
   range: Range;
   onChange: (k: PeriodKey) => void;
   onCustom: (r: Range) => void;
   bilingual?: boolean;
+  viFirst?: boolean;
   /** The day the child joined (YYYY-MM-DD); without it there is no "Since joining HEC" button. */
   sinceJoining?: string | null;
 }) {
   const periods = PERIODS.filter((p) => p.key !== "all" || !!sinceJoining);
   return (
     <fieldset className="min-w-0 space-y-3">
-      <legend className="text-hec-small font-medium text-hec-ink">{bilingual ? "Period · Khoảng thời gian" : "Period"}</legend>
+      <legend className="text-hec-small font-medium text-hec-ink">
+        {bilingual ? (viFirst ? "Khoảng thời gian · Period" : "Period · Khoảng thời gian") : "Period"}
+      </legend>
       <div className="flex flex-wrap gap-2" role="group">
         {periods.map((p) => (
           <button key={p.key} type="button" aria-pressed={value === p.key} onClick={() => onChange(p.key)}
@@ -30,7 +33,16 @@ export function PeriodPicker({
               value === p.key ? "border-hec-ink bg-hec-ink text-hec-surface" : "border-hec-line-strong bg-hec-raised text-hec-ink hover:bg-hec-sunken",
               FOCUS,
             )}>
-            {p.label}{bilingual ? <span className="ml-1 opacity-80">· {p.vi}</span> : null}
+            {bilingual && viFirst ? (
+              <>
+                <span lang="vi">{p.vi}</span>
+                <span className="ml-1 opacity-80">· {p.label}</span>
+              </>
+            ) : (
+              <>
+                {p.label}{bilingual ? <span className="ml-1 opacity-80">· {p.vi}</span> : null}
+              </>
+            )}
           </button>
         ))}
       </div>

@@ -268,8 +268,8 @@ export function JournalList({
                     // about the child. Who: a note about a child is saved only by a teacher's account or by the child's
                     // own sign-in (RLS student_journal_insert), so another account's note is a teacher's (lead note, C11).
                     <p className="text-hec-caption text-hec-ink-soft tabular-nums">
-                      <time dateTime={entry.created_at}>{longEn(entry.created_at)}</time>
-                      <span lang="vi" className="text-hec-ink-faint"> · {longVi(entry.created_at)}</span>
+                      <time dateTime={entry.created_at} lang="vi">{longVi(entry.created_at)}</time>
+                      <span className="text-hec-ink-faint"> · {longEn(entry.created_at)}</span>
                       {" · "}
                       <FamilyBi
                         k={entry.owner_user_id === user?.id ? "childPage.journal.byThisAccount" : "childPage.journal.byTeacher"}
