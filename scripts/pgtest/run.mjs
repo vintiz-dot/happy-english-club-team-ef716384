@@ -658,6 +658,10 @@ const SUITES = [
   // Lesson packs: what a lesson needs on paper and in the teacher's hand, the laptop's print
   // claim and record, the 20:00 message to a teacher's Zalo (owner, 10 Dec 2026).
   { name: "lesson packs", file: "lesson-packs.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql", "20261210200000_lesson_packs.sql"] },
+  // Calendar sync (owner, 11 Dec 2026): secret links Google, Apple and Outlook calendars read; what each link shows
+  // and to whom; the site's /cal/<token> function.
+  { name: "calendar feeds", file: "calendar-feeds.test.mjs", migrations: ["20261212030000_calendar_feeds.sql"] },
+  { name: "calendar link", file: "calendar-link.test.mjs", migrations: [] },
   // Review quiz sized to each class (owner, 10 Dec 2026, "too easy"): the level from the class's book and ages, the
   // step from the last quizzes, the checks that drop guessable items, the warm up to stretch order.
   { name: "lesson quiz level", file: "lesson-quiz-level.test.mjs", migrations: [] },

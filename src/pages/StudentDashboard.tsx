@@ -15,6 +15,7 @@ import { HowToEarnXP } from "@/components/student/HowToEarnXP";
 import { BadgeShelf } from "@/components/student/home/BadgeShelf";
 import { cardBadgeFor } from "@/components/student/AchievementBadges";
 import { StudentScheduleCalendar } from "@/components/student/StudentScheduleCalendar";
+import { CalendarSync } from "@/components/schedule/CalendarSync";
 import { ProfileShareCard } from "@/components/student/ProfileShareCard";
 import { InactiveStudentLanding } from "@/components/student/InactiveStudentLanding";
 import { DemoDashboard } from "@/components/student/DemoDashboard";
@@ -742,6 +743,8 @@ export default function StudentDashboard() {
               {/* C2 STU (R5 m9): no box around the calendar's own surfaces and no hard-coded English heading: the
                   calendar draws the tab's PageHeader ("My classes", Vietnamese beneath for the bands that read it). */}
               <StudentScheduleCalendar studentId={studentId} withHeader />
+              {/* Calendar sync (owner, 11 Dec 2026): the family's lessons and homework dates in the phone's own calendar. */}
+              <div className="mt-6"><CalendarSync family /></div>
             </TabPage>
           </TabsContent>
         </Tabs>

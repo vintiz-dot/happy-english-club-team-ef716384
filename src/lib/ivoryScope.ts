@@ -123,6 +123,7 @@ export const IVORY_ROUTES: IvoryRoute[] = [
   { path: "/family/dashboard" },
   { path: "/watch/:token" },
   { path: "/r/:token" },
+  { path: "/cal/:token" },
   { path: "/claim" },
   { path: "/auth" },
   { path: "/auth/reset-password" },

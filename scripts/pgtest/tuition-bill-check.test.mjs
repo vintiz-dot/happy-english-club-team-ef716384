@@ -59,9 +59,35 @@ const ok = (name, value, extra) => {
 };
 const tryIt = async (fn) => { try { await fn(); return null; } catch (e) { return { code: e.code, message: e.message }; } };
 
+// ------------------------------------------------------------------ clock
+// The suite holds the clock still. Two things under test read the real date:
+// refresh-month-bills picks the months it reprices from it (this month, plus
+// last month on the 1st-5th), and calculate-tuition counts a held lesson with
+// no mark as a hole in the register only when it is dated before today
+// (_lib/register-holes.ts, hanoiToday()). With the real date, which lessons
+// were holes - and so which bills were saved, held or listed - changed with
+// the day the suite ran, and it failed on some days of every month (seen on
+// 2 Dec 2026). Every Date in this process now reads SUITE_NOW, moving on with
+// real time from the moment the suite starts so the run's time budget still
+// works. SUITE_NOW is a Hanoi morning after every Held fixture lesson (the
+// 19th is the last), before the 24th (a coming lesson), and outside the 5-day
+// grace. This suite runs in a process of its own (run.mjs), so no other suite
+// sees this clock.
+const SUITE_NOW = Date.parse('2026-11-23T03:00:00Z'); // 23 Nov 2026, 10:00 in Hanoi
+{
+  const RealDate = Date;
+  const startedAt = RealDate.now();
+  const nowMs = () => SUITE_NOW + (RealDate.now() - startedAt);
+  class SuiteDate extends RealDate {
+    constructor(...args) { if (args.length === 0) super(nowMs()); else super(...args); }
+    static now() { return nowMs(); }
+  }
+  globalThis.Date = SuiteDate;
+}
+
 // ------------------------------------------------------------------ month
-// The fixtures sit in the CURRENT Hanoi month, so the refresh (which only
-// reprices this month and, early on, the last) acts on them for real.
+// The fixtures sit in the suite's current Hanoi month (the clock above), so the
+// refresh (which only reprices this month and, early on, the last) acts on them for real.
 const hanoi = new Date(Date.now() + 7 * 3600 * 1000);
 const MONTH = `${hanoi.getUTCFullYear()}-${String(hanoi.getUTCMonth() + 1).padStart(2, '0')}`;
 const day = (n) => `${MONTH}-${String(n).padStart(2, '0')}`;
