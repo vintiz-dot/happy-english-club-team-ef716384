@@ -149,7 +149,8 @@ export function NextThing({ data, band, gameWaiting = false }: { data: HomeData;
             {/* every band, early included: the due date is a fact for the grown-up beside the child */}
             <DueBadge due={next.due_date ? String(next.due_date) : null} />
           </div>
-          {/* junior and teen list the others under "Also open" right below, so the count is not said again there */}
+          {/* the young band has no status sentence, so the card says how many more there are; junior and teen say the
+              count in the greeting's sentence, so the card only links to them (below) */}
           {young && !big && others > 0 && (
             <p className="text-hec-small tabular-nums text-hec-ink-soft">
               <Bi k={others === 1 ? "next.moreOne" : "next.moreMany"} vars={{ n: others }} />
@@ -175,6 +176,15 @@ export function NextThing({ data, band, gameWaiting = false }: { data: HomeData;
           </Link>
           {young && <ListenButton text={title} wide={big} />}
         </div>
+        {/* UX audit, 12 Dec 2026: "Also open" left the junior and teen homes (the home is the next thing, the teacher's
+            game and the child's stars), so the rest of the open work is one quiet link away */}
+        {!young && others > 0 && (
+          <p className="text-hec-body">
+            <TextLink to="/student/assignments" arrow>
+              {en("work.all")}
+            </TextLink>
+          </p>
+        )}
       </section>
     );
   }
@@ -200,12 +210,13 @@ export function NextThing({ data, band, gameWaiting = false }: { data: HomeData;
     );
   }
   if (gameWaiting) return null;
-  // junior and teen show the same lesson in "Up next" right below: the finish line does not repeat it (finding 14)
-  const showsUpNext = band === "junior" || band === "teen";
+  // The finish line names the next class in every band but early (FinishState): "Up next" no longer stands under it
+  // on the junior and teen homes (UX audit, 12 Dec 2026), so there is nothing to repeat (finding 14 was that).
+  const older = band === "junior" || band === "teen";
   // One quiet next step on the finish card for the older bands, when there is handed-in work to look back at
   // (round 4, R3 finding 12): the homework page lists it under "done".
   const action =
-    showsUpNext && hw.groups.done.length > 0 ? (
+    older && hw.groups.done.length > 0 ? (
       <TextLink to="/student/assignments" arrow>
         {en("finish.seeDone")}
       </TextLink>
@@ -213,7 +224,7 @@ export function NextThing({ data, band, gameWaiting = false }: { data: HomeData;
   return (
     <FinishState
       band={band}
-      nextSession={showsUpNext ? undefined : data.sessions[0]}
+      nextSession={data.sessions[0]}
       action={action}
       // the Seal / tick draws once a day per child (round 5, R4 finding 7)
       drawScope={`finish:${data.studentId}`}

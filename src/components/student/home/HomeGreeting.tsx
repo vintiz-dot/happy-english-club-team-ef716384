@@ -6,7 +6,7 @@
  * first frame (Welcome never delays its children or the page).
  *
  * Order on screen: today's date, the greeting in the display serif, then for junior and teen ONE status sentence made
- * only from what the page holds (how many things are open and when the next is due, or that everything is handed in;
+ * only from what the page holds (how much homework is open and when the next is due, or that everything is handed in;
  * nothing while the homework loads or when it failed). Overdue work gets no date words: it is simply the next thing
  * (never "late").
  * For a screen reader the heading comes first, then the date and the sentence (flex `order` moves only the picture).

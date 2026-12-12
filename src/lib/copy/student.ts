@@ -112,7 +112,6 @@ export const studentCopy = {
   "badges.title": { en: "Badges", vi: "Huy hiệu", draft: true },
   "me.title": { en: "Me", vi: "Của con", draft: true },
   "profile.edit": { en: "Edit my profile", vi: "Sửa hồ sơ của con", draft: true },
-  "teen.upNext": { en: "Up next", vi: "Sắp tới", draft: true },
   "teen.lessons": { en: "Recent lessons", vi: "Các buổi học gần đây", draft: true },
 
   // ---- The finish line (brief I7): shown when there is nothing left to do today
@@ -174,17 +173,17 @@ export const studentCopy = {
   "sound.off": { en: "Sound off", vi: "Đang tắt âm thanh", draft: true },
 
   // ---- Aurelia STU-HOME (29 Nov 2026): the home's status line, the next thing, progress, states
-  "status.openOne": { en: "One thing is open.", vi: "Còn một việc cần làm.", draft: true },
-  "status.openMany": { en: "{n} things are open.", vi: "Còn {n} việc cần làm.", draft: true },
+  // UX audit (12 Dec 2026): "7 things are open." did not say what was open; it is the homework
+  "status.openOne": { en: "One piece of homework to do.", vi: "Còn một bài tập cần làm.", draft: true },
+  "status.openMany": { en: "{n} pieces of homework to do.", vi: "Còn {n} bài tập cần làm.", draft: true },
   "status.dueToday": { en: "The next is due today.", vi: "Việc tiếp theo có hạn hôm nay.", draft: true },
   "status.dueTomorrow": { en: "The next is due tomorrow.", vi: "Việc tiếp theo có hạn ngày mai.", draft: true },
   "status.dueOn": { en: "The next is due {date}.", vi: "Việc tiếp theo có hạn {date}.", draft: true },
   "status.allDone": { en: "Everything is handed in.", vi: "Mọi bài tập đã được nộp.", draft: true },
   "next.dueToday": { en: "Due today", vi: "Hạn hôm nay", draft: true },
   "next.dueTomorrow": { en: "Due tomorrow", vi: "Hạn ngày mai", draft: true },
-  "next.moreOne": { en: "1 other thing is open", vi: "Còn 1 việc khác", draft: true },
-  "next.moreMany": { en: "{n} other things are open", vi: "Còn {n} việc khác", draft: true },
-  "work.title": { en: "Also open", vi: "Các việc khác", draft: true },
+  "next.moreOne": { en: "1 more piece of homework to do", vi: "Còn 1 bài tập nữa", draft: true },
+  "next.moreMany": { en: "{n} more pieces of homework to do", vi: "Còn {n} bài tập nữa", draft: true },
   "work.all": { en: "All homework", vi: "Tất cả bài tập", draft: true },
   "progress.ring": { en: "Level {level}: {current} of {next} XP", vi: "Cấp {level}: {current} trên {next} XP", draft: true },
   "progress.loading": { en: "Counting your points", vi: "Đang tính điểm của con", draft: true },
@@ -192,7 +191,6 @@ export const studentCopy = {
   "progress.none": { en: "Your level appears here after your first points.", vi: "Cấp độ của con sẽ hiện ở đây sau khi con có điểm đầu tiên.", draft: true },
   "journey.title": { en: "Your journey", vi: "Hành trình của con", draft: true },
   "journey.toGo": { en: "{n} XP to go", vi: "Còn {n} XP", draft: true },
-  "class.tableBelow": { en: "The class table is below.", vi: "Bảng của lớp ở bên dưới.", draft: true },
   "profile.loading": { en: "Opening your page", vi: "Đang mở trang của con", draft: true },
   "profile.error": { en: "We couldn't open your page.", vi: "Không mở được trang của con.", draft: true },
   "profile.errorBody": { en: "Nothing was changed. Check the connection and try again.", vi: "Không có gì bị thay đổi. Hãy kiểm tra kết nối và thử lại.", draft: true },
@@ -506,7 +504,6 @@ export const studentCopy = {
   "card.streakUnknown": { en: "The streak could not be loaded.", vi: "Không tải được chuỗi ngày.", draft: true },
   "card.share": { en: "Share profile card", vi: "Chia sẻ thẻ hồ sơ", draft: true },
   "card.saving": { en: "Saving…", vi: "Đang lưu…", draft: true },
-  "work.open": { en: "Open", vi: "Mở", draft: true },
   "finish.seeDone": { en: "See what you handed in", vi: "Xem các bài con đã nộp", draft: true },
   "class.monthYou": { en: "You: {n} points this month", vi: "Tháng này con có {n} điểm", draft: true },
   "class.monthNear": { en: "Near you this month", vi: "Những bạn gần con trong tháng này", draft: true },
@@ -519,11 +516,6 @@ export const studentCopy = {
     draft: true,
   },
   "class.loading": { en: "Reading the class board", vi: "Đang xem bảng của lớp", draft: true },
-  "work.more": {
-    en: "{n} more in All homework",
-    vi: "Còn {n} bài nữa trong Tất cả bài tập",
-    draft: true,
-  },
   "badges.unknown": { en: "Could not check", vi: "Chưa kiểm tra được", draft: true },
   "badges.streakUnknown": {
     en: "Your days in a row could not be loaded, so three badges could not be checked.",

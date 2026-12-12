@@ -400,6 +400,7 @@ Rules:
 
 Shared by all four bands:
 
+- Home is three things (owner, 12 Dec 2026, the UX check "What the HEC app needs next": "implement any fixes"): the next thing, the game the teacher set for home (only when one is set), and the child's stars with the class wallet. What else the bands below list for the home now sits under Me > Achievements (the teen band's Achievements tab), drawn by `MeMore.tsx` with the same data: the week's path or strip and the streak, the daily challenges, the level journey and the class (podium, neighbours, the teen's class tables). The other open homework is on the homework page, the coming lessons in My classes. `early` already was three doors and keeps its stickers and class line as part of "My stars".
 - Home is built from the same data hooks `StudentDashboard.tsx` uses today.
 - The first card is always "the next thing": the most urgent open homework, or the next lesson, or the finished state.
 - Handing in homework always ends in a designed finish (I7).
