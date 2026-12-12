@@ -115,8 +115,11 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
   const crew = t ? run.crews[t.crew] : null;
   const child = t ? memberOf(run, t.member) : null;
   const colours = useMemo(() => run.crews.map((c) => c.colour), [run.crews]);
-  /** one string that changes whenever the game moves on to something the island must show */
-  const beat = `${run.phase}|${run.round}|${run.gate}|${run.log.length}|${run.boss?.asked ?? "-"}|${run.buys.length}|${run.shop?.at ?? "-"}`;
+  /**
+   * one string that changes whenever the game moves on to something the island must show. `dealt` is the turn's own
+   * number: a skipped Big Hush question moves nothing else in here (12 Dec 2026)
+   */
+  const beat = `${run.phase}|${run.round}|${run.gate}|${run.log.length}|${run.boss?.asked ?? "-"}|${run.buys.length}|${run.shop?.at ?? "-"}|${run.dealt}`;
   const asking = run.phase === "ask" && lead?.beat === beat && lead.stage === "go";
   const shopping = run.phase === "shop" && lead?.beat === beat && lead.stage === "go";
   const buyer = run.phase === "shop" || run.phase === "bought" ? shopper(run) : -1;
@@ -492,7 +495,7 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
 
         {asking && t && crew && child && (
           <QuestionGate
-            key={`${run.gate}:${run.log.length}:${t.q.id}`}
+            key={`${run.dealt}:${t.q.id}`}
             q={t.q} set={run.questions} plan={plan} answers={p.answers} ear={p.ear}
             who={{ name: child.name, group: crew.name, colour: crew.colour }}
             label={t.boss ? "Sing to the Big Hush" : `Round ${roundNo} · question ${questionNo} of ${roundSize}`}

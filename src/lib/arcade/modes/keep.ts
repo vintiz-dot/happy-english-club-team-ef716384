@@ -37,7 +37,7 @@
  */
 import type { Plan } from "../levels";
 import type { Question } from "../types";
-import { chanceShare, copy, coreSummary, nextBoss, nextGate, nextTurn, rand, score, startCore, weighted, type Core, type CoreConfig, type CoreSummary, type Done, type Scored } from "./core";
+import { chanceShare, copy, coreSummary, nextBoss, nextGate, nextTurn, rand, score, skipTurn, startCore, weighted, type Core, type CoreConfig, type CoreSummary, type Done, type Scored } from "./core";
 import { LOUDLINGS, RARITY_WEIGHT, loudling, type Rarity } from "../monsters/roster";
 
 export type KeepPhase = "ready" | "ask" | "shop" | "bought" | "wave" | "roar" | "shout" | "podium";
@@ -305,6 +305,7 @@ export function answered(state: KeepState, d: Done): KeepState {
   s.bought = null; s.lastCoins = 0;
   if (d.skipped) {
     // not asked, not scored: straight on, and the question is simply not counted
+    skipTurn(s);
     s.last = null;
     return t.boss ? afterRoar(s) : afterQuestion(s);
   }

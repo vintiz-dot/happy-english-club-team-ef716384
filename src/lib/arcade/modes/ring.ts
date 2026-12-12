@@ -22,7 +22,7 @@
  */
 import type { Plan } from "../levels";
 import type { Question } from "../types";
-import { GEMS, copy, coreSummary, nextBoss, nextGate, nextTurn, rand, score, startCore, weighted, type Core, type CoreConfig, type CoreSummary, type Done, type Scored } from "./core";
+import { GEMS, copy, coreSummary, nextBoss, nextGate, nextTurn, rand, score, skipTurn, startCore, weighted, type Core, type CoreConfig, type CoreSummary, type Done, type Scored } from "./core";
 import { LOUDLINGS, RARITY_WEIGHT, loudling, type Rarity } from "../monsters/roster";
 
 export type RingPhase = "ready" | "meet" | "ask" | "roar" | "woke" | "shout" | "podium";
@@ -168,6 +168,7 @@ export function answered(state: RingState, d: Done): RingState {
   s.woke = null;
   if (d.skipped) {
     // not asked, not scored: straight on
+    skipTurn(s);
     s.last = null; s.roar = null;
     return t.boss ? afterBoss(s) : afterTurn(s);
   }

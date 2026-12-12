@@ -573,6 +573,81 @@ console.log("ring: whole games, many times over");
   eq("the youngest classes play it too", firstWords.phase, "shout");
 }
 
+// Audit, 12 Dec 2026: skipping a Big Hush question changed nothing the two screens tell one turn from the next by
+// (phase, gate, answers logged, last-round answers), and the review could hand the same question straight back, so
+// the screen kept the old question card, which had already reported and swallowed every key: only Leave worked and
+// the class's game was never saved.
+console.log("the last round: a skipped question (audit, 12 Dec 2026)");
+{
+  const SKIP = { ok: false, tryNo: 1, skipped: true };
+  const src = (rel) => readFileSync(resolve(repo, rel), "utf8");
+  // every turn has its own number, a skipped one too
+  let s = ringStart({ crews: 2, gates: 4, questions: set.slice(0, 8) });
+  eq("the first turn dealt is turn 1", s.dealt, 1);
+  const d0 = s.dealt;
+  s = G.answered(s, SKIP);
+  eq("a skipped question: the next turn has the next number", [s.phase, s.dealt], ["ask", d0 + 1]);
+  let k = K.begin(K.start({ players: kids(8), crews: 2, questions: set.slice(0, 8), plan: L.planFor(4), gates: 4, seed: 7 }));
+  eq("the keep counts its turns the same way", k.dealt, 1);
+  k = K.answered(k, SKIP);
+  eq("and after a skip there", [k.phase, k.dealt], ["ask", 2]);
+
+  // whole games on short sets (8 to 12 questions, 12 turns), the teacher skipping about half of the last round
+  const games = { ring: 0, keep: 0 }, same = { ring: 0, keep: 0 }, again = { ring: 0, keep: 0 }, ended = { ring: 0, keep: 0 }, skips = { ring: 0, keep: 0 };
+  for (const game of ["ring", "keep"]) {
+    for (let seed = 1; seed <= 300; seed++) {
+      let x = seed * 7919;
+      const roll = () => { x = (x * 1103515245 + 12345) & 0x7fffffff; return x / 0x7fffffff; };
+      const cfg = { players: kids(8), crews: 2 + (seed % 3), questions: set.slice(0, 8 + (seed % 5)), plan: L.planFor(4), gates: 12, seed };
+      let g = game === "ring" ? G.met(G.begin(G.start(cfg))) : K.begin(K.start(cfg));
+      const step = (v, done) => (game === "ring" ? ringTurn(v, done) : turn(v, done));
+      let guard = 0, left = 0;
+      const out = new Set();
+      while (g.phase === "ask" && guard++ < 400) {
+        if (g.current.boss && roll() < 0.5 && left++ < 6) {
+          const was = g;
+          out.add(was.current.q.id);
+          g = step(g, SKIP);
+          skips[game]++;
+          if (g.phase !== "ask") continue;
+          if (g.dealt === was.dealt) same[game]++;
+          // while a question is left that was neither skipped nor asked in this round, a skipped one stays away
+          const logged = new Set(g.log.filter((l) => l.boss).map((l) => l.q));
+          const open = g.questions.some((q) => q.type !== "talk" && !out.has(q.id) && !logged.has(q.id));
+          if (open && out.has(g.current.q.id)) again[game]++;
+          continue;
+        }
+        const r = roll();
+        g = step(g, r < 0.7 ? RIGHT : r < 0.8 ? RETRY : MISS);
+      }
+      games[game]++;
+      if (g.phase === "shout") ended[game]++;
+    }
+  }
+  ok("the last round was skipped in often enough to tell", skips.ring > 150 && skips.keep > 150, JSON.stringify(skips));
+  eq("after a skip in the last round the next turn is never taken for the same turn", same, { ring: 0, keep: 0 });
+  eq("a skipped question does not come straight back in the review", again, { ring: 0, keep: 0 });
+  eq("every game still reaches the shout", ended, games);
+
+  // every question of a tiny set skipped: the round still hands out a question, each a turn of its own
+  let tiny = ringStart({ crews: 2, gates: 2, questions: set.slice(0, 2) });
+  let guard = 0;
+  while (tiny.phase === "ask" && !tiny.current.boss && guard++ < 10) tiny = ringTurn(tiny, RIGHT);
+  const seen = [];
+  for (let i = 0; i < 5 && tiny.phase === "ask"; i++) { seen.push(tiny.dealt); tiny = G.answered(tiny, SKIP); }
+  ok("skipping everything never stops the round, and no two turns share a number", seen.length === 5 && new Set(seen).size === 5 && tiny.phase === "ask", JSON.stringify(seen));
+  while (tiny.phase !== "shout" && guard++ < 40) tiny = tiny.phase === "roar" ? G.roarDone(tiny) : ringTurn(tiny, RIGHT);
+  eq("and answering ends it", tiny.phase, "shout");
+
+  // the screens tell turns apart by that number: the lead-in (beat) and the question card (key)
+  for (const file of ["src/components/arcade/RoarRing.tsx", "src/components/arcade/LoudlingKeep.tsx"]) {
+    const text = src(file);
+    const beat = (text.match(/const beat = `([^`]*)`/) ?? [])[1] ?? "";
+    const key = (text.match(/<QuestionGate\s+key=\{`([^`]*)`\}/) ?? [])[1] ?? "";
+    ok(`${file.split("/").pop()}: the beat and the question card's key both carry the turn's number`, beat.includes("${run.dealt}") && key.includes("${run.dealt}"), `beat ${beat} key ${key}`);
+  }
+}
+
 console.log("album: the class's Loudlings");
 {
   const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); } }; };

@@ -87,6 +87,14 @@ export interface Core {
   /** questions missed, with the gate they were missed at */
   missed: { id: string; at: number }[];
   current: Turn | null;
+  /**
+   * Turns dealt so far: up by one with every turn, a skipped one too. A skipped question changes nothing else a
+   * screen can tell two turns apart by (the gate, the log, the last round's count), so the screens key the lead-in
+   * and the question card on this (audit, 12 Dec 2026: a skipped Big Hush question left the old card on screen).
+   */
+  dealt: number;
+  /** questions the teacher skipped: not asked, not scored, and left out of the last round's review */
+  skipped: string[];
   log: AnswerLog[];
   /** the last round: how many questions it has, how many were asked and how many were right */
   boss: { rounds: number; asked: number; hits: number } | null;
@@ -120,7 +128,7 @@ export function startCore(cfg: CoreConfig): Core {
   const s: Core = {
     plan: cfg.plan, questions: cfg.questions, crews: [], turn: 0, gate: 0,
     gates: Math.max(1, Math.min(Math.round(cfg.gates) || 12, 40, Math.max(1, cfg.questions.length))),
-    pool: cfg.questions.map((q) => q.id), missed: [], current: null, log: [], boss: null, rs: (cfg.seed >>> 0) || 1,
+    pool: cfg.questions.map((q) => q.id), missed: [], current: null, dealt: 0, skipped: [], log: [], boss: null, rs: (cfg.seed >>> 0) || 1,
   };
   const n = Math.max(1, Math.min(4, Math.round(cfg.crews) || 2, Math.max(1, cfg.players.length)));
   const order = shuffled(cfg.players, () => rand(s));
@@ -156,8 +164,11 @@ function pickQuestion(s: Core, form: number, boss: boolean): Question | null {
     const wrong = new Map<string, number>();
     for (const l of s.log) if (!l.ok) wrong.set(l.q, (wrong.get(l.q) ?? 0) + 1);
     const asked = new Set(s.log.filter((l) => l.boss).map((l) => l.q));
-    const fresh = s.questions.filter((q) => !asked.has(q.id) && q.type !== "talk");
-    const from = fresh.length ? fresh : s.questions;
+    // a question the teacher skipped stays out while any other is left (12 Dec 2026: the most-missed one, skipped
+    // in this round, was handed straight back)
+    const kept = s.questions.filter((q) => !s.skipped.includes(q.id));
+    const fresh = kept.filter((q) => !asked.has(q.id) && q.type !== "talk");
+    const from = fresh.length ? fresh : kept.length ? kept : s.questions;
     const top = from.slice().sort((a, b) => (wrong.get(b.id) ?? 0) - (wrong.get(a.id) ?? 0));
     const ties = top.filter((q) => (wrong.get(q.id) ?? 0) === (wrong.get(top[0].id) ?? 0));
     return ties[Math.floor(rand(s) * ties.length)];
@@ -173,8 +184,14 @@ export function nextTurn(s: Core, boss: boolean): boolean {
   if (!q) { s.current = null; return false; }
   crew.next = (crew.next + 1) % crew.members.length;
   member.turns++;
+  s.dealt++;
   s.current = { gate: s.gate, crew: crew.id, member: member.id, q, boss };
   return true;
+}
+
+/** The teacher skipped the question in play: note it, so the last round's review does not bring it back. */
+export function skipTurn(s: Core): void {
+  if (s.current && !s.skipped.includes(s.current.q.id)) s.skipped.push(s.current.q.id);
 }
 
 export const lastPlace = (s: Core, crew: number) => s.crews.length > 1 && s.crews.every((c) => c.id === crew || c.gems > s.crews[crew].gems);

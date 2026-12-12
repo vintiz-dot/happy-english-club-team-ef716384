@@ -71,7 +71,8 @@ export function RoarRing(p: RoarRingProps) {
   const crew = t ? run.crews[t.crew] : null;
   const child = t ? memberOf(run, t.member) : null;
   const colours = useMemo(() => run.crews.map((c) => c.colour), [run.crews]);
-  const beat = `${run.phase}|${run.gate}|${run.log.length}|${run.boss?.asked ?? "-"}|${run.giant?.n ?? "-"}`;
+  // `dealt` is the turn's own number: a skipped Big Hush question moves nothing else in here (12 Dec 2026)
+  const beat = `${run.phase}|${run.gate}|${run.log.length}|${run.boss?.asked ?? "-"}|${run.giant?.n ?? "-"}|${run.dealt}`;
   const asking = run.phase === "ask" && lead?.beat === beat && lead.stage === "go";
 
   const apply = useCallback((fn: (s: RingState) => RingState) => {
@@ -414,7 +415,7 @@ export function RoarRing(p: RoarRingProps) {
 
         {asking && t && crew && child && (
           <QuestionGate
-            key={`${run.gate}:${run.log.length}:${t.q.id}`}
+            key={`${run.dealt}:${t.q.id}`}
             q={t.q} set={run.questions} plan={plan} answers={p.answers} ear={p.ear}
             who={{ name: child.name, group: crew.name, colour: crew.colour }}
             label={t.boss ? "Roar at the Big Hush" : `Turn ${t.gate}`}
