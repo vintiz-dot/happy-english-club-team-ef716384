@@ -14,6 +14,15 @@ and for it:
 A failure the server refuses (consent, length, "someone else is adding it") is final and said on the row; a dropped
 line or a 5xx puts the row back for the next look.
 
+A row that keeps failing may not stop the others, or hold its lesson for ever (12 Dec 2026, the code review). A row put
+back after a failure kept its place in line (its files' time), was taken first at every look and counted as one of the
+look's MAX_ROWS: four such rows (a raw file that is not in storage: "HTTP 404: No such file") and no newer upload was
+ever made into a track, while in_progress held each of their lessons with no end. Now only a track that was made uses
+one of a look's places; rows never tried go first; a row put back after a failure is tried again after a gap that
+doubles (RETRY_GAP_S up to RETRY_GAP_MAX_S) and, after MAX_TRIES failures, is marked failed with its reason, as a
+refusal is (Admin > Fix it then names the reason and offers its button); and a row still failing GIVE_UP_H hours after
+its files arrived no longer holds the lesson's report.
+
 "Too soon after the lesson" is a wait, never a failure (Venus, 10 Dec 2026). recorder_lark_chunk takes a part that ends
 at t on the recording's timeline only 10 minutes (late_after) after that moment, so a mic part is never proof that a
 lesson ran. The students' mic is in storage a minute after class and its last part ends with the recording, so it
@@ -41,23 +50,53 @@ CHUNK_FRAMES = OUT_RATE // 1000 * CHUNK_MS
 PAD_OUT = 256          # output samples read either side of a part, so the resampling filter has its context
 MAX_ROWS = 4           # tracks made per look; lessons first, the next look takes the rest
 LOOK_ROWS = 24         # rows read per look: a row the server does not hand out yet (too soon) must not hold the line
+# A row put back after a failure (12 Dec 2026; see run):
+MAX_TRIES = 6          # failures in a row before it is marked failed with its reason (about 2 h 15 min with the gaps below)
+RETRY_GAP_S = 300      # the wait before the second try; doubled after each failure...
+RETRY_GAP_MAX_S = 3600  # ...up to an hour
+GIVE_UP_H = 6          # a row still failing this long after its files arrived no longer holds the lesson (in_progress)
+STOPPED = "stopped"    # what run() writes on a row it puts back because the service is stopping: not a failure
+_TRIES: dict = {}      # row id -> failures in a row, counted by this service since it started
 
 
 # ---------------------------------------------------------------- the queue
 def waiting(api, limit: int = LOOK_ROWS) -> list[dict]:
     """Rows whose files are all up (or a claim that went stale), oldest first. Admin reads every row (RLS). More than
-    one look makes (run stops at MAX_ROWS): lark_raw_claim answers False for a row whose time has not come."""
+    one look makes (run stops at MAX_ROWS): lark_raw_claim answers False for a row whose time has not come.
+    Rows with no error on them come first (12 Dec 2026), so rows put back after a failure, however many, can never
+    fill the look's list ahead of an upload that was never tried."""
     return api.select("lark_raw_uploads", {
-        "state": "in.(uploaded,processing)", "select": "id,recording_id,transmitter,duration_ms,source,layout,state,updated_at",
-        "order": "uploaded_at.asc.nullslast", "limit": str(limit)})
+        "state": "in.(uploaded,processing)",
+        "select": "id,recording_id,transmitter,duration_ms,source,layout,state,error,uploaded_at,updated_at",
+        "order": "error.asc.nullsfirst,uploaded_at.asc.nullslast", "limit": str(limit)})
+
+
+def _at(value):
+    """A timestamp of a row as a datetime (UTC when it names no zone); None when it cannot be read."""
+    from datetime import datetime, timezone
+    try:
+        d = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def _failed_before(row: dict) -> bool:
+    """The row was put back after a failure: lark_raw_done left the reason on it. A claim clears it, "too soon after
+    the lesson" never writes one (it is a wait), and a stop of the service is not a failure."""
+    e = row.get("error")
+    return bool(e) and e != STOPPED
 
 
 def in_progress(api, recording_id: str) -> bool:
     """A transmitter of this lesson is being sent whole or made into a track: the lesson waits for it. An upload
-    untouched for 6 hours is given up on (the laptop went away). False on any error (never stops a lesson)."""
+    untouched for 6 hours is given up on (the laptop went away). False on any error (never stops a lesson).
+    A row put back after a failure is waited for only GIVE_UP_H hours from the moment its files arrived (12 Dec 2026):
+    before, it held the lesson for as long as it kept failing, and neither "Done, transcribe now" nor the hold's own
+    6 hours let the report start. run() marks such a row failed long before that; this is for when it could not."""
     try:
-        rows = api.select("lark_raw_uploads", {"recording_id": f"eq.{recording_id}",
-                                               "state": "in.(uploading,uploaded,processing)", "select": "transmitter,state,updated_at"})
+        rows = api.select("lark_raw_uploads", {"recording_id": f"eq.{recording_id}", "state": "in.(uploading,uploaded,processing)",
+                                               "select": "transmitter,state,error,uploaded_at,updated_at"})
     except Exception:  # noqa: BLE001 - no table yet, a dropped line
         return False
     # A transmitter whose mic track exists (sent the old way, in parts) is not waited for here: SKY 1, 5 Dec 2026,
@@ -71,6 +110,11 @@ def in_progress(api, recording_id: str) -> bool:
     from datetime import datetime, timedelta, timezone
     now = datetime.now(timezone.utc)
     for r in rows or []:
+        if r.get("state") == "uploaded" and _failed_before(r):
+            at = _at(r.get("uploaded_at"))
+            if at is None or now - at < timedelta(hours=GIVE_UP_H):
+                return True  # still being tried (or no time to judge by: wait, as before)
+            continue
         if r.get("state") in ("uploaded", "processing"):
             return True
         if r.get("state") != "uploading":
@@ -206,11 +250,42 @@ FINAL_WORDS = ("only a teacher", "switched off", "consent", "deletion", "deleted
 WAIT_WORDS = ("too soon after the lesson",)
 
 
+def _waits(e: Exception) -> bool:
+    m = str(e).lower()
+    return any(w in m for w in WAIT_WORDS)
+
+
 def _final(e: Exception) -> bool:
     m = str(e).lower()
-    if any(w in m for w in WAIT_WORDS):
+    if _waits(e):
         return False
     return any(w in m for w in FINAL_WORDS) or getattr(e, "status", 0) in (400, 401, 403) and "network" not in m
+
+
+# ---------------------------------------------------------------- a row that keeps failing (12 Dec 2026)
+def _gap_s(tries: int) -> int:
+    """How long a row waits for its next try after its `tries`-th failure in a row: 5, 10, 20, 40, 60 minutes."""
+    return min(RETRY_GAP_MAX_S, RETRY_GAP_S * 2 ** max(0, tries - 1))
+
+
+def _in_turn(rows: list[dict]) -> list[dict]:
+    """The rows in the order a look takes them: those never tried (or put back with no failure) first, as they came
+    (the oldest files first), then the rows put back after a failure. Whatever order they were read in."""
+    return [r for r in rows if not _failed_before(r)] + [r for r in rows if _failed_before(r)]
+
+
+def _due(row: dict, now) -> bool:
+    """False while a row put back after a failure waits for its next try. The gap is counted from the row's
+    updated_at (lark_raw_done's stamp of the failure), so it holds across a restart of the service; the number of
+    failures is this service's own count (after a restart the gap starts at RETRY_GAP_S again)."""
+    if not _failed_before(row):
+        if row.get("state") == "uploaded":
+            # Never failed, or made new: a person's "Try again" (ops_lark_retry) and the laptop's sending again both
+            # clear the error. It has all its tries again. (A claim clears it too, but then the row is 'processing'.)
+            _TRIES.pop(row["id"], None)
+        return True
+    at = _at(row.get("updated_at"))
+    return at is None or (now - at).total_seconds() >= _gap_s(_TRIES.get(row["id"], 1))
 
 
 def make_track(api, row: dict, reader=None, log=print, stopped=lambda: False) -> dict:
@@ -260,34 +335,52 @@ def delete_raw(api, row: dict, log=print) -> int:
     return n
 
 
-def run(api, log=print, stopped=lambda: False, rows: list[dict] | None = None, reader=None) -> int:
-    """Take the waiting rows in turn, at most MAX_ROWS of them (a row the server does not hand out, because another
-    run holds it or its time has not come, is passed over and does not count). Returns how many tracks were made."""
-    made = taken = 0
-    for row in rows if rows is not None else waiting(api):
-        if stopped() or taken >= MAX_ROWS:
+def run(api, log=print, stopped=lambda: False, rows: list[dict] | None = None, reader=None, now=None) -> int:
+    """Take the waiting rows in turn until MAX_ROWS tracks are made (a row the server does not hand out, because
+    another run holds it or its time has not come, is passed over and does not count). Returns how many tracks were
+    made.
+
+    12 Dec 2026: only a track that was MADE uses one of the look's places. Before, every row taken did, a row put
+    back after a failure kept its place at the head of the line, and four rows whose raw file was gone were the four
+    of every look: no newer upload was ever made. Now the rows never tried go first (_in_turn), a row that failed
+    waits a growing gap before its next try (_due), and after MAX_TRIES failures in a row it is marked failed with
+    the reason, as a refusal is, so its lesson stops waiting for it and Admin > Fix it shows it with its button. A
+    wait ("too soon after the lesson") and a stop of the service are not failures and are never counted."""
+    from datetime import datetime, timezone
+    now = now or datetime.now(timezone.utc)
+    made = 0
+    for row in _in_turn(rows if rows is not None else waiting(api)):
+        if stopped() or made >= MAX_ROWS:
             break
+        if not _due(row, now):
+            continue
         try:
             if not api.rpc("lark_raw_claim", {"p_id": row["id"]}):
                 continue
         except Exception as e:  # noqa: BLE001
             log(f"lark raw: claim failed error_{type(e).__name__.lower()}")
             continue
-        taken += 1
         try:
             make_track(api, row, reader, log, stopped)
         except InterruptedError:
-            api.rpc("lark_raw_done", {"p_id": row["id"], "p_error": "stopped", "p_requeue": True})
+            api.rpc("lark_raw_done", {"p_id": row["id"], "p_error": STOPPED, "p_requeue": True})
             break
         except Exception as e:  # noqa: BLE001
             final = _final(e)
-            log(f"{row['recording_id']} lark raw: mic{row['transmitter']} {'refused' if final else 'will retry'} "
-                f"error_{type(e).__name__.lower()}")
+            tries = 0
+            if not final and not _waits(e):
+                tries = _TRIES[row["id"]] = _TRIES.get(row["id"], 0) + 1
+            gave_up = tries >= MAX_TRIES
+            said = "refused" if final else f"gave up after {tries} tries" if gave_up else "will retry"
+            log(f"{row['recording_id']} lark raw: mic{row['transmitter']} {said} error_{type(e).__name__.lower()}")
             try:
-                api.rpc("lark_raw_done", {"p_id": row["id"], "p_error": str(e)[:500], "p_requeue": not final})
+                api.rpc("lark_raw_done", {"p_id": row["id"], "p_error": str(e)[:500], "p_requeue": not (final or gave_up)})
             except Exception:  # noqa: BLE001
-                pass  # the claim goes stale after 2 hours and is taken again
+                continue  # the claim goes stale after 2 hours and is taken again (its count of failures is kept)
+            if final or gave_up or not tries:
+                _TRIES.pop(row["id"], None)
             continue
+        _TRIES.pop(row["id"], None)
         api.rpc("lark_raw_done", {"p_id": row["id"], "p_error": None, "p_requeue": False})
         delete_raw(api, row, log)
         made += 1

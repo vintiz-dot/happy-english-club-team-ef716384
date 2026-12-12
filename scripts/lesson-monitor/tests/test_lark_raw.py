@@ -274,3 +274,237 @@ def test_in_progress_waits_for_a_fresh_upload_only():
     s = Sel([{"transmitter": 3, "state": "uploading", "updated_at": now.isoformat()}])
     s.tracks = [{"track": "mic3"}]
     assert lr.in_progress(s, "r") is False  # mic3 went back to the parts: its own import is waited for instead
+
+
+# ---------------------------------------------------------------- a row that keeps failing (12 Dec 2026)
+class Queue(FakeApi):
+    """lark_raw_claim / lark_raw_done as the database keeps the rows (migrations 20261210210000, 20261211010000): a
+    claim clears the error; a row put back keeps the failure's words and its uploaded_at, and updated_at is now."""
+
+    def __init__(self, rows, now=None):
+        from datetime import datetime, timezone
+        super().__init__()
+        self.rows = {r["id"]: r for r in rows}
+        self.now = now or datetime.now(timezone.utc)
+        self.tried = []
+
+    def rpc(self, fn, args=None):
+        if fn == "lark_raw_claim":
+            self.calls.append(fn)
+            r = self.rows[args["p_id"]]
+            if r["state"] != "uploaded":
+                return False
+            r.update(state="processing", error=None, updated_at=self.now.isoformat())
+            self.tried.append(r["id"])
+            return True
+        if fn == "lark_raw_done":
+            self.calls.append(fn)
+            r, err = self.rows[args["p_id"]], args["p_error"]
+            soon = "too soon after the lesson" in (err or "").lower()
+            r.update(state="uploaded" if args["p_requeue"] or soon else "done" if err is None else "failed",
+                     error=None if soon else err, updated_at=self.now.isoformat())
+            self.done.append((args["p_id"], err, args["p_requeue"]))
+            return None
+        if fn == "recorder_lark_begin":
+            self.calls.append(fn)
+            return {"chunks": []}
+        if fn == "recorder_lark_finish":
+            self.calls.append(fn)
+            return {}
+        return super().rpc(fn, args)
+
+    def waiting(self):
+        """As lark_raw.waiting reads them before run() takes them in turn: the oldest files first."""
+        return sorted((dict(r) for r in self.rows.values() if r["state"] in ("uploaded", "processing")),
+                      key=lambda r: r["uploaded_at"])
+
+    def look(self, reader, now=None):
+        kw = {"now": now} if now is not None else {}
+        return lr.run(self, rows=self.waiting(), reader=reader, log=lambda *_: None, **kw)
+
+
+class GoneReader(BytesReader):
+    """The Worker's answer for a raw file that is not in the bucket."""
+
+    def read(self, path, start, end):
+        if path not in self.files:
+            from supa import ApiError
+            raise ApiError(404, "No such file")
+        return super().read(path, start, end)
+
+
+def queue_rows(bad: int, good: int, now):
+    """`bad` rows whose raw file is gone (their files arrived first), then `good` rows that can be made."""
+    from datetime import timedelta
+    row, reader = row_for(seconds=120)
+    rows = []
+    for i in range(bad + good):
+        r = dict(row, id=f"bad{i}" if i < bad else f"good{i - bad}", error=None,
+                 uploaded_at=(now - timedelta(minutes=60 - i)).isoformat(), updated_at=(now - timedelta(minutes=60 - i)).isoformat())
+        if i < bad:
+            r["layout"] = dict(row["layout"], files=[dict(row["layout"]["files"][0], path=f"gone/{i}.wav")])
+        rows.append(r)
+    return rows, GoneReader(reader.files)
+
+
+def test_rows_that_keep_failing_do_not_stop_a_newer_upload():
+    """Four rows whose raw file is gone were put back with their old place in line, taken first at every look and
+    counted as the look's four: the fifth, a good one, was never made."""
+    from datetime import datetime, timezone
+    lr._TRIES.clear()
+    now = datetime.now(timezone.utc)
+    rows, reader = queue_rows(bad=lr.MAX_ROWS, good=1, now=now)
+    api = Queue(rows)
+    made = [api.look(reader) for _ in range(3)]
+    assert sum(made) == 1 and api.rows["good0"]["state"] == "done"
+    assert made[0] == 1  # in the very first look: a row that fails does not use up one of the look's places
+    for i in range(lr.MAX_ROWS):
+        assert api.rows[f"bad{i}"]["state"] == "uploaded" and "No such file" in api.rows[f"bad{i}"]["error"]
+        assert api.tried.count(f"bad{i}") == 1  # tried a moment ago: not again at the next two looks
+
+
+def test_rows_put_back_after_a_failure_go_after_the_fresh_ones():
+    from datetime import datetime, timedelta, timezone
+    lr._TRIES.clear()
+    now = datetime.now(timezone.utc)
+    rows, reader = queue_rows(bad=2, good=lr.MAX_ROWS + 1, now=now)
+    for r in rows[:2]:  # failed an hour ago: due again, and their files are the oldest
+        r.update(error="HTTP 404: No such file", updated_at=(now - timedelta(hours=1)).isoformat())
+    api = Queue(rows)
+    assert api.look(reader) == lr.MAX_ROWS
+    assert api.tried == [f"good{i}" for i in range(lr.MAX_ROWS)]  # the look's fill, all fresh
+    assert api.look(reader) == 1
+    assert api.tried[lr.MAX_ROWS:] == ["good4", "bad0", "bad1"]  # then the last fresh one, then the two tried before
+
+
+def test_a_row_that_keeps_failing_is_tried_less_often_then_given_up_on():
+    """It ends 'failed' with the reason (Admin > Fix it then offers "Ask the laptop to send it again"), so its lesson
+    stops waiting for it."""
+    from datetime import datetime, timedelta, timezone
+    lr._TRIES.clear()
+    t = datetime(2026, 12, 12, 13, 0, tzinfo=timezone.utc)
+    rows, reader = queue_rows(bad=1, good=0, now=t)
+    api = Queue(rows, now=t)
+    gaps = []
+    for n in range(1, lr.MAX_TRIES + 1):
+        assert api.look(reader, now=t) == 0 and api.tried.count("bad0") == n
+        if n == lr.MAX_TRIES:
+            break
+        assert api.rows["bad0"]["state"] == "uploaded" and api.done[-1][2] is True
+        gap = lr._gap_s(n)
+        gaps.append(gap)
+        api.now = t = t + timedelta(seconds=gap - 1)
+        assert api.look(reader, now=t) == 0 and api.tried.count("bad0") == n  # one second too early
+        api.now = t = t + timedelta(seconds=2)
+    assert gaps == sorted(gaps) and gaps[0] == lr.RETRY_GAP_S and gaps[-1] <= lr.RETRY_GAP_MAX_S and gaps[1] == 2 * gaps[0]
+    assert api.rows["bad0"]["state"] == "failed" and "No such file" in api.rows["bad0"]["error"]
+    assert api.done[-1] == ("bad0", api.rows["bad0"]["error"], False)
+    assert "bad0" not in lr._TRIES
+    # A person's "Try again" clears the error: the row is fresh again, with all its tries.
+    api.rows["bad0"].update(state="uploaded", error=None)
+    assert api.look(reader, now=t) == 0 and api.rows["bad0"]["state"] == "uploaded" and lr._TRIES["bad0"] == 1
+
+
+def test_a_give_up_that_could_not_be_written_is_written_at_the_next_failure():
+    """The database did not answer when the row was to be marked failed: the row stays claimed, the claim goes stale
+    and is taken again, and the count of its failures is still there."""
+    from datetime import datetime, timedelta, timezone
+    from supa import ApiError
+    lr._TRIES.clear()
+    now = datetime.now(timezone.utc)
+    rows, reader = queue_rows(bad=1, good=0, now=now)
+    rows[0].update(error="HTTP 404: No such file", updated_at=(now - timedelta(hours=2)).isoformat())  # due again
+
+    class Deaf(Queue):
+        deaf = True
+
+        def rpc(self, fn, args=None):
+            if fn == "lark_raw_done" and self.deaf:
+                self.calls.append(fn)
+                raise ApiError(0, "network: URLError")
+            if fn == "lark_raw_claim" and self.rows[args["p_id"]]["state"] == "processing":
+                self.rows[args["p_id"]]["state"] = "uploaded"  # the claim went stale (2 hours): it may be taken again
+            return super().rpc(fn, args)
+    api = Deaf(rows)
+    lr._TRIES["bad0"] = lr.MAX_TRIES - 1
+    assert api.look(reader) == 0 and api.rows["bad0"]["state"] == "processing" and lr._TRIES["bad0"] == lr.MAX_TRIES
+    api.deaf = False
+    assert api.look(reader) == 0 and api.rows["bad0"]["state"] == "failed" and "No such file" in api.rows["bad0"]["error"]
+    assert "bad0" not in lr._TRIES
+
+
+def test_a_stop_and_too_soon_are_not_failures():
+    from datetime import datetime, timezone
+    from supa import ApiError
+    lr._TRIES.clear()
+    now = datetime.now(timezone.utc)
+    rows, reader = queue_rows(bad=0, good=1, now=now)
+
+    class Soon(Queue):
+        def rpc(self, fn, args=None):
+            if fn == "recorder_lark_chunk":
+                self.calls.append(fn)
+                raise ApiError(400, "Too soon after the lesson to add this part: try again in a few minutes")
+            return super().rpc(fn, args)
+    api = Soon(rows)
+    for n in range(1, lr.MAX_TRIES + 3):  # every look tries it again, and it is never given up on
+        assert api.look(reader) == 0 and api.tried.count("good0") == n
+        assert api.rows["good0"]["state"] == "uploaded" and api.rows["good0"]["error"] is None
+    assert lr._TRIES == {}
+
+    stops = iter([False, True])
+    api = Queue(queue_rows(bad=0, good=1, now=now)[0])
+    assert lr.run(api, rows=api.waiting(), reader=reader, log=lambda *_: None, stopped=lambda: next(stops, True)) == 0
+    assert api.rows["good0"]["state"] == "uploaded" and api.rows["good0"]["error"] == "stopped" and lr._TRIES == {}
+    assert api.look(reader) == 1  # the next start takes it at once
+
+
+def test_a_final_refusal_is_not_tried_again():
+    from datetime import datetime, timezone
+    from supa import ApiError
+    lr._TRIES.clear()
+    now = datetime.now(timezone.utc)
+    rows, reader = queue_rows(bad=0, good=1, now=now)
+
+    class Refused(Queue):
+        def rpc(self, fn, args=None):
+            if fn == "recorder_lark_begin":
+                self.calls.append(fn)
+                raise ApiError(400, "3 child(ren) enrolled that day have no recording consent on record")
+            return super().rpc(fn, args)
+    api = Refused(rows)
+    assert api.look(reader) == 0 and api.rows["good0"]["state"] == "failed" and lr._TRIES == {}
+    assert api.look(reader) == 0 and api.tried == ["good0"]
+
+
+def test_waiting_asks_for_the_fresh_rows_first():
+    """More than LOOK_ROWS rows put back after a failure must not fill the look's list."""
+    asked = {}
+
+    class Sel:
+        def select(self, table, q):
+            asked.update(q, table=table)
+            return []
+    assert lr.waiting(Sel()) == []
+    assert asked["table"] == "lark_raw_uploads" and "error" in asked["select"].split(",")
+    assert asked["order"].split(",")[0] == "error.asc.nullsfirst" and asked["limit"] == str(lr.LOOK_ROWS)
+
+
+def test_in_progress_stops_waiting_for_a_row_that_still_fails_hours_later():
+    from datetime import datetime, timedelta, timezone
+
+    class Sel:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def select(self, table, q):
+            return self.rows if table == "lark_raw_uploads" else []
+    now = datetime.now(timezone.utc)
+    old, new = (now - timedelta(hours=lr.GIVE_UP_H + 1)).isoformat(), (now - timedelta(hours=1)).isoformat()
+    row = {"transmitter": 1, "state": "uploaded", "updated_at": now.isoformat()}
+    assert lr.in_progress(Sel([dict(row, uploaded_at=old, error="HTTP 404: No such file")]), "r") is False
+    assert lr.in_progress(Sel([dict(row, uploaded_at=new, error="HTTP 404: No such file")]), "r") is True   # still being tried
+    assert lr.in_progress(Sel([dict(row, uploaded_at=old, error=None)]), "r") is True       # waiting its turn: never failed
+    assert lr.in_progress(Sel([dict(row, uploaded_at=old, error="stopped")]), "r") is True  # the service stopped: no failure
+    assert lr.in_progress(Sel([dict(row, uploaded_at="?", error="HTTP 404: No such file")]), "r") is True
+    assert lr.in_progress(Sel([dict(row, uploaded_at=old, error="HTTP 404: No such file"), dict(row, transmitter=2)]), "r") is True
