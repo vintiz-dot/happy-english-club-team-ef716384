@@ -464,6 +464,14 @@ describe("when the laptop prints", () => {
   const at = (clock: string) => hanoiMs(`2026-12-11T${clock}:00`)!;
   const ids = (d: PackDays, clock: string, tries = {}) => duePrints(d, at(clock), "dev-1", tries).map((x) => x.lesson.id);
 
+  test("a print that failed from the button waits five minutes by the same clock as the look", () => {
+    const d = days([{ ...lesson(), print_state: "failed" }] as DayLesson[]);
+    expect(ids(d, "17:04", { [lesson().id]: { n: 1, at: at("17:00") } })).toEqual([]);
+    expect(ids(d, "17:05", { [lesson().id]: { n: 1, at: at("17:00") } })).toEqual([lesson().id]);
+    const src = readFileSync("src/components/desktop/DesktopPrintAutopilot.tsx", "utf8");
+    expect(src).toContain("printOne(a.pack, dev, Date.now() + a.aheadMs)");
+    expect(src).not.toContain("printOne(a.pack, dev, Date.now())");
+  });
   test("the clock", () => {
     expect(lessonStartMs(lesson())! - at("17:00")).toBe(30 * 60_000);
     expect(hanoiMs("nonsense")).toBeNull();

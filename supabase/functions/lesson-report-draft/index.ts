@@ -64,7 +64,7 @@ import {
   plannedLessons,
   earlierLessons,
   readPastedTranscript,
-  readTranscript,
+  readTranscript, cutTranscript, TRANSCRIPT_MAX_LINES,
   speakingEvidence,
   transcriptText,
   type DraftContext,
@@ -403,7 +403,9 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     monitorId = viaService?.[0]?.id ?? null;
     monitorReader = svc;
   }
-  const monitorLines = monitorBody ? readTranscript(monitorBody) : null;
+  const monitorCut = monitorBody ? cutTranscript(readTranscript(monitorBody, Infinity)) : null;
+  const monitorLines = monitorCut?.lines ?? null;
+  let cutSaid = monitorCut?.said ?? null;
   let lines = monitorLines;
   // Owner, 30 Nov 2026 (Mars): the class recorder started late and the start of the lesson was recorded on a phone
   // and uploaded under Record & transcripts, filed under this lesson: that part goes in front of the recorder's.
@@ -423,12 +425,14 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
         ]);
         // 0 lessons that day: only a transcript a PERSON filed under this lesson, never the same-day guess.
         const hit = pickPastedTranscript([...(byId ?? []), ...(byChoice ?? [])], sid, date, 0);
-        const own = hit ? readPastedTranscript(hit.raw_text, [(tch as any)?.full_name ?? ""].filter(Boolean)) : [];
+        const ownCut = cutTranscript(hit ? readPastedTranscript(hit.raw_text, [(tch as any)?.full_name ?? ""].filter(Boolean), Infinity) : []);
+        const own = ownCut.lines;
         if (own.length) {
           lateOwn = own;
           const j = joinLateStart(own, monitorLines);
           lines = j.lines;
           joined = { before: j.before, lateBy };
+          cutSaid = cutSaid ?? ownCut.said;
         }
       }
     } catch { /* a recording or transcript that cannot be read leaves the recorder's part alone */ }
@@ -446,17 +450,18 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
       ]);
       const hit = pickPastedTranscript(rows ?? [], sid, date, (sameDay ?? []).length);
       if (hit) {
-        const own = readPastedTranscript(hit.raw_text, [(tch as any)?.full_name ?? ""].filter(Boolean));
-        if (own.length) { lines = own; pasted = true; }
+        const own = cutTranscript(readPastedTranscript(hit.raw_text, [(tch as any)?.full_name ?? ""].filter(Boolean), Infinity));
+        if (own.lines.length) { lines = own.lines; pasted = true; cutSaid = own.said; }
       }
     } catch { /* a transcript table that cannot be read leaves the draft as it was */ }
   }
   const transcript = lines && lines.length ? lines : null;
-  const transcriptNote = transcript ? (pasted ? "Pasted transcript (the teacher's own text; may have errors)."
+  const howRead = transcript ? (pasted ? "Pasted transcript (the teacher's own text; may have errors)."
       : joined ? `The class recorder started about ${Math.round(joined.lateBy / 60)} minutes late: the start of the lesson is from a recording uploaded under Record & transcripts.` : null)
     : monitor.error || (!monitorBody && isAdminOnly)
       ? "Not read: only the lesson's own teacher can read the lesson monitor transcript."
       : "No lesson monitor transcript for this lesson.";
+  const transcriptNote = [howRead, transcript ? cutSaid : null].filter(Boolean).join(" ") || null;
 
   // Grading the end of the lesson needs the monitor's own lines (who was tapped, how sure the machine was) and its
   // coverage: a pasted transcript has neither, so it never gets a speaking grade. Only the recorder's own lines are
@@ -598,7 +603,7 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
   };
   const groupAnswers = await groupsReady;
   if (monitorBody && !pasted && Object.keys(groupAnswers).length) {
-    const labeled = readTranscript(monitorBody, 2500, groupAnswers);
+    const labeled = readTranscript(monitorBody, TRANSCRIPT_MAX_LINES, groupAnswers);
     if (lateOwn) {
       const j = joinLateStart(lateOwn, labeled);
       lines = j.lines;
@@ -610,7 +615,7 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
   const activeTranscript = lines && lines.length ? lines : null;
   const transcriptForPrompt = !activeTranscript ? `(none - ${transcriptNote})`
     : joined ? joinedTranscriptText(activeTranscript, joined.before, joined.lateBy) : transcriptText(activeTranscript);
-  const intro = `EVIDENCE (JSON):\n${JSON.stringify(evidence)}\n\nTRANSCRIPT:\n${transcriptForPrompt}`;
+  const intro = `${cutSaid && activeTranscript ? `NOTE: ${cutSaid} Do not write that the lesson ended there.\n\n` : ""}EVIDENCE (JSON):\n${JSON.stringify(evidence)}\n\nTRANSCRIPT:\n${transcriptForPrompt}`;
 
   const draftTimeoutMs = Math.max(15_000, CHILD_DEADLINE_MS - (Date.now() - startedAt));
   const reply = await askClaudeJson<unknown>({

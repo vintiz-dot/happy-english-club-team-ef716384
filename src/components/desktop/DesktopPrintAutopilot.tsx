@@ -43,7 +43,7 @@ const EVERY_MS = 60_000;
 const FOLD_MS = 30_000;
 
 /** `until`: this computer's clock at the lesson's start, when the notice goes away by itself. */
-interface Asking { lesson: DayLesson; pack: Pack; pile: string; printer: string | null; until: number | null; error?: string }
+interface Asking { lesson: DayLesson; pack: Pack; pile: string; printer: string | null; until: number | null; aheadMs: number; error?: string }
 
 export function DesktopPrintAutopilot() {
   const { user, role } = useAuth();
@@ -101,7 +101,7 @@ export function DesktopPrintAutopilot() {
         const printers = await bridge.list().catch(() => null);
         const start = lessonStartMs(l);
         setFolded(false);
-        setAsking({ lesson: l, pack, pile: pileWords(pile.detail), printer: printers?.ready ?? null, until: start == null ? null : Date.now() + (start - nowMs), error: due.again ? String(l.print_detail?.error ?? "") : undefined });
+        setAsking({ lesson: l, pack, pile: pileWords(pile.detail), printer: printers?.ready ?? null, until: start == null ? null : Date.now() + (start - nowMs), aheadMs: nowMs - Date.now(), error: due.again ? String(l.print_detail?.error ?? "") : undefined });
         // The window is NOT brought to the front and nothing takes the keyboard: see the note at the top.
         return; // one notice at a time
       }
@@ -171,7 +171,7 @@ export function DesktopPrintAutopilot() {
           <div className="flex flex-wrap gap-2 pt-1">
             <Button size="sm" disabled={printing || !a.printer} aria-busy={printing} onClick={async () => {
               setPrinting(true);
-              const r = await printOne(a.pack, dev, Date.now()).catch((e) => ({ ok: false, said: String(e?.message ?? e) }));
+              const r = await printOne(a.pack, dev, Date.now() + a.aheadMs).catch((e) => ({ ok: false, said: String(e?.message ?? e) }));
               setPrinting(false);
               if (r.ok) { toast.success(`${a.lesson.class_name}: ${r.said}`); close(); } else { setFolded(false); setAsking({ ...a, error: r.said }); }
             }}>

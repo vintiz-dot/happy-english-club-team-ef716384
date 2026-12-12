@@ -59,6 +59,7 @@ import {
 } from "../_lib/lesson-pack-run-sheet.ts";
 import { buildPile, runSheetDoc } from "../_lib/lesson-pack-paper.ts";
 import { buildLessonPackPdf, type BuiltPackPdf } from "../_lib/lesson-pack-pdf.ts";
+import { noteSent } from "../_lib/note-sent.ts";
 
 const API = "https://bot-api.zaloplatforms.com/bot";
 
@@ -1011,11 +1012,10 @@ async function runParents(sb: SupabaseClient) {
       }
     }
     // Retry only when no chat took it: a retry would write again to the chats that already did.
-    const { error: e } = await sb.rpc("zalo_bot_done", {
+    await noteSent(() => sb.rpc("zalo_bot_done", {
       p_id: j.id, p_ok: ok, p_gone: gone, p_bad: bad,
       p_error: [...new Set(why)].join("; ").slice(0, 500) || null, p_retry: ok.length === 0 && retry,
-    });
-    if (e) throw e;
+    }), `zalo-bot ${j.id}`);
     ok.length ? sent++ : failed++;
   }
   return { claimed: jobs.length, sent, failed };

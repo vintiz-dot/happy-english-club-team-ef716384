@@ -328,7 +328,8 @@ Deno.serve(async (req) => {
 
   async function loadFacts(lesson: { class_id: string; date: string }): Promise<(HlFacts & { registerRows: number; anyCard: Set<string> }) | { error: string }> {
     const [att, enr, decided] = await Promise.all([
-      sb.from("attendance").select("student_id, status").eq("session_id", sid),
+      // Rows are made a month ahead as "Present" with nobody in marked_by: those are not a register anyone took.
+      sb.from("attendance").select("student_id, status").eq("session_id", sid).not("marked_by", "is", null),
       sb.from("enrollments").select("student_id, start_date, end_date").eq("class_id", lesson.class_id),
       sb.from("lesson_highlight_cards").select("student_id, status").eq("session_id", sid),
     ]);

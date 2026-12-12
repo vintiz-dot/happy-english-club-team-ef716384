@@ -71,7 +71,7 @@ const PRELUDE = `
   CREATE TABLE public.attendance (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     session_id uuid NOT NULL REFERENCES public.sessions(id) ON DELETE CASCADE,
     student_id uuid NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
-    status text NOT NULL CHECK (status IN ('Present','Absent','Excused','Late')), UNIQUE (session_id, student_id));
+    status text NOT NULL CHECK (status IN ('Present','Absent','Excused','Late')), marked_by uuid, UNIQUE (session_id, student_id));
   CREATE TABLE public.family_students (user_id uuid, student_id uuid);
   CREATE FUNCTION public.can_view_student(p_student uuid, p_user uuid) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
@@ -234,6 +234,7 @@ function fakeClient(key, opts) {
   const from = (table) => {
     const qq = { op: "select", cols: "*", values: null, filters: [], one: null, ret: false, onConflict: null };
     const where = (params) => qq.filters.length === 0 ? "" : " WHERE " + qq.filters.map((f) => {
+      if (f.op === "notnull") return `${f.c} IS NOT NULL`;
       params.push(f.v);
       return f.op === "in" ? `${f.c}::text = ANY($${params.length}::text[])` : `${f.c} = $${params.length}`;
     }).join(" AND ");
@@ -275,6 +276,7 @@ function fakeClient(key, opts) {
       delete() { qq.op = "delete"; return b; },
       eq(c, v) { qq.filters.push({ op: "eq", c, v }); return b; },
       in(c, v) { qq.filters.push({ op: "in", c, v }); return b; },
+      not(c, op, v) { if (op !== "is" || v !== null) throw new Error("only .not(column, 'is', null)"); qq.filters.push({ op: "notnull", c }); return b; },
       order() { return b; },
       limit() { return b; },
       single() { qq.one = "single"; return b; },
@@ -404,7 +406,7 @@ K.PHU = await kid("PHU", PLUTO);
 await q(`UPDATE public.students SET reception_video_opt_out = true WHERE id = $1`, [K.CHI]);
 const lesson = async (cls, status = "Scheduled") => (await one(`INSERT INTO public.sessions (class_id, teacher_id, date, start_time, end_time, status)
   VALUES ($1,$2,$3,'16:15','17:45',$4) RETURNING id`, [cls, tVictor, TODAY, status])).id;
-const mark = (sess, ids, status = "Present") => q(`INSERT INTO public.attendance (session_id, student_id, status) SELECT $1, unnest($2::uuid[]), $3`, [sess, ids, status]);
+const mark = (sess, ids, status = "Present") => q(`INSERT INTO public.attendance (session_id, student_id, status, marked_by) SELECT $1, unnest($2::uuid[]), $3, $4 ON CONFLICT (session_id, student_id) DO UPDATE SET status = EXCLUDED.status, marked_by = EXCLUDED.marked_by`, [sess, ids, status, VICTOR]);
 const LESSON = await lesson(VENUS);
 await mark(LESSON, ["ANNA", "BINH", "CHI", "EVA", "GIA", "HAI", "LAN", "MAI", "NAM", "OANH"].map((n) => K[n]));
 await mark(LESSON, [K.KHOA], "Late");
@@ -679,6 +681,8 @@ await mark(L4, SUNNY);
 {
   const a = await newAdmin();
   const L7 = await lesson(SUN);
+  // The rows every lesson is made with, a month ahead: "Present", and nobody in marked_by.
+  await q(`INSERT INTO public.attendance (session_id, student_id, status) SELECT $1, unnest($2::uuid[]), 'Present' ON CONFLICT DO NOTHING`, [L7, SUNNY]);
   const before = claude.calls.length;
   const r = await call(a, body(L7, MANY));
   eq("no register yet: 200, failed, retry, a plain reason, no card",
