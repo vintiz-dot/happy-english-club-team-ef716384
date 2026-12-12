@@ -58,6 +58,7 @@ const ClaimAccess = lazy(() => import("./pages/ClaimAccess"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const ParentVideos = lazy(() => import("./pages/ParentVideos"));
 const ParentReports = lazy(() => import("./pages/ParentReports"));
+const CalendarLink = lazy(() => import("./pages/CalendarLink"));
 const ReceptionFeedback = lazy(() => import("./pages/ReceptionFeedback"));
 const TeacherVideoDashboard = lazy(() => import("./pages/TeacherVideoDashboard"));
 const Students = lazy(() => import("./pages/Students"));
@@ -218,6 +219,8 @@ function AppContent() {
                   <Route path="/watch/:token" element={<ParentVideos />} />
                   {/* Public: a parent's secret link to their child's lesson reports (the Zalo message's button). */}
                   <Route path="/r/:token" element={<ParentReports />} />
+                  {/* Public: a calendar link's page, from the class's Zalo group or the app: one tap adds it to the phone's calendar. */}
+                  <Route path="/cal/:token" element={<CalendarLink />} />
                   <Route path="/feedback" element={<ReceptionFeedback />} />
                   <Route path="/teacher/videos" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherVideoDashboard /></ProtectedRoute>} />
                   <Route path="/lesson-packs" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><LessonPacks /></ProtectedRoute>} />

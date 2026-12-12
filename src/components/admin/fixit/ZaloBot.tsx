@@ -11,12 +11,18 @@
  *   - how full each bot is (Zalo's free plan: 50 people per bot, 3,000 messages a month) and when to add the next;
  *   - who is connected and to which children, with Disconnect for a Zalo connected by mistake;
  *   - the last messages with what happened and why, and Send again for one that did not go.
+ *
+ * Owner, 12 Dec 2026 ("the zalo list collapsible. it's too long"): the part folds to one line (Fold.tsx, words in
+ * src/lib/fixitFolds.ts botFoldWords), problems kept in sight; inside, the recent messages are behind "Show recent
+ * messages" and are read only once shown.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, MessageCircle } from "lucide-react";
 import { Section, StatusBadge, Surface } from "@/components/aurelia";
+import { FoldSection, useFold } from "@/components/admin/fixit/Fold";
+import { botFoldWords } from "@/lib/fixitFolds";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -72,7 +78,9 @@ export function ZaloBot() {
   const qc = useQueryClient();
   const status = useQuery({ queryKey: STATUS_KEY, queryFn: readStatus, staleTime: 20_000, refetchInterval: 30_000, retry: false });
   const ready = !!status.data && status.data !== "missing";
-  const sends = useQuery({ queryKey: SENDS_KEY, queryFn: readSends, enabled: ready, staleTime: 30_000, refetchInterval: 60_000, retry: false });
+  const fold = useFold(false);
+  const [showSends, setShowSends] = useState(false);
+  const sends = useQuery({ queryKey: SENDS_KEY, queryFn: readSends, enabled: ready && showSends, staleTime: 30_000, refetchInterval: 60_000, retry: false });
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [askOn, setAskOn] = useState(false);
@@ -109,6 +117,7 @@ export function ZaloBot() {
   const connected = s.bots.filter((b) => b.connected);
   const anyBot = connected.length > 0;
   const people = s.chats.filter((c) => !c.blocked);
+  const words = botFoldWords(s);
   const setMode = (m: BotStatus["mode"]) => act(`mode-${m}`, async () => {
     const { error } = await db.rpc("zalo_bot_set_mode", { p_mode: m });
     if (error) throw error;
@@ -116,10 +125,12 @@ export function ZaloBot() {
   });
 
   return (
-    <Section
+    <FoldSection
+      fold={fold}
       title="Lesson reports on Zalo (free bot)"
+      summary={words.summary}
+      problems={words.problems}
       description="When a teacher approves a lesson report, each parent who connected gets a Zalo message with the link to the report. Free: it uses a Zalo Bot, not the paid Zalo plan."
-      divided
     >
       <Surface padding="sm" className="mb-4 space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -166,7 +177,7 @@ export function ZaloBot() {
 
       {anyBot ? (
         <div className="mt-4">
-          <Button size="sm" variant="ghost" onClick={() => setShowPeople((v) => !v)}>
+          <Button size="sm" variant="ghost" aria-expanded={showPeople} onClick={() => setShowPeople((v) => !v)}>
             {showPeople ? "Hide" : "Show"} who is connected ({people.filter((c) => c.children.length).length})
           </Button>
           {showPeople ? (
@@ -196,9 +207,11 @@ export function ZaloBot() {
       ) : null}
 
       {anyBot ? (
-        <div className="mt-6 space-y-2">
-          <p className="text-sm font-medium">Recent messages</p>
-          {sends.isError ? <p className="text-sm text-hec-danger">{errText(sends.error)}</p>
+        <div className="mt-4 space-y-2">
+          <Button size="sm" variant="ghost" aria-expanded={showSends} onClick={() => setShowSends((v) => !v)}>
+            {showSends ? "Hide recent messages" : `Show recent messages${s.failed_7d ? ` (${s.failed_7d} not sent in 7 days)` : ""}`}
+          </Button>
+          {!showSends ? null : sends.isLoading ? <p className="text-sm text-hec-ink-soft">Loading…</p> : sends.isError ? <p className="text-sm text-hec-danger">{errText(sends.error)}</p>
             : !(sends.data ?? []).length ? <p className="text-sm text-hec-ink-soft">None yet. They appear here once a report is approved while Test or On is chosen.</p>
             : (
               <ul className="space-y-1">
@@ -241,7 +254,7 @@ export function ZaloBot() {
         tone="confirm"
         onConfirm={async () => { await setMode("on"); setAskOn(false); }}
       />
-    </Section>
+    </FoldSection>
   );
 }
 
