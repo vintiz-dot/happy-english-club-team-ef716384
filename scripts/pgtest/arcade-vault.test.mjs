@@ -208,6 +208,82 @@ console.log("whole games");
   ok("300 whole games: every word ends, handed-back tries cost nothing, the summary is small", !bad, bad);
 }
 
+console.log("book words: a ready-made set, earlier units, the spare list");
+{
+  const rnd = (seed) => { let x = seed; return () => { x = (x * 1103515245 + 12345) & 0x7fffffff; return x / 0x7fffffff; }; };
+  const word = (w, o = {}) => [
+    q(`w-${w}-c`, `Which word means: the meaning of ${w}?`, w, { type: "choose", options: [w, "other"], picture: o.photo ? `/deck-photos/${w}.jpg` : "", skill: "vocabulary", explain: `A choose line about ${w}.` }),
+    q(`w-${w}-s`, `We use a ___ here (${w.length}).`, w, { skill: "vocabulary", explain: `A sentence with ${w}.` }),
+  ];
+  const unitWords = ["planet", "rocket", "orbit", "comet", "galaxy"];
+  const set = [
+    ...unitWords.flatMap((w, i) => word(w, { photo: i === 0 })),
+    q("w-solar-system-c", "Which words mean: the sun and its planets?", "solar system", { type: "choose", options: ["solar system", "x"], skill: "vocabulary" }),
+    q("g1", "Yesterday she ___ to school. (go)", "went", { skill: "grammar" }),
+    q("g2", "He ___ football every day. (play)", "plays", { skill: "grammar" }),
+    q("g3", "They ___ happy. (be)", "are", { skill: "grammar" }),
+  ];
+  const earlier = ["engine", "pilot", "wheel", "bridge", "tunnel", "ticket", "harbour", "station", "driver", "signal", "garage", "ferry"].flatMap((w) => word(w));
+
+  const all = V.wordsFrom(set);
+  eq("the two questions of one word are one hidden word", all.map((t) => t.word), [...unitWords, "went", "plays", "are"]);
+  const planet = all.find((t) => t.word === "planet");
+  eq("the clue is the sentence with the blank", planet.clue, "We use a ___ here (6).");
+  eq("the picture is the photo question's", planet.picture, "/deck-photos/planet.jpg");
+  eq("the word is kept under the clue question's id", planet.from, "w-planet-s");
+  eq("the explanation is the clue question's", planet.explain, "A sentence with planet.");
+  ok("an answer of two words is left out", !all.some((t) => /solar|system/.test(t.word)));
+  const noFrame = V.wordsFrom([q("w-moon-c", "Which word means: it shines at night?", "moon", { type: "choose", options: ["moon", "sun"], skill: "vocabulary" })]);
+  eq("a word with no blank sentence keeps its first question as the clue", [noFrame[0].clue, noFrame[0].from], ["Which word means: it shines at night?", "w-moon-c"]);
+  eq("a blank sentence that comes second still gives the clue", V.wordsFrom([q("a", "What is it?", "tiger", { picture: "https://x/t.jpg" }), q("b", "The ___ has stripes.", "tiger")])[0], { word: "tiger", clue: "The ___ has stripes.", picture: "https://x/t.jpg", explain: "Because tiger.", level: 2, from: "b", src: "set" });
+
+  let vocabFirst = true, order = true, counts = true, never = true, windowed = true;
+  const near = new Set(["engine", "pilot", "wheel"]);
+  for (let seed = 1; seed <= 60; seed++) {
+    const four = V.pickWords(set, 2, 4, rnd(seed), earlier);
+    if (!four.words.every((t) => unitWords.includes(t.word)) || four.review || four.spare) vocabFirst = false;
+    const eight = V.pickWords(set, 2, 8, rnd(seed), earlier);
+    const src = eight.words.map((t) => (unitWords.includes(t.word) ? "v" : t.src === "earlier" ? "e" : t.src === "spare" ? "s" : "g")).join("");
+    if (src !== "vvvvveee") order = false;
+    if (eight.review !== 3 || eight.spare !== 0) counts = false;
+    if (eight.words.some((t) => t.word === "went")) never = false;
+    const six = V.pickWords(set, 2, 6, rnd(seed), earlier);
+    if (six.review !== 1 || !near.has(six.words[5].word) || six.words[5].src !== "earlier") windowed = false;
+  }
+  ok("a set that marks its vocabulary hides its own words first", vocabFirst);
+  ok("then the words of earlier units, before the set's grammar answers", order && never);
+  ok("the words are counted by where they came from", counts);
+  ok("one word short is filled from the nearest earlier words (a window of three)", windowed);
+  const short = V.pickWords(set, 2, 8, rnd(3), earlier.slice(0, 2));
+  eq("with few earlier words the set's other one-word answers follow", short.words.map((t) => (unitWords.includes(t.word) ? "v" : t.src === "earlier" ? "e" : t.src === "spare" ? "s" : "g")).join(""), "vvvvvegg");
+  const home = V.pickWords(set.filter((x) => x.skill === "vocabulary"), 2, 8, rnd(3));
+  eq("at home (no earlier units) the spare list fills in", [home.words.length, home.review, home.spare, home.words.slice(5).every((t) => t.src === "spare" && t.from === "")], [8, 0, 3, true]);
+  ok("a word of the set is never repeated from an earlier unit", V.pickWords(set, 2, 8, rnd(5), [...word("planet"), ...earlier]).words.filter((t) => t.word === "planet").length === 1);
+
+  const back = [...set.slice(0, 4), q("r1-w-bridge-s", "We cross a ___ over the river.", "bridge", { skill: "vocabulary" }), q("r2-g9", "I ___ a cake yesterday. (make)", "made", { skill: "grammar" }), ...set.slice(4)];
+  let first = true;
+  for (let seed = 1; seed <= 40; seed++) {
+    const w = V.pickWords(back, 2, 3, rnd(seed), earlier).words.map((t) => t.word);
+    if (!w.includes("bridge") || !w.includes("made") || !unitWords.includes(w[2])) first = false;
+  }
+  ok("a returning question's word is always in the game, before the rest", first);
+
+  const plain = [q("q1", "What says meow?", "cat"), q("q2", "What says woof?", "It's a dog."), q("q3", "Fix: he go.", "He goes.", { type: "fix" }), q("q4", "A big grey animal.", "elephant")];
+  eq("a set with no vocabulary mark gives its one-word answers, as before", V.wordsFrom(plain).map((t) => [t.word, t.from]), [["cat", "q1"], ["dog", "q2"], ["elephant", "q4"]]);
+  const p6 = V.pickWords(plain, 1, 6, rnd(2), earlier);
+  eq("and is then filled from earlier units when the page gives them", [p6.words.slice(0, 3).map((t) => t.word).sort(), p6.review, p6.spare], [["cat", "dog", "elephant"], 3, 0]);
+  const p6b = V.pickWords(plain, 1, 6, rnd(2));
+  eq("or from the spare list when it does not", [p6b.review, p6b.spare], [0, 3]);
+
+  const g = V.startVault({ players: kids(4), crews: 2, questions: set, plan: L.planFor(4), gates: 8, seed: 11, earlier });
+  eq("the game keeps the counts", [g.words.length, g.review, g.spare], [8, 3, 0]);
+  eq("and the summary carries the review count only when there is one", [V.vaultSummary(g).review, "review" in V.vaultSummary(V.startVault({ players: kids(4), crews: 2, questions: set, plan: L.planFor(4), gates: 4, seed: 11 }))], [3, false]);
+  const screen = readFileSync(resolve(repo, "src/components/arcade/SpellVault.tsx"), "utf8");
+  ok("the screen reads the earlier units without needing them", /earlier\?: Question\[\]/.test(screen) && /Array\.isArray\(given\)/.test(screen));
+  ok("a word from an earlier unit is kept with its own question", /r\.target\.src === "earlier" \? earlier\?\.find/.test(screen));
+  ok("the first screen says where the words come from", /coming back from/.test(screen) && /data-sv-sources/.test(screen));
+}
+
 console.log("the mode");
 {
   const src = readFileSync(resolve(repo, "src/components/arcade/modes/spell_vault.mode.ts"), "utf8");

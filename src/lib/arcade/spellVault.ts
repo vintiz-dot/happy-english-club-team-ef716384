@@ -54,8 +54,10 @@ export interface Target {
   /** said and shown when the word is found or the rows run out */
   explain: string;
   level: 1 | 2 | 3;
-  /** the teacher's question it came from, or "" for the word list */
+  /** the question it came from (the one whose text is the clue), or "" for the word list */
   from: string;
+  /** where the word came from: the set in play, an earlier unit of the same book, or the spare list (unset = the set) */
+  src?: "set" | "earlier" | "spare";
 }
 
 const STRIP = /^(?:it'?s|it is|this is|that is|they'?re|they are|there is|i am|i'?m)\s+/;
@@ -73,21 +75,51 @@ export function clueOf(q: string, word: string): string {
   return out;
 }
 
+/** A returning question the Games page mixed in (record.ts mixIn gives it the id "r1-q4"). */
+const RETURNING = /^r\d+-/;
+/** A sentence frame with a blank ("I can ___ a bike."), or the ready-made sets' "say" question of a word ("w-ride-s"). */
+const isFrame = (q: Question) => /_{2,}/.test(q.q ?? "") || /-s$/.test(q.id ?? "");
+
+interface Found { target: Target; vocab: boolean; back: boolean }
+
+/**
+ * The hidden words of some questions, in their order, each word once. Questions that share a word are ONE word: the
+ * ready-made book sets (lib/arcade/ready.ts) ask each of a unit's words twice, "w-<slug>-c" (choose: its photo, or
+ * "Which word means ...?") and "w-<slug>-s" (say: a sentence with a blank only that word fits). The clue is the
+ * sentence with the blank when there is one, else the first question; the picture is the first any of them has.
+ */
+function gather(questions: Question[] | null | undefined, src: "set" | "earlier"): Found[] {
+  const by = new Map<string, { qs: Question[]; vocab: boolean; back: boolean }>();
+  for (const q of questions ?? []) {
+    if (!q || q.type === "talk" || q.type === "act" || q.type === "order" || q.type === "read" || q.type === "fix") continue;
+    const word = [q.answer, ...(q.accept ?? [])].map(oneWord).find((w): w is string => !!w);
+    if (!word) continue;
+    const e = by.get(word) ?? { qs: [], vocab: false, back: false };
+    e.qs.push(q);
+    if (q.skill === "vocabulary") e.vocab = true;
+    if (RETURNING.test(q.id ?? "")) e.back = true;
+    by.set(word, e);
+  }
+  return [...by].map(([word, e]) => {
+    const clueQ = e.qs.find(isFrame) ?? e.qs[0];
+    return {
+      vocab: e.vocab, back: e.back,
+      target: {
+        word, clue: clueOf(clueQ.q, word),
+        picture: e.qs.map((q) => q.picture ?? "").find(Boolean) ?? "",
+        explain: clueQ.explain || e.qs.map((q) => q.explain ?? "").find(Boolean) || "",
+        level: clueQ.level ?? 2, from: clueQ.id, src,
+      },
+    };
+  });
+}
+
 /**
  * The words a question set offers, in the set's order, each once. Only questions whose right answer is one word:
  * a sentence to fix, words to put in order, a read-aloud, a talk or something acted out are left out.
  */
 export function wordsFrom(questions: Question[]): Target[] {
-  const out: Target[] = [];
-  const seen = new Set<string>();
-  for (const q of questions ?? []) {
-    if (!q || q.type === "talk" || q.type === "act" || q.type === "order" || q.type === "read" || q.type === "fix") continue;
-    const word = [q.answer, ...(q.accept ?? [])].map(oneWord).find((w): w is string => !!w);
-    if (!word || seen.has(word)) continue;
-    seen.add(word);
-    out.push({ word, clue: clueOf(q.q, word), picture: q.picture ?? "", explain: q.explain ?? "", level: q.level ?? 2, from: q.id });
-  }
-  return out;
+  return gather(questions, "set").map((f) => f.target);
 }
 
 type Spare = [word: string, clue: string, explain: string, picture?: string];
@@ -128,7 +160,7 @@ const SPARE: Spare[][] = [
 ];
 
 export const spareWords = (band: Band): Target[] =>
-  SPARE[band].map(([word, clue, explain, picture]) => ({ word, clue, explain, picture: picture ? `/deck-photos/${picture}.jpg` : "", level: (band <= 1 ? 1 : 2) as 1 | 2, from: "" }));
+  SPARE[band].map(([word, clue, explain, picture]) => ({ word, clue, explain, picture: picture ? `/deck-photos/${picture}.jpg` : "", level: (band <= 1 ? 1 : 2) as 1 | 2, from: "", src: "spare" as const }));
 
 /** Rows for a word: one more than its letters (6 letters, 7 tries), and one more again for the youngest. */
 export function rowsFor(letters: number, band: Band): number {
@@ -198,6 +230,8 @@ export interface VaultState {
   words: Target[];
   /** how many of the words came from the spare list, not the teacher's set */
   spare: number;
+  /** how many came back from earlier units of the same book (ModeProps.earlier), not the set in play */
+  review: number;
   at: number;
   round: VaultRound | null;
   played: { word: string; solved: boolean; tries: number; slips: number }[];
@@ -211,6 +245,8 @@ export interface VaultConfig {
   plan: Plan;
   gates: number;
   seed: number;
+  /** the vocabulary questions of the EARLIER units of the same book, nearest unit first (a ready-made set in play) */
+  earlier?: Question[];
 }
 
 function shuffle<T>(a: T[], rand: () => number): T[] {
@@ -219,13 +255,41 @@ function shuffle<T>(a: T[], rand: () => number): T[] {
   return out;
 }
 
-/** The words of a game: the teacher's first (shuffled), then the band's spare words to make up the number. */
-export function pickWords(questions: Question[], band: Band, want: number, rand: () => number): { words: Target[]; spare: number } {
-  const own = shuffle(wordsFrom(questions), rand).slice(0, want);
-  if (own.length >= want) return { words: own, spare: 0 };
-  const have = new Set(own.map((t) => t.word));
-  const more = shuffle(spareWords(band).filter((t) => !have.has(t.word)), rand).slice(0, want - own.length);
-  return { words: [...own, ...more], spare: more.length };
+/**
+ * The words of a game, in tiers, each shuffled, taken until the game has its number:
+ *   1. the returning questions the Games page mixed in (record.ts): a missed word always comes back;
+ *   2. a set that marks its vocabulary (the ready-made book sets, or a sheet with the "Skill" column): the set's
+ *      own words, then the words of EARLIER units of the same book (`earlier`, nearest first: a window of about
+ *      three times what is still needed is shuffled, so the review is recent but not always the same), then the
+ *      set's other one-word answers;
+ *      a set with no vocabulary mark (a teacher's own sheet, a grammar part): its one-word answers, then `earlier`;
+ *   3. the band's spare list, last.
+ * Never a later unit: the page passes only earlier ones.
+ */
+export function pickWords(questions: Question[], band: Band, want: number, rand: () => number, earlier?: Question[]): { words: Target[]; spare: number; review: number } {
+  const words: Target[] = [];
+  const have = new Set<string>();
+  const take = (from: Target[]) => { for (const t of from) { if (words.length >= want) return; if (have.has(t.word)) continue; have.add(t.word); words.push(t); } };
+  const own = gather(questions, "set");
+  const marked = own.some((f) => f.vocab);
+  const ofEarlier = () => {
+    const all = gather(earlier, "earlier");
+    const pool = (all.some((f) => f.vocab) ? all.filter((f) => f.vocab) : all).map((f) => f.target).filter((t) => !have.has(t.word));
+    const need = want - words.length;
+    return need > 0 ? shuffle(pool.slice(0, need * 3), rand) : [];
+  };
+  take(shuffle(own.filter((f) => f.back).map((f) => f.target), rand));
+  const rest = own.filter((f) => !f.back);
+  if (marked) {
+    take(shuffle(rest.filter((f) => f.vocab).map((f) => f.target), rand));
+    take(ofEarlier());
+    take(shuffle(rest.filter((f) => !f.vocab).map((f) => f.target), rand));
+  } else {
+    take(shuffle(rest.map((f) => f.target), rand));
+    take(ofEarlier());
+  }
+  take(shuffle(spareWords(band), rand));
+  return { words, spare: words.filter((t) => t.src === "spare").length, review: words.filter((t) => t.src === "earlier").length };
 }
 
 export function startVault(c: VaultConfig): VaultState {
@@ -234,8 +298,8 @@ export function startVault(c: VaultConfig): VaultState {
   const kids = shuffle(c.players, rand);
   const crews: VaultCrew[] = Array.from({ length: n }, (_, i) => ({ name: CREW_LOOKS[i].name, colour: CREW_LOOKS[i].colour, gems: 0, members: [], next: 0 }));
   kids.forEach((k, i) => crews[i % n].members.push(k.name));
-  const { words, spare } = pickWords(c.questions, c.plan.band, wordsForLength(c.gates), rand);
-  return { plan: c.plan, players: c.players, crews, words, spare, at: -1, round: null, played: [], seed: c.seed };
+  const { words, spare, review } = pickWords(c.questions, c.plan.band, wordsForLength(c.gates), rand, c.earlier);
+  return { plan: c.plan, players: c.players, crews, words, spare, review, at: -1, round: null, played: [], seed: c.seed };
 }
 
 /** Open the next word, or return the state unchanged when the game is over. The first crew moves on each word. */
@@ -318,5 +382,6 @@ export function vaultSummary(s: VaultState) {
     crews: s.crews.map((c) => ({ name: c.name, gems: c.gems })),
     words: s.played,
     spare: s.spare,
+    ...(s.review ? { review: s.review } : {}),
   };
 }
