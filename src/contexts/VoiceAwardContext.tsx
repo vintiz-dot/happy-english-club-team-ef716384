@@ -109,7 +109,7 @@ import {
   type PillState,
 } from "@/lib/voiceAward/alwaysOn";
 import { claimMic, exclusiveClaimOwner, subscribeMicClaims } from "@/lib/voiceAward/micClaims";
-import { hanoiNow, lessonsInWindow, lessonsOpenForPoints, pickLesson, type LessonPick, type LessonRow } from "@/lib/voiceAward/lessonNow";
+import { hanoiNow, lessonOfClass, lessonsInWindow, lessonsOpenForPoints, pickIsStale, pickLesson, type LessonPick, type LessonRow } from "@/lib/voiceAward/lessonNow";
 import {
   closeVoiceContext,
   ensureVoiceContext,
@@ -471,6 +471,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const [noticeFresh, setNoticeFresh] = useState(false);
   const [commands, setCommands] = useState<VoiceCommandEntry[]>([]);
   const [chosenSession, setChosenSession] = useState<string | null>(null);
+  /** When the class was picked: a pick ends when a later lesson comes up (lessonNow.pickIsStale, 12 Dec 2026). */
+  const [chosenAt, setChosenAt] = useState(0);
   const [profile, setProfile] = useState<VoiceProfileBox>({ state: "unknown", profile: null });
   const [setupOpen, setSetupOpen] = useState(false);
   const [setupMounted, setSetupMounted] = useState(false);
@@ -489,6 +491,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const cmdId = useRef(0);
   const profileRef = useRef<VoiceProfileBox>(profile);
   const chosenRef = useRef<string | null>(null);
+  const chosenAtRef = useRef(0);
   const handleRef = useRef<ListenerHandle | null>(null);
   const startToken = useRef(0);
   const startBusy = useRef(false);
@@ -512,6 +515,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   cardRef.current = card;
   profileRef.current = profile;
   chosenRef.current = chosenSession;
+  chosenAtRef.current = chosenAt;
 
   // "asking" is a request with the listening service; saving has its own flag so
   // a clip or a finished request can never clear it.
@@ -883,8 +887,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     const rows = lessonsQ.data;
     if (!rows) return { kind: "none" };
     void teachVersion; // the teacher cache changed
-    return pickLesson(mineNow(rows), hanoiNow(tick), chosenSession);
-  }, [lessonsQ.data, tick, chosenSession, mineNow, teachVersion]);
+    return pickLesson(mineNow(rows), hanoiNow(tick), chosenSession, chosenAt);
+  }, [lessonsQ.data, tick, chosenSession, chosenAt, mineNow, teachVersion]);
 
   /** At the moment a command is heard: the lesson it is for, by the server's rule. */
   const resolveLesson = useCallback(async (): Promise<Resolved> => {
@@ -895,14 +899,14 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     const open = lessonsOpenForPoints(rows, now);
     if (!open.length) return { kind: "none" };
     if (role !== "admin") await Promise.all(open.map((r) => teaches(r.class_id)));
-    return pickLesson(mineNow(rows), now, chosenRef.current);
+    return pickLesson(mineNow(rows), now, chosenRef.current, chosenAtRef.current);
   }, [role, teaches, mineNow]);
 
   /** The same from what is cached, without waiting (an answer coming back, an undo tap). */
   const lessonNowSync = useCallback((): LessonPick => {
     const rows = lessonsRef.current.rows;
     if (!rows) return { kind: "none" };
-    return pickLesson(mineNow(rows), hanoiNow(), chosenRef.current);
+    return pickLesson(mineNow(rows), hanoiNow(), chosenRef.current, chosenAtRef.current);
   }, [mineNow]);
 
   /** A lesson of this person's is running at this moment (an admin: any lesson), not merely open for points after class. */
@@ -942,20 +946,26 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         setChosenSession(null);
         return;
       }
-      const rows = lessonsRef.current.rows ?? [];
-      const open = lessonsOpenForPoints(mineNow(rows), hanoiNow());
-      const hit = open.find((r) => r.class_id === id);
+      // A class with two lessons today: the one running now, else the one that ended last
+      // (12 Dec 2026; it used to be whichever row the server sent first).
+      const hit = lessonOfClass(mineNow(lessonsRef.current.rows ?? []), hanoiNow(), id);
       setChosenSession(hit ? hit.id : null);
+      setChosenAt(Date.now());
     },
     [mineNow],
   );
 
-  // A picked lesson is forgotten once it is over (the pick is for that lesson only).
+  // A picked lesson is forgotten once it is over (the pick is for that lesson only), and once
+  // the day has moved on to another lesson of this person's (12 Dec 2026: a class picked at
+  // 14:00 still took the commands of the lesson running at 17:30). pickLesson already leaves
+  // such a pick out at the moment a command is heard; this takes it off the card too.
   useEffect(() => {
     if (!chosenSession || !lessonsQ.data) return;
-    const open = lessonsOpenForPoints(lessonsQ.data, hanoiNow(tick));
-    if (!open.some((r) => r.id === chosenSession)) setChosenSession(null);
-  }, [chosenSession, lessonsQ.data, tick]);
+    void teachVersion; // the teacher cache changed
+    const now = hanoiNow(tick);
+    const c = lessonsOpenForPoints(lessonsQ.data, now).find((r) => r.id === chosenSession);
+    if (!c || pickIsStale(lessonsOpenForPoints(mineNow(lessonsQ.data), now), now, c, hanoiNow(chosenAt))) setChosenSession(null);
+  }, [chosenSession, chosenAt, lessonsQ.data, tick, mineNow, teachVersion]);
 
   // A card's own lesson left its window while the card was open: close it (nothing was saved).
   // Another lesson becoming the one commands go to (back to back, or the person's pick) leaves it be.
@@ -1384,7 +1394,9 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       }, mine);
       const rows = lessonsRef.current.rows;
       const stillOpen = !rows || lessonsOpenForPoints(rows, hanoiNow()).some((r) => r.id === asked.sessionId);
-      const picked = chosenRef.current;
+      // The person's pick as it stands now: one the day has moved on from (lessonNow.pickIsStale) is no pick.
+      const nowPick = lessonNowSync();
+      const picked = nowPick.kind === "one" && nowPick.chosen ? nowPick.lesson.id : null;
       if (!stillOpen || (picked && picked !== asked.sessionId)) {
         log("ignored", "Dropped an answer: the class or lesson changed meanwhile", mine);
         return;
@@ -1457,7 +1469,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           break;
       }
     },
-    [closeCard, doUndo, keepWaiting, log, openCard, saveCard, say, track],
+    [closeCard, doUndo, keepWaiting, lessonNowSync, log, openCard, saveCard, say, track],
   );
 
   const handleCommand = useCallback(
