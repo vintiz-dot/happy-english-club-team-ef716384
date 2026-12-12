@@ -237,7 +237,7 @@ export default function TeacherGames() {
       <GateLog.Provider value={onGate}>
         <Suspense fallback={<div className="fixed inset-0 grid place-items-center bg-[#0b0a1e] text-white" role="status">Loading the game</div>}>
           <Screen title={running.set.title} classId={classId ?? undefined} players={players} questions={running.questions} earlier={earlierReadyQuestions(running.set.id)} ear={running.ear} onSave={keep} onClose={close} {...running.props} />
-          <WeatherBackdrop surface="dark" fixed className="z-30" />
+          <WeatherBackdrop surface="dark" fixed placement="bottom" className="z-30" />
         </Suspense>
       </GateLog.Provider>
     );

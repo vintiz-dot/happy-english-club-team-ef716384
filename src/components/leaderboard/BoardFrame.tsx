@@ -137,7 +137,7 @@ export function BoardFrame({
           }}
         >
           {children}
-          <WeatherBackdrop surface="dark" className="z-20" />
+          <WeatherBackdrop surface="dark" placement="bottom" className="z-20" />
         </div>
       )}
     </div>

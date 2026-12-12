@@ -42,15 +42,16 @@ export function AuthFrame({
   }, []);
   return (
     <div className={cn("relative min-h-screen overflow-x-clip bg-hec-paper text-hec-ink lg:grid lg:grid-cols-12", className)}>
-      <WeatherBackdrop surface="light" className="z-20" />
+      {/* Mobile-only localized bottom weather band when the left brand panel is hidden */}
+      <WeatherBackdrop surface="light" placement="bottom" className="z-20 lg:hidden" />
       {/* ───── brand side (desktop) ───── */}
-      {/* Composed like a cover: the masthead at the top, the mascot and the one editorial line anchored
-          low on the same left edge, a hairline footer. It stays in view (sticky, one screen tall) when the
-          form side is longer than the screen, so the line never scrolls away. */}
+      {/* Composed like a cover: masthead at the top, Pip and headline centered, and at the bottom
+          an Antigravity-style localized weather band that slowly accumulates on top of the footer bar. */}
       <aside
         aria-label="Happy English Club"
         className="relative z-10 hidden overflow-hidden border-r border-hec-line bg-hec-sunken p-12 lg:sticky lg:top-0 lg:col-span-5 lg:flex lg:h-screen lg:flex-col lg:self-start lg:overflow-y-auto xl:col-span-6 xl:p-16"
       >
+        <WeatherBackdrop surface="light" placement="bottom" className="z-20" />
         <div className="relative z-30 flex items-center justify-between gap-3">
           <SchoolName />
           <WeatherPill allowOverride />
@@ -58,7 +59,7 @@ export function AuthFrame({
 
         {/* Round 3 (R2-AUTH Minor 11): centred between the masthead and the footer (my-auto), not pushed to the foot,
             so there is no 230 px dead band under the masthead on a laptop screen. */}
-        <div className="my-auto max-w-md pt-16">
+        <div className="relative z-30 my-auto max-w-md pt-12">
           <AuthMark className="mb-8" />
           <p className="font-display text-hec-hero font-medium text-hec-ink [text-wrap:balance]">
             <BiLine k="brand.line" viClassName="mt-3 font-sans text-hec-body" />
@@ -68,27 +69,34 @@ export function AuthFrame({
           </p>
         </div>
 
-        <p className="mt-12 border-t border-hec-line pt-6 text-hec-caption text-hec-ink-faint">
-          © {year} Happy English Club
-        </p>
+        <div className="relative z-30 mt-10 rounded-2xl border border-hec-line bg-hec-raised/90 px-5 py-3.5 shadow-sm">
+          <WeatherCardAccent variant="composer" surface="light" />
+          <p className="relative z-10 text-hec-caption text-hec-ink-soft">
+            © {year} Happy English Club
+          </p>
+        </div>
       </aside>
 
       {/* ───── form side ───── */}
-      <main className="relative z-10 flex min-h-screen flex-col px-4 py-6 sm:px-8 sm:py-10 lg:col-span-7 lg:justify-center lg:px-16 lg:py-12 xl:col-span-6">
-        <div className={cn("relative mx-auto w-full rounded-2xl border border-hec-line bg-hec-raised/90 p-6 shadow-sm sm:p-7", width === "md" ? "max-w-md" : "max-w-sm")}>
-          <WeatherCardAccent variant="auth" surface="light" />
-          {/* phone and tablet: the brand in one compact row */}
-          <div className="mb-8 flex items-center justify-between gap-2 lg:hidden">
-            <SchoolName size="sm" />
-            <WeatherPill allowOverride />
+      <main className="relative z-10 flex min-h-screen flex-col p-3 sm:p-5 lg:col-span-7 lg:p-5 xl:col-span-6 xl:p-6">
+        <div className="relative flex w-full flex-1 flex-col justify-center rounded-2xl border border-hec-line bg-hec-raised px-6 py-8 shadow-sm sm:px-10 lg:px-12 xl:px-16">
+          <div className={cn("mx-auto w-full", width === "md" ? "max-w-xl" : "max-w-lg")}>
+            {/* phone and tablet: the brand in one compact row */}
+            <div className="mb-8 flex items-center justify-between gap-2 lg:hidden">
+              <SchoolName size="sm" />
+              <WeatherPill allowOverride />
+            </div>
+            {/* Round 3 (R2-AUTH Minor 8): the Zalo / Facebook line comes BEFORE the form, as one quiet line, so a parent
+                in an in-app browser reads it before signing in, not after it has misbehaved. */}
+            <InAppBrowserNote className="mb-6" />
+            {children}
+            <div className="relative mt-10 rounded-2xl border border-hec-line bg-hec-sunken/75 px-4 py-3 text-center lg:hidden">
+              <WeatherCardAccent variant="composer" surface="light" />
+              <p className="relative z-10 text-hec-caption text-hec-ink-faint">
+                © {year} Happy English Club
+              </p>
+            </div>
           </div>
-          {/* Round 3 (R2-AUTH Minor 8): the Zalo / Facebook line comes BEFORE the form, as one quiet line, so a parent
-              in an in-app browser reads it before signing in, not after it has misbehaved. */}
-          <InAppBrowserNote className="mb-6" />
-          {children}
-          <p className="mt-8 text-center text-hec-caption text-hec-ink-faint lg:hidden">
-            © {year} Happy English Club
-          </p>
         </div>
       </main>
     </div>

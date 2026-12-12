@@ -76,16 +76,18 @@ function CloudSilhouette({ surface }: { surface: "dark" | "light" }) {
   );
 }
 
-/** Full-bleed pointer-events-none weather particle & cloud layer. */
+/** Pointer-events-none weather particle & cloud layer (`placement="bottom"` restricts motion to the lower edge, Antigravity-style). */
 export function WeatherBackdrop({
   surface = "dark",
   fixed = false,
   density = "normal",
+  placement = "full",
   className = "",
 }: {
   surface?: "dark" | "light";
   fixed?: boolean;
   density?: "normal" | "light";
+  placement?: "full" | "bottom";
   className?: string;
 }) {
   const motion = useMotionLevel();
@@ -94,7 +96,7 @@ export function WeatherBackdrop({
 
   const isRain = effectiveKind === "rain" || effectiveKind === "storm";
   const isCloud = effectiveKind === "fog" || effectiveKind === "cloudy";
-  const list = density === "light" ? PARTICLES_LIGHT : PARTICLES_FULL;
+  const list = density === "light" || placement === "bottom" ? PARTICLES_LIGHT : PARTICLES_FULL;
 
   return (
     <div
@@ -102,6 +104,7 @@ export function WeatherBackdrop({
       data-kind={effectiveKind}
       data-surface={surface}
       data-fixed={fixed ? "true" : "false"}
+      data-placement={placement}
       aria-hidden="true"
     >
       {effectiveKind === "storm" && motion === "full" && <div className="wx-storm-glow" />}
