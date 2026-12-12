@@ -244,9 +244,15 @@
     var box = make("div", "", null);
     box.id = "fx-ambient";
     stage.insertBefore(box, stage.firstChild);
-    var orbs = [], sparks = [], i;
+    var orbs = [], sparks = [], rays = [], bokeh = [], i;
     var ORB = [["gold", 300, 140, 1.7], ["blue", 1500, 700, 2.0], ["gold", 1350, 60, 1.2], ["blue", 200, 820, 1.4]];
     for (i = 0; i < ORB.length; i++) orbs.push({ el: make("div", "fx-orb fx-orb-" + ORB[i][0], box), x: ORB[i][1], y: ORB[i][2], s: ORB[i][3], seed: i });
+    for (i = 0; i < 3; i++) {
+      rays.push({ el: make("div", "fx-ray", box), x: 260 + i * 540, speed: 6 + i * 1.5, phase: i * 2.1 });
+    }
+    for (i = 0; i < 8; i++) {
+      bokeh.push({ el: make("div", "fx-bokeh", box), x: random(i * 11.3) * 1840, y: random(i * 5.7) * 980, s: 0.7 + random(i * 2.9) * 0.9, phase: random(i * 4.1) * 12 });
+    }
     for (i = 0; i < 22; i++) {
       sparks.push({ el: make("div", "fx-spark" + (i % 3 ? "" : " big"), box),
         x: random(i * 7.1) * 1920, speed: 0.35 + random(i * 3.3) * 0.7, phase: random(i * 1.9) * 1100, sway: 10 + random(i) * 30, tw: 20 + random(i * 5) * 40 });
@@ -257,6 +263,7 @@
     wipe.id = "fx-wipe";
     var move = make("div", "fx-wipe-move", wipe);
     make("div", "fx-wipe-band", move);
+    make("div", "fx-wipe-glint", move);
     make("div", "fx-wipe-line", move);
     stage.insertBefore(wipe, scenes.nextSibling);
     put(move, "translate3d(-3000px,0,0)", 0);
@@ -265,16 +272,27 @@
     line.id = "fx-titleline";
     stage.appendChild(line);
     put(line, "scaleX(0)", 0);
-    ambient = { orbs: orbs, sparks: sparks, wipe: move, line: line, title: doc.getElementById("section-title") };
+    ambient = { orbs: orbs, sparks: sparks, rays: rays, bokeh: bokeh, wipe: move, line: line, title: doc.getElementById("section-title") };
   }
   function drawAmbient(g) {
     if (!ambient) return;
-    var i, o, s;
+    var i, o, s, r, b;
     for (i = 0; i < ambient.orbs.length; i++) {
       o = ambient.orbs[i];
       var t = g / FPS + o.seed * 9;
       put(o.el, "translate3d(" + n1(o.x - 320 + Math.sin(t / (7 + o.seed)) * 140) + "px," + n1(o.y - 320 + Math.cos(t / (9 + o.seed)) * 90) + "px,0) scale(" +
         n3(o.s * (1 + 0.08 * Math.sin(t / 5))) + ")", 1);
+    }
+    for (i = 0; i < ambient.rays.length; i++) {
+      r = ambient.rays[i];
+      var rt = g / FPS / r.speed + r.phase;
+      put(r.el, "translate3d(" + n1(r.x + Math.sin(rt) * 110) + "px,-120px,0) skewX(-18deg)", 0.35 + 0.25 * Math.sin(rt * 1.4));
+    }
+    for (i = 0; i < ambient.bokeh.length; i++) {
+      b = ambient.bokeh[i];
+      var bt = g / FPS * 0.35 + b.phase;
+      put(b.el, "translate3d(" + n1(b.x + Math.cos(bt) * 45) + "px," + n1(b.y + Math.sin(bt * 0.8) * 30) + "px,0) scale(" + n3(b.s * (0.95 + 0.1 * Math.sin(bt * 1.3))) + ")",
+        0.18 + 0.16 * Math.sin(bt * 1.7));
     }
     for (i = 0; i < ambient.sparks.length; i++) {
       s = ambient.sparks[i];

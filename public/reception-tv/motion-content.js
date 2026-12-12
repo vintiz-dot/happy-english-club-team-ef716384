@@ -337,5 +337,101 @@ window.HEC_MOTION_CONTENT = {
     [["Hi there!", "Chào bạn!"], ["What's your favorite color?", "Bạn thích màu gì nhất?"], ["Mine is green, like my scarf!", "Mình thích màu xanh lá, giống chiếc khăn của mình!"]],
     [["{hello}!", "{hello_vi}!"], ["Are you ready for class?", "Bạn sẵn sàng vào lớp chưa?"], ["Let's speak English together!", "Cùng nói tiếng Anh nào!"]],
     [["Did you have fun today?", "Hôm nay bạn học vui không?"], ["See you next lesson!", "Hẹn gặp bạn buổi học sau nhé!"], ["Goodbye!", "Tạm biệt!"]]
+  ],
+
+  // 21. Quick riddles: [questionEn, questionVi, answerEn, answerVi]
+  riddles: [
+    ["What has keys that cannot open any door?", "Cái gì có nhiều phím mà chẳng mở được cửa nào?", "A piano!", "Cây đàn piano!"],
+    ["What has hands and a face, but no arms or legs?", "Cái gì có kim và có mặt, nhưng không có tay chân?", "A clock!", "Chiếc đồng hồ!"],
+    ["What gets wetter while it dries you?", "Cái gì càng lau cho bạn khô lại càng ướt?", "A towel!", "Chiếc khăn tắm!"],
+    ["What can you catch, but never throw?", "Thứ gì bạn có thể bị dính mà không thể ném đi?", "A cold!", "Cảm lạnh!"],
+    ["What has a neck but no head?", "Cái gì có cổ mà chẳng có đầu?", "A bottle!", "Cái chai!"],
+    ["What goes up when the rain comes down?", "Cái gì đi lên mỗi khi mưa rơi xuống?", "An umbrella!", "Chiếc ô (cây dù)!"],
+    ["What has one eye, but cannot see?", "Cái gì có một mắt mà không nhìn thấy gì?", "A needle!", "Cây kim khâu!"],
+    ["What word becomes shorter when you add two letters?", "Từ tiếng Anh nào ngắn đi khi bạn thêm hai chữ cái?", "Short! (+ er = shorter)", "Từ “short” (ngắn) -> “shorter” (ngắn hơn)!"],
+    ["What has teeth, but cannot bite?", "Cái gì có răng mà không thể cắn?", "A comb!", "Chiếc lược!"],
+    ["What has four legs, a back, and no body?", "Cái gì có bốn chân và lưng tựa mà chẳng có thân mình?", "A chair!", "Chiếc ghế!"],
+    ["What month has 28 days?", "Tháng nào có 28 ngày?", "Every month! (All twelve!)", "Tháng nào cũng có ít nhất 28 ngày!"],
+    ["What begins with T, ends with T, and has T in it?", "Thứ gì bắt đầu bằng T, kết thúc bằng T, bên trong cũng có trà (tea)?", "A teapot!", "Ấm pha trà!"]
+  ],
+
+  // 22. Level up your English: [everydayEn, strongerEn, exampleEn, vi]
+  upgrades: [
+    ["very big", "enormous", "We saw an enormous elephant at the zoo.", "rất lớn -> khổng lồ"],
+    ["very happy", "delighted", "She was delighted with her birthday gift.", "rất vui -> vô cùng hân hoan"],
+    ["very tired", "exhausted", "After the football match, the boys felt exhausted.", "rất mệt -> kiệt sức"],
+    ["very cold", "freezing", "Put on your coat — it is freezing outside!", "rất lạnh -> lạnh cóng"],
+    ["very good", "brilliant", "That was a brilliant idea for our team!", "rất giỏi / hay -> xuất sắc"],
+    ["very small", "tiny", "A tiny ladybug landed on the green leaf.", "rất nhỏ -> tí hon"],
+    ["very fast", "swift", "The swift swallow glided across the morning sky.", "rất nhanh -> thoăn thoắt"],
+    ["very tasty", "delicious", "Grandma baked a delicious mango pie.", "rất ngon -> ngon tuyệt hảo"],
+    ["very scared", "terrified", "The kitten looked terrified by the loud thunder.", "rất sợ -> khiếp sợ"],
+    ["very bright", "dazzling", "Sunlight sparkled with a dazzling golden glow.", "rất sáng -> chói lòa rực rỡ"],
+    ["very funny", "hilarious", "His story about the clumsy duck was hilarious!", "rất hài -> cười nghiêng ngả"],
+    ["very hungry", "starving", "After swimming all afternoon, we were starving.", "rất đói -> đói cồn cào"]
+  ],
+
+  // 23. Spot the fix: [before, wrongWord, rightWord, after, tipVi]
+  spotfixes: [
+    ["I ", "very like", "really like", " reading English comics.", "Dùng “really like” thay cho “very like”."],
+    ["Yesterday we ", "go", "went", " to the science museum.", "Việc đã xảy ra hôm qua dùng quá khứ “went”."],
+    ["She ", "don't", "doesn't", " have a blue backpack.", "Chủ ngữ ngôi thứ ba số ít (“She”) đi với “doesn't”."],
+    ["There ", "is", "are", " three cute puppies in the garden.", "Số nhiều “three puppies” dùng “There are”."],
+    ["Please listen ", "me", "to me", " carefully before you answer.", "Động từ “listen” đi với giới từ “to”: listen to me."],
+    ["He can ", "swims", "swim", " across the pool in thirty seconds.", "Sau “can” luôn dùng động từ nguyên thể không “s”."],
+    ["I have ", "much", "many", " friends in my new class.", "“Friends” đếm được số nhiều nên dùng “many”."],
+    ["This puzzle is ", "more easy", "easier", " than the last one.", "Tính từ ngắn kết thúc bằng -y đổi thành “easier”."],
+    ["Look! The children ", "play", "are playing", " chess together.", "Hành động đang diễn ra lúc nói (“Look!”) dùng thì hiện tại tiếp diễn."],
+    ["My brother is good ", "in", "at", " drawing comic heroes.", "Cụm chuẩn là “good at” (giỏi việc gì)."],
+    ["Did you ", "saw", "see", " the rainbow after the rain?", "Sau trợ động từ “Did”, động từ về nguyên thể “see”."],
+    ["I go to school ", "by", "on", " foot every morning.", "Đi bộ luôn nói “on foot”, còn đi xe dùng “by”."]
+  ],
+
+  // 24. Sound spotlight (phonics): [sound, tipEn, tipVi, [w1, w2, w3]]
+  phonics: [
+    ["TH", "Put your tongue gently between your teeth.", "Đặt nhẹ đầu lưỡi giữa hai hàm răng khi đọc âm TH.", ["think", "three", "birthday"]],
+    ["SH", "Round your lips softly for a quiet hush sound.", "Chu nhẹ môi tạo âm gió êm như tiếng suỵt “shh”.", ["shine", "ocean", "brush"]],
+    ["CH", "Crisp quick burst like a tiny train whistle.", "Bật hơi dứt khoát như tiếng còi tàu “chờ”.", ["cheer", "teacher", "watch"]],
+    ["OO", "Long smooth vowel with rounded lips.", "Tròn môi và kéo dài nhẹ vần OO.", ["moon", "spoon", "balloon"]],
+    ["EE", "Smile wide to stretch the long E sound.", "Cười nhẹ sang hai bên để ngân âm EE rõ nét.", ["green", "sleep", "queen"]],
+    ["AR", "Open your mouth wide like at the dentist.", "Mở rộng khẩu hình đọc âm AR tròn và vang.", ["star", "spark", "garden"]],
+    ["OA", "Start with open O and glide softly to U.", "Mở âm O rồi khép môi nhẹ về U.", ["boat", "float", "coach"]],
+    ["AI", "Bright clear long A in the middle of words.", "Âm A kéo dài sáng rõ khi đứng giữa từ.", ["train", "paint", "rainbow"]],
+    ["PH", "Spell it P-H, say a clean gentle F!", "Viết là P-H nhưng phát âm nhẹ như âm F.", ["phone", "photo", "dolphin"]],
+    ["WH", "Light breath before W on question words.", "Thổi nhẹ làn hơi trước âm W ở các từ hỏi.", ["wheel", "whale", "whisper"]],
+    ["CK", "Short vowel first, then a crisp K ending.", "Đọc nguyên âm ngắn gọn rồi bật âm K cuối rõ.", ["clock", "rocket", "backpack"]],
+    ["NG", "Let the sound ring gently through your nose.", "Ngân nhẹ âm cuối qua mũi thật tự nhiên.", ["song", "wings", "morning"]]
+  ],
+
+  // 25. Hello around the world: [country, countryVi, greeting, spokenGuide, meaningEn]
+  greetings: [
+    ["Japan", "Nhật Bản", "Konnichiwa", "kon-nee-chee-wah", "Good afternoon / Hello!"],
+    ["France", "Pháp", "Bonjour", "bohn-zhoor", "Good day!"],
+    ["Spain", "Tây Ban Nha", "Hola", "oh-lah", "Hello!"],
+    ["South Korea", "Hàn Quốc", "Annyeong", "ahn-nyung", "Hi there, friend!"],
+    ["Italy", "Ý", "Ciao", "chow", "Hello & goodbye!"],
+    ["Germany", "Đức", "Hallo", "hah-loh", "Hello!"],
+    ["Thailand", "Thái Lan", "Sawadee", "sah-wah-dee", "Wishing you peace & hello!"],
+    ["Brazil", "Brazil", "Olá", "oh-lah", "Hello!"],
+    ["Vietnam", "Việt Nam", "Xin chào", "seen chow", "Respectful hello!"],
+    ["Hawaii", "Hawaii", "Aloha", "ah-loh-hah", "Hello with warmth & kindness!"],
+    ["Finland", "Phần Lan", "Moi", "moy", "Hi!"],
+    ["Kenya", "Kenya", "Jambo", "jahm-boh", "Hello, how are you?"]
+  ],
+
+  // 26. 60-second lobby challenges: [promptEn, promptVi, starterEn, exampleEn]
+  challenges: [
+    ["Name 3 animals that can swim!", "Kể tên 3 con vật biết bơi!", "Dolphins, penguins and...", "A dolphin, a penguin and a frog can swim!"],
+    ["Describe today's weather in 3 words!", "Tả thời tiết hôm nay bằng 3 từ!", "Today looks...", "Today looks warm, bright and breezy!"],
+    ["Say 2 polite ways to ask for water!", "Nói 2 cách lịch sự để xin nước uống!", "Could I please...", "May I have some water, please?"],
+    ["Name 3 yellow fruits you love!", "Kể tên 3 loại quả màu vàng bạn thích!", "I really love...", "I love mangoes, bananas and pineapples!"],
+    ["Spell your English name out loud!", "Đánh vần thật to tên tiếng Anh của bạn!", "My name is...", "L-I-N-H, Linh!"],
+    ["Name 3 things inside your school bag!", "Kể 3 món đồ trong cặp sách của bạn!", "In my bag, I have...", "I have a notebook, a ruler and my pencil case!"],
+    ["Tell a friend what you did this morning!", "Kể bạn nghe sáng nay bạn đã làm gì!", "This morning I...", "This morning I brushed my teeth and ate noodles."],
+    ["Name 3 things that fly in the sky!", "Kể 3 thứ biết bay trên bầu trời!", "Up in the sky...", "I can see birds, kites and airplanes!"],
+    ["Make a sentence using the word ‘because’!", "Đặt một câu có từ “because”!", "I like Fridays because...", "I smile because today is English club day!"],
+    ["Ask a partner what hobby they enjoy!", "Hỏi bạn bên cạnh về sở thích của bạn ấy!", "What do you enjoy...", "What do you enjoy doing on Sunday mornings?"],
+    ["Count backwards from twenty to ten in English!", "Đếm ngược từ 20 về 10 bằng tiếng Anh!", "Twenty, nineteen, eighteen...", "20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10!"],
+    ["Say one kind compliment to someone beside you!", "Nói một lời khen dễ thương cho bạn bên cạnh!", "I think you are...", "You always help others and speak so clearly!"]
   ]
 };

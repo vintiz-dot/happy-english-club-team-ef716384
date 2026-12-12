@@ -1077,6 +1077,114 @@
     c.a(tip, fadeUp(8.2, 0.6));
   });
 
+  // 21. Quick riddle: a pulsing question mark badge, word-by-word riddle, countdown and golden reveal.
+  type("riddle", ["Quick riddle", "Câu đố vui"], C.riddles, function (c, rootEl, it, ctx) {
+    var fx = layer(rootEl);
+    var qBadge = mk(rootEl, "ab mo-rid-q", px(W / 2 - 58, 42, 116, 116), "?");
+    c.a(qBadge, merge(pop(0.15, 0.7, SPB, 0.3), { s: [[2.5, 1], [3.3, 1.12, EIO], [4.1, 1, EIO], [5.8, 0.85, EI]], o: [[5.8, 1], [6.2, 0, EI]] }));
+    words(c, rootEl, it[0], 190, "font-family:'Playfair Display',Georgia,serif;font-size:58px;font-weight:700", "", 0.4, 0.08);
+    var viQ = mk(rootEl, "ab mo-line mo-vi", "top:295px", esc(it[1]));
+    c.a(viQ, fadeUp(1.1, 0.6));
+    countdown(c, rootEl, W / 2, 510, 2.2, 3);
+    burst(c, fx, W / 2, 530, 24, 5.6, ctx.rnd, { speed: 760, cls: "mo-conf", colors: ["c1", "c2", "c3", "c4"], gravity: 380, up: 200 });
+    var ansBox = mk(rootEl, "ab mo-rid-ans", px(W / 2 - 460, 440, 920, 190),
+      '<div class="en">' + esc(it[2]) + '</div><div class="vi">' + esc(it[3]) + "</div>");
+    c.a(ansBox, merge(pop(5.65, 0.7, SPB, 0.55), hop(6.6, 16, 0.6)));
+  });
+
+  // 22. Level up your English: swap a plain phrase for a vivid word with upward arrow and burst.
+  type("upgrade", ["Level up your English", "Nâng cấp tiếng Anh"], C.upgrades, function (c, rootEl, it, ctx) {
+    var fx = layer(rootEl);
+    say(c, rootEl, "Instead of saying...", "Thay vì nói đơn giản...", 50, 0.15, 50, 30);
+    var oldCard = mk(rootEl, "ab mo-up-old", px(W / 2 - 420, 195, 840, 108), esc(it[0]));
+    c.a(oldCard, merge(pop(0.5, 0.6, SP, 0.7), { y: [[3.2, 0], [3.8, -14, EO]], s: [[3.2, 1], [3.8, 0.9, EO]], o: [[3.2, 1], [3.8, 0.42, EO]] }));
+    var arr = mk(rootEl, "ab mo-up-arr", px(W / 2 - 36, 318, 72, 64), "&#9650;");
+    c.a(arr, merge(pop(2.5, 0.5, SPB, 0.4), { y: [[3.1, 0], [3.7, -14, SPB], [4.3, 0, EIO]] }));
+    burst(c, fx, W / 2, 470, 20, 3.6, ctx.rnd, { speed: 680 });
+    var newCard = mk(rootEl, "ab mo-up-new", px(W / 2 - 480, 392, 960, 154), esc(it[1]));
+    c.a(newCard, merge(pop(3.55, 0.75, SPB, 0.45), hop(5.2, 18, 0.65)));
+    words(c, rootEl, it[2], 585, "", "mo-ex", 4.7, 0.08, function (w) {
+      return w.toLowerCase().replace(/[^a-z]/g, "") === it[1].toLowerCase().replace(/[^a-z]/g, "");
+    });
+    var vi = mk(rootEl, "ab mo-line mo-vi", "top:705px", esc(it[3]));
+    c.a(vi, fadeUp(5.8, 0.6));
+  });
+
+  // 23. Spot the fix: sentence with mistake, 3-2-1, red cross-out and gold correction drop-in.
+  type("spotfix", ["Spot the fix", "Sửa lỗi nhanh"], C.spotfixes, function (c, rootEl, it, ctx) {
+    var fx = layer(rootEl);
+    say(c, rootEl, "Spot the mistake!", "Tìm chỗ cần sửa nhé!", 52, 0.15, 56, 32);
+    var sent = mk(rootEl, "ab mo-line mo-fix-sent", "top:220px",
+      esc(it[0]) + '<span class="mo-fix-bad">' + esc(it[1]) + '<i class="mo-fix-bar"></i></span>' + esc(it[3]));
+    c.a(sent, fadeUp(0.45, 0.65));
+    var badSpan = sent.getElementsByClassName("mo-fix-bad")[0];
+    var bar = sent.getElementsByClassName("mo-fix-bar")[0];
+    c.a(bar, { sx: [[0, 0], [4.95, 0], [5.4, 1, EO]], o: [[4.9, 0], [5.0, 1]] });
+    c.a(badSpan, { o: [[5.1, 1], [5.6, 0.45, EO]] });
+    countdown(c, rootEl, W / 2, 415, 2.0, 3);
+    burst(c, fx, W / 2, 535, 18, 5.4, ctx.rnd, { speed: 620 });
+    var fixPill = mk(rootEl, "ab mo-fix-good", px(W / 2 - 310, 460, 620, 122),
+      '<small>SAY INSTEAD</small><b>' + esc(it[2]) + "</b>");
+    c.a(fixPill, { y: [[5.25, -90], [6.0, 0, bounce]], o: [[5.25, 0], [5.4, 1]] });
+    var tip = mk(rootEl, "ab mo-line mo-vi", "top:650px", esc(it[4]));
+    c.a(tip, fadeUp(6.3, 0.65));
+  });
+
+  // 24. Sound spotlight: giant phoneme badge, halo rings and three hopping example words.
+  type("phonics", ["Sound spotlight", "Âm tiếng Anh hôm nay"], C.phonics, function (c, rootEl, it, ctx) {
+    var fx = layer(rootEl);
+    say(c, rootEl, "Listen for the sound", "Chú ý âm nổi bật hôm nay", 44, 0.15, 52, 30);
+    var ring1 = mk(rootEl, "ab mo-ph-ring", px(W / 2 - 140, 175, 280, 280));
+    var ring2 = mk(rootEl, "ab mo-ph-ring outer", px(W / 2 - 175, 140, 350, 350));
+    c.a(ring1, { s: [[0.3, 0.6], [1.1, 1, SP], [3.5, 1.07, EIO], [6.0, 1, EIO]], o: [[0.3, 0], [0.9, 0.75, EO]] });
+    c.a(ring2, { s: [[0.5, 0.7], [1.4, 1, EO], [4.0, 1.06, EIO], [7.0, 1, EIO]], o: [[0.5, 0], [1.2, 0.45, EO]] });
+    var badge = mk(rootEl, "ab mo-ph-badge", px(W / 2 - 115, 200, 230, 230), esc(it[0]));
+    c.a(badge, merge(pop(0.3, 0.75, SPB, 0.35), hop(4.8, 22, 0.6)));
+    burst(c, fx, W / 2, 315, 18, 0.75, ctx.rnd, { speed: 560 });
+    var cw = 360, gap = 44, x0 = (W - 3 * cw - 2 * gap) / 2, i, re = new RegExp("(" + it[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "i");
+    for (i = 0; i < it[3].length; i++) {
+      var wHtml = esc(it[3][i]).replace(re, '<span class="gold">$1</span>');
+      var card = mk(rootEl, "ab mo-ph-card", px(x0 + i * (cw + gap), 510, cw, 132), wHtml);
+      c.a(card, merge(pop(1.6 + i * 0.25, 0.7, SPB, 0.55), hop(4.9 + i * 0.14, 24, 0.6)));
+    }
+    say(c, rootEl, it[1], it[2], 695, 2.7, 42, 28, 1560);
+  });
+
+  // 25. Hello around the world: spinning ring crest, country pill, big greeting and pronunciation guide.
+  type("greetings", ["Hello around the world", "Xin chào khắp thế giới"], C.greetings, function (c, rootEl, it, ctx) {
+    var fx = layer(rootEl);
+    var crest = mk(rootEl, "ab mo-greet-ring", px(W / 2 - 180, 145, 360, 360));
+    c.a(crest, { r: [[0, 0], [DUR, 90]], o: [[0.2, 0], [1.0, 0.5, EO]], s: [[0.2, 0.7], [1.1, 1, SP]] });
+    var tag = mk(rootEl, "ab mo-line", "top:70px", '<span class="mo-pill">' + esc(it[0]) + ' <span class="pv">· ' + esc(it[1]) + "</span></span>");
+    c.a(tag, fadeUp(0.25, 0.65));
+    var greet = mk(rootEl, "ab mo-greet-word", "top:245px", esc(it[2]));
+    c.a(greet, merge(pop(0.85, 0.8, SPB, 0.35), hop(4.2, 18, 0.6)));
+    burst(c, fx, W / 2, 325, 20, 1.35, ctx.rnd, { speed: 700, cls: "mo-conf", colors: ["c1", "c2", "c3", "c4"], gravity: 320, up: 180 });
+    var sayWay = mk(rootEl, "ab mo-line mo-ex", "top:470px", 'Say: <b>"' + esc(it[3]) + '"</b>');
+    c.a(sayWay, fadeUp(2.3, 0.65));
+    var mean = mk(rootEl, "ab mo-line mo-mean", "top:575px", esc(it[4]));
+    c.a(mean, fadeUp(3.1, 0.65));
+    var tryIt = mk(rootEl, "ab mo-line mo-vi", "top:705px", "Try saying it to someone next to you! · Thử chào bạn bên cạnh nhé!");
+    c.a(tryIt, fadeUp(4.1, 0.6));
+  });
+
+  // 26. Lobby challenge: "TRY IT NOW" pill, speaking prompt word-by-word, sentence starter and example.
+  type("challenge", ["Lobby challenge", "Thử thách sảnh chờ"], C.challenges, function (c, rootEl, it, ctx) {
+    var fx = layer(rootEl);
+    var pill = mk(rootEl, "ab mo-line", "top:58px", '<span class="mo-pill mo-ch-badge">TRY IT NOW! · THỬ NGAY!</span>');
+    c.a(pill, merge(pop(0.2, 0.65, SPB, 0.6), hop(3.8, 12, 0.5)));
+    words(c, rootEl, it[0], 175, "font-family:'Playfair Display',Georgia,serif;font-size:60px;font-weight:700", "", 0.45, 0.08);
+    var vi = mk(rootEl, "ab mo-line mo-vi", "top:280px", esc(it[1]));
+    c.a(vi, fadeUp(1.1, 0.6));
+    var starter = mk(rootEl, "ab mo-ch-start", px(W / 2 - 440, 365, 880, 110),
+      '<small>START WITH</small><b>"' + esc(it[2]) + '"</b>');
+    c.a(starter, pop(2.0, 0.7, SP, 0.6));
+    countdown(c, rootEl, W / 2, 575, 2.8, 3);
+    burst(c, fx, W / 2, 590, 16, 6.0, ctx.rnd, { speed: 620 });
+    var ex = mk(rootEl, "ab mo-ch-ex", px(W / 2 - 540, 560, 1080, 130), esc(it[3]));
+    c.a(ex, pop(6.05, 0.75, SPB, 0.65));
+  });
+
   // ------------------------------------------------------------ choosing, in turn
   var BY = {}, IDS = [], i0;
   for (i0 = 0; i0 < TYPES.length; i0++) { BY[TYPES[i0].id] = TYPES[i0]; IDS.push(TYPES[i0].id); }

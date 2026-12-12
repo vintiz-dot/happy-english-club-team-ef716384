@@ -61,7 +61,7 @@ function engine() {
 }
 const { M, C } = engine();
 const _ = M._;
-eq("twenty animations, each its own", [M.ids.length, new Set(M.ids).size], [20, 20]);
+eq("twenty-six animations, each its own", [M.ids.length, new Set(M.ids).size], [26, 26]);
 eq("each lasts 10 seconds", M.seconds, 10);
 
 const samples = (fn) => { const out = []; for (let i = 0; i <= 200; i++) out.push(fn(i / 200)); return out; };
@@ -119,12 +119,12 @@ const DEMO = demoBox.window.HEC_DEMO_FEED;
 {
   const { M } = engine();
   const first = [];
-  for (let i = 0; i < 20; i++) first.push(M.nextPick(DEMO).id);
-  eq("all twenty play once before any plays again", new Set(first).size, 20);
-  let prev = first[19], twice = 0;
+  for (let i = 0; i < 26; i++) first.push(M.nextPick(DEMO).id);
+  eq("all twenty-six play once before any plays again", new Set(first).size, 26);
+  let prev = first[25], twice = 0;
   const seen = {};
-  for (let i = 0; i < 400; i++) { const p = M.nextPick(DEMO); if (p.id === prev) twice++; prev = p.id; seen[p.id] = p.item; }
-  eq("never the same one twice running, across 400 turns", twice, 0);
+  for (let i = 0; i < 520; i++) { const p = M.nextPick(DEMO); if (p.id === prev) twice++; prev = p.id; seen[p.id] = p.item; }
+  eq("never the same one twice running, across 520 turns", twice, 0);
   eq("each comes back with its next word", seen["word-drop"], 20);
 }
 {
@@ -132,7 +132,7 @@ const DEMO = demoBox.window.HEC_DEMO_FEED;
   const ids = new Set();
   for (let i = 0; i < 60; i++) ids.add(M.nextPick({}).id);
   eq("without a leaderboard or figures, the animations that need them sit out", ["numbers", "spotlight", "race", "galaxy"].filter((x) => ids.has(x)), []);
-  eq("the other sixteen still play", ids.size, 16);
+  eq("the other twenty-two still play", ids.size, 22);
 }
 
 // ---------------------------------------------------------------- every animation, every word, in jsdom
@@ -162,7 +162,7 @@ const DEMO = demoBox.window.HEC_DEMO_FEED;
     }
   }
   eq("every animation builds with every one of its words, moving only transform and opacity", problems.slice(0, 5), []);
-  eq("built them all (258 with today's words), each with plenty that moves", [clips >= 250, moving >= 8], [true, true]);
+  eq("built them all (330+ with today's words), each with plenty that moves", [clips >= 320, moving >= 8], [true, true]);
   const sc = MM.scene(w.HEC_DEMO_FEED, "clock", 2);
   eq("a scene the admin preview follows keeps its animation and words", [sc.k, sc.t[0], sc.kind], ["m:clock:2", "What time is it?", "motion"]);
   w.close();
