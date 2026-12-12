@@ -58,6 +58,8 @@ export interface QuestionSet {
   id: string;
   title: string;
   questions: Question[];
+  /** Optional full game customization loaded from the Master Custom Game Template (.xlsx). */
+  custom?: Record<string, unknown> | null;
   updatedAt?: string;
 }
 

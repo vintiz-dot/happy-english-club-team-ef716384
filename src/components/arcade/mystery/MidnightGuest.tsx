@@ -33,6 +33,7 @@ import { bandFor, type Band } from "@/lib/arcade/levels";
 import { classLevel } from "@/lib/speakGames/level";
 import { groupName, groupShort } from "@/lib/arcade/mystery/clues";
 import { SKILL_LABEL, type Skill } from "@/lib/arcade/types";
+import { parseCustomConfig } from "@/lib/arcade/customTemplate";
 import type { ModeProps, ModeSummary } from "../modes/mode";
 import { QuestionGate } from "../QuestionGate";
 import { shownAnswer } from "../QuestionPanel";
@@ -175,6 +176,14 @@ export function MidnightGuest(p: ModeProps) {
   const [cs, setCs] = useState<CaseState>(() => fresh(null));
   /** one child at home: no crews, no teacher, the child presses everything */
   const solo = !!p.plan.solo;
+  const customCfg = useMemo(() => parseCustomConfig(p.custom), [p.custom]);
+  const customMaskedLabels = useMemo(
+    () =>
+      customCfg?.mysteryClues?.length
+        ? customCfg.mysteryClues.slice(0, 4).map((item) => `${item.trait.toUpperCase()} · MASKED`)
+        : undefined,
+    [customCfg],
+  );
   const me = (p.players[0]?.name ?? "").trim();
   const named = solo && !!me && me.toLowerCase() !== "you";
   const [stage, setStage] = useState<Stage>(stageNow);
@@ -804,12 +813,32 @@ export function MidnightGuest(p: ModeProps) {
       {cs.phase === "brief" && (
         <div className="hb-glass hb-panel mg-card mg-brief">
           <div className="hb-lab">Hotel Midnight · {p.title}</div>
-          <h2 className="mg-t" data-big="true">The Midnight Guest</h2>
+          <h2 className="mg-t" data-big="true">{customCfg?.setup.gameTitle || "The Midnight Guest"}</h2>
           <h2 className="mg-t">{finding ? "Opening the case file..." : tone.title}</h2>
           <div className="hb-rule" />
           {!finding && tone.brief.slice(0, briefAt).map((b) => <p key={b}>{b}</p>)}
           {!finding && briefAt >= 9 && <p data-soft="true">Answer the questions to open each clue. Read the clue. Send the innocent guests home. Catch {tone.culprit} before midnight!</p>}
-          {!finding && <ClueVideoPlayer clip={{ kind: "midnight-howto", props: { solo } }} label="How to play The Midnight Guest" />}
+          {!finding && (
+            <ClueVideoPlayer
+              clip={{
+                kind: "midnight-howto",
+                props: {
+                  solo,
+                  gameKind: "midnight",
+                  isMurder: cs.tone === "murder",
+                  storyTitle: customCfg?.setup.gameTitle,
+                  storyTagline: customCfg?.setup.storyTagline,
+                  setting: customCfg?.setup.setting,
+                  blackoutTitle: customCfg?.setup.blackoutTitle,
+                  blackoutLine: customCfg?.setup.blackoutLine,
+                  goalTitle: customCfg?.setup.goalTitle,
+                  introActs: customCfg?.setup.introActs,
+                  maskedLabels: customMaskedLabels,
+                },
+              }}
+              label="Case briefing trailer"
+            />
+          )}
           <div className="hb-grow">
             {mayMurder && (
               <div className="mg-story" role="group" aria-label={solo ? "The story" : "The story for this class"}>
