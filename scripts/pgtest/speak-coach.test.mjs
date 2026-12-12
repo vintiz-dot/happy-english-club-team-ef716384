@@ -219,6 +219,37 @@ console.log("grammar coach: one play of a rule");
   eq("the game's log holds each task's id and whether it was said right", log.answers.map((a) => [a.id, a.ok]), [[first[0].id, true], [first[2].id, false]]);
 }
 
+console.log("grammar coach: one idea a screen (owner, 11 Dec 2026)");
+{
+  const L = {
+    id: "r", unit: 3, lesson: 2, deckId: "d", title: "There is / There are", hook: "One thing? There IS.",
+    form: [{ label: "One thing", parts: ["There is", "a", "color", "thing"] }, { label: "Short way", parts: ["There's", "a", "thing"] }, { label: "More than one", parts: ["There are", "number", "things"] }],
+    explanation: ["Vietnamese tip: 'có' works for one and many.", "We use There is to say what we see.", "One thing: There is + a."],
+    examples: [{ text: "There are green frogs.", note: null, marks: [] }, { text: "There is a black spider.", note: null, marks: [] }, { text: "There are two hamsters.", note: null, marks: [] }],
+    tasks: [],
+  };
+  const sc = C.seeScreens(L);
+  eq("the rule, then each row with the example it makes, then the reasons, the tip last",
+    sc.map((x) => x.kind === "example" ? "ex:" + x.example.text.split(" ").at(-1) : x.kind === "pattern" ? "row:" + x.row.label : x.kind),
+    ["hook", "row:One thing", "ex:spider.", "row:Short way", "row:More than one", "ex:frogs.", "ex:hamsters.", "why", "why", "tip"]);
+  eq("the tip loses its label, it has its own heading", sc.at(-1).text, "'có' works for one and many.");
+  eq("every piece of the slide is kept, none cut", sc.length, 1 + L.form.length + L.examples.length + L.explanation.length);
+  eq("a rule with no hook opens with its name", C.seeScreens({ ...L, hook: null, form: [], examples: [], explanation: [] }), [{ kind: "hook", text: "There is / There are" }]);
+  const fx = { id: "x", kind: "fix", show: "There are a bag.", say: "There is a bag.", why: "One thing: is." };
+  eq("a miss sees what changed, then why", C.feedbackParts(fx, false), ["diff", "reason"]);
+  eq("a right answer still gets the reason (an explanation after every question)", C.feedbackParts(fx, true), ["reason"]);
+  eq("with no reason on the slide, the right sentence marked", C.feedbackParts({ ...fx, why: undefined }, true), ["diff"]);
+  eq("a say-it has nothing to explain", C.feedbackParts({ ...fx, kind: "echo" }, false), []);
+  eq("Listen reads a row as its label and its blocks", C.screenLines(sc[1]), ["One thing", "There is, a, color, thing"]);
+  let most = 0, kept = true;
+  for (const { l } of lessons) {
+    const s2 = C.seeScreens(l);
+    most = Math.max(most, s2.length);
+    if (s2.length !== 1 + l.form.length + l.examples.length + l.explanation.length) kept = false;
+  }
+  ok("every rule of every book keeps every piece, one a screen", kept, `longest ${most} screens`);
+}
+
 console.log("grammar coach: wired into the speaking games");
 {
   const api = read("src/lib/speakGames/api.ts"), home = read("src/components/speakGames/SpeakGames.tsx"), turn = read("src/components/speakGames/TaskTurn.tsx");
@@ -231,13 +262,15 @@ console.log("grammar coach: wired into the speaking games");
   ok("the words to choose from are not buttons: the voice is the only controller", !/<button[^>]*data-speak-gap-option/.test(turn) && !/onClick=\{[^}]*gap/.test(turn));
   ok("see it: the rule, the reasons, the examples, and a way on that stays in reach", /data-coach-see/.test(coach) && /data-coach-next/.test(coach) && /data-coach-start/.test(coach) && /sticky bottom-0/.test(coach));
   ok("after a miss: wrong and right side by side, say it once more, the rule again", /data-coach-why/.test(coach) && /data-coach-again/.test(coach) && /data-coach-rule-again/.test(coach) && /wordDiff\(/.test(coach));
+  ok("see it shows one screen of seeScreens at a time, never the whole rule", /seeScreens\(rule\)/.test(coach) && /<SeeOne s=\{screen\}/.test(coach) && !/rule\.explanation\.map/.test(coach) && !/rule\.examples\.map/.test(coach));
+  ok("after an answer the feedback comes one piece at a time, the pattern in place of the reason, never under it", /feedbackParts\(/.test(coach) && /data-coach-why-next/.test(coach) && /ruleShown \? "rule"/.test(coach));
   ok("only the first try is filed", /if \(!again\)/.test(coach) && /logAnswer\(/.test(coach));
   ok("it honours reduced motion", /useMotionLevel\(\)/.test(coach));
   ok("no model writes a lesson: the rules file imports only the decks' types, the bank and the ladder", [...lib.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]).sort().join(",") === ["./bank", "./ladder", "@/lib/lessonDecks/types"].sort().join(","), [...lib.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]).join(","));
   ok("no network call and no AI function in the Coach", !/supabase|fetch\(|functions\.invoke|teach-pip/.test(coach + lib));
   ok("no emoji in the Coach's own files", !/\p{Extended_Pictographic}/u.test((coach + lib).replace(/[→↔©®™]/g, "")));
   const copy = read("src/lib/speakGames/copy.ts");
-  const keys = ["grammar.name", "grammar.body", "grammar.rules", "grammar.rule.progress", "grammar.rule.new", "grammar.rule.next", "grammar.stars", "grammar.see.rule", "grammar.see.why", "grammar.see.examples", "grammar.see.listen", "grammar.see.next", "grammar.see.start", "grammar.see.skip", "grammar.tip", "grammar.why", "grammar.why.wrong", "grammar.why.right", "grammar.again", "grammar.again.do", "grammar.rule.again", "grammar.step.say", "grammar.step.choose", "grammar.step.fix", "grammar.none", "do.gap", "why.look"];
+  const keys = ["grammar.name", "grammar.body", "grammar.rules", "grammar.rule.progress", "grammar.rule.new", "grammar.rule.next", "grammar.stars", "grammar.see.rule", "grammar.see.why", "grammar.see.examples", "grammar.see.pattern", "grammar.see.back", "grammar.see.listen", "grammar.see.next", "grammar.see.start", "grammar.see.skip", "grammar.tip", "grammar.why", "grammar.why.wrong", "grammar.why.right", "grammar.again", "grammar.again.do", "grammar.rule.again", "grammar.rule.hide", "grammar.step.say", "grammar.step.choose", "grammar.step.fix", "grammar.none", "do.gap", "why.look"];
   const missing = keys.filter((k) => !copy.includes(`"${k}"`));
   ok("every line the Coach shows has its wording", missing.length === 0, missing.join(", "));
   const used = [...(coach + home + turn).matchAll(/["'`]((?:grammar|do|why)\.[a-z.]+)["'`]/g)].map((m) => m[1]).filter((k) => !/\.$/.test(k));

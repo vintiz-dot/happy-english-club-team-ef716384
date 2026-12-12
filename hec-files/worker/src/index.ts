@@ -334,6 +334,36 @@ async function ownRow(env: Env, token: string, bucket: string, path: string): Pr
 const mimeOf = (type: unknown) =>
   typeof type === "string" && type.length <= 255 && /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type : "application/octet-stream";
 
+/**
+ * How a stored file is handed back to a browser (security review, 12 Dec 2026).
+ *
+ * The type a file is served with is the one its uploader named when signing the upload, and the /hec-files address on
+ * the school site (functions/hec-files) hands these answers back on the app's own address. A parent's or a child's
+ * upload named text/html (or SVG, or XML) would then open as a page of the app itself, where its script reads the
+ * signed-in teacher's or admin's session. So only types a browser shows without running anything are served as they
+ * are: pictures (not SVG), sound, video, PDF, plain text and JSON. Everything else is served as a download
+ * (application/octet-stream, Content-Disposition: attachment), under its own name. And every answer but a PDF's carries
+ * a sandbox policy, so even a file a browser does open runs no script and is not the app's origin. A PDF is left
+ * without it because the browsers' PDF viewers refuse to draw in a sandboxed page; they run no script of the page.
+ */
+const INLINE_TYPES = /^(?:image\/(?:jpeg|png|gif|webp|avif|heic|heif|bmp)|audio\/[\w.+-]+|video\/[\w.+-]+|application\/pdf|text\/plain|application\/json)$/;
+// The sandbox alone: it stops scripts and takes away the origin, and still lets a browser show a picture or play a video.
+export const FILE_SANDBOX = "sandbox";
+
+export function servedAs(stored: string | null | undefined, path: string):
+  { type: string; disposition: string | null; sandbox: boolean } {
+  const type = String(stored ?? "").split(";")[0].trim().toLowerCase();
+  if (INLINE_TYPES.test(type)) return { type, disposition: null, sandbox: type !== "application/pdf" };
+  const name = path.split("/").pop() || "file";
+  // RFC 6266: an ASCII fallback (quotes and anything outside printable ASCII replaced) and the real name, encoded.
+  const ascii = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
+  return {
+    type: "application/octet-stream",
+    disposition: `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+    sandbox: true,
+  };
+}
+
 async function handleSign(req: Request, env: Env, now: number, h: Record<string, string>): Promise<Response> {
   const origin = new URL(req.url).origin;
   const serverKey = req.headers.get("x-hec-server-key");
@@ -499,6 +529,12 @@ async function handleGet(req: Request, env: Env, url: URL, now: number, h: Recor
   if (!obj) return json({ error: "No such file" }, 404, h);
   const headers = new Headers(h);
   obj.writeHttpMetadata(headers);
+  // Never the uploader's word for how to open it: see servedAs.
+  const served = servedAs(headers.get("Content-Type"), link.path);
+  headers.set("Content-Type", served.type);
+  headers.delete("Content-Disposition");
+  if (served.disposition) headers.set("Content-Disposition", served.disposition);
+  if (served.sandbox) headers.set("Content-Security-Policy", FILE_SANDBOX);
   headers.set("ETag", obj.httpEtag);
   headers.set("Accept-Ranges", "bytes");
   headers.set("Cache-Control", "private, max-age=300");

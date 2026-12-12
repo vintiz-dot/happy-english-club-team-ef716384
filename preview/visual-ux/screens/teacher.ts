@@ -194,6 +194,18 @@ function lessonReport(): DbPart {
       student_work: [],
     },
     rpcs: {
+      // The admin's "Families read reports on their child's report page" line (UX audit, Dec 2026):
+      // &viewer=admin&reach=none | some (2 opened, 1 with alerts) | all. Without &reach the list is not answered and the line hides.
+      ...(viewer === "admin" && param("reach") ? {
+        parent_links_overview: () => KIDS2.map(([student_id, full_name], i) => {
+          const opened = param("reach") === "all" || (param("reach") === "some" && i < 2);
+          return {
+            student_id, full_name, family_id: `fam-${student_id}`, family_name: `Gia đình ${full_name.split(" ").slice(-1)[0]}`,
+            classes: [C2], class_names: C2.name, token: opened ? `tok-${i}` : null, last_seen_at: opened ? iso(-2) : null,
+            phones: opened && i === 0 ? 1 : 0, last_alert_at: null,
+          };
+        }),
+      } : {}),
       lesson_report_teacher_can: () => viewer !== "other",
       lesson_speaker_roster: () => (own ? KIDS2.map(([student_id, full_name]) => ({ student_id, full_name })) : []),
       lesson_monitor_report_feedback: () => null,

@@ -19,7 +19,7 @@
 const { app, BrowserWindow, Tray, Menu, Notification, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, powerSaveBlocker, session, shell } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
-const { loadSettings, saveSettings, sameSite } = require("./lib/settings.cjs");
+const { loadSettings, saveSettings, sameSite, externalOk } = require("./lib/settings.cjs");
 const { makePower } = require("./lib/power.cjs");
 const { mountRoots, findTransmitters, drivesKey, newlyPlugged, newlyUnnumbered } = require("./lib/drives.cjs");
 const { registerLark } = require("./lib/larkIpc.cjs");
@@ -111,11 +111,11 @@ function createWindow(hidden) {
   // desktop bridge); anything else opens in the normal browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (sameSite(url, settings.site)) return { action: "allow", overrideBrowserWindowOptions: { autoHideMenuBar: true, icon: icon() } };
-    void shell.openExternal(url);
+    if (externalOk(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
   win.webContents.on("will-navigate", (e, url) => {
-    if (!sameSite(url, settings.site)) { e.preventDefault(); void shell.openExternal(url); }
+    if (!sameSite(url, settings.site)) { e.preventDefault(); if (externalOk(url)) void shell.openExternal(url); }
   });
 
   // A full page load starts the page's state again; it says again what it is doing once loaded.

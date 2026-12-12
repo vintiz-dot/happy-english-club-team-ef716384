@@ -37,10 +37,12 @@ export default function StudentGames() {
   const { studentId, view } = useRememberedChildShown();
   const { family, childName } = useChildAudience();
   const { viBeneath } = useAgeBand();
-  const [picked, setPicked] = useState<string | null>(null);
   // The family home's row names the child in the address: that child becomes the one this device shows (the
   // remembered-child rule then decides whether this login may draw him, and the database whether it may read him).
   const [params] = useSearchParams();
+  // The home's "game from your teacher" card names the class whose game waits (?class=): that class opens first.
+  // A class the child is not in falls back to the first class, as before.
+  const [picked, setPicked] = useState<string | null>(() => params.get("class"));
   const { studentId: remembered, setStudentId } = useStudentProfile();
   const named = normalizeChildId(params.get(CHILD_PARAM));
   useEffect(() => {

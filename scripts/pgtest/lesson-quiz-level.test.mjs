@@ -44,12 +44,18 @@ eq("no book: the ages decide", [L.baseLevel("", "6-7").level, L.baseLevel(null, 
 eq("nothing known: the middle level", L.baseLevel("", null), { level: 3, why: "the class has no book or ages in the app" });
 eq("the lesson plan's book line when the class has none", L.baseLevel("", null, "Oxford Discover (2nd edition) Level 3").level, 4);
 eq("ages are read however they were typed", [L.ageRange("5 - 6"), L.ageRange("9-12"), L.ageRange("11–14 years"), L.ageRange("8"), L.ageRange("")], [[5, 6], [9, 12], [11, 14], [8, 8], null]);
-ok("every level's questions = warm up + think + stretch + 1 paragraph, within the database's 1-15",
-  L.LEVELS.every((p) => p.questions === p.warm + p.fix + p.stretch + 1 && p.questions <= 15 && p.choice_max <= p.warm));
+ok("from level 2 every level's questions = warm up + think + stretch + 1 paragraph, within the database's 1-15",
+  L.LEVELS.slice(2).every((p) => !p.floor && p.questions === p.warm + p.fix + p.stretch + 1 && p.questions <= 15 && p.choice_max <= p.warm));
+ok("levels 0 and 1 are the floor: only listen, match, trace, copy and say, and nothing written from memory",
+  L.LEVELS.slice(0, 2).every((p) => p.floor && p.questions === p.floor.listen + p.floor.match + p.floor.trace + p.floor.copy + p.floor.say
+    && p.warm + p.fix + p.stretch + p.choice_max + p.write_words + p.write_sentences === 0 && p.floor.listen_words <= p.floor.listen));
+eq("level 0 has 6 questions and no written word to circle or copy; level 1 has 8 with 2 words to circle and 1 to copy",
+  [L.LEVELS[0].questions, L.LEVELS[0].floor, L.LEVELS[1].questions, L.LEVELS[1].floor],
+  [6, { listen: 3, listen_words: 0, match: 1, trace: 1, copy: 0, say: 1 }, 8, { listen: 4, listen_words: 2, match: 1, trace: 1, copy: 1, say: 1 }]);
 ok("each level asks at least as much as the one below it", L.LEVELS.every((p, i) => i === 0 || (p.write_words >= L.LEVELS[i - 1].write_words && p.order_min_words >= L.LEVELS[i - 1].order_min_words && p.questions >= L.LEVELS[i - 1].questions)));
 eq("the draft's fallback plan is level 3 exactly", Object.fromEntries(Object.keys(L.LEVELS[3]).map((k) => [k, D.FALLBACK_PLAN[k]])), L.LEVELS[3]);
-eq("the draft's ladder matches the paper's", D.QUIZ_TIER, { choice: 0, gap: 0, fix: 1, transform: 2, combine: 2, order: 2, write: 3 });
-ok("paper.ts uses the same ladder", readFileSync(resolve(repo, "src/lib/lessonPack/paper.ts"), "utf8").includes("const TIER: Record<string, number> = { choice: 0, gap: 0, fix: 1, transform: 2, combine: 2, order: 2, write: 3 };"));
+eq("the draft's ladder matches the paper's", D.QUIZ_TIER, { choice: 0, gap: 0, fix: 1, transform: 2, combine: 2, order: 2, write: 3, listen: 0, match: 0, trace: 0, copy: 0, say: 0 });
+ok("paper.ts uses the same ladder", readFileSync(resolve(repo, "src/lib/lessonPack/paper.ts"), "utf8").includes("const TIER: Record<string, number> = { choice: 0, gap: 0, fix: 1, transform: 2, combine: 2, order: 2, write: 3, listen: 0, match: 0, trace: 0, copy: 0, say: 0 };"));
 
 // ---------------------------------------------------------------- the step: how the last quizzes went
 console.log("=== the step from the last three quizzes ===");
@@ -73,6 +79,19 @@ const venusUp = L.quizPlan(SAMPLES.venus.class, null, [T("2026-12-07", 1)]);
 eq("Venus after 'too easy': level 3, and the teacher sees why", [venusUp.level, venusUp.why], [3, ["level 2 of 8 from Oxford Discover 2nd edition, Level 1", "harder by 1: the teacher said the quiz from 2026-12-07 was too easy"]]);
 eq("Mars after 'too hard' twice: level 0, never below", [L.quizPlan(SAMPLES.mars.class, null, [T("a", -1), T("b", -1)]).level, L.quizPlan(SAMPLES.mars.class, null, [T("a", -1), T("b", -1)]).base], [0, 1]);
 eq("Sun Class after 'too easy' twice: level 8 (the top)", L.quizPlan({ curriculum: "HEC IELTS Speaking & Listening, Year 1" }, null, [T("a", 1), T("b", 1)]).level, 8);
+{
+  // The floor belongs to the class (its book and ages), not to its scores (owner's research review, 11 Dec 2026).
+  const marsUp = L.quizPlan(SAMPLES.mars.class, null, [T("a", 1), T("b", 1)]);
+  eq("Mars after 'too easy' twice stays at level 1: a class that cannot read yet never steps up into a written quiz",
+    [marsUp.level, marsUp.step, !!marsUp.floor, marsUp.why.at(-1)], [1, 0, true, "kept at the level for children who cannot read or write yet: no written quiz until the class's book or ages change"]);
+  const stars = L.quizPlan({ curriculum: "Oxford phonics", age_range: "4-6" }, null, [T("a", 1)]);
+  eq("Stars after 'too easy' goes from level 0 to level 1, still with nothing written from memory", [stars.level, stars.step, stars.floor.copy, stars.write_words], [1, 1, 1, 0]);
+  const venusDown = L.quizPlan(SAMPLES.venus.class, null, [T("a", -1), T("b", -1)]);
+  eq("Venus after 'too hard' twice stays at level 2: a class that reads never steps down into pictures and tracing",
+    [venusDown.level, venusDown.step, !!venusDown.floor, venusDown.why.at(-1)], [2, 0, false, "not made easier than level 2: lower levels are for children who cannot read yet"]);
+  eq("the band says who the quiz is for", [L.quizPlan(SAMPLES.mars.class, null, []).band, stars.band === L.quizPlan(SAMPLES.mars.class, null, []).band],
+    ["first words, for children who are starting to read: listen, point, match, trace and copy one word", true]);
+}
 
 // ---------------------------------------------------------------- the real quiz the owner printed
 console.log("=== the Venus quiz of 7 Dec (made with the old instructions) under the new checks ===");
@@ -147,6 +166,13 @@ for (const [key, s] of Object.entries(SAMPLES).filter(([k]) => !k.startsWith("$"
   const r = D.cleanQuiz(shuffled, 4, plan);
   eq(`${key}: every question kept (level ${plan.level}, ${plan.questions} asked)`, [r.questions.length, r.level.left_out], [plan.questions, []]);
   eq(`${key}: in ladder order whatever order they came in`, r.questions.map((q) => D.QUIZ_TIER[q.kind]), [...r.questions.map((q) => D.QUIZ_TIER[q.kind])].sort((a, b) => a - b));
+  if (plan.floor) {
+    const { listen_words: _w, ...kinds } = plan.floor;
+    eq(`${key}: on the floor, the kinds as the level asks and nothing written from memory`, r.level.made, { questions: plan.questions, warm: 0, fix: 0, stretch: 0, write: 0, floor: kinds });
+    eq(`${key}: in the floor's order (photos to choose, words to circle, match, trace, copy, say)`, r.questions.map((q) => q.kind + (q.show === "word" ? ":word" : "")),
+      ["listen", "listen", "listen:word", "listen:word", "match", "trace", "copy", "say"]);
+    continue;
+  }
   eq(`${key}: the rungs as the level asks`, r.level.made, { questions: plan.questions, warm: plan.warm, fix: plan.fix, stretch: plan.stretch, write: 1 });
   ok(`${key}: at least half of the questions are the class's own mistakes or brought back from earlier lessons`,
     s.questions.filter((q) => q.kind === "fix" || q.recycled_from).length + 2 >= Math.ceil(s.questions.length / 2));

@@ -20,12 +20,16 @@ export function manifestFor(token) {
     // window must not treat that as leaving (a browser bar would appear over it). The icon still opens the child's page.
     scope: "/",
     display: "standalone",
-    theme_color: "#6366f1",
-    background_color: "#ffffff",
+    theme_color: "#0B1324",
+    background_color: "#0B1324",
     lang: "vi",
     icons: [
-      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any maskable" },
-      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" },
+      // Same pictures as the app's own manifest (11 Dec 2026, scripts/app-icons/make-app-icons.py): a rounded tile for
+      // "any", a full-bleed one for Android's "maskable" shapes. iPhone takes /apple-touch-icon.png from the page.
+      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/icons/icon-maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
+      { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }

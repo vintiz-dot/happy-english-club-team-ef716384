@@ -36,6 +36,13 @@ export interface SheetResult {
 }
 
 export const MAX_QUESTIONS = 300;
+
+/** A question with a right answer needs its explanation; an open talk and an act-it-out have nothing to explain. */
+export const needsExplain = (type: QType) => type !== "talk" && type !== "act";
+/** How many questions of a saved set have no explanation (sets saved before it was required), for the teacher's list. */
+export function withoutExplanation(questions: Pick<Question, "type" | "explain">[]): number {
+  return questions.filter((q) => needsExplain(q.type) && !String(q.explain ?? "").trim()).length;
+}
 const MAX_TEXT = 400;
 
 const clean = (v: unknown) => String(v ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
@@ -135,7 +142,6 @@ export function readRows(rows: string[][]): SheetResult {
   }
   const cell = (row: string[], c: Col) => (cols[c] === undefined ? "" : clean(row[cols[c]!]));
   let seen = 0;
-  const noExplain: number[] = [];
   const dup = new Map<string, number>();
   for (let r = head + 1; r < rows.length; r++) {
     const row = rows[r] ?? [];
@@ -204,8 +210,13 @@ export function readRows(rows: string[][]): SheetResult {
     const explain = cell(row, "explain");
     if (explain.length > 600) { bad("The explanation is longer than 600 letters. Two short sentences are best."); continue; }
 
-    if (!explain && type !== "talk" && type !== "act") noExplain.push(n);
-    else if (explain.split(" ").length > 30) warn("The explanation is long. About 15 words, with an example, is read in the five seconds it is on screen.");
+    // The explanation is what teaches after the answer (the research review's Phase 1, owner, 11 Dec 2026: the
+    // card with the answer and why is a rule, not an extra): a question with a right answer is not read without one.
+    if (needsExplain(type)) {
+      if (!explain) { bad("This question has no explanation. Add a short one in the Explanation column, about 15 words with an example: it is what the children read after the answer."); continue; }
+      if (fold(explain) === fold(ans)) warn("The explanation only repeats the answer. Say why it is right, with an example.");
+      else if (explain.split(" ").length > 30) warn("The explanation is long. About 15 words, with an example, is read in the five seconds it is on screen.");
+    } else if (explain.split(" ").length > 30) warn("The explanation is long. About 15 words, with an example, is read in the five seconds it is on screen.");
 
     const sig = `${type}|${fold(q)}|${fold(ans)}`;
     if (dup.has(sig)) { bad(`This is the same question as row ${dup.get(sig)}.`); continue; }
@@ -235,10 +246,6 @@ export function readRows(rows: string[][]): SheetResult {
       accept: list(cell(row, "accept")), options: type === "choose" || options.length >= 2 ? options : [], explain, picture, level, seconds,
       keywords: list(cell(row, "keywords").replace(/,/g, ";")), by, ...extra,
     });
-  }
-  if (noExplain.length) {
-    const some = noExplain.slice(0, 8).join(", ") + (noExplain.length > 8 ? " and more" : "");
-    problems.push({ row: noExplain[0], kept: true, message: `${noExplain.length === 1 ? "One question has" : `${noExplain.length} questions have`} no explanation yet (row ${some}). A short one, with an example, is what teaches after the answer.` });
   }
   if (!questions.length && !problems.length) problems.push({ row: head + 2, kept: false, message: "There are no questions under the header row yet." });
   return { questions, problems, rows: seen };

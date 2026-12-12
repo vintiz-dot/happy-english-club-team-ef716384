@@ -10,9 +10,11 @@
 // Each is its own print job, so a two-sided printer never puts two children on one sheet of paper.
 //
 // A child's sheet is built from questions that have ALREADY lost their answers (studentQuestion), so no answer can
-// reach it whatever the template does. Only types are imported: scripts/lessonPack.test.ts loads this file alone.
-import type { DocBlock, LessonMaterial } from "@/lib/lessonDecks/docBlocks";
-import { dayLabel, pileWords, stop, type PackData, type PackQuizQuestion, type RunSheet } from "./runSheet";
+// reach it whatever the template does. Only types are imported, and the list of real photos (lessonQuizPictures.ts,
+// pure): scripts/lessonPack.test.ts loads this file alone.
+import type { DocBlock, DocItem, LessonMaterial } from "@/lib/lessonDecks/docBlocks";
+import { quizPictureFile } from "@/lib/lessonQuizPictures";
+import { dayLabel, pileWords, recallWords, shortenedWords, stop, type PackData, type PackQuizQuestion, type RunSheet } from "./runSheet";
 
 export type PaperDoc = {
   /** What the print queue and the record call it. */
@@ -32,7 +34,13 @@ const FAMILIES: Family[] = [
   { kinds: ["fix", "transform", "combine", "order"], heading: "Write the sentence", instructions: "Write the whole sentence on the line. / Viết cả câu vào dòng kẻ.", space: "line" },
 ];
 /** The rung of the ladder each kind is on (the draft's QUIZ_TIER in supabase/functions/_lib/lesson-report-draft.ts). */
-const TIER: Record<string, number> = { choice: 0, gap: 0, fix: 1, transform: 2, combine: 2, order: 2, write: 3 };
+const TIER: Record<string, number> = { choice: 0, gap: 0, fix: 1, transform: 2, combine: 2, order: 2, write: 3, listen: 0, match: 0, trace: 0, copy: 0, say: 0 };
+/**
+ * For children who cannot read or write yet (owner's research review, 11 Dec 2026; quiz-level.ts QuizFloor): the
+ * teacher says each one aloud, and the child circles a photo, joins photos to words, traces or copies one word, and
+ * answers one question aloud. Nothing on the sheet is written from memory.
+ */
+const FLOOR = ["listen", "match", "trace", "copy", "say"];
 const RUNG = ["Warm up", "Think", "Stretch", "Stretch"];
 /** The questions in ladder order (older quizzes were not stored that way); the same order on every sheet and the key. */
 export function ladder<T extends { kind: string }>(questions: T[]): T[] {
@@ -63,6 +71,62 @@ export function studentQuestion(q: PackQuizQuestion): PackQuizQuestion {
     id: q.id, kind: q.kind, prompt: q.prompt, options: q.options ?? null, start: q.start ?? null,
     frames: q.frames ?? null, min_words: q.min_words ?? null, min_sentences: q.min_sentences ?? null,
     checks: (q.checks ?? []).map((c) => ({ label: c.label })),
+    // The youngest children's kinds: how the choices are shown, the photo beside a spoken question, and the word to
+    // trace or copy (it is printed in front of the child; it is the model, not an answer to find). What the teacher
+    // says aloud (`heard`) names the answer, so it stays off the child's sheet.
+    ...(q.kind === "listen" ? { show: q.show === "word" ? "word" : "picture" } : {}),
+    ...(q.kind === "say" && q.picture ? { picture: q.picture } : {}),
+    ...(q.kind === "trace" || q.kind === "copy" ? { word: q.word ?? q.answer ?? null } : {}),
+  };
+}
+
+/** A word's photo for the paper, or null: only real photos, on this site (the printing browser loads nothing else). */
+function photo(word: string): { src: string; label: string } | null {
+  const f = quizPictureFile(word);
+  return f ? { src: `/deck-photos/${f}`, label: word } : null;
+}
+/** The pieces in a fixed order that is never the stored one (a match's words must not already sit beside their photos). */
+function mixed(q: Pick<PackQuizQuestion, "id" | "options">): string[] {
+  const stored = q.options ?? [], out = paperOptions(q);
+  return out.length > 1 && out.every((o, i) => o === stored[i]) ? [...out.slice(1), out[0]] : out;
+}
+
+/** One question for a child who cannot read or write yet, as the paper shows it. */
+function floorItem(q: PackQuizQuestion, teacher: boolean): DocItem {
+  const options = (q.options ?? []).filter(Boolean);
+  const said = (t: string) => `Say: "${t.trim()}"`;
+  const why = q.explain ? `  ·  ${q.explain}` : "";
+  if (q.kind === "listen") {
+    const photos = q.show === "word" ? [] : options.map(photo);
+    // One word without a real photo and the whole question shows words: a row of photos with a gap would mislead.
+    const pictures = photos.length && photos.every(Boolean) ? paperOptions(q).map((o) => photo(o)!) : null;
+    return {
+      q: pictures ? "Listen. Circle the picture." : "Listen. Circle the word.", layout: "circle",
+      ...(pictures ? { pictures } : { words: paperOptions(q) }),
+      ...(teacher && q.answer ? { key: q.answer, answer: `${said(q.heard || q.answer)}  ·  ${q.answer}${why}` } : {}),
+    };
+  }
+  if (q.kind === "match") {
+    const pairs = options.map((o) => ({ o, p: photo(o) })).filter((x) => x.p);
+    return {
+      q: "Draw a line from each picture to its word.", layout: "match",
+      pictures: pairs.map((x) => x.p!), words: mixed({ id: q.id, options: pairs.map((x) => x.o) }),
+      ...(teacher ? { answer: `Read each word aloud. Top to bottom: ${pairs.map((x) => x.o).join(", ")}${why}` } : {}),
+    };
+  }
+  if (q.kind === "trace" || q.kind === "copy") {
+    const word = (q.word ?? q.answer ?? "").trim().slice(0, 24);
+    return {
+      q: q.kind === "trace" ? "Trace the word." : "Copy the word.", layout: q.kind,
+      ...(word ? { model: word } : {}),
+      ...(teacher && word ? { answer: `${said(word)}${why}` } : {}),
+    };
+  }
+  const shown = q.picture ? photo(q.picture) : null;
+  return {
+    q: teacher ? `Ask: "${q.prompt.trim()}"` : "Answer your teacher.", layout: "say",
+    ...(shown ? { pictures: [shown] } : {}),
+    ...(teacher ? (q.answer ? { answer: `${q.answer}${why}` } : {}) : { options: ["Said it"] }),
   };
 }
 
@@ -83,6 +147,18 @@ function answerText(q: PackQuizQuestion): string | undefined {
 export function quizBlocks(all: PackQuizQuestion[], teacher: boolean): DocBlock[] {
   const questions = ladder(all);
   const blocks: DocBlock[] = [];
+  const young = questions.filter((q) => FLOOR.includes(q.kind));
+  if (young.length) {
+    blocks.push({
+      heading: "Listen and do", chips: ["No writing from memory"],
+      questions: {
+        instructions: teacher
+          ? "Say each one aloud, twice, and give the children time. Tick \"Said it\" on the child's sheet yourself."
+          : "Your teacher says each one. / Cô giáo đọc từng câu.",
+        space: "none", items: young.map((q) => floorItem(q, teacher)),
+      },
+    });
+  }
   const order: Family[] = [];
   for (const q of questions) {
     const f = FAMILIES.find((x) => x.kinds.includes(q.kind));
@@ -154,7 +230,7 @@ export function answerKey(data: PackData): PaperDoc {
     variant: "teacher",
     material: {
       kind: "worksheet", title: "Recall check · answer key", course: quizCourse(data),
-      subtitle: quizSub(data, "for the teacher: mark it together at the start of class"),
+      subtitle: quizSub(data, "for the teacher: go over every answer with the class straight after the quiz"),
       scoreOutOf: questions.length,
       blocks: quizBlocks(questions, true),
     },
@@ -176,7 +252,7 @@ export function runSheetDoc(rs: RunSheet): PaperDoc {
   const last: string[] = [];
   if (rs.last.note) last.push(rs.last.note);
   if (rs.last.homework) last.push(rs.last.homework);
-  if (rs.recall.on) last.push(`Start with the paper recall check: ${rs.recall.questions} questions, about ${rs.recall.minutes} minutes, then mark it together.`);
+  if (rs.recall.on) last.push(recallWords(rs.recall));
   if (last.length) first.push(last.join(" "));
   blocks.push({
     heading: "Before you start",
@@ -187,7 +263,10 @@ export function runSheetDoc(rs: RunSheet): PaperDoc {
   if (rs.timeline.length) {
     blocks.push({
       heading: "Plan",
-      ...(rs.over > 0 ? { paragraphs: [`This plan is ${rs.over} minutes longer than the lesson: cut a step.`] } : {}),
+      ...(rs.over > 0 || rs.shortened > 0 ? { paragraphs: [
+        ...(rs.shortened > 0 ? [shortenedWords(rs.shortened)] : []),
+        ...(rs.over > 0 ? [`This plan is ${rs.over} minutes longer than the lesson: cut a step.`] : []),
+      ] } : {}),
       table: { head: ["Time", "Min", "What", "Book and audio"], rows: rs.timeline.map((r) => [r.at, String(r.m), r.g && r.g !== "Activity" ? `${r.g}: ${r.t}` : r.t, r.w]) },
     });
   } else if (rs.lessonNote) blocks.push({ heading: "Plan", paragraphs: [rs.lessonNote] });

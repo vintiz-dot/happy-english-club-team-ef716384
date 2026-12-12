@@ -39,6 +39,8 @@ export interface DraftContext {
   speaking?: SpeakingEvidence | null;
   /** How hard the quiz is (quiz-level.ts quizPlan); FALLBACK_PLAN when absent. */
   quizPlan?: QuizPlanLike | null;
+  /** The words that have a real photo (picture-words.ts), for the youngest classes' quiz; absent: none is checked. */
+  pictureWords?: string[] | null;
 }
 
 const MET = ["yes", "partly", "no", "unknown"];
@@ -51,8 +53,14 @@ const ATTENDANCE = ["Present", "Late", "Absent", "Excused"];
  * marked against its checks (length, sentences, must-use words). Owner, 9 Dec 2026: homework must
  * grill grammar and writing, not only recognise words.
  */
-const QUIZ_KINDS = ["choice", "gap", "order", "fix", "transform", "combine", "write"];
+const QUIZ_KINDS = ["choice", "gap", "order", "fix", "transform", "combine", "write", "listen", "match", "trace", "copy", "say"];
 const SENTENCE_KINDS = ["fix", "transform", "combine"];
+/**
+ * The kinds for children who cannot read or write yet (quiz-level.ts QuizFloor; owner's research review, 11 Dec
+ * 2026): listen (hear a word, choose its picture), match (pictures to words), trace, copy and say. A class on the
+ * floor gets only these; a class above it gets none of them.
+ */
+export const FLOOR_KINDS = ["listen", "match", "trace", "copy", "say"];
 /** How many questions a quiz may have (the database allows 1 to 15; quiz-level.ts asks for 8 to 12). */
 export const QUIZ_MAX = 12;
 export const SPEAKING_CRITERIA = ["fluency", "accuracy", "vocabulary", "interaction"];
@@ -152,6 +160,7 @@ export const DRAFT_JSON_SCHEMA = object({
       answer: S, accept: list(S), explain: S, explain_vi: S, objective: { type: "integer" },
       start: S, frames: list(S), min_words: { type: "integer" }, min_sentences: { type: "integer" },
       checks: list(object({ label: S, label_vi: S, any: list(S) })), recycled_from: S,
+      heard: S, show: S, picture: S,
     })),
   }),
 });
@@ -224,6 +233,30 @@ Rules:
     and a choice with fewer than 3 different options, an order with pieces of more than one word or too few words, and
     a fix with more than one change.
   * Aim: a child who followed the lessons gets most right with real effort; a child who did not gets several wrong.
+  * CHILDREN WHO CANNOT READ OR WRITE YET. When evidence.quiz_level.floor is there, the ladder above does NOT apply:
+    never a gap, choice, order, fix, transform, combine or write, and nothing a child must read alone or write from
+    memory. On paper the teacher says each item aloud; at home the device says it. Write exactly quiz_level.questions
+    questions from this lesson's words and words these children already know, only of these kinds, in this order
+    (quiz_level.floor says how many of each):
+    - kind "listen", floor.listen items: the child hears a word and chooses its picture. heard = what is said aloud,
+      1 to 5 words with the word in it ("an apple", "It's a cat."); options = exactly 3 words, EACH one copied from
+      evidence.quiz_pictures (the words that have a real photo) and all of the same sort (three foods, three animals,
+      three colours); answer = the option that is heard; show = "picture"; prompt = "Listen and choose the picture."
+      The LAST floor.listen_words of them have show = "word" instead (the child circles the word that is heard):
+      options are 3 short words the class has read in its lessons (they need no photo); prompt = "Listen and circle the word."
+    - kind "match", floor.match items: three pictures and their three words, joined by a line. options = exactly 3
+      words from evidence.quiz_pictures; answer = the same 3 words in the same order, joined by one space;
+      prompt = "Match the pictures and the words."
+    - kind "trace", floor.trace items: one word of 2 to 7 letters to trace over. answer = the word; prompt = "Trace the word."
+    - kind "copy", floor.copy items: one word of 2 to 7 letters to copy under its model (copied, never from memory).
+      answer = the word; prompt = "Copy the word."
+    - kind "say", floor.say items, last: one question the adult asks and the child answers aloud. prompt = the
+      question, about a thing the child can see ("What is it?", "What colour is it?"); picture = the word from
+      evidence.quiz_pictures whose photo is shown ("" for none); answer = a model answer in the lesson's own pattern
+      ("It's a banana.").
+    This lesson's words come first, then words from earlier lessons (recycled_from as above). prompt_vi tells a
+    parent in Vietnamese what to do; explain is one short sentence an adult can say to the child after the answer.
+    Without evidence.quiz_level.floor, never write one of these five kinds.
   kind "choice": options are 3-4 choices, answer is one of them exactly. kind "gap": prompt has "___" for the
   missing word(s), options empty, answer the text, accept other correct spellings. kind "order": options are the
   sentence's words shuffled, answer is the words in the right order joined by one space. objective = the index (0-based)
@@ -249,6 +282,8 @@ export interface QuizPlanLike {
   level: number; base: number; step: number; band: string; why: string[];
   questions: number; warm: number; choice_max: number; fix: number; stretch: number;
   order_min_words: number; write_sentences: number; write_words: number;
+  /** Children who cannot read or write yet: how many of each floor kind (quiz-level.ts QuizFloor). */
+  floor?: { listen: number; listen_words: number; match: number; trace: number; copy: number; say: number } | null;
 }
 export const FALLBACK_PLAN: QuizPlanLike = {
   level: 3, base: 3, step: 0, band: "short sentences", why: [],
@@ -256,7 +291,7 @@ export const FALLBACK_PLAN: QuizPlanLike = {
 };
 
 /** The ladder (owner, 10 Dec 2026): warm up (from memory), think (find the mistake), stretch (rewrite, join, build), write. */
-export const QUIZ_TIER: Record<string, number> = { choice: 0, gap: 0, fix: 1, transform: 2, combine: 2, order: 2, write: 3 };
+export const QUIZ_TIER: Record<string, number> = { choice: 0, gap: 0, fix: 1, transform: 2, combine: 2, order: 2, write: 3, listen: 0, match: 0, trace: 0, copy: 0, say: 0 };
 /** Words too common to count as giving an answer away when another question uses them. */
 const COMMON = new Set(["have", "has", "they", "them", "their", "there", "this", "that", "these", "those", "with", "what",
   "when", "where", "which", "will", "would", "your", "from", "into", "about", "very", "does", "were", "been", "some", "many"]);
@@ -282,11 +317,70 @@ function fixSentence(prompt: string): string {
 }
 const hasWords = (text: string, words: string) => ` ${foldWords(text)} `.includes(` ${foldWords(words)} `);
 
-function cleanQuestion(v: unknown, objectives: number, plan: QuizPlanLike): Clean {
+/** "An apple." -> "apple": how a quiz word is looked up in the photo list (src/lib/lessonQuizPictures.ts pictureKey). */
+export function pictureKey(word: string): string {
+  return word.toLowerCase().replace(/[^\p{L}\p{N}' -]+/gu, " ").replace(/\s+/g, " ").trim().replace(/^(a|an|the|some) /, "");
+}
+/** A word a small child can trace or copy: letters only, one or two words, 2 to 12 letters. */
+const TRACEABLE = /^\p{L}[\p{L}' -]{1,11}$/u;
+
+/**
+ * One question for children who cannot read or write yet. `pics` is the words that have a real photo (null: not
+ * checked, for a caller with no list): a question that would show a child a word with no photo is left out, since
+ * these children cannot read the word instead.
+ */
+function cleanFloorQuestion(q: Record<string, unknown>, kind: string, prompt: string, objectives: number, pics: Set<string> | null, left: (why: string) => Clean): Clean {
+  const has = (w: string) => !pics || pics.has(pictureKey(w));
+  const uniq = (xs: string[]) => xs.filter((o, i) => xs.findIndex((x) => pictureKey(x) === pictureKey(o)) === i);
+  const options = uniq(arr(q.options).map((o) => str(o, 60)).filter(Boolean)).slice(0, 4);
+  let answer = str(q.answer, 300);
+  const extra: Record<string, unknown> = {};
+  if (kind === "listen") {
+    if (options.length < 3) return left("listen and choose needs 3 different things to choose from");
+    const hit = options.find((o) => pictureKey(o) === pictureKey(answer));
+    if (!hit) return left("its answer is not one of the choices");
+    answer = hit;
+    const show = str(q.show, 20) === "word" ? "word" : "picture";
+    const none = show === "picture" ? options.find((o) => !has(o)) : undefined;
+    if (none) return left(`there is no real photo for "${none}", and these children cannot read the word`);
+    const heard = str(q.heard, 120);
+    extra.heard = heard && hasWords(heard, answer) ? heard : answer;
+    extra.show = show;
+  } else if (kind === "match") {
+    if (options.length < 3) return left("match needs 3 different pictures and words");
+    const none = options.find((o) => !has(o));
+    if (none) return left(`there is no real photo for "${none}"`);
+    answer = options.join(" ");
+  } else if (kind === "trace" || kind === "copy") {
+    answer = answer.replace(/[.!?]+$/, "").trim();
+    if (!TRACEABLE.test(answer) || answer.split(/\s+/).length > 2) return left(`a word to ${kind} is one short word`);
+  } else {
+    if (!answer) return left("it has no model answer for the adult");
+    const picture = str(q.picture, 60);
+    if (picture && has(picture) && pics) extra.picture = pictureKey(picture);
+  }
+  if (!prompt || !answer) return left("it was missing its question or answer");
+  const objective = Number.isInteger(q.objective) && (q.objective as number) >= 0 && (q.objective as number) < objectives
+    ? (q.objective as number) : 0;
+  const recycled = str(q.recycled_from, 40);
+  return { q: {
+    id: "", kind, prompt, prompt_vi: str(q.prompt_vi, 600),
+    options: kind === "listen" || kind === "match" ? options : [], answer, ...extra,
+    explain: str(q.explain, 400), explain_vi: str(q.explain_vi, 400), objective,
+    ...(recycled ? { recycled_from: recycled } : {}),
+  } };
+}
+
+function cleanQuestion(v: unknown, objectives: number, plan: QuizPlanLike, pics: Set<string> | null = null): Clean {
   const q = obj(v);
   const kind = QUIZ_KINDS.includes(str(q.kind)) ? str(q.kind) : "";
   const prompt = str(q.prompt, 600), answer = str(q.answer, kind === "write" ? 1200 : 300);
   const left = (why: string): Clean => ({ left: { kind: kind || str(q.kind, 20), prompt: prompt.slice(0, 120), why } });
+  if (FLOOR_KINDS.includes(kind)) {
+    if (!plan.floor) return left("this kind is only for children who cannot read or write yet");
+    return cleanFloorQuestion(q, kind, prompt, objectives, pics, left);
+  }
+  if (plan.floor && kind) return left("children at this level do not read or write yet: only listen, match, trace, copy and say");
   if (!kind || !prompt || !answer) return left("it was missing its kind, question or answer");
   const options = arr(q.options).map((o) => str(o, 120)).filter(Boolean).slice(0, 8);
   if (kind === "choice") {
@@ -341,11 +435,13 @@ function seenByChild(q: Record<string, unknown>): string {
  * question prints dropped, the kinds held to the plan, the ladder in order (warm up, think, stretch, write), and the
  * paragraph at least as long as the level asks. What was left out, and why, goes to the teacher with the level.
  */
-export function cleanQuiz(raw: unknown, objectives: number, planIn?: QuizPlanLike | null) {
+export function cleanQuiz(raw: unknown, objectives: number, planIn?: QuizPlanLike | null, pictureWords?: string[] | null) {
   const plan = planIn ?? FALLBACK_PLAN;
   const leftOut: Left[] = [];
-  const kept: Clean[] = arr(raw).map((v) => cleanQuestion(v, objectives, plan));
+  const pics = pictureWords ? new Set(pictureWords.map(pictureKey)) : null;
+  const kept: Clean[] = arr(raw).map((v) => cleanQuestion(v, objectives, plan, pics));
   let qs = kept.flatMap((c) => ("q" in c ? [c.q] : (leftOut.push(c.left), [])));
+  if (plan.floor) return floorQuiz(qs, plan, plan.floor, leftOut, pics);
 
   // A warm-up answer printed anywhere else on the quiz is a free answer.
   qs = qs.filter((q, i) => {
@@ -392,6 +488,45 @@ export function cleanQuiz(raw: unknown, objectives: number, planIn?: QuizPlanLik
       level: plan.level, base: plan.base, step: plan.step, band: plan.band, why: plan.why.slice(0, 6),
       asked: { questions: plan.questions, warm: plan.warm, fix: plan.fix, stretch: plan.stretch },
       made: { questions: questions.length, warm: count(0), fix: count(1), stretch: count(2), write: count(3) },
+      left_out: leftOut.slice(0, 12),
+    },
+  };
+}
+
+/**
+ * The quiz for children who cannot read or write yet (quiz-level.ts QuizFloor): at most the level's number of each
+ * kind, in a fixed order (listen with pictures, listen with words, match, trace, copy, say). Where the level has no
+ * room for a kind it becomes the nearest one the level does have (a word to copy is traced instead, a word to circle
+ * becomes pictures when every word has a photo); what cannot be kept is told to the teacher.
+ */
+function floorQuiz(all: (Record<string, unknown> & { kind: string; prompt: string; answer: string })[], plan: QuizPlanLike,
+  floor: NonNullable<QuizPlanLike["floor"]>, leftOut: Left[], pics: Set<string> | null) {
+  const has = (w: string) => !pics || pics.has(pictureKey(w));
+  const out = (q: { kind: string; prompt: string }, why: string) => leftOut.push({ kind: q.kind, prompt: q.prompt.slice(0, 120), why });
+  const rank = (q: Record<string, unknown> & { kind: string }) => (q.kind === "listen" ? (q.show === "word" ? 1 : 0) : FLOOR_KINDS.indexOf(q.kind) + 1);
+  const seen = { pictures: 0, words: 0, match: 0, trace: 0, copy: 0, say: 0 };
+  const cap = { pictures: floor.listen - floor.listen_words, words: floor.listen_words, match: floor.match, trace: floor.trace, copy: floor.copy, say: floor.say };
+  // The words in the order they came, so a level with no "circle the word" can still turn one into pictures.
+  const qs = all.flatMap((q) => {
+    if (q.kind === "listen" && q.show === "word" && seen.words >= cap.words) {
+      if (seen.pictures < cap.pictures && arr(q.options).every((o) => has(str(o)))) q = { ...q, show: "picture" };
+      else { out(q, cap.words ? "more of this kind than the level asks for" : "children at this level choose pictures, not written words"); return []; }
+    }
+    if (q.kind === "copy" && seen.copy >= cap.copy && seen.trace < cap.trace) q = { ...q, kind: "trace", prompt: "Trace the word." };
+    const key = q.kind === "listen" ? (q.show === "word" ? "words" : "pictures") : (q.kind as "match" | "trace" | "copy" | "say");
+    if (seen[key] >= cap[key]) { out(q, "more of this kind than the level asks for"); return []; }
+    seen[key]++;
+    return [q];
+  }).map((q, i) => ({ q, i })).sort((x, y) => rank(x.q) - rank(y.q) || x.i - y.i).map((x) => x.q);
+  const questions = qs.slice(0, Math.min(QUIZ_MAX, plan.questions)).map((q, i) => ({ ...q, id: `q${i + 1}` }));
+  const n = (k: string) => questions.filter((q) => q.kind === k).length;
+  return {
+    questions,
+    level: {
+      level: plan.level, base: plan.base, step: plan.step, band: plan.band, why: plan.why.slice(0, 6),
+      asked: { questions: plan.questions, warm: 0, fix: 0, stretch: 0, floor },
+      made: { questions: questions.length, warm: 0, fix: 0, stretch: 0, write: 0,
+        floor: { listen: n("listen"), match: n("match"), trace: n("trace"), copy: n("copy"), say: n("say") } },
       left_out: leftOut.slice(0, 12),
     },
   };
@@ -514,7 +649,7 @@ export function cleanDraft(raw: unknown, ctx: DraftContext, workText: Map<string
   });
 
   const quiz = obj(r.quiz);
-  const cleanedQuiz = cleanQuiz(quiz.questions, Math.max(1, objectives.length), ctx.quizPlan);
+  const cleanedQuiz = cleanQuiz(quiz.questions, Math.max(1, objectives.length), ctx.quizPlan, ctx.pictureWords);
   const parents = obj(r.parents);
 
   return {
