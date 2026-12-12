@@ -8,7 +8,7 @@
  * Pure: the suite loads it with judge.ts and levels.ts (scripts/pgtest/arcade.test.mjs).
  */
 import { frameOf, judgeTap, rng, tapOptions, wayFor, type Way } from "./judge";
-import type { Plan } from "./levels";
+import { isYoung, type Plan } from "./levels";
 import type { AnswerBy, GameAnswers, Question } from "./types";
 
 /** A question while it is being asked. */
@@ -83,7 +83,7 @@ export function floorWay(w: Way, q: Question, set: Question[], rand: () => numbe
 /** Open a question: the way it is answered in this game, its clock, first try. `mic` = a microphone is open AND the plan uses it. */
 export function openAsk(q: Question, plan: Plan, answers: GameAnswers, set: Question[], rand: () => number, mic: boolean): Ask {
   const ask: Ask = { q, way: { by: "say" }, tryNo: 1, seconds: secondsFor(plan, q), frame: null, struck: [], together: false };
-  const young = plan.band === 0;
+  const young = isYoung(plan);
   if (!plan.solo) { ask.way = floorWay(wayFor(q, answers, set, rand, mic), q, set, rand, young, mic); return ask; }
   const way = soloWay(q, answers, set, rand, mic, young);
   if (!way) {

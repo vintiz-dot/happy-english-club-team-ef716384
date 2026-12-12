@@ -141,6 +141,25 @@ console.log("ages 4-6 never type or build (the floor for levels 0-1)");
   const home = M.missionSetup(0, { shift: 0, answers: "quiet", clock: "auto" }, set, false);
   ok("at home, ages 4-6: every question it keeps can be tapped", home.questions.length > 0 && home.questions.every((q) => A.soloWay(q, "quiet", set, J.rng(1), false, true)?.by === "tap"));
 
+  // Audit, 12 Dec 2026: the floor and the microphone's default followed the band the game is PLAYED at, so a class
+  // of 4 to 6 year olds set to "Harder" lost both, in class and at home. "Harder" moves the questions, not the age.
+  const harder = L.planFor(0, 1), mars = L.planFor(1, 1);
+  eq("a band-0 class on Harder plays the next band's game", [harder.band, mars.band, harder.name], [1, 1, "Sentences"]);
+  eq("...and keeps its floor and its microphone off by default", [L.isYoung(harder), harder.mic, L.isYoung(mars), mars.mic], [true, false, true, false]);
+  eq("the teacher can still turn the microphone on for one game", [L.withChoices(harder, { mic: true }).mic, L.isYoung(L.withChoices(harder, { mic: true }))], [true, true]);
+  eq("at its own level nothing changed", [L.isYoung(young), young.mic, young.band], [true, false, 0]);
+  eq("an older class is not held to the floor, at any setting", [2, 3, 4, 6, 8].flatMap((lv) => [0, 1].map((sh) => L.isYoung(L.planFor(lv, sh)))).some(Boolean), false);
+  eq("an older class keeps its microphone", [L.planFor(2).mic, L.planFor(2, 1).mic, L.planFor(4, -1).mic, L.planFor(4).mic], [true, true, true, true]);
+  eq("a band-1 class on Easier plays the first-words game as before: floor on, microphone off", [L.planFor(2, -1).band, L.isYoung(L.planFor(2, -1)), L.planFor(2, -1).mic], [0, true, false]);
+  ok("in class on Harder: still tapped or said", ways(harder, "question").every((w) => w === "tap" || w === "say") && ways(harder, "quiet").every((w) => w === "tap"), `${ways(harder, "question").join(",")} / ${ways(harder, "quiet").join(",")}`);
+  const choice = (shift, answers) => ({ shift, answers, clock: "auto" });
+  eq("at home on Harder the microphone stays shut unless the teacher chose everything aloud", [M.missionWantsMic(0, choice(1, "question"), 600), M.missionWantsMic(1, choice(1, "question"), 600), M.missionWantsMic(0, choice(1, "say"), 600), M.missionWantsMic(0, choice(1, "quiet"), 600)], [false, false, true, false]);
+  eq("an older class's mission opens it as before", [M.missionWantsMic(2, choice(0, "question"), 600), M.missionWantsMic(4, choice(1, "question"), 600), M.missionWantsMic(4, choice(0, "question"), 0)], [true, true, false]);
+  const homeHarder = M.missionSetup(0, choice(1, "quiet"), set, false);
+  ok("at home on Harder: the plan is the child's alone and still the youngest's", homeHarder.plan.solo === true && L.isYoung(homeHarder.plan) && homeHarder.plan.band === 1);
+  ok("at home on Harder: every question it keeps is tapped", homeHarder.questions.length > 0 && homeHarder.questions.every((q) => A.openAsk(q, homeHarder.plan, homeHarder.answers, set, J.rng(4), false).way.by === "tap"),
+    homeHarder.questions.map((q) => A.openAsk(q, homeHarder.plan, homeHarder.answers, set, J.rng(4), false).way.by).join(","));
+
   // Audit, 12 Dec 2026: at home, the way a spoken answer comes back when the microphone does not catch it was
   // chosen with the floor left out, so a child of 4 to 6 was handed written word tiles to put in order.
   const homeYoung = L.soloPlan(young, true), homeOlder = L.soloPlan(older, true);
@@ -175,6 +194,8 @@ console.log("ages 4-6 never type or build (the floor for levels 0-1)");
   ok("Crew Run, band 0, a quiet game: tapped", y2.every((w) => w.by === "tap"), by(y2));
   ok("Crew Run, band 0, the microphone on: still never typed or built", y3.every((w) => w.by === "tap" || w.by === "say"), by(y3));
   ok("Crew Run, band 0: an answer to tap comes with its options", y1.filter((w) => w.by === "tap").every((w) => Array.isArray(w.options) && w.options.length >= 3));
+  const y4 = crewWays(harder, "question", false);
+  ok("Crew Run, a band-0 class on Harder: tapped or said", y4.length > 150 && y4.every((w) => w.by === "tap" || w.by === "say"), by(y4));
   const o1 = crewWays(older, "question", false);
   ok("Crew Run, band 2 keeps the teacher's choice", o1.some((w) => w.by === "type") && o1.some((w) => w.by === "build"), by(o1));
 }
