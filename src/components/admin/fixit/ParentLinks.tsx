@@ -39,7 +39,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Check, ChevronRight, Copy, KeyRound, Loader2, Send, Users } from "lucide-react";
+import { Bell, Check, ChevronRight, Copy, Download, KeyRound, Loader2, Send, Users } from "lucide-react";
 import { FOCUS, Section, StatusBadge, Surface } from "@/components/aurelia";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { Disclosure, useMotionLevel } from "@/components/fx";
@@ -49,6 +49,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { functionErrorMessage } from "@/lib/functionError";
 import { familyShareText } from "@/lib/parentAlerts";
 import { batchOpened, byClass, byFamily, namesList, sendBatches, type LinkGroup, type LinkRow } from "@/lib/parentLinkGroups";
+import { buildParentLinksXlsx } from "@/lib/parentLinksExport";
 import { groupWords, linksFoldWords } from "@/lib/fixitFolds";
 import { cn } from "@/lib/utils";
 import { FoldSection, useFold } from "@/components/admin/fixit/Fold";
@@ -257,6 +258,37 @@ export function ParentLinks() {
         ? { ok: true, text: `Test alert sent to ${d.reached} of ${d.phones} phone${d.phones === 1 ? "" : "s"} for ${r.full_name}.${d.dropped ? ` ${d.dropped} phone had turned alerts off and was removed.` : ""}` }
         : { ok: false, text: `No phone took the test alert${d.error ? `: ${d.error}` : ""}.` });
       qc.invalidateQueries({ queryKey: KEY });
+    } catch (e) {
+      setNote({ ok: false, text: errText(e) });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function exportSpreadsheet() {
+    const target = focus ? focus.rows : shown;
+    if (!target.length) return;
+    setBusy("export");
+    setNote(null);
+    try {
+      const links = await linksOf(target);
+      const bytes = await buildParentLinksXlsx(target, links, window.location.origin, mode);
+      const blob = new Blob([new Uint8Array(bytes)], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `hec-parent-links-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const families = sendBatches(target).length;
+      setNote({
+        ok: true,
+        text: `Downloaded spreadsheet (${plural(families, "family", "families")}, ${plural(target.length, "child", "children")}). Keep it private — each link opens a child's report page.`,
+      });
     } catch (e) {
       setNote({ ok: false, text: errText(e) });
     } finally {
@@ -519,12 +551,23 @@ export function ParentLinks() {
         <div className="max-w-sm flex-1">
           <Input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a child, family or class" aria-label="Find a child, family or class" />
         </div>
-        <div role="group" aria-label="Group the list" className="flex gap-1">
-          {([["family", "By family"], ["class", "By class"], ["all", "All children"]] as const).map(([v, label]) => (
-            <Button key={v} size="sm" variant={view === v ? "default" : "outline"} aria-pressed={view === v} onClick={() => setView(v)}>
-              {label}
-            </Button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Group the list" className="flex gap-1">
+            {([["family", "By family"], ["class", "By class"], ["all", "All children"]] as const).map(([v, label]) => (
+              <Button key={v} size="sm" variant={view === v ? "default" : "outline"} aria-pressed={view === v} onClick={() => setView(v)}>
+                {label}
+              </Button>
+            ))}
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={exportSpreadsheet}
+            disabled={busy !== null || !(focus ? focus.rows.length : shown.length)}
+          >
+            {busy === "export" ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Download aria-hidden="true" className="h-4 w-4" />}
+            Download Excel
+          </Button>
         </div>
       </div>
 
