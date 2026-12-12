@@ -485,6 +485,7 @@ export const UNIT_PICTURES: Record<string, Record<string, string | null>> = {
     "fall": "fall-drop.jpg", // to drop down to the ground; Unit 7's "fall" is the season, and keeps the word's photo
   },
   "oxford-discover-2e:1:15": { "triangle": "triangle-instrument.jpg" }, // the instrument that goes ting; the word's picture is the shape
+  "oxford-discover-2e:1:18": { "go to bed": null }, // to get into bed to sleep: no free photo shows it; the word's photo is an empty bedroom
   // Discover 2
   "oxford-discover-2e:2:1": { "scales": "scales-fish.jpg" }, // small hard pieces on a fish; the word's photo is scales for weighing
   "oxford-discover-2e:2:11": { "fish": "fishing.jpg" }, // to catch fish with a line; the word's photo is the animals

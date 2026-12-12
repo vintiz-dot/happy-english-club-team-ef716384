@@ -1,32 +1,5 @@
 {
- "mode": "candidates",
- "search": {
-  "cafeteria (room)": [
-   "school cafeteria",
-   "school lunchroom",
-   "students eating lunch in school cafeteria"
-  ],
-  "oil painting (picture)": [
-   "Van Gogh Starry Night",
-   "Van Gogh Sunflowers",
-   "oil on canvas landscape painting"
-  ],
-  "winner (person)": [
-   "race winner finish line",
-   "runner winning race",
-   "winner holding trophy"
-  ],
-  "raking leaves (action)": [
-   "raking leaves",
-   "child raking leaves",
-   "man raking leaves garden"
-  ],
-  "go to bed (action)": [
-   "child in bed bedtime",
-   "bedtime story child in bed",
-   "going to bed"
-  ]
- },
+ "mode": "final",
  "chosen": {
   "advertisement": "LED Billboard, Otley Road, Undercliffe, Bradford - geograph.org.uk - 8433710.jpg",
   "agriculture / farmer": "Hạ Thành, Hà Giang, Vietnam - 5.jpg",
@@ -68,7 +41,7 @@
   "bush": "Broom bush - geograph.org.uk - 1892798.jpg",
   "butterfly": "Charaxes brutus natalensis.jpg",
   "cable car": "00 4279 Luftseilbahn Engelberg - Ristis (Brunni).jpg",
-  "cafeteria": "A school tray showing a reimbursable school breakfast for grades Kindergarten through 12 - MyPlate 20210805-FNS-UNC-0023.jpg",
+  "cafeteria": "Middle School Lunch.jpg",
   "camera": "Chinon CP 9 AF BW 1.JPG",
   "camp": "00 3291 Zelt auf dem Autodach.jpg",
   "candle": "\"Candle\".JPG",
@@ -277,7 +250,7 @@
   "ocean": "Paracas National Reserve, Ica, Peru-3April2011.jpg",
   "octopus": "Octopus2.jpg",
   "oil": "Petroleum sample.jpg",
-  "oil painting": "Pittura-Painting4.JPG",
+  "oil painting": "Sunflowers - Vincent van Gogh (munich version).jpg",
   "onions": "Red Onion on White.JPG",
   "orange": "Oranges - whole-halved-segment.jpg",
   "orangutan": "Bornean, Sumatran & Tapanuli orangs (horizontal).jpg",
@@ -320,7 +293,7 @@
   "rainforest": "Taman-Negara.jpg",
   "rainy": "Vihmavarjuga jalakäija Sossi mäel Tallinnas. 2016. aasta aprill..jpg",
   "raisin": "2023 Rodzynki (1).jpg",
-  "raking leaves": "Rake.jpg",
+  "raking leaves": "How to rake, blow and bag leaves 2 of 3.jpg",
   "rescue": "Coast Guard rescue boat in 2016 Baton Rouge Louisiana flood.jpg",
   "ride a bicycle": "Cycling Amsterdam 02.jpg",
   "ride a horse": "Remaja Berkuda.jpg",
@@ -442,7 +415,7 @@
   "wind turbine": "2019 07 26 Trampe Windkraftanlagen DJI 0041.jpg",
   "windmill": "Retz Windmühle-6567-3.jpg",
   "wings": "Female mallard flight - natures pics.jpg",
-  "winner": "Medals.jpg",
+  "winner": "Fede Bessone League Winner Trophy 2022-23.jpg",
   "winter": "Crater Lake winter pano2.jpg",
   "wolf": "Eurasian wolf 2.jpg",
   "wood": "Pine plank fence 2019 G1.jpg",
