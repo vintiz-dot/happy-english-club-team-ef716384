@@ -39,6 +39,7 @@ import type { Suspect } from "@/lib/arcade/mystery/cast";
 import { bandFor, type Band } from "@/lib/arcade/levels";
 import { classLevel } from "@/lib/speakGames/level";
 import { SKILL_LABEL, type Skill } from "@/lib/arcade/types";
+import { parseCustomConfig } from "@/lib/arcade/customTemplate";
 import type { ModeProps, ModeSummary } from "../modes/mode";
 import { QuestionGate } from "../QuestionGate";
 import { Gem, tint } from "../HudBits";
@@ -117,6 +118,11 @@ export function CaseFiles(p: ModeProps) {
 
   /** one child at home: no crews, no teacher, the child presses everything */
   const solo = !!p.plan.solo;
+  const customCfg = useMemo(() => parseCustomConfig(p.custom), [p.custom]);
+  const customMaskedLabels = useMemo(() => {
+    const ev = customCfg?.caseEntries?.filter((item) => item.recordType === "evidence");
+    return ev?.length ? ev.slice(0, 4).map((item) => `${item.title.toUpperCase()} · SEALED`) : undefined;
+  }, [customCfg]);
   const me = (p.players[0]?.name ?? "").trim();
   const named = solo && !!me && me.toLowerCase() !== "you";
   const [stage, setStage] = useState<Stage>(stageNow);
@@ -846,12 +852,32 @@ export function CaseFiles(p: ModeProps) {
     head = (
       <>
         <div className="hb-lab">Hotel Midnight · {p.title}</div>
-        <h2 className="mg-t" data-big="true">Case Files</h2>
+        <h2 className="mg-t" data-big="true">{customCfg?.setup.gameTitle || "Case Files"}</h2>
         <h2 className="mg-t">{finding ? "Opening the case file..." : f.title}</h2>
         <div className="hb-rule" />
         {!finding && f.brief.slice(0, briefAt).map((b) => <p key={b}>{b}</p>)}
         {!finding && briefAt >= 9 && <p data-soft="true">{f.mission} {band === 0 ? "" : "Every right answer earns a lead. Then write your report."}</p>}
-        {!finding && <ClueVideoPlayer clip={{ kind: "casefiles-howto", props: { solo } }} label="How to play Case Files" />}
+        {!finding && (
+          <ClueVideoPlayer
+            clip={{
+              kind: "casefiles-howto",
+              props: {
+                solo,
+                gameKind: "casefiles",
+                isMurder: f.cover === "murder",
+                storyTitle: customCfg?.setup.gameTitle,
+                storyTagline: customCfg?.setup.storyTagline,
+                setting: customCfg?.setup.setting,
+                blackoutTitle: customCfg?.setup.blackoutTitle,
+                blackoutLine: customCfg?.setup.blackoutLine,
+                goalTitle: customCfg?.setup.goalTitle,
+                introActs: customCfg?.setup.introActs,
+                maskedLabels: customMaskedLabels,
+              },
+            }}
+            label="Case briefing trailer"
+          />
+        )}
       </>
     );
     foot = (

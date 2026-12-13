@@ -43,6 +43,8 @@ export interface ModeProps {
   answers: GameAnswers;
   /** words/questions from earlier units of a ready-made book set (passed by TeacherGames for Spell Vault). */
   earlier?: Question[];
+  /** optional full game customization imported from the Master Custom Game Template (.xlsx) */
+  custom?: Record<string, unknown> | null;
   /** a microphone opened on the teacher's tap, or null to play without one */
   ear: Ear | null;
   /** keep the finished game; a rejection is shown on the last screen in its own words */

@@ -19,6 +19,7 @@ import { BUTTON_BRASS, BUTTON_SECONDARY, CARD } from "@/components/student/nova/
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { archiveSet, assign, listAssignments, listSets, missionPlays, notReady, playHistory, recentPlays, renameSet, savePlay, saveSet, setDue, setsByIds, unassign, type ClockChoice } from "@/lib/arcade/api";
+import { parseCustomConfig } from "@/lib/arcade/customTemplate";
 import { planFor, withChoices, type Shift } from "@/lib/arcade/levels";
 import { LOOKS, chooseLook } from "@/lib/arcade/looks";
 import { childRecords, mixIn, reviewPicks, type ItemResult, type Origins, type ReviewPick } from "@/lib/arcade/record";
@@ -100,10 +101,10 @@ export default function TeacherGames() {
   const refreshSets = useCallback(() => qc.invalidateQueries({ queryKey: ["arcade-sets", user?.id] }), [qc, user?.id]);
 
   const [setId, setSetId] = useState<string | null>(null);
-  const onSaveSet = useCallback(async (s: { id?: string; title: string; questions: Question[] }) => {
+  const onSaveSet = useCallback(async (s: { id?: string; title: string; questions: Question[]; custom?: Record<string, unknown> | null }) => {
     if (!canSave) {
       const id = `visit-${Date.now()}`;
-      setVisit((v) => [{ id, title: s.title.trim(), questions: s.questions }, ...v]);
+      setVisit((v) => [{ id, title: s.title.trim(), questions: s.questions, custom: s.custom ?? null }, ...v]);
       setSetId(id);
       return;
     }
@@ -189,13 +190,40 @@ export default function TeacherGames() {
 
   const launch = (ear: Ear | null) => {
     if (!mode) return;
+    const customCfg = parseCustomConfig(set.custom);
+    const setup = customCfg?.setup;
     const mixed = mixIn(set.questions, realSet ? set.id : null, comeBack);
     answered.current = [];
     let last: string | null = null;
     try { last = localStorage.getItem("hush-look-last"); } catch { /* no memory of the last game: any look will do */ }
-    const city = mode.looks ? chooseLook(look, last, Math.random()).id : undefined;
+    const desiredLook = setup?.cityTheme && setup.cityTheme !== "auto" ? setup.cityTheme : look;
+    const city = mode.looks ? chooseLook(desiredLook, last, Math.random()).id : undefined;
     if (city) try { localStorage.setItem("hush-look-last", city); } catch { /* as above */ }
-    setRunning({ mode, set, ear, questions: mixed.questions, origins: mixed.origins, props: { plan: ear ? plan : withChoices(plan, { mic: false }), crews: Math.max(1, Math.min(crews, Math.max(1, players.length))), gates, answers, look: city } });
+    const basePlan = ear ? plan : withChoices(plan, { mic: false });
+    const tunedPlan = setup
+      ? {
+          ...basePlan,
+          ...(setup.thinkSeconds !== undefined ? { think: setup.thinkSeconds } : {}),
+          ...(setup.questionSeconds !== undefined ? { seconds: setup.questionSeconds } : {}),
+          ...(setup.readAloud !== undefined ? { readAloud: setup.readAloud } : {}),
+        }
+      : basePlan;
+    const effectiveCrews = setup?.crewCount ?? crews;
+    const effectiveGates = setup?.rounds ?? gates;
+    setRunning({
+      mode,
+      set,
+      ear,
+      questions: mixed.questions,
+      origins: mixed.origins,
+      props: {
+        plan: tunedPlan,
+        crews: Math.max(1, Math.min(effectiveCrews, Math.max(1, players.length))),
+        gates: effectiveGates,
+        answers,
+        look: city,
+      },
+    });
   };
   const start = async () => {
     setProblem(null);
@@ -236,7 +264,7 @@ export default function TeacherGames() {
     return (
       <GateLog.Provider value={onGate}>
         <Suspense fallback={<div className="fixed inset-0 grid place-items-center bg-[#0b0a1e] text-white" role="status">Loading the game</div>}>
-          <Screen title={running.set.title} classId={classId ?? undefined} players={players} questions={running.questions} earlier={earlierReadyQuestions(running.set.id)} ear={running.ear} onSave={keep} onClose={close} {...running.props} />
+          <Screen title={running.set.title} classId={classId ?? undefined} players={players} questions={running.questions} earlier={earlierReadyQuestions(running.set.id)} custom={running.set.custom} ear={running.ear} onSave={keep} onClose={close} {...running.props} />
           <WeatherBackdrop surface="dark" fixed placement="bottom" className="z-30" />
         </Suspense>
       </GateLog.Provider>

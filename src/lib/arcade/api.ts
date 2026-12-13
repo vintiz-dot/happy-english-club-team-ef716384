@@ -8,6 +8,7 @@
  * say plainly that saving starts with the next update, instead of showing an error.
  */
 import { supabase } from "@/integrations/supabase/client";
+import { parseCustomConfig } from "./customTemplate";
 import { itemsOf, type PlayRecord } from "./record";
 import { parseQuestions } from "./sheet";
 import type { GameAnswers, Question, QuestionSet } from "./types";
@@ -27,22 +28,39 @@ export const notReady = (e: unknown) => e instanceof NotReady;
 export type ClockChoice = "auto" | "off" | "relaxed" | "fast";
 
 export async function listSets(): Promise<QuestionSet[]> {
-  const { data, error } = await db.from("arcade_sets").select("id, title, questions, updated_at").is("archived_at", null).order("updated_at", { ascending: false }).limit(200);
+  // select("*") so custom_config is read whenever present and silently omitted before migration applies.
+  const { data, error } = await db.from("arcade_sets").select("*").is("archived_at", null).order("updated_at", { ascending: false }).limit(200);
   if (error) raise(error);
-  return ((data ?? []) as { id: string; title: string; questions: unknown; updated_at: string }[])
-    .map((r) => ({ id: r.id, title: r.title, questions: parseQuestions(r.questions), updatedAt: r.updated_at }))
+  return ((data ?? []) as { id: string; title: string; questions: unknown; custom_config?: unknown; updated_at: string }[])
+    .map((r) => ({
+      id: r.id,
+      title: r.title,
+      questions: parseQuestions(r.questions),
+      custom: (parseCustomConfig(r.custom_config) as unknown as Record<string, unknown> | null) ?? undefined,
+      updatedAt: r.updated_at,
+    }))
     .filter((s) => s.questions.length > 0);
 }
 
-/** Keep a set: a new one, or new questions and title for one of the teacher's own. */
-export async function saveSet(set: { id?: string; title: string; questions: Question[] }): Promise<string> {
-  const row = { title: set.title.trim().slice(0, 120), questions: set.questions };
+/** Keep a set: a new one, or new questions, title and optional full game customization. */
+export async function saveSet(set: { id?: string; title: string; questions: Question[]; custom?: Record<string, unknown> | null }): Promise<string> {
+  const baseRow = { title: set.title.trim().slice(0, 120), questions: set.questions };
+  const fullRow = set.custom !== undefined ? { ...baseRow, custom_config: set.custom } : baseRow;
+  const isMissingCol = (e: { code?: string; message?: string } | null) =>
+    !!e && (e.code === "PGRST204" || /custom_config/i.test(e.message ?? ""));
+
   if (set.id) {
-    const { error } = await db.from("arcade_sets").update(row).eq("id", set.id);
+    let { error } = await db.from("arcade_sets").update(fullRow).eq("id", set.id);
+    if (error && isMissingCol(error)) {
+      ({ error } = await db.from("arcade_sets").update(baseRow).eq("id", set.id));
+    }
     if (error) raise(error);
     return set.id;
   }
-  const { data, error } = await db.from("arcade_sets").insert(row).select("id").single();
+  let { data, error } = await db.from("arcade_sets").insert(fullRow).select("id").single();
+  if (error && isMissingCol(error)) {
+    ({ data, error } = await db.from("arcade_sets").insert(baseRow).select("id").single());
+  }
   if (error) raise(error);
   return data.id as string;
 }
