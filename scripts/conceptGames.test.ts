@@ -168,5 +168,30 @@ describe("10 Next-Gen Conceptual Language Activity Games", () => {
     for (const call of powCalls) {
       expect(call).toContain("max(0.0001");
     }
+
+    // Regression guard: .cg-panel must NEVER rely on CSS transform centering (Framer Motion overwrites transform)
+    const cssSrc = readFileSync(resolve(REPO, "src/components/arcade/concept/concept.css"), "utf8");
+    expect(cssSrc).not.toMatch(/\.cg-panel[\s\S]{0,400}transform:\s*translate/i);
+    expect(cssSrc).toContain(".cg-stage");
+
+    // Conceptual options are shuffled across turns so Option 1 is not always the correct choice
+    const positions = new Set<number>();
+    for (let seed = 1; seed <= 12; seed++) {
+      let st = begin(
+        start({
+          gameId: "story_director",
+          players: PLAYERS,
+          crews: 2,
+          questions: sampleFor(2).questions,
+          plan: planFor(4),
+          gates: 4,
+          answers: "set",
+          seed,
+        }),
+      );
+      st = answered(st, { ok: true, tryNo: 1, together: false, by: "tap", teacher: false, skipped: false });
+      if (st.activePrompt) positions.add(st.activePrompt.prompt.correctIndex);
+    }
+    expect(positions.size).toBeGreaterThanOrEqual(2);
   });
 });

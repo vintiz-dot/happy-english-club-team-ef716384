@@ -258,6 +258,22 @@ function makeSkylineTextures(accentHex: string, secondaryHex: string): { map: TH
   return { map, emissive };
 }
 
+function makeGlowDiscTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext("2d")!;
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.35, "rgba(255,255,255,0.65)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /* ------------------------------------------------------------------ 3D World Class */
 
 export class NeonWorld3D {
@@ -313,7 +329,7 @@ export class NeonWorld3D {
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.quality === "high" ? 1.75 : 1.25));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 0.96;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     // PBR Environment reflections (chrome, glass, neon highlights)
@@ -354,9 +370,9 @@ export class NeonWorld3D {
     comp.addPass(new RenderPass(this.scene, this.camera));
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(w, h),
-      this.quality === "high" ? 0.62 : 0.42,
-      0.55,
-      0.72,
+      this.quality === "high" ? 0.36 : 0.26,
+      0.48,
+      0.88,
     );
     comp.addPass(bloom);
     const grade = new ShaderPass(CINEMA_GRADE_SHADER);
@@ -548,9 +564,9 @@ export class NeonWorld3D {
     });
     const chromeMat = new THREE.MeshStandardMaterial({ color: "#dbe6ff", metalness: 0.92, roughness: 0.14 });
     const darkMetal = new THREE.MeshStandardMaterial({ color: "#1c2238", metalness: 0.72, roughness: 0.32 });
-    const neonAccent = new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 2.0, roughness: 0.2 });
-    const neonSec = new THREE.MeshStandardMaterial({ color: sec, emissive: sec, emissiveIntensity: 1.9, roughness: 0.2 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: sun, emissive: sun, emissiveIntensity: 0.55, metalness: 0.88, roughness: 0.18 });
+    const neonAccent = new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 1.35, roughness: 0.22 });
+    const neonSec = new THREE.MeshStandardMaterial({ color: sec, emissive: sec, emissiveIntensity: 1.25, roughness: 0.22 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: sun, emissive: sun, emissiveIntensity: 0.28, metalness: 0.88, roughness: 0.2 });
 
     // Central illuminated deck / pier platform
     const deck = new THREE.Mesh(new THREE.CylinderGeometry(13.5, 15.2, 1.2, 32), darkMetal);
@@ -753,11 +769,14 @@ export class NeonWorld3D {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const disc = makeGlowDiscTexture();
     const mat = new THREE.PointsMaterial({
       color: new THREE.Color(pal.hasRain ? pal.secondary : pal.sun),
-      size: pal.hasRain ? 0.22 : 0.32,
+      map: disc,
+      alphaTest: 0.02,
+      size: pal.hasRain ? 0.36 : 0.62,
       transparent: true,
-      opacity: pal.hasRain ? 0.6 : 0.78,
+      opacity: pal.hasRain ? 0.62 : 0.82,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -774,7 +793,9 @@ export class NeonWorld3D {
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     const mat = new THREE.PointsMaterial({
       color: new THREE.Color(this.spec.palette.sun),
-      size: 0.55,
+      map: makeGlowDiscTexture(),
+      alphaTest: 0.02,
+      size: 0.85,
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -884,7 +905,7 @@ export class NeonWorld3D {
     this.skyMat.uniforms.uResonance.value = this.resonance;
     if (this.waterMat) this.waterMat.uniforms.uTime.value = this.t;
     if (this.grade) this.grade.uniforms.uPulse.value = this.pulse;
-    if (this.bloom) this.bloom.strength = (this.quality === "high" ? 0.62 : 0.42) + this.pulse * 0.45 + this.resonance * 0.2;
+    if (this.bloom) this.bloom.strength = (this.quality === "high" ? 0.36 : 0.26) + this.pulse * 0.18 + this.resonance * 0.12;
 
     // Volumetric light sweep
     this.beams.forEach((b, i) => {
