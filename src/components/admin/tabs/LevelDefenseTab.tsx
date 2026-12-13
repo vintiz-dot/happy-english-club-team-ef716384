@@ -56,6 +56,7 @@ import { NAME, type Tone } from "@/components/aurelia/shared";
 import { ApprovedBadge, AssistantBadge, CaseBadge, LevelKindsKey, dayLabel } from "@/components/cefr/levelDefenseLabels";
 import { BulkDefencePanel, invokeBulkDefence, skippedWords } from "@/components/cefr/BulkDefencePanel";
 import { QuestionBankPanel } from "@/components/cefr/QuestionBankPanel";
+import { DefenseLiveMonitor } from "@/components/cefr/DefenseLiveMonitor";
 
 const LEVELS = ["Pre-A1", "A1", "A2", "B1", "B2", "C1"];
 /** One set_defense_bulk call changes at most this many children (cefr-defense BULK_LIMIT). */
@@ -163,8 +164,8 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
   const [bulkProgress, setBulkProgress] = useState<string | null>(null);
   /** The bulk action waiting for the person's confirmation: true = open, false = close / keep closed. */
   const [confirmBulk, setConfirmBulk] = useState<boolean | null>(null);
-  /** Children (the list) or the adaptive test's question bank. */
-  const [tab, setTab] = useState<"children" | "bank">("children");
+  /** Children (the list), Live monitor (students taking tests now), or the adaptive test's question bank. */
+  const [tab, setTab] = useState<"children" | "live" | "bank">("children");
 
   const { data, isLoading, error, refetch, isFetching } = useQuery<ListData>({
     queryKey: ["level-defense-admin", scope, user?.id ?? null],
@@ -443,11 +444,27 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
 
       <div className="mb-6 flex flex-wrap gap-2" role="group" aria-label="Level defence sections">
         <Button variant={tab === "children" ? "default" : "outline"} aria-pressed={tab === "children"} className="min-h-hec-target" onClick={() => setTab("children")}>Children</Button>
+        <Button variant={tab === "live" ? "default" : "outline"} aria-pressed={tab === "live"} className="min-h-hec-target gap-2" onClick={() => setTab("live")} data-defense-live-tab>
+          <span>Live monitor</span>
+          {rows.filter((r) => r.testRunning).length > 0 && (
+            <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold tabular-nums text-white">
+              {rows.filter((r) => r.testRunning).length}
+            </span>
+          )}
+        </Button>
         <Button variant={tab === "bank" ? "default" : "outline"} aria-pressed={tab === "bank"} className="min-h-hec-target" onClick={() => setTab("bank")}>Question bank</Button>
       </div>
 
       {tab === "bank" ? (
         <QuestionBankPanel isAdmin={scope === "admin"} />
+      ) : tab === "live" ? (
+        <DefenseLiveMonitor
+          classes={classes}
+          onManageStudent={(sid) => {
+            const hit = rows.find((r) => r.studentId === sid);
+            if (hit) setManage(hit);
+          }}
+        />
       ) : (
       <div className="space-y-6">
         {!isLoading && !error && !defenceUnknown ? (

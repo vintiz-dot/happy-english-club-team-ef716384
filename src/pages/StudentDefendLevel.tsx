@@ -19,7 +19,7 @@
  * on the device) are exactly as they were. A failed read says so, with Retry; it is never "your teacher hasn't set a
  * level".
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
@@ -54,8 +54,10 @@ import { fill } from "@/lib/copy/student";
 import { studentDefendCopy, type StudentDefendKey } from "@/lib/copy/studentDefend";
 import { DefensePortfolio, type PortfolioData } from "@/components/cefr/DefensePortfolio";
 import { CatTestRunner } from "@/components/cefr/CatTestRunner";
+import { useDefenseProctoring } from "@/hooks/useDefenseProctoring";
+import { buildLiveStageLabel } from "@/lib/levelDefense/proctoring";
 import { cn } from "@/lib/utils";
-import { Loader2, ShieldCheck, PenLine, ArrowRight } from "lucide-react";
+import { Loader2, ShieldCheck, ShieldAlert, Maximize2, PenLine, ArrowRight } from "lucide-react";
 import { PageError } from "@/components/student/looking/PageError";
 
 /** The shell's <main> already carries the gutters and the top padding (as the home's Pages do). */
@@ -207,6 +209,7 @@ export default function StudentDefendLevel() {
   const motionLevel = useMotionLevel();
   const queryClient = useQueryClient();
   const [answers, setAnswers] = useState<Record<string, number | string>>({});
+  const [catWritingWords, setCatWritingWords] = useState(0);
 
   const { data: state, isLoading, isError, isFetching, refetch } = useQuery<any>({
     queryKey: ["cefr-defense-own"],
@@ -374,6 +377,44 @@ export default function StudentDefendLevel() {
     : 0;
   const totalCount = stage ? (stage.items?.length || 0) + (stage.writing_tasks?.length || 0) : 0;
 
+  const liveStage = useMemo(
+    () =>
+      activeTest?.engine === "cat"
+        ? buildLiveStageLabel({
+            engine: "cat",
+            phase: activeTest.phase,
+            answered: activeTest.answered,
+            skill: activeTest.active_item?.skill ?? null,
+            writingWords: catWritingWords,
+          })
+        : buildLiveStageLabel({
+            engine: "staged",
+            currentStage: activeTest?.current_stage ?? 1,
+            totalStages: activeTest?.total_stages ?? 3,
+            stageAnswered: answeredCount,
+            stageTotal: totalCount,
+          }),
+    [
+      activeTest?.engine,
+      activeTest?.phase,
+      activeTest?.answered,
+      activeTest?.active_item?.skill,
+      activeTest?.current_stage,
+      activeTest?.total_stages,
+      catWritingWords,
+      answeredCount,
+      totalCount,
+    ],
+  );
+
+  const proctor = useDefenseProctoring({
+    enabled: !!activeTest && activeTest.status !== "graded",
+    testId: activeTest?.id ?? null,
+    stage: liveStage,
+    viBeneath,
+    invoke: invokeDefense,
+  });
+
   // What has happened, only from dates the page already holds (newest first).
   const happened: { at: string; node: React.ReactNode }[] = [];
   if (approved?.assessed_at && shortDate(approved.assessed_at)) {
@@ -534,12 +575,46 @@ export default function StudentDefendLevel() {
                 </Section>
                 )}
 
+                {/* Proctoring transparency banner while an active test is running */}
+                {activeTest && (
+                  <Surface tone="sunken" padding="sm" className="space-y-2 border border-hec-line-strong" data-defense-proctor-banner>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink" aria-hidden />
+                        <div className="min-w-0 text-hec-small text-hec-ink">
+                          <p className="font-medium">
+                            Live teacher check-in is on — stay on this window and type your own answers.
+                          </p>
+                          {viBeneath && (
+                            <p lang="vi" className="text-hec-caption text-hec-ink-soft">
+                              Giáo viên đang theo dõi tiến độ làm bài — con hãy ở lại màn hình này và tự viết câu trả lời (không dán văn bản).
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      {proctor.canFullscreen && !proctor.isFullscreen && (
+                        <Button type="button" variant="outline" size="sm" className="shrink-0 gap-1.5" onClick={() => { void proctor.enterFullscreen(); }}>
+                          <Maximize2 className="h-3.5 w-3.5" aria-hidden />
+                          Full screen
+                        </Button>
+                      )}
+                    </div>
+                    {proctor.lastNotice && (
+                      <p role="alert" className="flex items-center gap-1.5 rounded-hec-sm border border-hec-danger/40 bg-hec-danger/10 px-2.5 py-1.5 text-hec-caption font-medium text-hec-danger">
+                        <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                        <span>{proctor.lastNotice}</span>
+                      </p>
+                    )}
+                  </Surface>
+                )}
+
                 {/* The adaptive test (one question at a time) */}
                 {activeTest?.engine === "cat" && (
                   <CatTestRunner
                     test={activeTest}
                     viBeneath={viBeneath}
                     invoke={invokeDefense}
+                    onWritingWords={setCatWritingWords}
                     onTest={(t) => {
                       queryClient.setQueryData(["cefr-defense-own"], (old: any) =>
                         old ? { ...old, tests: (old.tests || []).map((x: any) => (x.id === t.id ? t : x)) } : old);
@@ -582,7 +657,7 @@ export default function StudentDefendLevel() {
                         initial={motionLevel === "off" ? false : { opacity: 0, ...(motionLevel === "full" ? { y: 8 } : {}) }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={motionLevel === "off" ? { duration: 0 } : { duration: dur.reveal, ease, delay: stagger(i) }}
-                        className="space-y-2 rounded-hec-md border border-hec-line p-3 sm:p-4"
+                        className="select-none space-y-2 rounded-hec-md border border-hec-line p-3 sm:p-4"
                       >
                         <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
                           {i + 1} · {it.skill}
