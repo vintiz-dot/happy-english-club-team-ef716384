@@ -10,6 +10,7 @@
  * preview pages) or completely offline on an uncached phrase.
  */
 import { supabase } from "@/integrations/supabase/client";
+import { callCloudRunJson, isCloudRunWorkerEnabled } from "@/lib/cloudRunWorker";
 
 export type GameTtsPace = "slow" | "normal" | "brisk";
 
@@ -87,20 +88,29 @@ async function resolveClipUrl(line: string, pace: GameTtsPace): Promise<string |
   const job = (async (): Promise<string | null> => {
     try {
       if (!(await hasSignedInSession())) return null;
-      const { data, error } = await supabase.functions.invoke("game-tts", {
-        body: { text: line, pace },
-      });
-      if (error || !data?.url) {
-        // Brief cooldown only on 5xx/network failure so offline classrooms degrade smoothly
-        if (error) serverUnavailableUntil = Date.now() + 15_000;
-        return null;
+      let clipUrl: string | null = null;
+      // Prefer Google Cloud Run worker when configured (offloads audio synthesis off Supabase)
+      if (isCloudRunWorkerEnabled()) {
+        const cr = await callCloudRunJson<{ url?: string }>("/v1/tts", { text: line, pace });
+        if (cr?.url) clipUrl = cr.url;
       }
-      const objectUrl = await fetchSignedToBlob(data.url);
+      if (!clipUrl) {
+        const { data, error } = await supabase.functions.invoke("game-tts", {
+          body: { text: line, pace },
+        });
+        if (error || !data?.url) {
+          // Brief cooldown only on 5xx/network failure so offline classrooms degrade smoothly
+          if (error) serverUnavailableUntil = Date.now() + 15_000;
+          return null;
+        }
+        clipUrl = data.url as string;
+      }
+      const objectUrl = await fetchSignedToBlob(clipUrl);
       if (objectUrl) {
         rememberBlob(key, objectUrl);
         return objectUrl;
       }
-      return data.url as string;
+      return clipUrl;
     } catch {
       serverUnavailableUntil = Date.now() + 15_000;
       return null;
@@ -261,11 +271,22 @@ export function prefetchGameSpeech(
   void (async () => {
     if (!(await hasSignedInSession())) return;
     try {
-      const { data, error } = await supabase.functions.invoke("game-tts", {
-        body: { texts: missing, pace },
-      });
-      if (error || !data?.clips || typeof data.clips !== "object") return;
-      const entries = Object.entries(data.clips as Record<string, { url?: string }>);
+      let clipsMap: Record<string, { url?: string }> | null = null;
+      if (isCloudRunWorkerEnabled()) {
+        const cr = await callCloudRunJson<{ clips?: Record<string, { url?: string }> }>("/v1/tts", {
+          texts: missing,
+          pace,
+        });
+        if (cr?.clips && typeof cr.clips === "object") clipsMap = cr.clips;
+      }
+      if (!clipsMap) {
+        const { data, error } = await supabase.functions.invoke("game-tts", {
+          body: { texts: missing, pace },
+        });
+        if (error || !data?.clips || typeof data.clips !== "object") return;
+        clipsMap = data.clips as Record<string, { url?: string }>;
+      }
+      const entries = Object.entries(clipsMap);
       await Promise.all(
         entries.map(async ([line, info]) => {
           if (!info?.url) return;

@@ -1,0 +1,30 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "hec_live": {
+      "defense_monitor": {
+        ".read": true,
+        ".write": false
+      },
+      "class_boards": {
+        "$classId": {
+          ".read": true,
+          ".write": false
+        }
+      },
+      "reception": {
+        "tv_now": {
+          ".read": true,
+          ".write": false
+        }
+      },
+      "arcade": {
+        "$roomId": {
+          ".read": true,
+          ".write": false
+        }
+      }
+    }
+  }
+}

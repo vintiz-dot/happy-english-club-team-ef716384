@@ -2,14 +2,14 @@
  * db-nightly-restart: restart the database server at night (owner, 8 Dec 2026: "Stay free, restart nightly").
  *
  * Called by pg_cron 'db-nightly-restart' (21:17 UTC = 04:17 Hanoi; migration 20261210100000) with the schedule
- * runner token. The free Nano server (0.5 GB) fills its swap during the day and froze on 8 Dec at 19:20 Hanoi; a
- * restart empties it (about 4 minutes offline).
+ * runner token, OR externally by the Google Cloud Run worker (`x-cloud-run-worker-secret`) triggered by Cloud
+ * Scheduler. The free Nano server (0.5 GB) fills its swap during the day and froze on 8 Dec and 13 Dec at ~19:55
+ * Hanoi; a restart empties it (about 90s–4m offline) and applies tuned `shared_buffers = 96MB`.
  *
  * It does nothing:
  *   - outside 20:30-22:30 UTC (03:30-05:30 Hanoi), so a stray call in the day never takes the app down;
- *   - while the server borrows less than 600 MB of disk (swap). On 9-10 Dec a restart only took it from ~400 MB
- *     to ~285 MB and it was back at ~370 MB in 20 minutes, so restarting below that buys nothing (thread "Fix
- *     database running out of memory"); it froze on 8 Dec at ~900 MB;
+ *   - while the server borrows less than 400 MB of disk (swap) AND had a clean restart within the last 44 hours.
+ *     (Previously 600 MB with no max-age caused 3 straight skipped nights at 411 -> 442 -> 455 MB before freezing.)
  *   - while a lesson is recording or uploading, or a Lark upload moved in the last 30 minutes (tries tomorrow).
  * Each night writes one row in public.ops_db_restarts (restarting / skipped / failed), shown in Admin > Fix it.
  *
@@ -21,8 +21,18 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
 import { runnerSecretMatches } from "../_lib/runner-secret.ts";
 
 const REF = "aswgmbefikhsnhogtryv";
-/** Restart only from this much borrowed disk (swap); the Fix it line warns from 600 MB too. */
-const SWAP_RESTART_MB = 600;
+/** Restart at 04:17 Hanoi whenever swap reaches 400 MB, or after 44 hours since the last restart. */
+const SWAP_RESTART_MB = 400;
+const MAX_HOURS_BETWEEN_RESTARTS = 44;
+
+function workerSecretMatches(req: Request): boolean {
+  const expected = Deno.env.get("HEC_CLOUD_RUN_SECRET");
+  const presented = req.headers.get("x-cloud-run-worker-secret");
+  if (!expected || !presented || expected.length !== presented.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ presented.charCodeAt(i);
+  return diff === 0;
+}
 
 function pick(text: string, name: string): number | null {
   const hit = new RegExp(`^${name}(?:\\{[^}]*\\})?\\s+([0-9.eE+-]+)`, "m").exec(text);
@@ -54,7 +64,8 @@ const json = (body: unknown, status = 200) =>
 
 Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  if (!(await runnerSecretMatches(req, sb))) return json({ error: "Unauthorized" }, 401);
+  const authorized = workerSecretMatches(req) || (await runnerSecretMatches(req, sb));
+  if (!authorized) return json({ error: "Unauthorized" }, 401);
 
   const note = async (outcome: "restarting" | "skipped" | "failed", detail: string) => {
     await sb.from("ops_db_restarts").insert({ outcome, detail: detail.slice(0, 500) });
@@ -67,10 +78,21 @@ Deno.serve(async (req) => {
     return json({ outcome: "ignored", detail: "Only restarts between 03:30 and 05:30 Hanoi." });
   }
 
-  // Only worth it when the server is deep in borrowed disk (Supabase's own metrics, as ops-db-memory reads them).
-  const swapMb = await swapUsedMb();
-  if (swapMb != null && swapMb < SWAP_RESTART_MB) {
-    return await note("skipped", `Not needed: the server borrows ${swapMb} MB of disk (restarts from ${SWAP_RESTART_MB} MB).`);
+  // Check both current swap AND how long since the last actual nightly restart.
+  // Skipping 3 nights in a row at 411 -> 442 -> 455 MB let memory drift into an evening freeze.
+  const [swapMb, lastRestartRes] = await Promise.all([
+    swapUsedMb(),
+    sb.from("ops_db_restarts").select("at").eq("outcome", "restarting").order("at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  const lastRestartMs = lastRestartRes.data?.at ? Date.parse(String(lastRestartRes.data.at)) : 0;
+  const hoursSinceRestart = lastRestartMs ? (now.getTime() - lastRestartMs) / 3.6e6 : Infinity;
+  const overdue = hoursSinceRestart >= MAX_HOURS_BETWEEN_RESTARTS;
+
+  if (!overdue && swapMb != null && swapMb < SWAP_RESTART_MB) {
+    return await note(
+      "skipped",
+      `Not needed: ${swapMb} MB swap (threshold ${SWAP_RESTART_MB} MB) and last restart was ${Math.round(hoursSinceRestart)}h ago.`,
+    );
   }
 
   const twoHoursAgo = new Date(now.getTime() - 2 * 3.6e6).toISOString();

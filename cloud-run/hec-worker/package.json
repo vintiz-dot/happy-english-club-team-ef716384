@@ -1,0 +1,14 @@
+{
+  "name": "hec-cloud-run-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Google Cloud Run free-tier worker offloading TTS, heavy AI, PDF generation, and external DB health/restart scheduling from Supabase Nano.",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test src/worker.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
