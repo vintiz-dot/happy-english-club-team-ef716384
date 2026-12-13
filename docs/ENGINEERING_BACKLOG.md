@@ -25,14 +25,14 @@ Status tracked against [Research: Teaching and games](https://claude.ai/artifact
 |---|---|---|---|
 | 2.1 | 4-3-2 / retell with 3 partners, New partner card, Big Question repeat, fluency-check homework | Done | PRs #69, #78 |
 | 2.2 | Drop the second talk set (75–82 min) from standard decks | Done | Enforced in `lesson-decks-revamp.test.mjs` |
-| 2.3 | OD1 60/45/30 s talks use a 3–4 picture strip | To do | Audit each OD1 talk slide & add strip prompts |
+| 2.3 | OD1 60/45/30 s talks use a 3–4 picture strip | Done | `talkPictureStrip` + `TalkPictureStrip` across all 99 OD1 timed talks |
 | 2.4 | Pause measures without words: speech seconds, long pauses/min, seconds between pauses | Built | `audioFluencyMeasures` in `videoHomework.ts` (audio-only VAD without transcripts) |
 | 2.5 | Check word counts against people: 15–20 child clips transcribed by hand | To do (field) | Owner + 2nd labeller before trusting WPM |
 | 2.6 | Fluency checks per child linked in Speaking Journey tab | Done | `<FluencyChecks studentId />` in `StudentJourneyTab.tsx` |
-| 2.7 | All crews answer at the same time (signal, board, act it out) | To do | Simultaneous crew turns in Arcade |
-| 2.8 | Class "beat last week" goal or cooperative last round | To do | Arcade cooperative target |
-| 2.9 | Picture options read aloud for ages 4–6 | To do | Arcade option audio cues |
-| 2.10 | Seconds per question measured, keeping 15 min at 15–20 questions | To do | Arcade pacing telemetry |
+| 2.7 | All crews answer at the same time (signal, board, act it out) | Done | Simultaneous Turns mode (`phase2.ts`, `QuestionPanel`, `TeacherGames`) |
+| 2.8 | Class "beat last week" goal or cooperative last round | Done | `beatLastWeekGoal` + live Class Goal HUD & Cooperative Final Round |
+| 2.9 | Picture options read aloud for ages 4–6 | Done | Studio TTS auto-read + photo tiles & Hear buttons for band 0 |
+| 2.10 | Seconds per question measured, keeping 15 min at 15–20 questions | Done | `QuestionGate` elapsed seconds + live pacing chip & Progress summary |
 
 ## Phase 3: Validate the adaptive quiz
 

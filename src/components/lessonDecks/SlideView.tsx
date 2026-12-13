@@ -4,8 +4,8 @@ import { HomeworkGuide } from "./HomeworkGuide";
 import { MediaBar } from "./MediaBar";
 import type { Assessment, BookRef, CreativeTask, Deck, Mode, ScriptLine, Slide, Tier, TierLevel, Unit } from "@/lib/lessonDecks/types";
 import { BOTH_SPEAK, FluencyRounds, WritingText } from "./LabParts";
-import { ModelTalk, PictureRecall, WordPicture, WordStrip } from "./Pictures";
-import { picturesIn, unitKey } from "@/lib/lessonDecks/pictures";
+import { ModelTalk, PictureRecall, TalkPictureStrip, WordPicture, WordStrip } from "./Pictures";
+import { isOd1TimedTalk, picturesIn, talkPictureStrip, unitKey } from "@/lib/lessonDecks/pictures";
 import { repeatWhere } from "@/lib/lessonDecks/lab";
 import type { FlipTarget } from "@/lib/lessonDecks/bookPages";
 import { RUBRIC, PEER_STEPS } from "@/lib/lessonDecks/ieltsRubric";
@@ -640,7 +640,11 @@ function SlideBody({ slide }: { slide: Slide }) {
             </Chip>
           )}
           <p className="text-2xl font-medium text-amber-700 dark:text-amber-300">{slide.goal}</p>
-          <WordStrip items={picturesIn([...slide.chunks, ...(slide.prompts ?? [])].join(" "), unitWords(unit), 6, unit ? unitKey(unit) : null)} />
+          {isOd1TimedTalk(slide, unit) ? (
+            <TalkPictureStrip items={talkPictureStrip(slide, unitWords(unit), unit)} speak={speak} />
+          ) : (
+            <WordStrip items={picturesIn([...slide.chunks, ...(slide.prompts ?? [])].join(" "), unitWords(unit), 6, unit ? unitKey(unit) : null)} />
+          )}
           <List items={slide.steps} ordered />
           {slide.model && <ModelTalk model={slide.model} speak={speak} />}
           <FluencyRounds rounds={slide.rounds} audience={audience} eachSpeaker={BOTH_SPEAK.includes(slide.routine)} rotate={slide.rotate} />

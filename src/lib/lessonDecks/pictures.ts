@@ -565,3 +565,90 @@ export function picturesIn(text: string, words: string[], max = 6, where?: strin
   }
   return found.sort((a, b) => a.at - b.at).slice(0, max).map(({ word, src }) => ({ word, src }));
 }
+
+/* ------------------------------ Phase 2 item 2.3: OD1 3–4 Picture Story Strips */
+
+export interface TalkStripItem {
+  step: number;
+  word: string;
+  src: string;
+}
+
+/**
+ * Verified concrete living/nonliving examples from Unit 17 (Unit 18's Big Question partner)
+ * so Unit 18's timed talks also have a 3–4 real-photo strip (Unit 18 has only 2 own pictured words).
+ */
+const OD1_UNIT_STRIP_FALLBACK: Record<number, readonly string[]> = {
+  18: ["plant", "statue", "bench", "fountain"],
+};
+
+const LONG_TALK_ROUTINES = new Set(["4-3-2", "retell", "task repeat"]);
+
+/** True when a fluency slide is an Oxford Discover 1 timed talk (60/45/30 s retell / 4-3-2 / task repeat). */
+export function isOd1TimedTalk(
+  slide: { kind: string; routine?: string; rounds?: { seconds: number }[] },
+  unit?: { curriculum: string; level: number; unit: number } | null,
+): boolean {
+  if (!unit || unit.curriculum !== "oxford-discover-2e" || unit.level !== 1) return false;
+  if (slide.kind !== "fluency") return false;
+  if (slide.routine && LONG_TALK_ROUTINES.has(slide.routine)) return true;
+  const secs = (slide.rounds ?? []).map((r) => r.seconds);
+  return secs.includes(60) && (secs.includes(45) || secs.includes(30));
+}
+
+/**
+ * Build a numbered 3–4 real-photo storytelling strip for an OD1 timed talk slide.
+ * Always uses verified photos via `pictureFor(word, where)` — zero emoji or unverified images.
+ */
+export function talkPictureStrip(
+  slide: {
+    chunks: string[];
+    prompts?: string[];
+    model?: { text: string };
+    pictureStrip?: string[];
+  },
+  unitWords: readonly string[],
+  unit?: { curriculum: string; level: number; unit: number } | null,
+): TalkStripItem[] {
+  const where = unit ? unitKey(unit) : null;
+  const picked: { word: string; src: string }[] = [];
+  const seen = new Set<string>();
+
+  const push = (word: string, lookupWhere: string | null = where) => {
+    if (picked.length >= 4) return;
+    const w = word.trim();
+    const k = clean(w);
+    if (!k || seen.has(k) || k.includes("/")) return;
+    const src = pictureFor(w, lookupWhere);
+    if (!src) return;
+    seen.add(k);
+    picked.push({ word: w, src });
+  };
+
+  // 1. Explicit author-curated strip words first
+  for (const w of slide.pictureStrip ?? []) push(w);
+
+  // 2. Words from the talk's chunks, prompts & example model in narrative order
+  if (picked.length < 4) {
+    const text = [...slide.chunks, ...(slide.prompts ?? []), slide.model?.text ?? ""].join(" ");
+    for (const item of picturesIn(text, [...unitWords], 4, where)) push(item.word);
+  }
+
+  // 3. Pad to 3–4 verified pictures using the unit's own pictured vocabulary
+  if (picked.length < 3) {
+    for (const w of unitWords) {
+      if (picked.length >= 4) break;
+      push(w);
+    }
+  }
+
+  // 4. Partner-unit verified fallback for units with fewer than 3 pictured vocab words (OD1 U18)
+  if (picked.length < 3 && unit?.curriculum === "oxford-discover-2e" && unit.level === 1) {
+    for (const w of OD1_UNIT_STRIP_FALLBACK[unit.unit] ?? []) {
+      if (picked.length >= 4) break;
+      push(w, null);
+    }
+  }
+
+  return picked.slice(0, 4).map((p, i) => ({ step: i + 1, word: p.word, src: p.src }));
+}
