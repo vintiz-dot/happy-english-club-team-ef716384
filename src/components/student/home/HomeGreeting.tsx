@@ -38,12 +38,19 @@ interface Pair {
 }
 
 /** The one status sentence, or null when the page cannot say it truthfully. */
-function useStatusLine(data: HomeData): Pair | null {
+function useStatusLine(data: HomeData, waitingGames = 0): Pair | null {
   const { en, vi } = useCopy();
   const hw = data.homework;
   if (hw.loading || hw.error || !hw.ready) return null;
   const pair = (k: StudentCopyKey, vars?: Record<string, string | number>): Pair => ({ en: en(k, vars), vi: vi(k, vars) });
+  const gamePair =
+    waitingGames > 0
+      ? waitingGames === 1
+        ? pair("status.gameOne")
+        : pair("status.gameMany", { n: waitingGames })
+      : null;
   if (hw.todo === 0) {
+    if (gamePair) return gamePair;
     // When the hero below is the finish line, IT is the sentence ("You're up to date."): saying "Everything is handed
     // in." 160 px above it was the same thing twice (R2 finding 8). Only on a day with a lesson still to come (the hero
     // is then that lesson) does the status say the homework is all in. Same condition as NextThing's.
@@ -65,7 +72,11 @@ function useStatusLine(data: HomeData): Pair | null {
               vi: vi("status.dueOn", { date: shortDateVi(String(hw.next.due_date)) }),
             }
           : null;
-  return due ? { en: `${open.en} ${due.en}`, vi: `${open.vi} ${due.vi}` } : open;
+  const parts = [open, ...(due ? [due] : []), ...(gamePair ? [gamePair] : [])];
+  return {
+    en: parts.map((p) => p.en).join(" "),
+    vi: parts.map((p) => p.vi).join(" "),
+  };
 }
 
 export function HomeGreeting({
@@ -74,6 +85,7 @@ export function HomeGreeting({
   leading,
   below,
   trailing,
+  waitingGames = 0,
 }: {
   data: HomeData;
   band: AgeBand;
@@ -83,9 +95,11 @@ export function HomeGreeting({
   below?: ReactNode;
   /** at the end of the greeting row (the speaker button of the two youngest bands: no row of its own) */
   trailing?: ReactNode;
+  /** count of unplayed teacher-assigned home games so the status line names them concretely */
+  waitingGames?: number;
 }) {
   const { en, vi, beneath } = useCopy();
-  const statusLine = useStatusLine(data);
+  const statusLine = useStatusLine(data, waitingGames);
   const young = band === "early" || band === "young";
   // the status sentence is the older bands' briefing; the younger homes say it with Pip and the next thing
   const status = young ? null : statusLine;
