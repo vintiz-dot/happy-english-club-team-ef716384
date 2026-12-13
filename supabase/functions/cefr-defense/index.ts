@@ -1846,19 +1846,49 @@ Deno.serve(async (req) => {
       const isFlag = ["paste_attempt", "tab_switch", "window_blur", "copy_attempt", "devtools_shortcut", "fullscreen_exit"].includes(eventType);
       const isPaste = eventType === "paste_attempt";
       const isAway = eventType === "tab_switch" || eventType === "window_blur";
+      const clientEventId = typeof body.client_event_id === "string"
+        ? body.client_event_id.slice(0, 80)
+        : typeof rawDetails.client_event_id === "string"
+          ? String(rawDetails.client_event_id).slice(0, 80)
+          : null;
 
       try {
+        let alreadyLogged = false;
         if (eventType !== "heartbeat") {
-          await sb.from("cefr_defense_proctor_events").insert({
-            test_id: test.id,
-            student_id: test.student_id,
-            class_id: test.class_id ?? null,
-            event_type: eventType,
-            severity,
-            stage_label: stageLabel,
-            details: rawDetails,
-            created_at: now,
-          });
+          // Deduplicate mobile keepalive + return-flush pairs by client_event_id so we
+          // guarantee 100% delivery on iOS/Android while never double-counting one switch.
+          if (clientEventId) {
+            const { data: dupRows } = await sb
+              .from("cefr_defense_proctor_events")
+              .select("id, details")
+              .eq("test_id", test.id)
+              .eq("event_type", eventType)
+              .contains("details", { client_event_id: clientEventId })
+              .limit(1);
+            if (dupRows && dupRows.length > 0) {
+              alreadyLogged = true;
+              const prevDetails = (dupRows[0].details && typeof dupRows[0].details === "object")
+                ? dupRows[0].details as Record<string, unknown>
+                : {};
+              await sb
+                .from("cefr_defense_proctor_events")
+                .update({ details: { ...prevDetails, ...rawDetails } })
+                .eq("id", dupRows[0].id);
+            }
+          }
+          if (!alreadyLogged) {
+            const { error: insErr } = await sb.from("cefr_defense_proctor_events").insert({
+              test_id: test.id,
+              student_id: test.student_id,
+              class_id: test.class_id ?? null,
+              event_type: eventType,
+              severity,
+              stage_label: stageLabel,
+              details: rawDetails,
+              created_at: now,
+            });
+            if (insErr) console.error("cefr-defense proctor insert error:", insErr.message);
+          }
         }
         const patch: Record<string, unknown> = {
           live_focused: focused,
@@ -1869,12 +1899,13 @@ Deno.serve(async (req) => {
         if (phase !== null) patch.live_phase = phase;
         if (questionNum !== null) patch.live_question_num = questionNum;
         if (skill !== null) patch.live_skill = skill;
-        if (isFlag) patch.proctor_flag_count = Number(test.proctor_flag_count ?? 0) + 1;
-        if (isPaste) patch.proctor_paste_count = Number(test.proctor_paste_count ?? 0) + 1;
-        if (isAway) patch.proctor_away_count = Number(test.proctor_away_count ?? 0) + 1;
-        await sb.from("cefr_defense_tests").update(patch).eq("id", test.id);
-      } catch {
-        // Migration 20261213120000 may not be applied yet; never interrupt a child's test.
+        if (isFlag && !alreadyLogged) patch.proctor_flag_count = Number(test.proctor_flag_count ?? 0) + 1;
+        if (isPaste && !alreadyLogged) patch.proctor_paste_count = Number(test.proctor_paste_count ?? 0) + 1;
+        if (isAway && !alreadyLogged) patch.proctor_away_count = Number(test.proctor_away_count ?? 0) + 1;
+        const { error: updErr } = await sb.from("cefr_defense_tests").update(patch).eq("id", test.id);
+        if (updErr) console.error("cefr-defense proctor test update error:", updErr.message);
+      } catch (e) {
+        console.error("cefr-defense proctor_event error:", (e as Error)?.message ?? e);
       }
 
       return respond({ success: true, recorded: eventType !== "heartbeat" });

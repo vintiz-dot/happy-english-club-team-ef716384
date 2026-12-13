@@ -75,9 +75,18 @@ describe("Defend My Level Proctoring & Teacher Live Monitor", () => {
   it("wires proctoring hooks in StudentDefendLevel and Live Monitor in LevelDefenseTab with zero emoji", () => {
     const hookSrc = readFileSync(resolve(REPO, "src/hooks/useDefenseProctoring.ts"), "utf8");
     expect(hookSrc).toContain("visibilitychange");
+    expect(hookSrc).toContain("pagehide");
+    expect(hookSrc).toContain("pageshow");
+    expect(hookSrc).toContain("freeze");
+    expect(hookSrc).toContain("keepalive: true");
+    expect(hookSrc).toContain("client_event_id");
     expect(hookSrc).toContain('"paste"');
     expect(hookSrc).toContain("insertFromPaste");
     expect(hookSrc).toContain("proctor_event");
+
+    const fnSrc = readFileSync(resolve(REPO, "supabase/functions/cefr-defense/index.ts"), "utf8");
+    expect(fnSrc).toContain("client_event_id");
+    expect(fnSrc).toContain("alreadyLogged");
 
     const studentSrc = readFileSync(resolve(REPO, "src/pages/StudentDefendLevel.tsx"), "utf8");
     expect(studentSrc).toContain("useDefenseProctoring");
