@@ -334,31 +334,122 @@ export function ConceptGame(p: ConceptScreenProps) {
         </div>
       )}
 
-      {/* Stage 0: GTA-VI Cinematic Intro Card */}
-      <AnimatePresence>
-        {run.phase === "ready" && (
-          <motion.section
-            key="intro"
-            initial={still ? false : { opacity: 0, y: 24, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={still ? undefined : { opacity: 0, y: -16 }}
-            transition={soft}
-            className="hb-glass cg-panel cg-intro"
-          >
-            <p className="cg-kicker">{spec.tagline}</p>
-            <h2 className="hb-d cg-title">{spec.name}</h2>
-            <p className="cg-desc">{spec.about}</p>
-            <div className="cg-meta-row">
-              <span><b>Thinking skill:</b> {spec.skillLabel} ({spec.bloomVerb})</span>
-              <span><b>Set:</b> {p.title} ({run.total} turns)</span>
-            </div>
-            <button type="button" className="hb-d hb-go cg-go" onClick={go} autoFocus>
-              START MISSION
-            </button>
-            {keys(<>Teacher: <kbd>Space</kbd> start · <kbd>P</kbd> pause · <kbd>M</kbd> sound</>)}
-          </motion.section>
-        )}
-      </AnimatePresence>
+      {/* Stage 0, 2, 3: Non-transformed flex stage so Framer Motion animations never break vertical centering */}
+      {(run.phase === "ready" || run.phase === "concept" || run.phase === "feedback" || run.phase === "held") && (
+        <div className="cg-stage" data-center={run.phase === "ready" ? "true" : "false"}>
+          <AnimatePresence mode="wait">
+            {run.phase === "ready" && (
+              <motion.section
+                key="intro"
+                initial={still ? false : { opacity: 0, y: 20, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={still ? undefined : { opacity: 0, y: -12 }}
+                transition={soft}
+                className="hb-glass cg-panel cg-intro"
+              >
+                <p className="cg-kicker">{spec.tagline}</p>
+                <h2 className="hb-d cg-title">{spec.name}</h2>
+                <p className="cg-desc">{spec.about}</p>
+                <div className="cg-meta-row">
+                  <span><b>Thinking skill:</b> {spec.skillLabel} ({spec.bloomVerb})</span>
+                  <span><b>Set:</b> {p.title} ({run.total} turns)</span>
+                </div>
+                <button type="button" className="hb-d hb-go cg-go" onClick={go} autoFocus>
+                  START MISSION
+                </button>
+                {keys(<>Teacher: <kbd>Space</kbd> start · <kbd>P</kbd> pause · <kbd>M</kbd> sound</>)}
+              </motion.section>
+            )}
+
+            {run.phase === "concept" && ap && crew && (
+              <motion.section
+                key={`concept-${ap.prompt.id}`}
+                initial={still ? false : { opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={still ? undefined : { opacity: 0, x: -18 }}
+                transition={soft}
+                className="hb-glass cg-panel cg-concept"
+                style={tint(crew.colour)}
+              >
+                <div className="cg-panel-head">
+                  <div>
+                    <p className="cg-kicker">
+                      {solo ? spec.actionTitle : `${crew.name} · ${spec.actionTitle}`}
+                    </p>
+                    <h2 className="hb-d cg-sub">{ap.prompt.prompt}</h2>
+                  </div>
+                  <button type="button" className="hb-tool cg-hear" onClick={hearConcept} aria-label="Hear challenge">
+                    <Volume2 className="h-5 w-5" aria-hidden="true" /> Hear it
+                  </button>
+                </div>
+
+                <div className="cg-situation">{ap.prompt.situation}</div>
+
+                <div className="cg-options" role="group" aria-label="Conceptual choices">
+                  {ap.prompt.options.map((opt, idx) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      className="cg-opt"
+                      onClick={() => pickOption(idx as 0 | 1 | 2)}
+                    >
+                      <span className="hb-d cg-opt-num">{idx + 1}</span>
+                      <span>{opt}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="cg-frame-box">
+                  <small>Explain your thinking aloud</small>
+                  <span>{ap.prompt.speakFrame}</span>
+                </div>
+                {keys(<>Teacher: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> pick choice · <kbd>H</kbd> hear aloud</>)}
+              </motion.section>
+            )}
+
+            {(run.phase === "feedback" || run.phase === "held") && (
+              <motion.section
+                key={`fb-${run.asked}-${run.phase}`}
+                initial={still ? false : { opacity: 0, y: 16, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={still ? undefined : { opacity: 0 }}
+                transition={reward}
+                className="hb-glass cg-panel cg-feedback"
+              >
+                {run.phase === "feedback" && ap ? (
+                  <>
+                    <p className="cg-kicker">
+                      {ap.ok ? `${spec.successVerb} (+${ap.bonusGems} bonus gems)` : "Deep Concept Check"}
+                    </p>
+                    <h2 className="hb-d cg-sub">
+                      {ap.ok ? "Sharp conceptual thinking!" : "Here is the strongest link:"}
+                    </h2>
+                    <div className="cg-best-ans">{ap.prompt.options[ap.prompt.correctIndex]}</div>
+                    <p className="cg-explain">{ap.prompt.explanation}</p>
+                    <div className="cg-frame-box">
+                      <small>Say the reason together</small>
+                      <span>{ap.prompt.speakFrame}</span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="cg-kicker">The monument waits for the next spark</p>
+                    <h2 className="hb-d cg-sub">That question will return soon!</h2>
+                    <p className="cg-explain">
+                      Remember the explanation you just saw — answering it next time will unlock the next conceptual breakthrough.
+                    </p>
+                  </>
+                )}
+
+                <button type="button" className="hb-d hb-go cg-go" onClick={nextStep} autoFocus>
+                  {run.asked >= run.total ? "SEE FINAL RESULTS" : "NEXT TURN"}
+                </button>
+                {keys(<>Teacher: <kbd>Space</kbd> next turn</>)}
+              </motion.section>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
 
       {/* Stage 1: Shared QuestionGate (100% consistent accuracy, hints, trap explanations, GateLog) */}
       {run.phase === "ask" && t && crew && rider && (
@@ -393,99 +484,6 @@ export function ConceptGame(p: ConceptScreenProps) {
           onDone={onGateDone}
         />
       )}
-
-      {/* Stage 2: Conceptual Higher-Order Thinking Challenge */}
-      <AnimatePresence>
-        {run.phase === "concept" && ap && crew && (
-          <motion.section
-            key={`concept-${ap.prompt.id}`}
-            initial={still ? false : { opacity: 0, x: 32 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={still ? undefined : { opacity: 0, x: -24 }}
-            transition={soft}
-            className="hb-glass cg-panel cg-concept"
-            style={tint(crew.colour)}
-          >
-            <div className="cg-panel-head">
-              <div>
-                <p className="cg-kicker">
-                  {solo ? spec.actionTitle : `${crew.name} · ${spec.actionTitle}`}
-                </p>
-                <h2 className="hb-d cg-sub">{ap.prompt.prompt}</h2>
-              </div>
-              <button type="button" className="hb-tool cg-hear" onClick={hearConcept} aria-label="Hear challenge">
-                <Volume2 className="h-5 w-5" aria-hidden="true" /> Hear it
-              </button>
-            </div>
-
-            <div className="cg-situation">{ap.prompt.situation}</div>
-
-            <div className="cg-options" role="group" aria-label="Conceptual choices">
-              {ap.prompt.options.map((opt, idx) => (
-                <button
-                  key={opt}
-                  type="button"
-                  className="cg-opt"
-                  onClick={() => pickOption(idx as 0 | 1 | 2)}
-                >
-                  <span className="hb-d cg-opt-num">{idx + 1}</span>
-                  <span>{opt}</span>
-                </button>
-              ))}
-            </div>
-
-            <div className="cg-frame-box">
-              <small>Explain your thinking aloud</small>
-              <span>{ap.prompt.speakFrame}</span>
-            </div>
-            {keys(<>Teacher: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> pick choice · <kbd>H</kbd> hear aloud</>)}
-          </motion.section>
-        )}
-      </AnimatePresence>
-
-      {/* Stage 3: Conceptual Explanation & 3D Monument Surge */}
-      <AnimatePresence>
-        {(run.phase === "feedback" || run.phase === "held") && (
-          <motion.section
-            key={`fb-${run.asked}-${run.phase}`}
-            initial={still ? false : { opacity: 0, y: 20, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={still ? undefined : { opacity: 0 }}
-            transition={reward}
-            className="hb-glass cg-panel cg-feedback"
-          >
-            {run.phase === "feedback" && ap ? (
-              <>
-                <p className="cg-kicker">
-                  {ap.ok ? `${spec.successVerb} (+${ap.bonusGems} bonus gems)` : "Deep Concept Check"}
-                </p>
-                <h2 className="hb-d cg-sub">
-                  {ap.ok ? "Sharp conceptual thinking!" : "Here is the strongest link:"}
-                </h2>
-                <div className="cg-best-ans">{ap.prompt.options[ap.prompt.correctIndex]}</div>
-                <p className="cg-explain">{ap.prompt.explanation}</p>
-                <div className="cg-frame-box">
-                  <small>Say the reason together</small>
-                  <span>{ap.prompt.speakFrame}</span>
-                </div>
-              </>
-            ) : (
-              <>
-                <p className="cg-kicker">The monument waits for the next spark</p>
-                <h2 className="hb-d cg-sub">That question will return soon!</h2>
-                <p className="cg-explain">
-                  Remember the explanation you just saw — answering it next time will unlock the next conceptual breakthrough.
-                </p>
-              </>
-            )}
-
-            <button type="button" className="hb-d hb-go cg-go" onClick={nextStep} autoFocus>
-              {run.asked >= run.total ? "SEE FINAL RESULTS" : "NEXT TURN"}
-            </button>
-            {keys(<>Teacher: <kbd>Space</kbd> next turn</>)}
-          </motion.section>
-        )}
-      </AnimatePresence>
 
       {/* Stage 4: Final Podium */}
       {run.phase === "podium" && (() => {

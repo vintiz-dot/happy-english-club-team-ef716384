@@ -548,8 +548,14 @@ export function answered(state: ConceptState, r: ConceptAnswer): ConceptState {
   });
 
   if ((r.ok || r.together) && !r.skipped && earned > 0) {
-    const prompt = pickConceptPrompt(s.gameId, s.plan.band, s.usedPrompts, () => rand(s));
-    s.usedPrompts.push(prompt.id);
+    const rawPrompt = pickConceptPrompt(s.gameId, s.plan.band, s.usedPrompts, () => rand(s));
+    const order = shuffled([0, 1, 2] as const, () => rand(s));
+    const prompt: ConceptPrompt = {
+      ...rawPrompt,
+      options: [rawPrompt.options[order[0]], rawPrompt.options[order[1]], rawPrompt.options[order[2]]],
+      correctIndex: order.indexOf(rawPrompt.correctIndex) as 0 | 1 | 2,
+    };
+    s.usedPrompts.push(rawPrompt.id);
     s.activePrompt = { prompt, answerGems: earned, picked: null, ok: null, bonusGems: 0 };
     s.last = { ok: true, answerGems: earned, bonusGems: 0, conceptOk: null };
     s.phase = "concept";
