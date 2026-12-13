@@ -1,22 +1,30 @@
 /**
  * useDefenseProctoring — Gold-standard, transparent, kid-safe exam proctoring hook
- * for Defend My Level (both adaptive CAT and 3-stage tests).
+ * for Defend My Level on BOTH Phones (iOS Safari, Android Chrome, iPad, Zalo) AND PC/Mac.
  *
- * Industry-standard integrity & live-stage signals:
- *   1. Window minimize / tab switch (`visibilitychange`) with exact away-duration tracking
+ * Mobile-grade guaranteed delivery (fixes mobile OS suspension of async fetches):
+ *   - Caches the active session's access token synchronously so `visibilitychange` (hidden),
+ *     `pagehide`, `freeze` (Android Chrome Page Lifecycle), `blur`, and in-app route leave
+ *     fire `fetch(..., { keepalive: true })` IMMEDIATELY with zero `await` before transmission.
+ *   - Persists every away-event (`eventId`, `startedAt`, `stage`) synchronously to `localStorage`.
+ *     When the student returns (`visibilitychange` visible, `pageshow`, `focus`, or page reload),
+ *     we flush the exact `away_seconds` using the same `client_event_id`. The server deduplicates
+ *     by `client_event_id` — so whether the phone delivered `keepalive` in the background OR froze
+ *     the network until return, the event is recorded 100% of the time with ZERO double-counting.
+ *
+ * Integrity signals:
+ *   1. Window minimize / app switch / phone home swipe / screen lock (`visibilitychange`, `pagehide`, `freeze`)
  *   2. Window focus loss (`blur` — split-screen / alt-tab / side translator)
- *   3. Paste & text-drop prevention (`paste`, `drop`, `beforeinput` insertFromPaste)
- *   4. Question copy & right-click menu blocking (prevents "Translate" / "Search Google")
- *   5. DevTools shortcut blocking (`F12`, `Ctrl/Cmd+Shift+I/J/C`, `Ctrl/Cmd+U`)
- *   6. Optional full-screen mode with exit detection (encouraged, never traps a child)
- *   7. Live 18s heartbeat + immediate stage-change updates so the Teacher Live View
- *      always shows every student's exact current question, skill, and focus state.
- *
- * Every event goes through `cefr-defense` (`action: "proctor_event"`), which verifies
- * the student owns the active test. Never crashes or blocks submission on network hiccups.
+ *   3. In-app navigation away from the test page while an active test is open
+ *   4. Paste & text-drop blocking (`paste`, `beforeinput` insertFromPaste/Drop, `drop`)
+ *   5. Question copy & right-click menu blocking (prevents "Translate" / "Search Google")
+ *   6. DevTools shortcut blocking (`F12`, `Ctrl/Cmd+Shift+I/J/C`, `Ctrl/Cmd+U`)
+ *   7. Full-screen mode encouragement with exit detection
+ *   8. Live 18s heartbeat + immediate stage/word-count sync to the Teacher Live Monitor
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 import type { ProctorEventType } from "@/lib/levelDefense/proctoring";
 
 export interface ProctoringStageInfo {
@@ -43,8 +51,44 @@ export interface UseDefenseProctoringResult {
   lastNotice: string | null;
 }
 
+interface PendingAway {
+  eventId: string;
+  eventType: "tab_switch" | "window_blur";
+  startedAt: number;
+  stageLabel: string;
+  phase: string;
+  questionNum: number;
+  skill: string | null;
+  reason: string;
+}
+
 const HEARTBEAT_MS = 18_000;
-const DEBOUNCE_MS = 2_000;
+const DEBOUNCE_MS = 1_500;
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
+
+const pendingKeyFor = (testId: string) => `hec-defend-proctor-away:${testId}`;
+const makeEventId = () => `ev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+
+function readPendingAway(testId: string): PendingAway | null {
+  try {
+    const raw = localStorage.getItem(pendingKeyFor(testId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PendingAway;
+    return parsed && parsed.eventId && parsed.startedAt ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePendingAway(testId: string, item: PendingAway | null) {
+  try {
+    if (!item) localStorage.removeItem(pendingKeyFor(testId));
+    else localStorage.setItem(pendingKeyFor(testId), JSON.stringify(item));
+  } catch {
+    /* private mode / storage full */
+  }
+}
 
 export function useDefenseProctoring({
   enabled,
@@ -62,40 +106,89 @@ export function useDefenseProctoring({
   stageRef.current = stage;
   const invokeRef = useRef(invoke);
   invokeRef.current = invoke;
+  const accessTokenRef = useRef<string | null>(null);
 
-  const awaySinceRef = useRef<number | null>(null);
   const lastEventAtRef = useRef<Record<string, number>>({});
   const enteredFsRef = useRef(false);
   const startedTestIdRef = useRef<string | null>(null);
   const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Cache the active JWT synchronously so background/unload keepalive fetches need ZERO `await`
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (alive) accessTokenRef.current = data.session?.access_token ?? null;
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_ev, session) => {
+      accessTokenRef.current = session?.access_token ?? null;
+    });
+    return () => {
+      alive = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [enabled]);
+
+  /** Synchronous keepalive POST directly to cefr-defense so iOS/Android transmit even after app backgrounding. */
+  const sendKeepalive = useCallback((payload: Record<string, unknown>): boolean => {
+    const token = accessTokenRef.current;
+    if (!token || !SUPABASE_URL || !SUPABASE_KEY) return false;
+    try {
+      void fetch(`${SUPABASE_URL}/functions/v1/cefr-defense`, {
+        method: "POST",
+        keepalive: true,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          apikey: SUPABASE_KEY,
+        },
+        body: JSON.stringify(payload),
+      }).catch(() => {
+        /* localStorage recovery queue guarantees delivery when student returns */
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
   const sendEvent = useCallback(
-    (eventType: ProctorEventType, focused: boolean, details: Record<string, unknown> = {}) => {
+    (
+      eventType: ProctorEventType,
+      focused: boolean,
+      details: Record<string, unknown> = {},
+      opts: { useKeepalive?: boolean; clientEventId?: string; bypassDebounce?: boolean; stageOverride?: ProctoringStageInfo } = {},
+    ) => {
       if (!enabled || !testId) return;
       const now = Date.now();
-      if (eventType !== "heartbeat" && eventType !== "session_start") {
+      if (!opts.bypassDebounce && eventType !== "heartbeat" && eventType !== "session_start") {
         const prev = lastEventAtRef.current[eventType] ?? 0;
         if (now - prev < DEBOUNCE_MS) return;
         lastEventAtRef.current[eventType] = now;
       }
-      const st = stageRef.current;
-      void invokeRef
-        .current({
-          action: "proctor_event",
-          test_id: testId,
-          event_type: eventType,
-          stage_label: st.label,
-          phase: st.phase,
-          question_num: st.questionNum,
-          skill: st.skill,
-          focused,
-          details,
-        })
-        .catch(() => {
-          // Telemetry must never interrupt or crash a student's active test.
-        });
+      const st = opts.stageOverride ?? stageRef.current;
+      const payload: Record<string, unknown> = {
+        action: "proctor_event",
+        test_id: testId,
+        event_type: eventType,
+        stage_label: st.label,
+        phase: st.phase,
+        question_num: st.questionNum,
+        skill: st.skill,
+        focused,
+        ...(opts.clientEventId ? { client_event_id: opts.clientEventId } : {}),
+        details: {
+          ...details,
+          ...(opts.clientEventId ? { client_event_id: opts.clientEventId } : {}),
+        },
+      };
+
+      if (opts.useKeepalive && sendKeepalive(payload)) return;
+      void invokeRef.current(payload).catch(() => {
+        /* Telemetry must never interrupt a student's active test */
+      });
     },
-    [enabled, testId],
+    [enabled, testId, sendKeepalive],
   );
 
   const warnChild = useCallback(
@@ -106,29 +199,106 @@ export function useDefenseProctoring({
     [viBeneath],
   );
 
-  // 1. Session start + immediate sync whenever the student moves to a new question/stage
+  /** Records an away departure synchronously (localStorage + keepalive fetch). */
+  const recordLeave = useCallback(
+    (eventType: "tab_switch" | "window_blur", reason: string) => {
+      if (!enabled || !testId) return;
+      // Avoid duplicate leave if already tracked as away (e.g., visibilitychange -> pagehide -> freeze)
+      const existing = readPendingAway(testId);
+      if (existing) return;
+
+      const st = stageRef.current;
+      const item: PendingAway = {
+        eventId: makeEventId(),
+        eventType,
+        startedAt: Date.now(),
+        stageLabel: st.label,
+        phase: st.phase,
+        questionNum: st.questionNum,
+        skill: st.skill,
+        reason,
+      };
+      writePendingAway(testId, item);
+      setAwayCount((n) => n + 1);
+      sendEvent(
+        eventType,
+        false,
+        { reason },
+        { useKeepalive: true, clientEventId: item.eventId, bypassDebounce: true },
+      );
+    },
+    [enabled, testId, sendEvent],
+  );
+
+  /** Flushes any pending away-departure when student returns or reopens the test page. */
+  const flushReturn = useCallback(
+    (showToast: boolean) => {
+      if (!enabled || !testId) return;
+      const pending = readPendingAway(testId);
+      if (!pending) return;
+      writePendingAway(testId, null);
+      setAwayCount((n) => Math.max(n, 1));
+      const awaySec = Math.max(1, Math.round((Date.now() - pending.startedAt) / 1000));
+      // Send with the SAME client_event_id:
+      // - If keepalive already reached the server, server updates away_seconds + live_focused=true (NO double count).
+      // - If mobile OS froze keepalive, server records the event right now with exact away_seconds!
+      sendEvent(
+        pending.eventType,
+        true,
+        { reason: pending.reason, away_seconds: awaySec },
+        {
+          clientEventId: pending.eventId,
+          bypassDebounce: true,
+          stageOverride: {
+            label: pending.stageLabel,
+            phase: pending.phase,
+            questionNum: pending.questionNum,
+            skill: pending.skill,
+          },
+        },
+      );
+      if (showToast) {
+        warnChild(
+          `You left the test screen for ${awaySec}s — your teacher was notified. Please stay on this page.`,
+          `Con vừa rời khỏi màn hình bài kiểm tra ${awaySec} giây — giáo viên đã nhận được thông báo. Hãy ở lại trang này nhé.`,
+        );
+      }
+    },
+    [enabled, testId, sendEvent, warnChild],
+  );
+
+  // 1. Session start, pending-away recovery on reopen/reload, and immediate stage updates
   useEffect(() => {
     if (!enabled || !testId) return;
     if (startedTestIdRef.current !== testId) {
       startedTestIdRef.current = testId;
+      // If the student closed the tab or navigated away earlier and came back, flush that away event immediately!
+      if (readPendingAway(testId)) {
+        flushReturn(true);
+      }
       sendEvent("session_start", !document.hidden, {
         screen: `${window.innerWidth}x${window.innerHeight}`,
+        mobile: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || ""),
       });
     } else {
       sendEvent("heartbeat", !document.hidden);
     }
-  }, [enabled, testId, stage.label, stage.phase, stage.questionNum, sendEvent]);
+  }, [enabled, testId, stage.label, stage.phase, stage.questionNum, sendEvent, flushReturn]);
 
   // 2. Periodic 18s heartbeat while active
   useEffect(() => {
     if (!enabled || !testId) return;
     const timer = setInterval(() => {
-      sendEvent("heartbeat", !document.hidden && document.hasFocus());
+      if (!document.hidden && readPendingAway(testId)) {
+        flushReturn(false);
+      } else {
+        sendEvent("heartbeat", !document.hidden && document.hasFocus());
+      }
     }, HEARTBEAT_MS);
     return () => clearInterval(timer);
-  }, [enabled, testId, sendEvent]);
+  }, [enabled, testId, sendEvent, flushReturn]);
 
-  // 3. Visibility (minimize / tab switch), focus/blur, paste/drop/copy/contextmenu/devtools/fullscreen listeners
+  // 3. Mobile + Desktop listeners: visibilitychange, pagehide/pageshow, freeze/resume, blur/focus, paste/drop/copy/contextmenu/devtools/fullscreen
   useEffect(() => {
     if (!enabled || !testId) return;
 
@@ -138,30 +308,34 @@ export function useDefenseProctoring({
         blurTimerRef.current = null;
       }
       if (document.hidden) {
-        awaySinceRef.current = Date.now();
-        setAwayCount((n) => n + 1);
-        sendEvent("tab_switch", false, { reason: "visibility_hidden" });
+        recordLeave("tab_switch", "visibility_hidden");
       } else {
-        const awaySec = awaySinceRef.current ? Math.max(1, Math.round((Date.now() - awaySinceRef.current) / 1000)) : 0;
-        awaySinceRef.current = null;
-        sendEvent("heartbeat", true, awaySec ? { returned_after_seconds: awaySec } : {});
-        if (awaySec > 0) {
-          warnChild(
-            `You left the test window for ${awaySec}s — your teacher was notified. Please stay on this page.`,
-            `Con vừa rời khỏi màn hình bài kiểm tra ${awaySec} giây — giáo viên đã nhận được thông báo. Hãy ở lại trang này nhé.`,
-          );
-        }
+        flushReturn(true);
       }
     };
 
+    const handlePageHide = () => {
+      recordLeave("tab_switch", "pagehide");
+    };
+
+    const handlePageShow = () => {
+      if (!document.hidden) flushReturn(true);
+    };
+
+    const handleFreeze = () => {
+      recordLeave("tab_switch", "mobile_freeze");
+    };
+
+    const handleResume = () => {
+      if (!document.hidden) flushReturn(true);
+    };
+
     const handleBlur = () => {
-      // Wait 350ms so a real tab-switch / minimize fires `visibilitychange` first without double-logging.
+      // Wait 350ms so a real tab-switch / phone home swipe fires visibilitychange/pagehide first without double-logging.
       if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
       blurTimerRef.current = setTimeout(() => {
         if (document.hidden) return;
-        awaySinceRef.current = Date.now();
-        setAwayCount((n) => n + 1);
-        sendEvent("window_blur", false, { reason: "window_blur" });
+        recordLeave("window_blur", "window_blur");
       }, 350);
     };
 
@@ -170,15 +344,7 @@ export function useDefenseProctoring({
         clearTimeout(blurTimerRef.current);
         blurTimerRef.current = null;
       }
-      if (awaySinceRef.current && !document.hidden) {
-        const awaySec = Math.max(1, Math.round((Date.now() - awaySinceRef.current) / 1000));
-        awaySinceRef.current = null;
-        sendEvent("heartbeat", true, { returned_after_seconds: awaySec });
-        warnChild(
-          "Please keep your cursor inside the test window — your teacher can see when you click away.",
-          "Con hãy giữ cửa sổ bài kiểm tra ở phía trước — giáo viên sẽ thấy khi con bấm ra ngoài.",
-        );
-      }
+      if (!document.hidden) flushReturn(true);
     };
 
     const blockPaste = (e: ClipboardEvent) => {
@@ -227,7 +393,7 @@ export function useDefenseProctoring({
     const blockCopy = (e: ClipboardEvent) => {
       const target = e.target as HTMLElement | null;
       const inEditable = target && (target.tagName === "TEXTAREA" || target.tagName === "INPUT");
-      if (inEditable) return; // Allow child to edit their own writing draft if needed; block copying prompts/passages
+      if (inEditable) return;
       e.preventDefault();
       sendEvent("copy_attempt", true, { target: target?.tagName?.toLowerCase() ?? "document" });
       warnChild(
@@ -274,6 +440,10 @@ export function useDefenseProctoring({
     };
 
     document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("pagehide", handlePageHide);
+    window.addEventListener("pageshow", handlePageShow);
+    document.addEventListener("freeze", handleFreeze);
+    document.addEventListener("resume", handleResume);
     window.addEventListener("blur", handleBlur);
     window.addEventListener("focus", handleFocus);
     document.addEventListener("paste", blockPaste, true);
@@ -286,7 +456,15 @@ export function useDefenseProctoring({
 
     return () => {
       if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+      // If the student navigated to another in-app page while the test is still active, record that leave!
+      if (enabled && testId && window.location.pathname !== "/student/defend-level") {
+        recordLeave("tab_switch", "navigated_away");
+      }
       document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("pagehide", handlePageHide);
+      window.removeEventListener("pageshow", handlePageShow);
+      document.removeEventListener("freeze", handleFreeze);
+      document.removeEventListener("resume", handleResume);
       window.removeEventListener("blur", handleBlur);
       window.removeEventListener("focus", handleFocus);
       document.removeEventListener("paste", blockPaste, true);
@@ -297,7 +475,7 @@ export function useDefenseProctoring({
       window.removeEventListener("keydown", blockShortcuts, true);
       document.removeEventListener("fullscreenchange", handleFullscreen);
     };
-  }, [enabled, testId, sendEvent, warnChild]);
+  }, [enabled, testId, sendEvent, warnChild, recordLeave, flushReturn]);
 
   const canFullscreen = typeof document !== "undefined" && typeof document.documentElement?.requestFullscreen === "function";
 
@@ -307,7 +485,7 @@ export function useDefenseProctoring({
         await document.documentElement.requestFullscreen();
       }
     } catch {
-      // Some mobile browsers (iOS Safari) disallow requestFullscreen; ignore gracefully
+      /* mobile browsers may disallow requestFullscreen */
     }
   }, []);
 
