@@ -12,6 +12,7 @@
  *   6. Action & Monsters— custom Loudling Keep / Roar Ring monsters & Lane Dash / Boom Shot stages
  */
 import { readRows, sharedStrings, sheetXmlRows, type SheetResult } from "./sheet";
+import type { MysteryBlueprint } from "./mysteryStudio";
 import type { Question } from "./types";
 
 export interface CustomGameSetup {
@@ -89,6 +90,7 @@ export interface CustomActionEntry {
 export interface CustomGameConfig {
   version: 1;
   setup: CustomGameSetup;
+  mysteryBlueprint?: MysteryBlueprint;
   mysterySuspects?: CustomMysterySuspect[];
   mysteryClues?: CustomMysteryClue[];
   caseEntries?: CustomCaseEntry[];
@@ -649,6 +651,9 @@ export function summarizeCustomConfig(custom: CustomGameConfig | null | undefine
   if (s.introActs?.some(Boolean)) out.push("Custom GTA intro narration (studio voice)");
   if (s.crewNames?.length) out.push(`Custom crews: ${s.crewNames.join(", ")}`);
   if (s.questionSeconds !== undefined) out.push(s.questionSeconds === null ? "No countdown timer" : `${s.questionSeconds}s per question`);
+  if (custom.mysteryBlueprint) {
+    out.push(`Custom Mystery Case: ${custom.mysteryBlueprint.title} (${custom.mysteryBlueprint.topic})`);
+  }
   if (custom.mysterySuspects?.length) out.push(`${custom.mysterySuspects.length} custom Midnight Guest suspects`);
   if (custom.mysteryClues?.length) out.push(`${custom.mysteryClues.length} custom masked clues`);
   if (custom.caseEntries?.length) out.push(`${custom.caseEntries.length} custom Case Files story cards`);

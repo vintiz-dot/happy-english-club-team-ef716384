@@ -40,6 +40,13 @@ import { bandFor, type Band } from "@/lib/arcade/levels";
 import { classLevel } from "@/lib/speakGames/level";
 import { SKILL_LABEL, type Skill } from "@/lib/arcade/types";
 import { parseCustomConfig } from "@/lib/arcade/customTemplate";
+import { checkCase } from "@/lib/arcade/casefiles/check";
+import {
+  BLOOM_GOALS,
+  blueprintFromCaseEntries,
+  compileBlueprintToCaseFile,
+  type MysteryBlueprint,
+} from "@/lib/arcade/mysteryStudio";
 import type { ModeProps, ModeSummary } from "../modes/mode";
 import { QuestionGate } from "../QuestionGate";
 import { Gem, tint } from "../HudBits";
@@ -108,8 +115,23 @@ export function CaseFiles(p: ModeProps) {
   const still = useMotionLevel() !== "full";
   const seedRef = useRef(p.seed ?? Math.floor(Math.random() * 1e9) + 1);
   const band = p.plan.band;
+  const customCfg = useMemo(() => parseCustomConfig(p.custom), [p.custom]);
+  const customBlueprint = useMemo<MysteryBlueprint | null>(
+    () => customCfg?.mysteryBlueprint ?? blueprintFromCaseEntries(customCfg?.setup, customCfg?.caseEntries),
+    [customCfg],
+  );
+  const resolveFile = useCallback(
+    (cover: Cover): CaseFile => {
+      if (customBlueprint) {
+        const compiled = compileBlueprintToCaseFile(customBlueprint, band, cover);
+        if (checkCase(compiled).length === 0) return compiled;
+      }
+      return caseFor(band, cover);
+    },
+    [customBlueprint, band],
+  );
   const fresh = useCallback((cover: Cover): FileState =>
-    start({ players: p.players, crews: p.crews, questions: p.questions, plan: p.plan, file: caseFor(band, cover), gates: p.gates, seed: seedRef.current }), []); // eslint-disable-line react-hooks/exhaustive-deps
+    start({ players: p.players, crews: p.crews, questions: p.questions, plan: p.plan, file: resolveFile(cover), gates: p.gates, seed: seedRef.current }), [resolveFile]); // eslint-disable-line react-hooks/exhaustive-deps
   const [cs, setCs] = useState<FileState>(() => fresh("theft"));
   const csRef = useRef(cs);
   csRef.current = cs;
@@ -118,11 +140,13 @@ export function CaseFiles(p: ModeProps) {
 
   /** one child at home: no crews, no teacher, the child presses everything */
   const solo = !!p.plan.solo;
-  const customCfg = useMemo(() => parseCustomConfig(p.custom), [p.custom]);
   const customMaskedLabels = useMemo(() => {
+    if (customBlueprint?.evidence?.length) {
+      return customBlueprint.evidence.filter((e) => e.batch > 0).slice(0, 4).map((e) => `${e.title.toUpperCase()} · SEALED`);
+    }
     const ev = customCfg?.caseEntries?.filter((item) => item.recordType === "evidence");
     return ev?.length ? ev.slice(0, 4).map((item) => `${item.title.toUpperCase()} · SEALED`) : undefined;
-  }, [customCfg]);
+  }, [customCfg, customBlueprint]);
   const me = (p.players[0]?.name ?? "").trim();
   const named = solo && !!me && me.toLowerCase() !== "you";
   const [stage, setStage] = useState<Stage>(stageNow);
@@ -851,10 +875,16 @@ export function CaseFiles(p: ModeProps) {
   } else if (cs.phase === "brief") {
     head = (
       <>
-        <div className="hb-lab">Hotel Midnight · {p.title}</div>
-        <h2 className="mg-t" data-big="true">{customCfg?.setup.gameTitle || "Case Files"}</h2>
+        <div className="hb-lab">{customBlueprint ? `${customBlueprint.setting} · ${customBlueprint.topic}` : `Hotel Midnight · ${p.title}`}</div>
+        <h2 className="mg-t" data-big="true">{customCfg?.setup.gameTitle || customBlueprint?.title || "Case Files"}</h2>
         <h2 className="mg-t">{finding ? "Opening the case file..." : f.title}</h2>
         <div className="hb-rule" />
+        {!finding && customBlueprint && (
+          <div className="cf-cer-badge">
+            <small>{BLOOM_GOALS.find((g) => g.id === customBlueprint.bloomLevel)?.label ?? "Higher-Order Thinking"}</small>
+            <span>{customBlueprint.languageFocus}</span>
+          </div>
+        )}
         {!finding && f.brief.slice(0, briefAt).map((b) => <p key={b}>{b}</p>)}
         {!finding && briefAt >= 9 && <p data-soft="true">{f.mission} {band === 0 ? "" : "Every right answer earns a lead. Then write your report."}</p>}
         {!finding && (
@@ -1270,7 +1300,7 @@ export function CaseFiles(p: ModeProps) {
   const panel = !gateOpen && !sayGate && cs.phase !== "podium" && (head || foot);
 
   return (
-    <div className="hb-root mg-root cf-root" role="application" aria-label="Case Files" data-light={light} data-spot={spot ? "true" : "false"} data-phase={cs.phase} data-solo={solo ? "true" : "false"} data-tall={stage.tall ? "true" : "false"} data-band={band}
+    <div className="hb-root mg-root cf-root" role="application" aria-label="Case Files" data-theme={customBlueprint?.themeId ?? "hotel"} data-light={light} data-spot={spot ? "true" : "false"} data-phase={cs.phase} data-solo={solo ? "true" : "false"} data-tall={stage.tall ? "true" : "false"} data-band={band}
       style={{ ...(stage.tall ? { ["--u" as string]: `${stage.px}px` } : {}), ["--pw" as string]: u(pw), ["--cols" as string]: cols } as CSSProperties}>
       <PortraitDefs />
       <div className="mg-hall" aria-hidden="true">
@@ -1439,6 +1469,13 @@ export function CaseFiles(p: ModeProps) {
                 </ul>
               </div>
             </div>
+            {customBlueprint && (
+              <div className="hb-glass cf-cer-debrief">
+                <small>Claim · Evidence · Reasoning ({customBlueprint.topic})</small>
+                <p>{customBlueprint.cerPrompt}</p>
+                <b>{customBlueprint.cerFrame}</b>
+              </div>
+            )}
             <div className="hb-keys" role="status">{saved === "saving" ? "Saving the game..." : saved === "saved" ? (solo ? "Saved. Your teacher can see that you played." : "Saved for this class.") : saved ? saved : ""}</div>
             <button type="button" className="hb-d hb-go" style={{ width: u(420) }} data-act="close-game" onClick={p.onClose} autoFocus>CLOSE</button>
           </div>

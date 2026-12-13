@@ -241,3 +241,19 @@ html[data-hec-motion="calm"] .cf-suspect[data-canask="true"] .cf-plate { animati
 .mg-root[data-tall="true"] .cf-step { font-size: calc(var(--u) * 12); padding: calc(var(--u) * 4) calc(var(--u) * 4); }
 .mg-root[data-tall="true"] .cf-tip { font-size: calc(var(--u) * 16); }
 
+/* Topic-customizable atmospheric themes & Claim-Evidence-Reasoning framing */
+.cf-root[data-theme="library"] .mg-hall { background: radial-gradient(circle at 30% 25%, #3d2817, #1c120c 72%); }
+.cf-root[data-theme="science_lab"] .mg-hall { background: radial-gradient(circle at 30% 25%, #0f3a42, #071921 72%); }
+.cf-root[data-theme="museum"] .mg-hall { background: radial-gradient(circle at 30% 25%, #232659, #10112b 72%); }
+.cf-root[data-theme="space_station"] .mg-hall { background: radial-gradient(circle at 30% 25%, #0d2147, #050a1a 72%); }
+.cf-root[data-theme="science_lab"] { --amber: #6be7ff; }
+.cf-root[data-theme="space_station"] { --amber: #7bdcff; }
+
+.cf-cer-badge { border-radius: calc(var(--u) * 12); background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 207, 122, 0.35); padding: calc(var(--u) * 8) calc(var(--u) * 12); font-size: calc(var(--u) * 18); line-height: 1.25; }
+.cf-cer-badge small { display: block; font-size: calc(var(--u) * 13); letter-spacing: 0.1em; text-transform: uppercase; color: var(--amber); }
+.cf-cer-debrief { max-width: calc(var(--u) * 1080); width: 100%; padding: calc(var(--u) * 14) calc(var(--u) * 20); text-align: center; }
+.cf-cer-debrief small { display: block; font-size: calc(var(--u) * 14); letter-spacing: 0.14em; text-transform: uppercase; color: var(--amber); }
+.cf-cer-debrief p { margin: calc(var(--u) * 6) 0; font-size: calc(var(--u) * 24); }
+.cf-cer-debrief b { display: block; font-size: calc(var(--u) * 22); color: #fff3c4; font-weight: 700; }
+
+

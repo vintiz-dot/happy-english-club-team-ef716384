@@ -6,9 +6,10 @@
  * nothing is kept until the teacher presses Save. A set that is removed is taken off the list, not deleted.
  */
 import { useRef, useState } from "react";
-import { Download, FileSpreadsheet, Upload } from "lucide-react";
+import { Compass, Download, FileSpreadsheet, Upload } from "lucide-react";
 import { FOCUS } from "@/components/aurelia/shared";
 import { BADGE_NEUTRAL, BADGE_WARN, BUTTON_BRASS, BUTTON_QUIET, BUTTON_SECONDARY, CARD } from "@/components/student/nova/ivory";
+import { MysteryStudio } from "./MysteryStudio";
 import { readText, toRows, withoutExplanation, type SheetResult } from "@/lib/arcade/sheet";
 import {
   MASTER_TEMPLATE_FILENAME,
@@ -66,6 +67,7 @@ export function QuestionSets(p: QuestionSetsProps) {
   const file = useRef<HTMLInputElement | null>(null);
   const replacing = useRef<QuestionSet | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [studioOpen, setStudioOpen] = useState(false);
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
   const [busy, setBusy] = useState(false);
@@ -161,9 +163,24 @@ export function QuestionSets(p: QuestionSetsProps) {
         <button type="button" className={BUTTON_SECONDARY} disabled={busy} onClick={() => { void downloadModeTemplate(); }} data-arcade-mode-template={spec.modeId}>
           <Download className="h-5 w-5" aria-hidden="true" />{modeLabel} questions template
         </button>
-        <button type="button" className={BUTTON_QUIET} disabled={busy} onClick={() => { setPasting((v) => !v); setDraft(null); }}>Paste rows</button>
+        <button type="button" className={BUTTON_SECONDARY} disabled={busy} onClick={() => { setStudioOpen((v) => !v); setDraft(null); setPasting(false); }} data-arcade-mystery-studio>
+          <Compass className="h-5 w-5" aria-hidden="true" />{studioOpen ? "Hide Mystery Case Studio" : "Build custom mystery case"}
+        </button>
+        <button type="button" className={BUTTON_QUIET} disabled={busy} onClick={() => { setPasting((v) => !v); setDraft(null); setStudioOpen(false); }}>Paste rows</button>
         <a className={BUTTON_QUIET} href={TEMPLATE} download data-arcade-template>All-games template</a>
       </div>
+
+      {studioOpen && !draft && (
+        <MysteryStudio
+          canSave={p.canSave}
+          onSave={async (set) => {
+            await p.onSave(set);
+            setSaid(p.canSave ? "Custom mystery saved! Pick it in Case Files or The Midnight Guest to play." : "Custom mystery ready to play on this visit.");
+            setStudioOpen(false);
+          }}
+          onClose={() => setStudioOpen(false)}
+        />
+      )}
 
       {pasting && !draft && (
         <div className={cn(CARD, "space-y-3")}>
