@@ -231,6 +231,8 @@ export type Slide =
       rotate?: "lines" | "circle";
       model?: { title: string; text: string };
       repeatOf?: { unit: number; title: string; lesson?: number };
+      /** Optional explicit 3-4 word picture strip sequence for OD1 60/45/30 s talks (Phase 2 item 2.3). */
+      pictureStrip?: string[];
     }
   | {
       // A writing routine (see WritingRoutine). `text` is an original short text: a

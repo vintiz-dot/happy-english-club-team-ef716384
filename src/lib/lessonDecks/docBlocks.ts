@@ -8,6 +8,7 @@
 import type { Assessment, CreativeTask, Deck, Slide, Unit, Worksheet } from "./types";
 import type { Audience } from "./audience";
 import { ROTATE_SAY, repeatWhere } from "./lab";
+import { isOd1TimedTalk, talkPictureStrip } from "./pictures";
 import { GUIDE_INTRO, HOMEWORK_GUIDE } from "@/content/lessonDecks/hec-ielts/homeworkGuide";
 
 export type DocItem = {
@@ -71,7 +72,7 @@ function taskList(t: CreativeTask): DocBlock["lists"] {
 }
 
 /** One slide as a block. `teacher` is false for the student copy (whose data is already stripped). */
-export function slideBlock(s: Slide, teacher: boolean): DocBlock | null {
+export function slideBlock(s: Slide, teacher: boolean, unit?: Unit): DocBlock | null {
   const chips = (minutes?: number, mode?: string) => nonEmpty([minutes ? `${minutes} min` : null, mode ? MODE[mode] ?? mode : null]);
   switch (s.kind) {
     case "title":
@@ -123,10 +124,19 @@ export function slideBlock(s: Slide, teacher: boolean): DocBlock | null {
         lists: nonEmpty([list("steps", s.steps, "Before you record"), list("checks", (s.rubric ?? []).map((r) => `${r.label}: ${r.description}`), "You are scored on")]),
         tiers: s.tiers.map((t) => ({ level: t.level, task: `${t.who}. ${t.tips.join(" ")}`.trim(), ...(t.frames.length ? { frames: t.frames } : {}) })),
       });
-    case "fluency":
+    case "fluency": {
+      const uWords = unit
+        ? [...new Set(unit.decks.flatMap((d) => d.slides.flatMap((sl) => (sl.kind === "vocab" ? sl.words.map((w) => w.word) : []))))]
+        : [];
+      const strip = isOd1TimedTalk(s, unit) ? talkPictureStrip(s, uWords, unit) : [];
       return clean({
         heading: s.title, eyebrow: `Fluency · ${s.routine}`, chips: chips(s.minutes, s.mode),
-        paragraphs: nonEmpty([s.goal, s.repeatOf ? `Same talk as ${repeatWhere(s.repeatOf)} ("${s.repeatOf.title}"), about a week later.` : null, s.model ? `${s.model.title}: ${s.model.text}` : null]),
+        paragraphs: nonEmpty([
+          s.goal,
+          strip.length ? `Picture strip: ${strip.map((p) => `${p.step}. ${p.word}`).join(" → ")}` : null,
+          s.repeatOf ? `Same talk as ${repeatWhere(s.repeatOf)} ("${s.repeatOf.title}"), about a week later.` : null,
+          s.model ? `${s.model.title}: ${s.model.text}` : null,
+        ]),
         lists: nonEmpty([
           list("steps", s.steps),
           list("bullets", s.rounds.map((r, n) => `Round ${n + 1} (${mmss(r.seconds)}${["4-3-2", "retell", "task repeat"].includes(s.routine) ? " each" : ""}): ${r.say}${s.rotate && n < s.rounds.length - 1 ? ` Then: ${ROTATE_SAY[s.rotate]}` : ""}`), "Rounds"),
@@ -136,6 +146,7 @@ export function slideBlock(s: Slide, teacher: boolean): DocBlock | null {
         ]),
         tiers: s.tiers, teacher: teacher ? nonEmpty([note("How to correct", [s.feedback]), note("Teacher note", [s.teacherNote])]) : undefined,
       });
+    }
     case "writing":
       return clean({
         heading: s.title, eyebrow: `Writing · ${s.routine}${s.genre ? ` · ${s.genre}` : ""}`, chips: chips(s.minutes, s.mode),
@@ -222,7 +233,7 @@ export function deckMaterial(d: Deck, audience: Audience, courseLabel?: string, 
     nameLine: !teacher,
     blocks: [
       ...d.slides.map((s, i) => {
-        const b = slideBlock(s, teacher);
+        const b = slideBlock(s, teacher, unit);
         return b && d.lab?.slides.includes(i) ? { ...b, chips: ["Grammar Lab", ...(b.chips ?? [])] } : b;
       }).filter((b): b is DocBlock => !!b),
       ...(d.curriculum === "hec-ielts-sl" && d.slides.some((s) => s.kind === "homework") ? guideBlocks() : []),

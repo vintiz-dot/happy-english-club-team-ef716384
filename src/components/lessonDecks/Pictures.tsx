@@ -6,8 +6,8 @@
 // 9 Dec 2026: "find real images"); see pictures.ts. Their credits are on
 // /deck-photos/credits.html, linked under the photos. The diagrams are drawn here.
 import { useState } from "react";
-import { Eye, EyeOff, Volume2 } from "lucide-react";
-import { PHOTO_CREDITS, pictureFor, recallKey } from "@/lib/lessonDecks/pictures";
+import { ArrowRight, Eye, EyeOff, Volume2 } from "lucide-react";
+import { PHOTO_CREDITS, pictureFor, recallKey, type TalkStripItem } from "@/lib/lessonDecks/pictures";
 import { ROTATE_SAY } from "@/lib/lessonDecks/lab";
 import type { Audience } from "@/lib/lessonDecks/audience";
 
@@ -49,6 +49,50 @@ export function WordStrip({ items }: { items: { word: string; src: string }[] })
           <figcaption className="text-center text-base font-medium leading-tight text-hec-ink">{p.word}</figcaption>
         </figure>
       ))}
+      <PhotoCredit />
+    </div>
+  );
+}
+
+/**
+ * OD1 60/45/30 s numbered 3–4 picture story strip (Phase 2 item 2.3):
+ * guides young learners step-by-step (1 -> 2 -> 3 -> 4) across their timed retell.
+ */
+export function TalkPictureStrip({ items, speak }: { items: TalkStripItem[]; speak?: (t: string) => void }) {
+  if (!items.length) return null;
+  return (
+    <div className="space-y-2 rounded-2xl border-2 border-amber-200 bg-amber-50/70 p-4 dark:border-amber-800 dark:bg-amber-950/30" aria-label="Talk picture strip">
+      <p className="text-xs font-semibold uppercase tracking-widest text-amber-800 dark:text-amber-200">
+        Talk strip · Point and talk ({items.map((x) => x.step).join(" → ")})
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        {items.map((p, idx) => (
+          <div key={p.word} className="flex items-center gap-2">
+            <figure className="relative flex w-32 flex-col items-center gap-1.5 rounded-2xl bg-white p-2.5 shadow-sm ring-1 ring-amber-200 dark:bg-hec-surface dark:ring-amber-800">
+              <span className="absolute -left-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full bg-amber-500 text-sm font-bold text-white shadow">
+                {p.step}
+              </span>
+              <Photo src={p.src} size={108} />
+              <figcaption className="flex items-center gap-1 text-center text-base font-semibold leading-tight text-hec-ink">
+                <span>{p.word}</span>
+                {speak && (
+                  <button
+                    type="button"
+                    onClick={() => speak(p.word)}
+                    aria-label={`Hear ${p.word}`}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/50 print:hidden"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </figcaption>
+            </figure>
+            {idx < items.length - 1 && (
+              <ArrowRight aria-hidden className="h-5 w-5 shrink-0 text-amber-500" />
+            )}
+          </div>
+        ))}
+      </div>
       <PhotoCredit />
     </div>
   );

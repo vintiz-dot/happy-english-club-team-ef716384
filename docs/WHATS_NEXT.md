@@ -20,5 +20,5 @@ Tracked status from the 12 Dec 2026 app-feel and data audit (`@v`).
 | 5 | Parent screens put English first and opened on gap | Done | Choice 2 merged (PR #181): Vietnamese-first across parent screens + good news first |
 | 6 | Two Games entries (`Speaking games` & `Games`) in teacher/admin menu | Done | Choice 3 (PR #185): unified `Games` entry with `Class arcade` + `Speaking games` tabs |
 | 7 | NOW card pointed to Homework to grade during class | Done | PR #168 opens `Games` while a lesson runs |
-| 8 | Admin menu length (40+ entries) | Deferred | Owner is sole admin; keep low-priority |
-| 9 | Vague count copy (`"7 things are open."`) | Deferred | Small copy pass after family rollout |
+| 8 | Admin menu length (40+ entries) | Done | Consolidated from 36 flat sidebar rows to 17 grouped sections with `SectionTabs` |
+| 9 | Vague count copy (`"7 things are open."`) | Done | Replaced vague `"things"` copy with concrete homework and home-game counts |
