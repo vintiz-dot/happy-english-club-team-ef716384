@@ -28,3 +28,11 @@ words/english-3-10.txt
   The ENABLE word list (Enhanced North American Benchmark Lexicon, by Alan Beale and M. Cooper), the words of 3 to 10
   letters, one a line. Public domain. Source: github.com/dolph/dictionary (enable1.txt). Spell Vault uses it to
   check that a try is a real English word; lib/arcade/words.ts adds a few British spellings it lacks.
+
+Next-Gen 3D Conceptual Worlds (src/components/arcade/concept/NeonWorld3D.ts):
+  Built with Three.js (MIT) EffectComposer, UnrealBloomPass, ACES Filmic tone mapping, and RoomEnvironment PBR IBL.
+  Procedural GLSL shaders adapted from open-source MIT GitHub shader architectures:
+  - Atmospheric Rayleigh/Mie sunset sky & domain-warped volumetric clouds inspired by github.com/nimeshm05/sunset-shader (MIT).
+  - Spectral multi-wave Gerstner ocean surface & Fresnel sky reflections inspired by github.com/achrefelouafi/WaterThreeJS (MIT).
+  - Neon skyline emissive grids, wet-surface gloss & volumetric light shafts inspired by github.com/klmtseng/cyberpunk-room (MIT)
+    and github.com/craftedbygc/stylized-webgl-components (MIT).
