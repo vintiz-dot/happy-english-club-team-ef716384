@@ -68,6 +68,7 @@ export function CatTestRunner({
   onTest,
   onFailed,
   onSent,
+  onWritingWords,
 }: {
   test: CatChildTest;
   viBeneath: boolean;
@@ -76,6 +77,7 @@ export function CatTestRunner({
   onTest: (test: any) => void;
   onFailed: (k: StudentDefendKey) => (e: unknown) => void;
   onSent: () => void;
+  onWritingWords?: (words: number) => void;
 }) {
   const motionLevel = useMotionLevel();
   const speech = useSpeech();
@@ -110,6 +112,12 @@ export function CatTestRunner({
     if (!Object.keys(writing).length) return;
     try { localStorage.setItem(draftKey, JSON.stringify(writing)); } catch { /* storage off */ }
   }, [draftKey, writing]);
+
+  useEffect(() => {
+    if (!onWritingWords || test.phase !== "writing") return;
+    const total = test.writing_tasks.reduce((sum, w) => sum + countWords(String(writing[w.id] ?? "")), 0);
+    onWritingWords(total);
+  }, [writing, test.phase, test.writing_tasks, onWritingWords]);
 
   const en = (k: StudentDefendKey, vars?: Record<string, string | number>) => fill(studentDefendCopy[k].en, vars);
   const vi = (k: StudentDefendKey, vars?: Record<string, string | number>) =>
@@ -235,7 +243,7 @@ export function CatTestRunner({
         initial={motionLevel === "off" ? false : { opacity: 0, ...(motionLevel === "full" ? { y: 8 } : {}) }}
         animate={{ opacity: 1, y: 0 }}
         transition={motionLevel === "off" ? { duration: 0 } : { duration: dur.reveal, ease }}
-        className="space-y-3 rounded-hec-md border border-hec-line p-3 sm:p-4"
+        className="select-none space-y-3 rounded-hec-md border border-hec-line p-3 sm:p-4"
       >
         <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">{item.skill}</p>
         {isListening && (

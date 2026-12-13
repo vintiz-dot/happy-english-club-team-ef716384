@@ -95,10 +95,10 @@ import {
   clearItemAudio, ensureItemAudio, scriptAudioHash, signDefenseAudioUrls, ttsEnvFromDeno,
 } from "../_lib/defense-audio.ts";
 
-// 240, not 60: the adaptive test sends one call per question (up to 33 with
-// the unscored ones) and the page reads the state between them. The OpenAI
-// actions keep their own, tighter limit (SPEND).
-const GATE: SpendGate = { name: "cefr-defense", roles: SIGNED_IN_ROLES, limit: 240, windowMs: 10 * 60_000 };
+// 400: the adaptive test sends one call per question (up to 33 with the
+// unscored ones), live proctoring heartbeats (~3/min) and integrity alerts.
+// The OpenAI actions keep their own, tighter limit (SPEND).
+const GATE: SpendGate = { name: "cefr-defense", roles: SIGNED_IN_ROLES, limit: 400, windowMs: 10 * 60_000 };
 /** The actions that call OpenAI / TTS, per account. */
 const SPEND = { limit: 20, windowMs: 10 * 60_000 };
 const SPENDING_ACTIONS = new Set([
@@ -962,12 +962,41 @@ Deno.serve(async (req) => {
         ? { open: claim.defense_open === true, note: claim.defense_note ?? null, opened_at: claim.defense_opened_at ?? null }
         : { open: false, note: null, opened_at: null };
       if (staffOk) {
+        let proctorByTest: Record<string, any[]> = {};
+        const tIds = (tests || []).map((t: any) => t.id);
+        if (tIds.length) {
+          try {
+            const { data: evRows, error: evErr } = await sb
+              .from("cefr_defense_proctor_events")
+              .select("*")
+              .in("test_id", tIds)
+              .order("created_at", { ascending: false })
+              .limit(100);
+            if (!evErr && evRows) {
+              for (const row of evRows as any[]) {
+                (proctorByTest[row.test_id] ??= []).push(row);
+              }
+            }
+          } catch { /* proctor table waits on migration 20261213120000 */ }
+        }
         return respond({
           success: true,
           claim: claim
             ? { claimed_level: claim.claimed_level, status: claim.status, evidence: claim.evidence, evidence_checked_at: claim.evidence_checked_at }
             : null,
-          tests: (tests || []).map(sanitizeTest),
+          tests: (tests || []).map((t: any) => ({
+            ...sanitizeTest(t),
+            live_stage_label: t.live_stage_label ?? null,
+            live_phase: t.live_phase ?? null,
+            live_question_num: t.live_question_num ?? null,
+            live_skill: t.live_skill ?? null,
+            live_focused: t.live_focused ?? true,
+            live_last_seen_at: t.live_last_seen_at ?? null,
+            proctor_flag_count: Number(t.proctor_flag_count ?? 0),
+            proctor_paste_count: Number(t.proctor_paste_count ?? 0),
+            proctor_away_count: Number(t.proctor_away_count ?? 0),
+            proctor_events: proctorByTest[t.id] ?? [],
+          })),
           defense,
           portfolio: ev.portfolio,
           standardized: ev.standardized,
@@ -1772,6 +1801,232 @@ Deno.serve(async (req) => {
       return staffView
         ? respond({ success: true, test: sanitizeTest(graded), stage_score: score })
         : respond({ success: true, test: childTest(graded), message: CHILD_SUBMITTED });
+    }
+
+    // ── proctor_event (student active-test telemetry & integrity events) ──
+    if (action === "proctor_event") {
+      const testId = String(body.test_id || "");
+      const eventType = String(body.event_type || "heartbeat");
+      const allowedTypes = new Set([
+        "tab_switch", "window_blur", "paste_attempt", "copy_attempt",
+        "context_menu", "devtools_shortcut", "fullscreen_exit", "session_start", "heartbeat",
+      ]);
+      if (!testId || !allowedTypes.has(eventType)) {
+        return respond({ success: false, error: "Invalid proctor event" }, 400);
+      }
+      const { data: test } = await sb
+        .from("cefr_defense_tests").select("*").eq("id", testId).maybeSingle();
+      if (!test) return respond({ success: false, error: "Test not found" }, 404);
+      const staffView = await staffHolds(test.student_id);
+      if (!staffView && ownStudent?.id !== test.student_id) {
+        return respond({ success: false, error: "Not your test" }, 403);
+      }
+      if (test.status === "graded") {
+        return respond({ success: true, ignored: "graded" });
+      }
+
+      const now = new Date().toISOString();
+      const stageLabel = typeof body.stage_label === "string" ? body.stage_label.slice(0, 120) : null;
+      const phase = typeof body.phase === "string" ? body.phase.slice(0, 40) : null;
+      const questionNum = Number.isFinite(Number(body.question_num)) ? Math.max(0, Math.round(Number(body.question_num))) : null;
+      const skill = typeof body.skill === "string" ? body.skill.slice(0, 40) : null;
+      const focused = typeof body.focused === "boolean"
+        ? body.focused
+        : !(eventType === "tab_switch" || eventType === "window_blur");
+      const rawDetails = body.details && typeof body.details === "object" && !Array.isArray(body.details)
+        ? body.details as Record<string, unknown>
+        : {};
+      const severity =
+        eventType === "paste_attempt" || eventType === "tab_switch" || eventType === "devtools_shortcut"
+          ? "high"
+          : eventType === "window_blur" || eventType === "copy_attempt" || eventType === "fullscreen_exit"
+            ? "warning"
+            : "info";
+
+      const isFlag = ["paste_attempt", "tab_switch", "window_blur", "copy_attempt", "devtools_shortcut", "fullscreen_exit"].includes(eventType);
+      const isPaste = eventType === "paste_attempt";
+      const isAway = eventType === "tab_switch" || eventType === "window_blur";
+
+      try {
+        if (eventType !== "heartbeat") {
+          await sb.from("cefr_defense_proctor_events").insert({
+            test_id: test.id,
+            student_id: test.student_id,
+            class_id: test.class_id ?? null,
+            event_type: eventType,
+            severity,
+            stage_label: stageLabel,
+            details: rawDetails,
+            created_at: now,
+          });
+        }
+        const patch: Record<string, unknown> = {
+          live_focused: focused,
+          live_last_seen_at: now,
+          updated_at: now,
+        };
+        if (stageLabel !== null) patch.live_stage_label = stageLabel;
+        if (phase !== null) patch.live_phase = phase;
+        if (questionNum !== null) patch.live_question_num = questionNum;
+        if (skill !== null) patch.live_skill = skill;
+        if (isFlag) patch.proctor_flag_count = Number(test.proctor_flag_count ?? 0) + 1;
+        if (isPaste) patch.proctor_paste_count = Number(test.proctor_paste_count ?? 0) + 1;
+        if (isAway) patch.proctor_away_count = Number(test.proctor_away_count ?? 0) + 1;
+        await sb.from("cefr_defense_tests").update(patch).eq("id", test.id);
+      } catch {
+        // Migration 20261213120000 may not be applied yet; never interrupt a child's test.
+      }
+
+      return respond({ success: true, recorded: eventType !== "heartbeat" });
+    }
+
+    // ── ack_proctor_events (staff marks a student's alerts as reviewed) ──
+    if (action === "ack_proctor_events") {
+      if (!isStaff) return respond({ success: false, error: "Teachers/admins only" }, 403);
+      const testId = String(body.test_id || "");
+      if (!testId) return respond({ success: false, error: "test_id required" }, 400);
+      const { data: test } = await sb
+        .from("cefr_defense_tests").select("id, student_id").eq("id", testId).maybeSingle();
+      if (!test) return respond({ success: false, error: "Test not found" }, 404);
+      if (!(await staffHolds(test.student_id))) return notYours();
+
+      const now = new Date().toISOString();
+      const { error } = await sb
+        .from("cefr_defense_proctor_events")
+        .update({ acknowledged_by: user.id, acknowledged_at: now })
+        .eq("test_id", testId)
+        .is("acknowledged_at", null);
+      if (error) return respond({ success: false, error: `Could not acknowledge alerts (${error.message})` }, 409);
+      return respond({ success: true });
+    }
+
+    // ── live_monitor (staff-only real-time classroom stage & proctor view) ─
+    if (action === "live_monitor") {
+      if (!isStaff) return respond({ success: false, error: "Teachers/admins only" }, 403);
+      const classFilter = typeof body.class_id === "string" && body.class_id && body.class_id !== "all"
+        ? body.class_id
+        : null;
+      if (classFilter && !(await callerHoldsClass(sb, caller, classFilter))) {
+        return notYours();
+      }
+
+      const recentCutoff = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+      let q = sb
+        .from("cefr_defense_tests")
+        .select("*")
+        .or(`status.neq.graded,updated_at.gte.${recentCutoff}`)
+        .order("updated_at", { ascending: false })
+        .limit(120);
+      if (classFilter) q = q.eq("class_id", classFilter);
+
+      const { data: rawTests, error: tErr } = await q;
+      if (tErr) throw tErr;
+      const allTests = (rawTests || []) as any[];
+
+      // Scope strictly to the caller's own classes when caller is not an admin
+      const isAdmin = roles.has("admin");
+      const allowedTests: any[] = [];
+      for (const t of allTests) {
+        if (isAdmin || (await staffHolds(t.student_id))) {
+          allowedTests.push(t);
+        }
+      }
+
+      if (!allowedTests.length) {
+        return respond({ success: true, sessions: [], server_time: new Date().toISOString() });
+      }
+
+      const studentIds = [...new Set(allowedTests.map((t) => t.student_id))];
+      const classIds = [...new Set(allowedTests.map((t) => t.class_id).filter(Boolean))];
+      const testIds = allowedTests.map((t) => t.id);
+
+      const [{ data: students }, { data: classesData }] = await Promise.all([
+        sb.from("students").select("id, full_name").in("id", studentIds),
+        classIds.length
+          ? sb.from("classes").select("id, name").in("id", classIds)
+          : Promise.resolve({ data: [] as any[] }),
+      ]);
+
+      let events: any[] = [];
+      try {
+        const { data: evRows, error: evErr } = await sb
+          .from("cefr_defense_proctor_events")
+          .select("*")
+          .in("test_id", testIds)
+          .order("created_at", { ascending: false })
+          .limit(500);
+        if (!evErr && evRows) events = evRows;
+      } catch { /* migration pending */ }
+
+      const nameById = new Map((students || []).map((s: any) => [s.id, s.full_name ?? "Student"]));
+      const classById = new Map((classesData || []).map((c: any) => [c.id, c.name ?? "Class"]));
+      const eventsByTest = new Map<string, any[]>();
+      for (const ev of events) {
+        const list = eventsByTest.get(ev.test_id) ?? [];
+        if (list.length < 25) list.push(ev);
+        eventsByTest.set(ev.test_id, list);
+      }
+
+      const sessions = allowedTests.map((t) => {
+        const engine: "cat" | "staged" = t.engine === "cat" ? "cat" : "staged";
+        const evList = eventsByTest.get(t.id) ?? [];
+        const unack = evList.filter((e) => !e.acknowledged_at && e.event_type !== "session_start" && e.event_type !== "context_menu").length;
+
+        // Derive accurate stage even before the student's first heartbeat arrives
+        let stageLabel = t.live_stage_label as string | null;
+        let phase = t.live_phase as string | null;
+        let qNum = typeof t.live_question_num === "number" ? t.live_question_num : 0;
+        let totalHint: number | null = null;
+
+        if (t.status === "graded") {
+          stageLabel = "Submitted for teacher review";
+          phase = "submitted";
+        } else if (engine === "cat") {
+          const cs = t.cat_state as any;
+          const answered = Array.isArray(cs?.asked) ? cs.asked.length : 0;
+          if (!phase) phase = cs?.phase || "mcq";
+          if (!stageLabel) {
+            stageLabel = phase === "writing" ? "Writing tasks" : `Adaptive Q${answered + 1}`;
+          }
+          if (!qNum) qNum = phase === "writing" ? answered : answered + 1;
+          totalHint = 25;
+        } else {
+          const st = Math.max(1, Number(t.current_stage) || 1);
+          const stages = Array.isArray(t.stages) ? t.stages : [];
+          const curStage = stages[st - 1];
+          const itemCount = (curStage?.items?.length ?? 0) + (curStage?.writing_tasks?.length ?? 0);
+          totalHint = itemCount || 8;
+          if (!phase) phase = `stage_${st}`;
+          if (!stageLabel) stageLabel = `Stage ${st} of 3`;
+        }
+
+        return {
+          test_id: t.id,
+          student_id: t.student_id,
+          student_name: nameById.get(t.student_id) ?? "Student",
+          class_id: t.class_id ?? null,
+          class_name: t.class_id ? (classById.get(t.class_id) ?? "Class") : "No class",
+          target_level: t.target_level,
+          engine,
+          status: t.status,
+          live_stage_label: stageLabel ?? "Starting test",
+          live_phase: phase ?? "mcq",
+          live_question_num: qNum,
+          live_total_hint: totalHint,
+          live_skill: t.live_skill ?? null,
+          live_focused: t.status === "graded" ? true : (t.live_focused ?? true),
+          live_last_seen_at: t.live_last_seen_at ?? t.updated_at,
+          started_at: t.created_at,
+          updated_at: t.updated_at,
+          proctor_flag_count: Number(t.proctor_flag_count ?? 0),
+          proctor_paste_count: Number(t.proctor_paste_count ?? 0),
+          proctor_away_count: Number(t.proctor_away_count ?? 0),
+          unacknowledged_count: unack,
+          events: evList,
+        };
+      });
+
+      return respond({ success: true, sessions, server_time: new Date().toISOString() });
     }
 
     return respond({ success: false, error: `Unknown action: ${action}` }, 400);

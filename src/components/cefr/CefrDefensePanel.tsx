@@ -23,8 +23,14 @@ import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import {
-  Loader2, Scale, FileQuestion, Sparkles, DoorOpen,
+  Loader2, Scale, FileQuestion, Sparkles, DoorOpen, ShieldAlert, ShieldCheck,
 } from "lucide-react";
+import {
+  PROCTOR_EVENT_META,
+  formatEventDetails,
+  integrityLevelOf,
+  type ProctorEventRecord,
+} from "@/lib/levelDefense/proctoring";
 import { DefensePortfolio } from "@/components/cefr/DefensePortfolio";
 import { StandardizedTestsCard } from "@/components/cefr/StandardizedTestsCard";
 import { CatResultCard } from "@/components/cefr/CatResultCard";
@@ -375,12 +381,65 @@ export function CefrDefensePanel({ studentId, classId }: { studentId: string; cl
                 <FileQuestion className="h-3 w-3" />
                 {(() => {
                   const t = tests.find((x) => x.status !== "graded");
+                  if (t?.live_stage_label) {
+                    return `Active test: ${t.live_stage_label}${t.live_focused === false ? " (window currently away)" : ""}.`;
+                  }
                   return t?.engine === "cat"
                     ? `The adaptive test is under way: ${t.answered} answered${t.phase === "writing" ? ", now on the writing" : ""}.`
                     : 'A defense test is waiting for the student in their portal ("Defend my level").';
                 })()}
               </p>
             )}
+
+            {/* Staff-only Proctoring & Integrity Record for the latest test */}
+            {tests[0] && (() => {
+              const t = tests[0];
+              const events: ProctorEventRecord[] = Array.isArray(t.proctor_events) ? t.proctor_events : [];
+              const flags = events.filter((e) => PROCTOR_EVENT_META[e.event_type]?.countsAsFlag);
+              const away = Number(t.proctor_away_count ?? 0);
+              const pastes = Number(t.proctor_paste_count ?? 0);
+              const totalFlags = Number(t.proctor_flag_count ?? flags.length);
+              if (!events.length && totalFlags === 0 && !t.live_last_seen_at) return null;
+              const integrity = integrityLevelOf({
+                proctor_paste_count: pastes,
+                proctor_away_count: away,
+                proctor_flag_count: totalFlags,
+                live_focused: t.live_focused,
+                status: t.status,
+              });
+              return (
+                <div className="rounded-hec-md border border-hec-line p-3 space-y-2 text-hec-small">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className={k.label}>Proctoring & integrity log · staff only</p>
+                    {integrity.level === "clear" ? (
+                      <StatusBadge tone="success" icon={ShieldCheck}>Integrity: Clear</StatusBadge>
+                    ) : integrity.level === "watch" ? (
+                      <StatusBadge tone="brass" icon={ShieldAlert}>Watch ({totalFlags})</StatusBadge>
+                    ) : (
+                      <StatusBadge tone="danger" icon={ShieldAlert}>Needs check ({totalFlags})</StatusBadge>
+                    )}
+                  </div>
+                  <p className="text-hec-caption text-hec-ink-soft tabular-nums">
+                    Window left / minimized: <b className="text-hec-ink">{away}</b> · Paste attempts blocked: <b className="text-hec-ink">{pastes}</b>
+                  </p>
+                  {flags.length > 0 && (
+                    <ul className="divide-y divide-hec-line rounded-hec-sm border border-hec-line bg-hec-sunken/70 px-2.5 py-1 text-hec-caption">
+                      {flags.slice(0, 8).map((ev) => (
+                        <li key={ev.id} className="flex flex-wrap items-center justify-between gap-2 py-1">
+                          <span className="text-hec-ink">
+                            <b>{PROCTOR_EVENT_META[ev.event_type]?.shortLabel ?? ev.event_type}</b>
+                            {formatEventDetails(ev) ? ` · ${formatEventDetails(ev)}` : ""}
+                          </span>
+                          <span className="tabular-nums text-hec-ink-soft">
+                            {new Date(ev.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })()}
           </>
         )}
       </CardContent>
