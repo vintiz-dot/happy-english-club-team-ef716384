@@ -10,6 +10,7 @@
 import { useState } from "react";
 import { BUTTON_QUIET } from "@/components/student/nova/ivory";
 import { classRate, SPACING, type ChildRecord, type PlayRecord } from "@/lib/arcade/record";
+import { historyPacing } from "@/lib/arcade/phase2";
 import type { Question } from "@/lib/arcade/types";
 
 export interface ProgressProps {
@@ -25,6 +26,7 @@ const pct = (n: number) => `${Math.round(n * 100)}%`;
 export function ProgressPanel(p: ProgressProps) {
   const [open, setOpen] = useState<string | null>(null);
   const rate = classRate(p.history);
+  const pace = historyPacing(p.history);
   const anyone = p.records.some((r) => r.turns > 0 || r.missions.games > 0);
   return (
     <section className="space-y-3" aria-labelledby="arcade-progress-title">
@@ -36,6 +38,11 @@ export function ProgressPanel(p: ProgressProps) {
         <p className="text-hec-small text-hec-ink" data-arcade-rate>
           The class got {pct(rate.rate)} of its last {rate.n} questions right first time. The aim is {pct(SPACING.low)} to {pct(SPACING.high)}: hard enough to think, easy enough to succeed.
           {rate.advice === "easier" ? " Try “Easier” next game, or a set with more tap and picture questions." : rate.advice === "harder" ? " Try “Harder” next game, or a set with more say, fix and build questions." : " The level is about right."}
+        </p>
+      )}
+      {pace && (
+        <p className="text-hec-small text-hec-ink-soft" data-arcade-pace>
+          {pace.line}
         </p>
       )}
       {!anyone ? (

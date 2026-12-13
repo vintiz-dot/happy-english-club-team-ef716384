@@ -7,7 +7,7 @@ import { EmptyState, ErrorState, Page, PageHeader, SkeletonRows } from "@/compon
 import { UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia/UnderlineTabs";
 import { FOCUS } from "@/components/aurelia/shared";
 import { TeacherSpeakContent } from "./TeacherSpeakGames";
-import { GateLog, type GateReport } from "@/components/arcade/GateLog";
+import { GateLog, ArcadeSessionCtx, type GateReport } from "@/components/arcade/GateLog";
 import { MODES, type Mode, type ModeProps, type ModeSummary } from "@/components/arcade/modes";
 import { WeatherBackdrop, WeatherPill } from "@/components/fx/WeatherAtmosphere";
 import { HomeGames } from "@/components/arcade/teacher/HomeGames";
@@ -23,6 +23,15 @@ import { parseCustomConfig } from "@/lib/arcade/customTemplate";
 import { planFor, withChoices, type Shift } from "@/lib/arcade/levels";
 import { LOOKS, chooseLook } from "@/lib/arcade/looks";
 import { childRecords, mixIn, reviewPicks, type ItemResult, type Origins, type ReviewPick } from "@/lib/arcade/record";
+import { CREW_LOOKS } from "@/lib/arcade/crews";
+import {
+  SIMULTANEOUS_LIST,
+  beatLastWeekGoal,
+  isCooperativeFinalRound,
+  pacingSummary,
+  type ClassGoal,
+  type SimultaneousMode,
+} from "@/lib/arcade/phase2";
 import { READY_BOOKS, curriculumToBookKey, earlierReadyQuestions, listReadySets } from "@/lib/arcade/ready";
 import { SAMPLE_SETS, sampleFor } from "@/lib/arcade/sample";
 import type { GameAnswers, Question, QuestionSet } from "@/lib/arcade/types";
@@ -48,6 +57,9 @@ interface Running {
   mode: Mode; set: QuestionSet; ear: Ear | null; props: Pick<ModeProps, "plan" | "crews" | "gates" | "answers" | "look">;
   /** the set's questions with the earlier ones mixed in (record.ts), and where each came from */
   questions: Question[]; origins: Origins;
+  simultaneous: SimultaneousMode;
+  crewNames: string[];
+  goal: ClassGoal | null;
 }
 
 function Choice<T extends string | number>(p: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
@@ -139,6 +151,14 @@ export default function TeacherGames() {
   const [answers, setAnswers] = useState<GameAnswers>("question");
   const [clock, setClock] = useState<ClockChoice>("auto");
   const [mic, setMic] = useState<boolean | null>(null);
+  const [simultaneous, setSimultaneous] = useState<SimultaneousMode>("off");
+  const [classGoalOn, setClassGoalOn] = useState(true);
+  const [liveProgress, setLiveProgress] = useState<{ asked: number; right: number; secSum: number; secCount: number }>({
+    asked: 0,
+    right: 0,
+    secSum: 0,
+    secCount: 0,
+  });
   // the look of the city: one the teacher picks, or a different one from the last game
   const [look, setLook] = useState<string>(() => { try { return localStorage.getItem("hush-look") ?? "surprise"; } catch { return "surprise"; } });
   const pickLook = (v: string) => { setLook(v); try { localStorage.setItem("hush-look", v); } catch { /* a private window: the choice lasts for this visit */ } };
@@ -210,15 +230,22 @@ export default function TeacherGames() {
       : basePlan;
     const effectiveCrews = setup?.crewCount ?? crews;
     const effectiveGates = setup?.rounds ?? gates;
+    const clampedCrews = Math.max(1, Math.min(effectiveCrews, Math.max(1, players.length)));
+    const crewNames = Array.from({ length: clampedCrews }, (_, i) => setup?.crewNames?.[i] || CREW_LOOKS[i % CREW_LOOKS.length].name);
+    const goal = classGoalOn ? beatLastWeekGoal(history.data ?? [], effectiveGates) : null;
+    setLiveProgress({ asked: 0, right: 0, secSum: 0, secCount: 0 });
     setRunning({
       mode,
       set,
       ear,
       questions: mixed.questions,
       origins: mixed.origins,
+      simultaneous: mode.noMic ? "off" : simultaneous,
+      crewNames,
+      goal,
       props: {
         plan: tunedPlan,
-        crews: Math.max(1, Math.min(effectiveCrews, Math.max(1, players.length))),
+        crews: clampedCrews,
         gates: effectiveGates,
         answers,
         look: city,
@@ -256,17 +283,65 @@ export default function TeacherGames() {
   const onGate: GateReport = useCallback((r, who) => {
     const from = running?.origins.get(r.q.id);
     const kid = idOfName.get(who.name) ?? undefined;
-    answered.current.push({ s: from?.s ?? null, q: from?.q ?? r.q.id, ok: r.ok, t: r.tryNo, ...(r.together ? { g: 1 as const } : {}), ...(r.skipped ? { x: 1 as const } : {}), ...(kid ? { k: kid } : {}) });
+    answered.current.push({
+      s: from?.s ?? null,
+      q: from?.q ?? r.q.id,
+      ok: r.ok,
+      t: r.tryNo,
+      ...(r.together ? { g: 1 as const } : {}),
+      ...(r.skipped ? { x: 1 as const } : {}),
+      ...(kid ? { k: kid } : {}),
+      ...(typeof r.elapsedSec === "number" ? { sec: r.elapsedSec } : {}),
+      ...(r.simultaneous ? { sim: 1 as const } : {}),
+    });
+    if (!r.skipped) {
+      setLiveProgress((cur) => ({
+        asked: cur.asked + 1,
+        right: cur.right + (r.ok ? 1 : 0),
+        secSum: cur.secSum + (typeof r.elapsedSec === "number" ? r.elapsedSec : 0),
+        secCount: cur.secCount + (typeof r.elapsedSec === "number" ? 1 : 0),
+      }));
+    }
   }, [running, idOfName]);
 
   if (running) {
     const Screen = screenOf(running.mode);
+    const coopNow = !!running.goal && isCooperativeFinalRound(liveProgress.asked, running.props.gates);
+    const goalBeaten = !!running.goal && liveProgress.right >= running.goal.targetRight;
+    const livePace = liveProgress.secCount >= 2 ? pacingSummary(answered.current) : null;
     return (
       <GateLog.Provider value={onGate}>
-        <Suspense fallback={<div className="fixed inset-0 grid place-items-center bg-[#0b0a1e] text-white" role="status">Loading the game</div>}>
-          <Screen title={running.set.title} classId={classId ?? undefined} players={players} questions={running.questions} earlier={earlierReadyQuestions(running.set.id)} custom={running.set.custom} ear={running.ear} onSave={keep} onClose={close} {...running.props} />
-          <WeatherBackdrop surface="dark" fixed placement="bottom" className="z-30" />
-        </Suspense>
+        <ArcadeSessionCtx.Provider
+          value={{
+            simultaneous: running.simultaneous,
+            crewNames: running.crewNames,
+            cooperativeNow: coopNow,
+            goal: running.goal,
+          }}
+        >
+          <Suspense fallback={<div className="fixed inset-0 grid place-items-center bg-[#0b0a1e] text-white" role="status">Loading the game</div>}>
+            <Screen title={running.set.title} classId={classId ?? undefined} players={players} questions={running.questions} earlier={earlierReadyQuestions(running.set.id)} custom={running.set.custom} ear={running.ear} onSave={keep} onClose={close} {...running.props} />
+            {(running.goal || livePace) && (
+              <div className="hb-goal-hud" data-beaten={goalBeaten ? "true" : "false"} data-coop={coopNow ? "true" : "false"} role="status">
+                {running.goal && (
+                  <span>
+                    {goalBeaten
+                      ? `CLASS GOAL BEATEN · ${liveProgress.right}/${running.goal.targetRight}`
+                      : coopNow
+                        ? `FINAL CO-OP ROUND · ${liveProgress.right}/${running.goal.targetRight} together`
+                        : `${running.goal.headline} · ${liveProgress.right}/${running.goal.targetRight}`}
+                  </span>
+                )}
+                {livePace && (
+                  <span className="hb-goal-hud-pace">
+                    {Math.round(livePace.avgSec)}s/Q · ~{livePace.estimatedIn15Min} in 15m
+                  </span>
+                )}
+              </div>
+            )}
+            <WeatherBackdrop surface="dark" fixed placement="bottom" className="z-30" />
+          </Suspense>
+        </ArcadeSessionCtx.Provider>
       </GateLog.Provider>
     );
   }
@@ -351,6 +426,20 @@ export default function TeacherGames() {
                   <Choice<string> label="City" value={look} onChange={pickLook} options={[{ value: "surprise", label: "A different one each game" }, ...LOOKS.map((l) => ({ value: l.id, label: l.name }))]} />
                 )}
                 <Choice<"on" | "off"> label="Earlier questions" value={spaced ? "on" : "off"} onChange={(v) => setSpaced(v === "on")} options={[{ value: "on", label: "Bring some back" }, { value: "off", label: "Only this set" }]} />
+                {!mode?.noMic && (
+                  <Choice<SimultaneousMode>
+                    label="Turns"
+                    value={simultaneous}
+                    onChange={setSimultaneous}
+                    options={SIMULTANEOUS_LIST.map((m) => ({ value: m.id, label: m.label }))}
+                  />
+                )}
+                <Choice<"on" | "off">
+                  label="Class goal"
+                  value={classGoalOn ? "on" : "off"}
+                  onChange={(v) => setClassGoalOn(v === "on")}
+                  options={[{ value: "on", label: "Beat last week + final co-op round" }, { value: "off", label: "Off" }]}
+                />
                 {answers !== "quiet" && !mode?.noMic && (
                   <Choice<"mic" | "teacher"> label="Spoken answers" value={micOn ? "mic" : "teacher"} onChange={(v) => setMic(v === "mic")} options={[{ value: "teacher", label: "I listen and press the key" }, { value: "mic", label: "The microphone listens too" }]} />
                 )}

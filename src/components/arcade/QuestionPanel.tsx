@@ -30,6 +30,8 @@ import type { SpeakKind } from "@/lib/speakGames/hear";
 import { spokenWords } from "@/lib/speakGames/hear";
 import type { Ear } from "@/lib/speakGames/listen";
 import { prefetchGameSpeech, sayAloud, stopVoice } from "@/lib/speakGames/voice";
+import { optionPhotoUrl, optionsReadAloudScript, SIMULTANEOUS_MODES } from "@/lib/arcade/phase2";
+import { useArcadeSession } from "./GateLog";
 import { Clock, MicDot, Wave, tint } from "./HudBits";
 import { WeatherCardAccent } from "@/components/fx/WeatherAtmosphere";
 import "./hush.css";
@@ -99,6 +101,11 @@ export function QuestionPanel(p: QuestionPanelProps) {
   const paused = !!p.paused;
   const solo = !!plan.solo;
   const micOn = usable(p.ear);
+  const session = useArcadeSession();
+  const simMode = !solo && session?.simultaneous && session.simultaneous !== "off" ? session.simultaneous : "off";
+  const simInfo = SIMULTANEOUS_MODES[simMode];
+  const coopNow = !solo && !!session?.cooperativeNow;
+  const youngOpts = plan.band === 0 && t.way.by === "tap" && !!t.way.options?.length;
   const waveRef = useRef<HTMLDivElement | null>(null);
   const live = useRef(p);
   live.current = p;
@@ -111,6 +118,11 @@ export function QuestionPanel(p: QuestionPanelProps) {
   const [note, setNote] = useState("");
   const [typed, setTyped] = useState("");
   const [placed, setPlaced] = useState<number[]>([]);
+  const [simReadyCrews, setSimReadyCrews] = useState<number[]>([]);
+
+  useEffect(() => {
+    setSimReadyCrews([]);
+  }, [p.askKey, t.q.id, t.tryNo]);
 
   const submit = (a: Answer) => { stopVoice(); live.current.onAnswer(a); };
 
@@ -182,9 +194,17 @@ export function QuestionPanel(p: QuestionPanelProps) {
       const thinkS = t.tryNo === 1 ? plan.think : 1;
       setThinkLeft(thinkS);
       const tick = setInterval(() => setThinkLeft((n) => Math.max(0, n - 1)), 1000);
-      const read = plan.readAloud && t.tryNo === 1 && q.type !== "read" ? (async () => { fx?.duck?.(true); await sayAloud(q.type === "fix" ? `Fix it. ${q.q}` : q.q, { signal }); fx?.duck?.(false); })() : Promise.resolve();
-      // Warm answer & explanation audio in the background so custom or standard sets speak with zero delay on echo.
-      prefetchGameSpeech([shownAnswer(q), q.explain, q.trapWhy]);
+      const read = plan.readAloud && t.tryNo === 1 && q.type !== "read" ? (async () => {
+        fx?.duck?.(true);
+        await sayAloud(q.type === "fix" ? `Fix it. ${q.q}` : q.q, { signal });
+        // Phase 2 item 2.9: for ages 4–6 (band 0), read picture/tap options aloud automatically.
+        if (plan.band === 0 && t.way.by === "tap" && t.way.options?.length && !signal.aborted) {
+          await sayAloud(optionsReadAloudScript(t.way.options), { slow: true, signal });
+        }
+        fx?.duck?.(false);
+      })() : Promise.resolve();
+      // Warm answer, explanation & tap option audio in the background so studio TTS plays with zero delay.
+      prefetchGameSpeech([shownAnswer(q), q.explain, q.trapWhy, ...(t.way.options ?? [])]);
       await Promise.all([read, wait(thinkS * 1000, signal)]);
       clearInterval(tick);
       if (signal.aborted) return;
@@ -304,13 +324,48 @@ export function QuestionPanel(p: QuestionPanelProps) {
     <div className={`hb-glass hb-panel${p.shake ? " hb-shake" : ""}`} style={tint(p.who.colour)} data-ask={p.phase}>
       <WeatherCardAccent variant="arcade" />
       <div className="hb-who">
-        <div className="hb-face hb-d">{p.who.name.trim().charAt(0).toUpperCase()}</div>
+        <div className="hb-face hb-d">{simMode !== "off" ? "ALL" : p.who.name.trim().charAt(0).toUpperCase()}</div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="hb-name hb-who-name">{p.who.name}</div>
-          <div className="hb-who-crew">{p.who.group} · {t.together ? (solo ? "say it too" : "everyone") : "your turn"}</div>
+          <div className="hb-name hb-who-name">{simMode !== "off" ? "All crews together" : p.who.name}</div>
+          <div className="hb-who-crew">
+            {simMode !== "off"
+              ? simInfo.short
+              : `${p.who.group} · ${t.together ? (solo ? "say it too" : "everyone") : "your turn"}`}
+          </div>
         </div>
         {p.phase === "ask" && (thinkLeft > 0 ? <Clock left={thinkLeft} of={plan.think} label="Think" colour="var(--hb-think)" /> : timeLeft != null && t.seconds ? <Clock left={timeLeft} of={t.seconds} /> : null)}
       </div>
+      {coopNow && (
+        <div className="hb-coop-banner" role="status">
+          COOPERATIVE FINAL ROUND · WORK TOGETHER FOR THE CLASS GOAL
+        </div>
+      )}
+      {simMode !== "off" && p.phase === "ask" && (
+        <div className="hb-sim-banner" role="status">
+          <span>{simInfo.cue}</span>
+          {session && session.crewNames.length > 1 && (
+            <div className="hb-sim-crews" role="group" aria-label="Crews who answered right">
+              {session.crewNames.map((cn, idx) => {
+                const picked = simReadyCrews.includes(idx);
+                return (
+                  <button
+                    key={cn}
+                    type="button"
+                    aria-pressed={picked}
+                    className="hb-sim-chip"
+                    data-picked={picked ? "true" : "false"}
+                    onClick={() =>
+                      setSimReadyCrews((cur) => (cur.includes(idx) ? cur.filter((x) => x !== idx) : [...cur, idx]))
+                    }
+                  >
+                    {picked ? `✓ ${cn}` : cn}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
       <div className="hb-rule" />
       {t.q.picture && <img className="hb-pic" src={t.q.picture} alt="" />}
 
@@ -325,11 +380,28 @@ export function QuestionPanel(p: QuestionPanelProps) {
 
           {!t.together && t.way.by === "tap" && t.way.options && (
             <div className="hb-opts" role="group" aria-label="Options">
-              {t.way.options.map((o, i) => (
-                <button key={o} type="button" className="hb-opt" disabled={!open || t.struck.includes(o)} data-struck={t.struck.includes(o) ? "true" : "false"} onClick={() => tap(o)}>
-                  <b className="hb-d">{LETTERS[i]}</b><span>{o}</span>
-                </button>
-              ))}
+              {t.way.options.map((o, i) => {
+                const pic = youngOpts ? optionPhotoUrl(o) : null;
+                return (
+                  <div key={o} className="hb-opt-row">
+                    <button type="button" className="hb-opt" disabled={!open || t.struck.includes(o)} data-struck={t.struck.includes(o) ? "true" : "false"} onClick={() => tap(o)}>
+                      <b className="hb-d">{LETTERS[i]}</b>
+                      {pic && <img className="hb-opt-pic" src={pic} alt="" />}
+                      <span>{o}</span>
+                    </button>
+                    {youngOpts && !t.struck.includes(o) && (
+                      <button
+                        type="button"
+                        className="hb-opt-hear"
+                        aria-label={`Hear option ${LETTERS[i]}: ${o}`}
+                        onClick={() => { void sayAloud(o, { slow: true }); }}
+                      >
+                        Hear
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
           {!t.together && t.way.by === "type" && (
