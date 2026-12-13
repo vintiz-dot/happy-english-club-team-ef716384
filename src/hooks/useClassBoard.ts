@@ -10,6 +10,7 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { isFirebaseLiveEnabled, subscribeFirebaseLive } from "@/lib/firebaseLive";
 import {
   hanoiToday,
   isMissingFunction,
@@ -106,8 +107,19 @@ export function useClassBoard(
 
   // Points awarded anywhere reach every open board of the class: staff,
   // the projector and the children's own screens.
+  // When Firebase RTDB is configured, stream live invalidation pulses via Firebase
+  // instead of holding a Supabase Postgres Realtime subscription per open screen.
   useEffect(() => {
     if (!classId) return;
+    if (isFirebaseLiveEnabled()) {
+      let lastTs = "";
+      return subscribeFirebaseLive<{ updated_at?: string }>(`hec_live/class_boards/${classId}`, (pulse) => {
+        const ts = pulse?.updated_at ?? "";
+        if (!ts || ts === lastTs) return;
+        lastTs = ts;
+        void queryClient.invalidateQueries({ queryKey: ["class-board", classId] });
+      });
+    }
     const channel = supabase
       .channel(`class-board-${classId}-${audience}-${Math.random().toString(36).slice(2, 8)}`)
       .on(

@@ -40,6 +40,7 @@ import {
   liveProgressPercent,
   type LiveDefenseSession,
 } from "@/lib/levelDefense/proctoring";
+import { isFirebaseLiveEnabled, subscribeFirebaseLive } from "@/lib/firebaseLive";
 import { cn } from "@/lib/utils";
 
 const invokeDefense = async (body: Record<string, unknown>) => {
@@ -96,17 +97,32 @@ export function DefenseLiveMonitor({ classes, onManageStudent }: DefenseLiveMoni
   const seenEventIdsRef = useRef<Set<string>>(new Set());
   const primedRef = useRef(false);
 
+  const firebaseLive = isFirebaseLiveEnabled();
+
   const { data, isLoading, error, refetch, isFetching } = useQuery<{
     sessions: LiveDefenseSession[];
     server_time: string;
   }>({
     queryKey: ["defense-live-monitor", classId],
     queryFn: () => invokeDefense({ action: "live_monitor", class_id: classId }),
-    refetchInterval: 5000,
+    // When Firebase RTDB live pulses are active, rely on instant SSE pushes + 60s safety refresh
+    // instead of hitting Supabase Postgres every 5s or holding a Postgres Realtime slot.
+    refetchInterval: firebaseLive ? 60_000 : 5_000,
+    refetchIntervalInBackground: false,
   });
 
-  // Subscribe to Supabase Realtime for instant push updates when a student switches tabs, pastes, or advances
+  // Live push channel: prefer Firebase Realtime Database (offloads Supabase Nano RAM completely),
+  // falling back seamlessly to Supabase Realtime when VITE_FIREBASE_DATABASE_URL is not configured.
   useEffect(() => {
+    if (firebaseLive) {
+      let lastSeen = "";
+      return subscribeFirebaseLive<{ updated_at?: string }>("hec_live/defense_monitor/pulse", (pulse) => {
+        const ts = pulse?.updated_at ?? "";
+        if (!ts || ts === lastSeen) return;
+        lastSeen = ts;
+        void qc.invalidateQueries({ queryKey: ["defense-live-monitor"] });
+      });
+    }
     const channel = supabase
       .channel(`defense-live-monitor:${classId}`)
       .on(
@@ -121,7 +137,7 @@ export function DefenseLiveMonitor({ classes, onManageStudent }: DefenseLiveMoni
       )
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
-  }, [classId, qc]);
+  }, [classId, qc, firebaseLive]);
 
   const sessions = data?.sessions ?? [];
 

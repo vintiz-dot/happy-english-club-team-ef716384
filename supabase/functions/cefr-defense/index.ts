@@ -94,6 +94,7 @@ import {
 import {
   clearItemAudio, ensureItemAudio, scriptAudioHash, signDefenseAudioUrls, ttsEnvFromDeno,
 } from "../_lib/defense-audio.ts";
+import { pushFirebaseLive } from "../_lib/firebase-rtdb.ts";
 
 // 400: the adaptive test sends one call per question (up to 33 with the
 // unscored ones), live proctoring heartbeats (~3/min) and integrity alerts.
@@ -1904,6 +1905,16 @@ Deno.serve(async (req) => {
         if (isAway && !alreadyLogged) patch.proctor_away_count = Number(test.proctor_away_count ?? 0) + 1;
         const { error: updErr } = await sb.from("cefr_defense_tests").update(patch).eq("id", test.id);
         if (updErr) console.error("cefr-defense proctor test update error:", updErr.message);
+        // Fan out a non-PII live pulse to Firebase RTDB so Teacher Live Monitor updates instantly
+        // without opening a Supabase Postgres Realtime slot or polling every 5 seconds.
+        void pushFirebaseLive("hec_live/defense_monitor/pulse", {
+          updated_at: now,
+          test_id: test.id,
+          event_type: eventType,
+          focused,
+          flag_count: patch.proctor_flag_count ?? Number(test.proctor_flag_count ?? 0),
+          away_count: patch.proctor_away_count ?? Number(test.proctor_away_count ?? 0),
+        });
       } catch (e) {
         console.error("cefr-defense proctor_event error:", (e as Error)?.message ?? e);
       }
@@ -1928,6 +1939,12 @@ Deno.serve(async (req) => {
         .eq("test_id", testId)
         .is("acknowledged_at", null);
       if (error) return respond({ success: false, error: `Could not acknowledge alerts (${error.message})` }, 409);
+      void pushFirebaseLive("hec_live/defense_monitor/pulse", {
+        updated_at: now,
+        test_id: testId,
+        event_type: "ack",
+        focused: true,
+      });
       return respond({ success: true });
     }
 

@@ -1,0 +1,68 @@
+name: Deploy Google Cloud Run worker
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "cloud-run/hec-worker/**"
+      - ".github/workflows/deploy-cloud-run.yml"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Build and deploy hec-worker to Cloud Run
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.GCP_PROJECT_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Google Cloud secrets are configured
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          if [ -z "$GCP_PROJECT_ID" ] || [ -z "$GCP_SA_KEY" ]; then
+            echo "::notice::Google Cloud Run is not linked yet. Follow docs/GOOGLE_INFRA_SETUP.md to add GCP_PROJECT_ID and GCP_SA_KEY."
+            exit 0
+          fi
+          echo "ready=1" >> "$GITHUB_ENV"
+
+      - name: Run worker unit tests
+        if: env.ready == '1'
+        working-directory: cloud-run/hec-worker
+        run: node --test src/worker.test.mjs
+
+      - name: Authenticate to Google Cloud
+        if: env.ready == '1'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        if: env.ready == '1'
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy to Cloud Run (asia-southeast1, scale-to-zero free tier)
+        if: env.ready == '1'
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION || 'asia-southeast1' }}
+        run: |
+          gcloud run deploy hec-worker \
+            --project="$GCP_PROJECT_ID" \
+            --region="$GCP_REGION" \
+            --source=./cloud-run/hec-worker \
+            --allow-unauthenticated \
+            --min-instances=0 \
+            --max-instances=3 \
+            --memory=512Mi \
+            --cpu=1 \
+            --timeout=120 \
+            --quiet
+          URL=$(gcloud run services describe hec-worker --project="$GCP_PROJECT_ID" --region="$GCP_REGION" --format='value(status.url)')
+          echo "Cloud Run worker live at: $URL"
+          curl -fsS "$URL/healthz"

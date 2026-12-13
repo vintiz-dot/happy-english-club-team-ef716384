@@ -24,6 +24,7 @@ import { homeworkThisMonth } from "../_lib/reception-homework.ts";
 import { AFTER_MINUTES, LEAD_MINUTES, nextDates, screenHours } from "../_lib/reception-hours.ts";
 import { topSpeakers, weekStart, type SpeakPlay } from "../_lib/reception-speakers.ts";
 import { cleanCode } from "../_lib/tv-permission.ts";
+import { pushFirebaseLive } from "../_lib/firebase-rtdb.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -243,6 +244,11 @@ Deno.serve(async (req) => {
         .then(({ error }) => {
           if (error) return db.from("reception_settings").update({ last_seen_at: at }).eq("id", true);
         }, () => {});
+      void pushFirebaseLive("hec_live/reception/tv_now", {
+        tv_now: now,
+        tv_now_at: at,
+        last_seen_at: at,
+      });
       return json({ ok: true });
     }
     if (body?.op === "now-get") {

@@ -16,19 +16,34 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { announceTvNow, describeTvNow, shortDuration, type TvNow } from "@/lib/receptionNow";
 import { dateTimeText } from "@/lib/schoolDateTime";
+import { isFirebaseLiveEnabled, subscribeFirebaseLive } from "@/lib/firebaseLive";
 
 const db = supabase as any;
 
+type TvNowRow = { tv_now?: TvNow | null; tv_now_at?: string | null; last_seen_at?: string | null };
+
 export default function NowOnTv() {
+  const firebaseLive = isFirebaseLiveEnabled();
+  const [rtdbRow, setRtdbRow] = useState<TvNowRow | null>(null);
+
+  useEffect(() => {
+    if (!firebaseLive) return;
+    return subscribeFirebaseLive<TvNowRow>("hec_live/reception/tv_now", (val) => {
+      if (val && typeof val === "object") setRtdbRow(val);
+    });
+  }, [firebaseLive]);
+
   const read = useQuery({
     queryKey: ["reception", "tv-now"],
-    refetchInterval: 5000,
+    // When Firebase RTDB streams live TV updates, stop 5-second Postgres polling completely.
+    refetchInterval: firebaseLive ? false : 5000,
+    refetchIntervalInBackground: false,
     retry: false,
     queryFn: async () => {
       // select("*"): before migration 20261203140000 the columns are simply absent
       const { data, error } = await db.from("reception_settings").select("*").eq("id", true).maybeSingle();
       if (error) throw error;
-      return data as { tv_now?: TvNow | null; tv_now_at?: string | null; last_seen_at?: string | null } | null;
+      return data as TvNowRow | null;
     },
   });
   // tick each second so "on for 12 s" counts between reads (outside any live region)
@@ -38,11 +53,12 @@ export default function NowOnTv() {
     return () => clearInterval(t);
   }, []);
 
+  const effectiveRow = rtdbRow ?? read.data;
   const v =
-    read.isError
+    read.isError && !rtdbRow
       ? describeTvNow(read.data, nowMs, { failed: true, lastReadMs: read.dataUpdatedAt || null })
-      : read.data !== undefined
-        ? describeTvNow(read.data, nowMs)
+      : effectiveRow !== undefined
+        ? describeTvNow(effectiveRow, nowMs)
         : null;
   const said = announceTvNow(v);
 
