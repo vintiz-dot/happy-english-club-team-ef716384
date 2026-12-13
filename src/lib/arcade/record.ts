@@ -32,6 +32,10 @@ export interface ItemResult {
   x?: 1;
   /** the child who answered (a student id), when the game knew */
   k?: string;
+  /** seconds spent on this question (Phase 2 item 2.10 pacing telemetry) */
+  sec?: number;
+  /** 1 = all crews answered simultaneously (Phase 2 item 2.7) */
+  sim?: 1;
 }
 
 /** A kept class game, as the spacing and the progress read it. */
@@ -185,6 +189,8 @@ export function itemsOf(summary: unknown): ItemResult[] {
     out.push({
       s: typeof o.s === "string" ? o.s : null, q: o.q, ok: o.ok, t: typeof o.t === "number" ? o.t : 1,
       ...(o.g ? { g: 1 as const } : {}), ...(o.x ? { x: 1 as const } : {}), ...(typeof o.k === "string" ? { k: o.k } : {}),
+      ...(typeof o.sec === "number" && Number.isFinite(o.sec) && o.sec > 0 ? { sec: o.sec } : {}),
+      ...(o.sim ? { sim: 1 as const } : {}),
     });
   }
   return out;

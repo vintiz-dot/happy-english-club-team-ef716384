@@ -19,7 +19,7 @@ import { rng } from "@/lib/arcade/judge";
 import type { Plan } from "@/lib/arcade/levels";
 import type { AnswerBy, GameAnswers, Question } from "@/lib/arcade/types";
 import type { Ear } from "@/lib/speakGames/listen";
-import { useGateLog } from "./GateLog";
+import { useArcadeSession, useGateLog } from "./GateLog";
 import { QuestionPanel, usable, type AskFx } from "./QuestionPanel";
 
 export interface GateResult {
@@ -35,6 +35,10 @@ export interface GateResult {
   skipped: boolean;
   /** 1, 0.5, 0.25 or 0: the share of the question's worth the rules give */
   credit: number;
+  /** seconds spent on this question (Phase 2 item 2.10 pacing telemetry) */
+  elapsedSec?: number;
+  /** true when answered in simultaneous all-crews mode (Phase 2 item 2.7) */
+  simultaneous?: boolean;
 }
 
 export interface QuestionGateProps {
@@ -63,13 +67,21 @@ export function QuestionGate(p: QuestionGateProps) {
   const [end, setEnd] = useState<GateResult | null>(null);
   const [shake, setShake] = useState(false);
   const sent = useRef(false);
+  const startedAt = useRef(Date.now());
   const log = useGateLog();
+  const session = useArcadeSession();
 
   const finish = (r: GateResult) => { if (sent.current) return; sent.current = true; log?.(r, p.who); p.onDone(r); };
-  const result = (ok: boolean, a: Answer, skipped = false): GateResult => ({
-    q: ask.q, ok, tryNo: ask.tryNo, together: ask.together, by: a.by ?? ask.way.by, teacher: !!a.teacher, skipped,
-    credit: !ok ? 0 : ask.together ? 0.25 : ask.tryNo > 1 ? 0.5 : 1,
-  });
+  const result = (ok: boolean, a: Answer, skipped = false): GateResult => {
+    const rawSec = (Date.now() - startedAt.current) / 1000;
+    const elapsedSec = Math.round(Math.max(0.5, Math.min(300, rawSec)) * 10) / 10;
+    return {
+      q: ask.q, ok, tryNo: ask.tryNo, together: ask.together, by: a.by ?? ask.way.by, teacher: !!a.teacher, skipped,
+      credit: !ok ? 0 : ask.together ? 0.25 : ask.tryNo > 1 ? 0.5 : 1,
+      elapsedSec,
+      ...(session?.simultaneous && session.simultaneous !== "off" && !p.plan.solo ? { simultaneous: true } : {}),
+    };
+  };
 
   const onAnswer = (a: Answer) => {
     if (end) return;
