@@ -7,6 +7,7 @@ import {
   EmptyState, ErrorState, FOCUS, FilterBar, Page, PageHeader, Section, SkeletonRows, StatusBadge, TextLink, surfaceClass, type Tone,
 } from "@/components/aurelia";
 import ClassReportDownloadButton from "@/components/lessonReports/ClassReportDownload";
+import QuizAnalyticsCard from "@/components/lessonReports/QuizAnalyticsCard";
 import { SECTION_READING_COLUMN } from "@/components/lessonReports/sectionColumn";
 import { MonitorStrip } from "@/components/lessonWorkspace/MonitorStrip";
 import { useRecordingRows } from "@/components/lessonWorkspace/recordingRows";
@@ -322,6 +323,7 @@ export default function TeacherClassReports() {
                 </ul>
               </Section>
             ) : null}
+            <QuizAnalyticsCard sessionIds={rows.map((r) => r.id)} />
           </>
         )}
         </div>

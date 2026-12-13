@@ -39,10 +39,10 @@ Status tracked against [Research: Teaching and games](https://claude.ai/artifact
 | # | Item | Status | Notes |
 |---|---|---|---|
 | 3.1 | Several formats per level with counts and word limits | Done | Ladder + floor live (`quiz-level.ts`) |
-| 3.2 | Track each child's misconceptions (error type per wrong answer) | To do | Awaits quiz submission flow |
+| 3.2 | Track each child's misconceptions (error type per wrong answer) | Done | `classifyQuizError` + `buildMisconceptionSummary` in `quizAnalytics.ts` & `QuizAnalyticsCard` |
 | 3.3 | Too easy / About right / Too hard tied to 70–85% marked score | Done | `ONLINE_HARD = 0.70`, `ONLINE_EASY = 0.85` in `quiz-level.ts` |
 | 3.4 | Check starting levels against real results after 3 quizzes/class | To do (data) | Awaits live marked quiz submissions |
-| 3.5 | Compare scores on items asked again 2–4 weeks later | Partly | Spaced recall 2/4/8 live; report awaits submissions |
+| 3.5 | Compare scores on items asked again 2–4 weeks later | Done | Spaced recall 2/4/8 + `buildQuizSpacedRetention` report in `QuizAnalyticsCard` |
 
 ## Phase 4: Evaluate
 
@@ -50,4 +50,4 @@ Status tracked against [Research: Teaching and games](https://claude.ai/artifact
 |---|---|---|---|
 | 4.1 | Baseline before the pilot: fluency check, quiz retention, game accuracy/class | To do | Needs field checks (2.5, 3.4, 3.5) |
 | 4.2 | One term: one class on new approach, one control class | To do | Owner selects the two classes |
-| 4.3 | Report: week-later items vs others; quiet children's turns | To do | Uses GateLog item records |
+| 4.3 | Report: week-later items vs others; quiet children's turns | Done | `arcadeRetentionReport` & `quietChildrenTurnsReport` in `phase4Report.ts` & `Progress.tsx` |
