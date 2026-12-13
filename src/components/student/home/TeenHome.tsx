@@ -33,11 +33,13 @@ export function TeenHome({ data }: { data: HomeData }) {
   // A game the teacher set for home (UX audit, 12 Dec 2026): its card follows the next thing; the quiet link that
   // opened an empty games page with nothing set went (More still has it).
   const games = useHomeGames(data.studentId);
+  const waitingGames = games.filter((g) => !g.played).length;
   return (
     <>
       <HomeGreeting
         data={data}
         band="teen"
+        waitingGames={waitingGames}
         leading={<MascotCompanion pendingHomework={data.homework.ready ? data.homework.todo : null} silent />}
       />
 

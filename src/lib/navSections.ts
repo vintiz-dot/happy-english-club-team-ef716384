@@ -130,77 +130,172 @@ export const TEACHER_GROUPS: NavGroup[] = [{
   ],
 }];
 
-// The admin menu (Aurelia T11 round 2, after R1-ADMIN-HOME Major 9): Home above seven headings, none over eight
-// entries, sentence case. The lesson-monitor tools sit together under "Classes & lessons" (lesson reports, record
-// & transcripts, who's speaking, voices, audit clips). "Classes" is the class list; "Enrolment changes" (was "Move or end
-// enrolments", which wrapped in the 224 px sidebar) is the
-// enrolment manager on /classes, named by what it does so the two are not confused. Every destination of round 1
-// is kept, once (36 entries). A detail page lights its list (Students on /students/:id, Classes on a class).
+// The admin menu (shortened from 36 flat sidebar rows to 17 grouped sections using SectionTabs, matching the
+// teacher menu). Every single destination is still 1 click away via the top SectionTabs strip (and searchable
+// via Cmd/Ctrl+K). Record & transcripts stays a single page so no tab strip renders above a live recording,
+// Reports keeps id "/admin?tab=reports" for its CheckBadge, and Account & security stays in System.
 export const ADMIN_GROUPS: NavGroup[] = [
   { id: "home", sections: [one("Home", "/admin", "Home", "dashboard overview", ["/admin?tab=overview"], "tab")] },
-  { id: "people", label: "People", sections: [
-    one("Students", "/students", "UsersRound", undefined, ["/students?*", "/students/*"]),
-    one("Families", "/families", "Building2", undefined, ["/families?*", "/families/*"]),
-    one("Teachers", "/teachers", "UserCog", "teaching assistants admins schedule transfer", ["/teachers?*", "/teachers/*"]),
-    // A family asking for a class (ClassCatalog); the admin alert opens this page.
-    one("Enrolment requests", "/admin/enrollment-requests", "UserPlus", "enrollment request join class approve"),
-    // hanoienglish.com's summer camp pre-registration and enquiry form (7 Dec 2026).
-    one("Website sign-ups", "/admin/website-signups", "Inbox", "summer camp pre-registration website enquiry contact form leads"),
-  ] },
-  { id: "classes", label: "Classes & lessons", sections: [
-    one("Classes", "/admin?tab=classes", "School", "class list roster", ["/admin/classes/*"]),
-    // The enrolment manager: move a child between classes, end an enrolment.
-    one("Enrolment changes", "/classes", "UserCheck", "enrolments enrollment enrol enroll manager move or end enrolments class transfer end changes", ["/classes?*"]),
-    one("Schedule", "/schedule", "CalendarDays", "calendar lessons timetable", ["/schedule?*"]),
-    one("Lesson reports", "/teacher/class-reports", "ClipboardList", "class report lesson report", ["/teacher/lesson-report/*", "/teacher/class-reports?*"]),
-    one("Record & transcripts", "/teacher/recorder", "Mic", REC, ["/teacher/recorder?*", "/teacher/recorder/*"]),
-    one("Who's speaking", "/teacher/speakers", "MessagesSquare", SPEAKERS, ["/teacher/speakers/*"]),
-    one("Voices", "/admin?tab=voices", "AudioLines", "voiceprints voice groups lesson monitor"),
-    one("Audit clips", "/admin?tab=audit-clips", "FileAudio", "lesson monitor audit clips"),
-  ] },
-  { id: "learning", label: "Learning", sections: [
-    one("Assignments", "/admin?tab=assignments", "ListTodo", "homework"),
-    one("Video homework", "/teacher/videos", "Video", VIDEOS),
-    one("Student work", "/admin/student-work", "Images"),
-    one("Smart upload", "/teacher/smart-upload", "ScanText", OCR),
-    one("Vocabulary audit", "/teacher/vocabulary-audit", "Sparkles", "words vocab check"),
-    one("Journal", "/admin?tab=journal", "NotebookPen"),
-    one("Exam reports", "/admin?tab=exam-reports", "FileBarChart2"),
-    one("Level defence", "/admin?tab=level-defense", "Scale", "cefr level defend standardized"),
-  ] },
-  { id: "materials", label: "Materials", sections: [
-    one("Lesson decks & books", "/teacher/books", "BookOpen", BOOKS, ["/teacher/books?*"]),
-    one("Resources", "/teacher/resources", "FolderOpen", "materials files"),
-    one("Language support", "/teacher/language-support", "Languages", LANG),
-    // Every game in one place (Choice 3, 12 Dec 2026): the arcade, Team Showdown, question sets, Teach Pip, and home missions.
-    one("Games", "/teacher/arcade", "Gamepad2", `${GAMES_WORDS} showdown speak play team fluency`, ["/teacher/speak-games"]),
-    // Run sheets and each lesson's paper, with the printing switches (owner, 10 Dec 2026).
-    one("Lesson packs", "/lesson-packs", "Printer", "run sheet print printer paper quiz homework teacher copy zalo plan automatic", ["/lesson-pack/*"]),
-  ] },
-  { id: "money", label: "Money", sections: [
-    one("Finance", "/admin?tab=finance", "PiggyBank"),
-    // The whole-school month list (month and filters kept in the address).
-    one("Tuition by month", "/tuition", "Wallet", "tuition bills invoices month list", ["/tuition?*"]),
-    one("Payroll", "/admin?tab=payroll", "Receipt"),
-    one("Reports", "/admin?tab=reports", "TrendingUp", "checks problems"),
-  ] },
-  { id: "front-desk", label: "Front desk", sections: [
-    one("Announcements", "/admin?tab=announcements", "Megaphone"),
-    one("Reception TV", "/admin?tab=reception", "Tv"),
-  ] },
-  { id: "system", label: "System", sections: [
-    // The main database (Supabase) and the lesson server (Oracle Cloud): how they are, and their buttons (owner, 9 Dec 2026).
-    one("Control center", "/admin?tab=control-center", "Gauge", "control center supabase oracle server database restart status memory backup copy vm"),
-    // Every recent lesson's problem with its reason and the button that fixes it (owner, 8 Dec 2026).
-    one("Fix it", "/admin?tab=fix-it", "Wrench", "fix it health problems failed upload refused report consent lark mics repair stuck"),
-    one("Automation", "/admin?tab=automation", "Settings2"),
-    one("Activity", "/admin?tab=activity", "History"),
-    one("AI actions", "/admin?tab=ai-actions", "Bot"),
-    one("Data", "/admin?tab=data", "HardDrive"),
-    one("Stars sync", "/admin?tab=stars-sync", "Plug", "pixel pal"),
-    // The admin's own profile, passkeys and devices, and the school's bank details (also in the account menu).
-    one("Account & security", "/admin?tab=account", "ShieldCheck", "profile passkey device bank vietqr password"),
-  ] },
+  {
+    id: "people",
+    label: "People",
+    sections: [
+      {
+        id: "admin-students-families",
+        label: "Students & families",
+        icon: "UsersRound",
+        entry: "/students",
+        members: [
+          { label: "Students", path: "/students", icon: "UsersRound", alsoOn: ["/students?*", "/students/*"] },
+          { label: "Families", path: "/families", icon: "Building2", alsoOn: ["/families?*", "/families/*"] },
+        ],
+      },
+      one("Teachers", "/teachers", "UserCog", "teaching assistants admins schedule transfer", ["/teachers?*", "/teachers/*"]),
+      {
+        id: "admin-requests",
+        label: "Sign-ups & requests",
+        icon: "UserPlus",
+        entry: "/admin/enrollment-requests",
+        members: [
+          // A family asking for a class (ClassCatalog); the admin alert opens this page.
+          { label: "Enrolment requests", path: "/admin/enrollment-requests", icon: "UserPlus", keywords: "enrollment request join class approve" },
+          // hanoienglish.com's summer camp pre-registration and enquiry form (7 Dec 2026).
+          { label: "Website sign-ups", path: "/admin/website-signups", icon: "Inbox", keywords: "summer camp pre-registration website enquiry contact form leads" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "classes",
+    label: "Classes & lessons",
+    sections: [
+      {
+        id: "admin-classes-schedule",
+        label: "Classes & schedule",
+        icon: "School",
+        entry: "/admin?tab=classes",
+        members: [
+          { label: "Classes", path: "/admin?tab=classes", icon: "School", keywords: "class list roster", alsoOn: ["/admin/classes/*"] },
+          // The enrolment manager: move a child between classes, end an enrolment.
+          { label: "Enrolment changes", path: "/classes", icon: "UserCheck", keywords: "enrolments enrollment enrol enroll manager move or end enrolments class transfer end changes", alsoOn: ["/classes?*"] },
+          { label: "Schedule", path: "/schedule", icon: "CalendarDays", keywords: "calendar lessons timetable", alsoOn: ["/schedule?*"] },
+        ],
+      },
+      {
+        id: "admin-lesson-reports",
+        label: "Lesson reports",
+        icon: "ClipboardList",
+        entry: "/teacher/class-reports",
+        members: [
+          { label: "Lesson reports", path: "/teacher/class-reports", icon: "ClipboardList", keywords: "class report lesson report", alsoOn: ["/teacher/lesson-report/*", "/teacher/class-reports?*"] },
+          { label: "Who's speaking", path: "/teacher/speakers", icon: "MessagesSquare", keywords: SPEAKERS, alsoOn: ["/teacher/speakers/*"] },
+          { label: "Voices", path: "/admin?tab=voices", icon: "AudioLines", keywords: "voiceprints voice groups lesson monitor" },
+          { label: "Audit clips", path: "/admin?tab=audit-clips", icon: "FileAudio", keywords: "lesson monitor audit clips" },
+        ],
+      },
+      // Kept a single page: the recorder runs during lessons, so no tab strip is drawn above it.
+      one("Record & transcripts", "/teacher/recorder", "Mic", REC, ["/teacher/recorder?*", "/teacher/recorder/*"]),
+      {
+        id: "admin-learning-work",
+        label: "Learning & work",
+        icon: "ListTodo",
+        entry: "/admin?tab=assignments",
+        members: [
+          { label: "Assignments", path: "/admin?tab=assignments", icon: "ListTodo", keywords: "homework" },
+          { label: "Video homework", path: "/teacher/videos", icon: "Video", keywords: VIDEOS },
+          { label: "Student work", path: "/admin/student-work", icon: "Images" },
+          { label: "Smart upload", path: "/teacher/smart-upload", icon: "ScanText", keywords: OCR },
+          { label: "Vocabulary audit", path: "/teacher/vocabulary-audit", icon: "Sparkles", keywords: "words vocab check" },
+          { label: "Journal", path: "/admin?tab=journal", icon: "NotebookPen" },
+          { label: "Exam reports", path: "/admin?tab=exam-reports", icon: "FileBarChart2" },
+          { label: "Level defence", path: "/admin?tab=level-defense", icon: "Scale", keywords: "cefr level defend standardized" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "materials",
+    label: "Materials & desk",
+    sections: [
+      {
+        id: "admin-materials",
+        label: "Teaching materials",
+        icon: "BookOpen",
+        entry: "/teacher/books",
+        members: [
+          { label: "Lesson decks & books", path: "/teacher/books", icon: "BookOpen", keywords: BOOKS, alsoOn: ["/teacher/books?*"] },
+          { label: "Resources", path: "/teacher/resources", icon: "FolderOpen", keywords: "materials files" },
+          { label: "Language support", path: "/teacher/language-support", icon: "Languages", keywords: LANG },
+          // Run sheets and each lesson's paper, with the printing switches (owner, 10 Dec 2026).
+          { label: "Lesson packs", path: "/lesson-packs", icon: "Printer", keywords: "run sheet print printer paper quiz homework teacher copy zalo plan automatic", alsoOn: ["/lesson-pack/*"] },
+        ],
+      },
+      // Every game in one place (Choice 3, 12 Dec 2026): the arcade, Team Showdown, question sets, Teach Pip, and home missions.
+      one("Games", "/teacher/arcade", "Gamepad2", `${GAMES_WORDS} showdown speak play team fluency`, ["/teacher/speak-games"]),
+      {
+        id: "admin-front-desk",
+        label: "Front desk",
+        icon: "Megaphone",
+        entry: "/admin?tab=announcements",
+        members: [
+          { label: "Announcements", path: "/admin?tab=announcements", icon: "Megaphone" },
+          { label: "Reception TV", path: "/admin?tab=reception", icon: "Tv" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "money",
+    label: "Money",
+    sections: [
+      {
+        id: "admin-finance-tuition",
+        label: "Finance & tuition",
+        icon: "PiggyBank",
+        entry: "/admin?tab=finance",
+        members: [
+          { label: "Finance", path: "/admin?tab=finance", icon: "PiggyBank" },
+          // The whole-school month list (month and filters kept in the address).
+          { label: "Tuition by month", path: "/tuition", icon: "Wallet", keywords: "tuition bills invoices month list", alsoOn: ["/tuition?*"] },
+        ],
+      },
+      one("Payroll", "/admin?tab=payroll", "Receipt"),
+      one("Reports", "/admin?tab=reports", "TrendingUp", "checks problems"),
+    ],
+  },
+  {
+    id: "system",
+    label: "System",
+    sections: [
+      {
+        id: "admin-health-fixes",
+        label: "Health & fixes",
+        icon: "Wrench",
+        entry: "/admin?tab=fix-it",
+        members: [
+          // Every recent lesson's problem with its reason and the button that fixes it (owner, 8 Dec 2026).
+          { label: "Fix it", path: "/admin?tab=fix-it", icon: "Wrench", keywords: "fix it health problems failed upload refused report consent lark mics repair stuck" },
+          // The main database (Supabase) and the lesson server (Oracle Cloud): how they are, and their buttons (owner, 9 Dec 2026).
+          { label: "Control center", path: "/admin?tab=control-center", icon: "Gauge", keywords: "control center supabase oracle server database restart status memory backup copy vm" },
+          { label: "Automation", path: "/admin?tab=automation", icon: "Settings2" },
+          { label: "Activity", path: "/admin?tab=activity", icon: "History" },
+          { label: "AI actions", path: "/admin?tab=ai-actions", icon: "Bot" },
+        ],
+      },
+      {
+        id: "admin-data-sync",
+        label: "Data & sync",
+        icon: "HardDrive",
+        entry: "/admin?tab=data",
+        members: [
+          { label: "Data", path: "/admin?tab=data", icon: "HardDrive" },
+          { label: "Stars sync", path: "/admin?tab=stars-sync", icon: "Plug", keywords: "pixel pal" },
+        ],
+      },
+      // The admin's own profile, passkeys and devices, and the school's bank details (also in the account menu).
+      one("Account & security", "/admin?tab=account", "ShieldCheck", "profile passkey device bank vietqr password"),
+    ],
+  },
 ];
 
 /**

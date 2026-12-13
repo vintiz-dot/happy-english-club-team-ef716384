@@ -29,11 +29,13 @@ export function JuniorHome({ data }: { data: HomeData }) {
   // A game the teacher set for home (UX audit, 12 Dec 2026): its card follows the next thing. The quiet "Speak & Play"
   // link that stood in the progress column went: with nothing set it opened an empty page (More still has it).
   const games = useHomeGames(data.studentId);
+  const waitingGames = games.filter((g) => !g.played).length;
   return (
     <>
       <HomeGreeting
         data={data}
         band="junior"
+        waitingGames={waitingGames}
         leading={<MascotCompanion pendingHomework={data.homework.ready ? data.homework.todo : null} streak={data.streakReady ? data.streak : undefined} silent />}
       />
 
