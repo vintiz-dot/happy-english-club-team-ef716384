@@ -11,6 +11,7 @@ import { useState } from "react";
 import { BUTTON_QUIET } from "@/components/student/nova/ivory";
 import { classRate, SPACING, type ChildRecord, type PlayRecord } from "@/lib/arcade/record";
 import { historyPacing } from "@/lib/arcade/phase2";
+import { arcadeRetentionReport, quietChildrenTurnsReport } from "@/lib/arcade/phase4Report";
 import type { Question } from "@/lib/arcade/types";
 
 export interface ProgressProps {
@@ -27,6 +28,11 @@ export function ProgressPanel(p: ProgressProps) {
   const [open, setOpen] = useState<string | null>(null);
   const rate = classRate(p.history);
   const pace = historyPacing(p.history);
+  const retention = arcadeRetentionReport(p.history);
+  const quiet = quietChildrenTurnsReport(
+    p.records.map((r) => ({ id: r.id, name: r.name })),
+    p.history,
+  );
   const anyone = p.records.some((r) => r.turns > 0 || r.missions.games > 0);
   return (
     <section className="space-y-3" aria-labelledby="arcade-progress-title">
@@ -44,6 +50,13 @@ export function ProgressPanel(p: ProgressProps) {
         <p className="text-hec-small text-hec-ink-soft" data-arcade-pace>
           {pace.line}
         </p>
+      )}
+      {anyone && (
+        <div className="rounded-hec-md border border-hec-line bg-hec-sunken/50 p-3 space-y-1 text-hec-small" data-arcade-phase4>
+          <p className="font-medium text-hec-ink">Week-later retention &amp; quiet children&apos;s turns</p>
+          <p className="text-hec-ink-soft">{retention.summaryLine}</p>
+          <p className="text-hec-ink-soft">{quiet.summaryLine}</p>
+        </div>
       )}
       {!anyone ? (
         <p className="text-hec-small text-hec-ink-soft">Nothing yet: each child's answers are kept from the next class game on.</p>
