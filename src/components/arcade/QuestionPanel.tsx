@@ -29,7 +29,7 @@ import type { Question } from "@/lib/arcade/types";
 import type { SpeakKind } from "@/lib/speakGames/hear";
 import { spokenWords } from "@/lib/speakGames/hear";
 import type { Ear } from "@/lib/speakGames/listen";
-import { sayAloud, stopVoice } from "@/lib/speakGames/voice";
+import { prefetchGameSpeech, sayAloud, stopVoice } from "@/lib/speakGames/voice";
 import { Clock, MicDot, Wave, tint } from "./HudBits";
 import { WeatherCardAccent } from "@/components/fx/WeatherAtmosphere";
 import "./hush.css";
@@ -183,6 +183,8 @@ export function QuestionPanel(p: QuestionPanelProps) {
       setThinkLeft(thinkS);
       const tick = setInterval(() => setThinkLeft((n) => Math.max(0, n - 1)), 1000);
       const read = plan.readAloud && t.tryNo === 1 && q.type !== "read" ? (async () => { fx?.duck?.(true); await sayAloud(q.type === "fix" ? `Fix it. ${q.q}` : q.q, { signal }); fx?.duck?.(false); })() : Promise.resolve();
+      // Warm answer & explanation audio in the background so custom or standard sets speak with zero delay on echo.
+      prefetchGameSpeech([shownAnswer(q), q.explain, q.trapWhy]);
       await Promise.all([read, wait(thinkS * 1000, signal)]);
       clearInterval(tick);
       if (signal.aborted) return;
