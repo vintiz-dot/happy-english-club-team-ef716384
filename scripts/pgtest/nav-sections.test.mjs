@@ -40,20 +40,20 @@ ok('teacher: without the pilot flag everything else is still there', TEACHER_BEF
 const a = nav.navGroupsFor('admin');
 ok('admin: every old route is reachable', ADMIN_BEFORE.every((p) => paths(a).includes(p)), ADMIN_BEFORE.filter((p) => !paths(a).includes(p)));
 ok('admin: 41 entries (Aurelia, 29 Nov 2026: the eight features that had no visible entry were added; 7 Dec 2026: Website sign-ups; 8 Dec 2026: Fix it; 9 Dec 2026: Control center; 10 Dec 2026: Lesson packs; 11-12 Dec 2026: Games, with Speaking games inside it), no route listed twice', nav.allMembers(a).length === 41 && dups(paths(a)).length === 0, dups(paths(a)));
-// Aurelia T11 round 2 (R1-ADMIN-HOME Major 9): Home above the headings with no heading of its own, then seven
-// headings, none over eight entries; the lesson-monitor tools together under Classes & lessons.
+// Compact grouped admin menu (owner, 13 Dec 2026: shorten the 41-entry admin sidebar using SectionTabs,
+// matching the teacher menu). Home sits above 5 concise headings (17 sidebar entries total, all 41 destinations kept).
 ok('admin: Home first, without a heading', a[0].label === undefined && a[0].sections.length === 1 && a[0].sections[0].label === 'Home');
-ok('admin: seven headings', JSON.stringify(a.filter((g) => g.label).map((g) => g.label)) === JSON.stringify(['People', 'Classes & lessons', 'Learning', 'Materials', 'Money', 'Front desk', 'System']));
-ok('admin: no heading holds more than eight entries', a.every((g) => g.sections.length <= 8), a.map((g) => [g.id, g.sections.length]));
+ok('admin: five concise headings', JSON.stringify(a.filter((g) => g.label).map((g) => g.label)) === JSON.stringify(['People', 'Classes & lessons', 'Materials & desk', 'Money', 'System']));
+ok('admin: compact sidebar (<= 18 entries, no heading over 4 entries)', a.flatMap((g) => g.sections).length <= 18 && a.every((g) => g.sections.length <= 4), a.map((g) => [g.id, g.sections.length]));
 ok('admin: the lesson-monitor tools are under one heading', ['/teacher/class-reports', '/teacher/recorder', '/teacher/speakers', '/admin?tab=voices', '/admin?tab=audit-clips']
   .every((p) => nav.groupOfPath(a, ...(p.includes('?') ? [p.split('?')[0], '?' + p.split('?')[1]] : [p]))?.id === 'classes'));
 ok('admin: labels in sentence case (no second capital word)', nav.allMembers(a).every((m) => !/\s(?!AI\b|TV\b)[A-Z]/.test(m.label)), nav.allMembers(a).map((m) => m.label).filter((l) => /\s(?!AI\b|TV\b)[A-Z]/.test(l)));
 ok('admin: Home stays lit on /admin with other parameters, not on another tab', nav.sectionOfPath(a, '/admin', '?x=1')?.label === 'Home' &&
-  nav.sectionOfPath(a, '/admin', '?tab=overview')?.label === 'Home' && nav.sectionOfPath(a, '/admin', '?tab=finance&x=1')?.label === 'Finance');
-ok('admin: a detail page lights its list', nav.sectionOfPath(a, '/students/abc')?.label === 'Students' && nav.sectionOfPath(a, '/admin/classes/abc')?.label === 'Classes' &&
+  nav.sectionOfPath(a, '/admin', '?tab=overview')?.label === 'Home' && nav.sectionOfPath(a, '/admin', '?tab=finance&x=1')?.label === 'Finance & tuition');
+ok('admin: a detail page lights its list', nav.sectionOfPath(a, '/students/abc')?.label === 'Students & families' && nav.sectionOfPath(a, '/admin/classes/abc')?.label === 'Classes & schedule' &&
   nav.sectionOfPath(a, '/teachers', '?tab=assistants')?.label === 'Teachers');
 ok('teacher: every Assignments tab lights Assignments', nav.sectionOfPath(t, '/teacher/assignments', '?tab=grade')?.id === 'assignments');
-ok('admin: one page per entry (no tab strip)', a.every((g) => g.sections.every((s) => s.members.length === 1)));
+ok('admin: recorder stays single-page (no tab strip above a live recording)', a.flatMap((g) => g.sections).find((s) => s.id === '/teacher/recorder')?.members.length === 1);
 ok('other roles get no menu', nav.navGroupsFor('student').length === 0 && nav.navGroupsFor(null).length === 0);
 
 const sec = (p, s = '') => nav.sectionOfPath(t, p, s)?.id;
@@ -64,9 +64,9 @@ ok('sectionOfPath: a stray query on a plain path is not a match, an unknown page
 // C1 (R5-LI-AUTH Major 4): pages that keep a filter or a class in the address stay lit with it.
 ok('sectionOfPath: a page that reads its own query stays in its section', sec('/teacher/journal', '?class=c1') === 'class-notes' &&
   sec('/teacher/class-reports', '?q=x') === 'class-notes' && sec('/teacher/resources', '?class=c1') === 'materials' && sec('/teacher/books', '?view=decks&class=c1') === 'materials');
-ok('materials: the decks come first and open the section; Resources and Language support follow, then one Games entry (12 Dec 2026: Speaking games is inside Games)', t[0].sections.find((s) => s.id === 'materials').members.map((m) => m.path).join() === '/teacher/books,/teacher/resources,/teacher/language-support,/teacher/arcade' && nav.sectionEntry(t[0].sections.find((s) => s.id === 'materials')) === '/teacher/books' && a.flatMap((g) => g.sections).some((s) => s.label === 'Lesson decks & books' && s.members[0].path === '/teacher/books'));
+ok('materials: the decks come first and open the section; Resources and Language support follow, then one Games entry (12 Dec 2026: Speaking games is inside Games)', t[0].sections.find((s) => s.id === 'materials').members.map((m) => m.path).join() === '/teacher/books,/teacher/resources,/teacher/language-support,/teacher/arcade' && nav.sectionEntry(t[0].sections.find((s) => s.id === 'materials')) === '/teacher/books' && a.flatMap((g) => g.sections).some((s) => s.label === 'Teaching materials' && s.members[0].path === '/teacher/books' && s.members[0].label === 'Lesson decks & books'));
 ok('palette: Lesson decks and Class book shortcuts for a teacher', nav.PALETTE_SHORTCUTS.teacher.some((m) => m.path === '/teacher/books?view=decks') && nav.PALETTE_SHORTCUTS.teacher.some((m) => m.path === '/teacher/books?view=book'));
-ok('admin ?tab= paths match page and query', nav.sectionOfPath(a, '/admin', '?tab=finance')?.label === 'Finance' && nav.sectionOfPath(a, '/admin')?.label === 'Home');
+ok('admin ?tab= paths match page and query', nav.sectionOfPath(a, '/admin', '?tab=finance')?.label === 'Finance & tuition' && nav.sectionOfPath(a, '/admin')?.label === 'Home');
 ok('groupOfPath finds the heading holding the page', nav.groupOfPath(a, '/admin', '?tab=payroll')?.id === 'money' && nav.groupOfPath(a, '/teachers')?.id === 'people');
 
 // The Layout, tab strip and palette use the definition rather than a list of their own.
