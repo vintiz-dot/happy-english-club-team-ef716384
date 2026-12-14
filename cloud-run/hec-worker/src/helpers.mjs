@@ -11,6 +11,21 @@ export const ALLOWED_ORIGIN_EXACT = new Set([
   "http://localhost:5173",
 ]);
 
+export const GOOGLE_TTS_DEFAULT_EN_VOICE = "en-US-Neural2-F";
+export const GOOGLE_TTS_DEFAULT_VI_VOICE = "vi-VN-Neural2-A";
+
+const GOOGLE_VOICE_ALIASES = {
+  female: { name: "en-US-Neural2-F", languageCode: "en-US" },
+  male: { name: "en-US-Neural2-D", languageCode: "en-US" },
+  british_female: { name: "en-GB-Neural2-A", languageCode: "en-GB" },
+  british_male: { name: "en-GB-Neural2-B", languageCode: "en-GB" },
+  vietnamese: { name: "vi-VN-Neural2-A", languageCode: "vi-VN" },
+  vietnamese_male: { name: "vi-VN-Neural2-D", languageCode: "vi-VN" },
+};
+
+const VIETNAMESE_CHAR_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+const GOOGLE_VOICE_NAME_RE = /^([a-z]{2}-[A-Z]{2})-[A-Za-z0-9-]+$/;
+
 export function corsOriginFor(origin) {
   if (!origin) return "";
   if (ALLOWED_ORIGIN_EXACT.has(origin)) return origin;
@@ -42,12 +57,59 @@ export function normalizePace(raw) {
   return raw === "slow" || raw === "brisk" ? raw : "normal";
 }
 
-export function ttsCacheHash(text, pace) {
+export function googleSpeakingRate(pace) {
+  if (pace === "slow") return 0.82;
+  if (pace === "brisk") return 1.06;
+  return 0.94;
+}
+
+/** Picks the right Google Cloud Neural2 voice (supports explicit voice/alias or auto-detects Vietnamese vs English). */
+export function pickGoogleTtsVoice(text, requestedVoice = null, requestedLang = null) {
+  const reqV = typeof requestedVoice === "string" ? requestedVoice.trim() : "";
+  if (reqV) {
+    const alias = GOOGLE_VOICE_ALIASES[reqV.toLowerCase()];
+    if (alias) return alias;
+    const m = GOOGLE_VOICE_NAME_RE.exec(reqV);
+    if (m) return { name: reqV, languageCode: m[1] };
+  }
+  const reqL = typeof requestedLang === "string" ? requestedLang.trim().toLowerCase() : "";
+  if (reqL === "vi" || reqL === "vi-vn" || VIETNAMESE_CHAR_RE.test(String(text || ""))) {
+    return { name: GOOGLE_TTS_DEFAULT_VI_VOICE, languageCode: "vi-VN" };
+  }
+  if (reqL === "en-gb") {
+    return { name: "en-GB-Neural2-A", languageCode: "en-GB" };
+  }
+  return { name: GOOGLE_TTS_DEFAULT_EN_VOICE, languageCode: "en-US" };
+}
+
+export function ttsCacheHash(text, pace, voiceName = GOOGLE_TTS_DEFAULT_EN_VOICE) {
   return crypto
     .createHash("sha256")
-    .update(`v1|coral|${pace}|${text}`)
+    .update(`v2|${voiceName}|${pace}|${text}`)
     .digest("hex")
     .slice(0, 32);
+}
+
+/** Tries Google Cloud TTS primary first, then seamlessly falls back to OpenAI TTS if Google fails. */
+export async function synthesizeWithFallback({ googleSynth, openAiSynth, onFallback }) {
+  let googleErr = null;
+  if (typeof googleSynth === "function") {
+    try {
+      const res = await googleSynth();
+      if (res?.bytes && res.bytes.length > 0) return res;
+      googleErr = new Error("Google Cloud TTS returned empty audio");
+    } catch (err) {
+      googleErr = err instanceof Error ? err : new Error(String(err));
+    }
+    if (typeof onFallback === "function") {
+      try { onFallback(googleErr); } catch { /* ignore */ }
+    }
+  }
+  if (typeof openAiSynth === "function") {
+    const fallback = await openAiSynth();
+    if (fallback?.bytes && fallback.bytes.length > 0) return fallback;
+  }
+  throw googleErr || new Error("TTS synthesis failed across both Google Cloud TTS and OpenAI fallback");
 }
 
 export function parsePrometheusSwapMb(metricsText) {

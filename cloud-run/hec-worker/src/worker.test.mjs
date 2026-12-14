@@ -1,11 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  GOOGLE_TTS_DEFAULT_EN_VOICE,
+  GOOGLE_TTS_DEFAULT_VI_VOICE,
   corsOriginFor,
   decideDbWatchdogAction,
+  googleSpeakingRate,
   normalizeGameSpeechText,
   normalizePace,
   parsePrometheusSwapMb,
+  pickGoogleTtsVoice,
+  synthesizeWithFallback,
   timingSafeMatch,
   ttsCacheHash,
 } from "./helpers.mjs";
@@ -24,13 +29,61 @@ test("timingSafeMatch checks secrets strictly", () => {
   assert.equal(timingSafeMatch("", ""), false);
 });
 
-test("TTS normalization and deterministic cache hash match game-tts", () => {
+test("TTS normalization, Google Neural2 voice selection, and deterministic cache hash", () => {
   const clean = normalizeGameSpeechText("Hello  ___  class → today!");
   assert.equal(clean, "Hello ... class, today!");
   assert.equal(normalizePace("slow"), "slow");
   assert.equal(normalizePace("fast"), "normal");
+  assert.equal(googleSpeakingRate("slow"), 0.82);
+  assert.equal(googleSpeakingRate("normal"), 0.94);
+  assert.equal(googleSpeakingRate("brisk"), 1.06);
+
+  assert.deepEqual(pickGoogleTtsVoice("Hello class"), {
+    name: GOOGLE_TTS_DEFAULT_EN_VOICE,
+    languageCode: "en-US",
+  });
+  assert.deepEqual(pickGoogleTtsVoice("Xin chào các con"), {
+    name: GOOGLE_TTS_DEFAULT_VI_VOICE,
+    languageCode: "vi-VN",
+  });
+  assert.deepEqual(pickGoogleTtsVoice("Hello", "british_male"), {
+    name: "en-GB-Neural2-B",
+    languageCode: "en-GB",
+  });
+  assert.deepEqual(pickGoogleTtsVoice("Hello", "en-US-Neural2-C"), {
+    name: "en-US-Neural2-C",
+    languageCode: "en-US",
+  });
+
   assert.equal(ttsCacheHash(clean, "normal").length, 32);
   assert.notEqual(ttsCacheHash(clean, "slow"), ttsCacheHash(clean, "normal"));
+  assert.notEqual(ttsCacheHash(clean, "normal", "en-US-Neural2-F"), ttsCacheHash(clean, "normal", "vi-VN-Neural2-A"));
+});
+
+test("synthesizeWithFallback prefers Google Cloud TTS and falls back to OpenAI on Google error", async () => {
+  let openAiCalled = false;
+  const primary = await synthesizeWithFallback({
+    googleSynth: async () => ({ bytes: Buffer.from("google-mp3"), provider: "google-cloud-tts", voice: "en-US-Neural2-F" }),
+    openAiSynth: async () => {
+      openAiCalled = true;
+      return { bytes: Buffer.from("openai-mp3"), provider: "openai-fallback-tts-1", voice: "coral" };
+    },
+  });
+  assert.equal(primary.provider, "google-cloud-tts");
+  assert.equal(openAiCalled, false);
+
+  let loggedErr = "";
+  const fallback = await synthesizeWithFallback({
+    googleSynth: async () => {
+      throw new Error("Google Cloud TTS HTTP 429");
+    },
+    openAiSynth: async () => ({ bytes: Buffer.from("openai-mp3"), provider: "openai-fallback-gpt-4o-mini-tts", voice: "coral" }),
+    onFallback: (err) => {
+      loggedErr = err.message;
+    },
+  });
+  assert.equal(fallback.provider, "openai-fallback-gpt-4o-mini-tts");
+  assert.equal(loggedErr, "Google Cloud TTS HTTP 429");
 });
 
 test("Prometheus swap parser extracts MB accurately", () => {

@@ -26,7 +26,7 @@ export const WORKER_CAPABILITY_ORDER: WorkerCapabilityKey[] = [
 ];
 
 export const WORKER_CAPABILITY_LABELS: Record<WorkerCapabilityKey, string> = {
-  tts: "Game voice audio",
+  tts: "Google Cloud Voices",
   r2_cache: "Audio file cache",
   ai_openai: "OpenAI jobs",
   ai_gemini: "Gemini AI jobs",
@@ -43,6 +43,12 @@ export interface CloudRunHealth {
   checkedAt: string | null;
   service: string | null;
   capabilities: Record<WorkerCapabilityKey, boolean>;
+  ttsProviders?: {
+    primary: string;
+    fallback: string | null;
+    defaultVoice?: string;
+    vietnameseVoice?: string;
+  } | null;
   error: string | null;
 }
 

@@ -76,6 +76,37 @@ describe("unified game-tts engine", () => {
     expect(fallbackRes.provider).toBe("openai");
   });
 
+  test("prefers Google Cloud TTS (via Cloud Run or API key) and falls back to OpenAI when Google fails", async () => {
+    const fakeMp3 = new Uint8Array([0xff, 0xfb, 0x90, 0x01]);
+    const crUrls: string[] = [];
+    const googleViaCr = await synthesizeGameSpeech("Good morning class!", "normal", {
+      cloudRunUrl: "https://worker.example.run.app",
+      workerSecret: "sec-123",
+      openAiKey: "test-openai",
+      fetch: (async (url: string | URL | Request) => {
+        crUrls.push(String(url));
+        return new Response(fakeMp3, { status: 200, headers: { "x-tts-provider": "google-cloud-tts" } });
+      }) as typeof fetch,
+    });
+    expect(googleViaCr.provider).toBe("google");
+    expect(crUrls).toEqual(["https://worker.example.run.app/v1/tts"]);
+
+    // Falls back to OpenAI if Google Cloud TTS fails
+    const fbUrls: string[] = [];
+    const openAiFb = await synthesizeGameSpeech("Try again!", "slow", {
+      cloudRunUrl: "https://worker.example.run.app",
+      workerSecret: "sec-123",
+      openAiKey: "test-openai",
+      fetch: (async (url: string | URL | Request) => {
+        fbUrls.push(String(url));
+        if (String(url).includes("worker.example.run.app")) return new Response("err", { status: 503 });
+        return new Response(fakeMp3, { status: 200 });
+      }) as typeof fetch,
+    });
+    expect(fbUrls.length).toBe(2);
+    expect(openAiFb.provider).toBe("openai");
+  });
+
   test("caches synthesized audio and skips TTS on cache hit", async () => {
     const stored = new Map<string, Uint8Array>();
     let synthCount = 0;
