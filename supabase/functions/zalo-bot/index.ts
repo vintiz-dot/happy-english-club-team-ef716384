@@ -27,7 +27,23 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
 import { keysMatch, requireRole } from "../_lib/auth.ts";
 import { runnerSecretMatches } from "../_lib/runner-secret.ts";
-import { reportMessage, replyText, sendOutcome, testMessage, type ReplyKind } from "../_lib/zalo-bot-text.ts";
+import {
+  customBroadcastMessage,
+  preclassReminderMessage,
+  reportMessage,
+  replyText,
+  sendOutcome,
+  testMessage,
+  type PreclassHomeworkStatus,
+  type ReplyKind,
+} from "../_lib/zalo-bot-text.ts";
+import {
+  filterBroadcastAudience,
+  normalizeBroadcastFilter,
+  type BroadcastChatLink,
+  type BroadcastFilter,
+  type BroadcastStudentCandidate,
+} from "../_lib/zalo-broadcast-filter.ts";
 import {
   buildRunSheet, packLink, printNoteText, runSheetText, staffReplyText, suggestDeck,
   type DeckOutline, type PackCatalog, type PackData, type Suggestion,
@@ -208,9 +224,521 @@ async function runStaff(sb: SupabaseClient, byId: Map<number, Bot>) {
 }
 
 async function run(sb: SupabaseClient) {
+  const byId = new Map((await bots(sb)).map((b) => [b.id, b]));
   const parents = await runParents(sb);
-  const staff = await runStaff(sb, new Map((await bots(sb)).map((b) => [b.id, b])));
-  return { ...parents, staff };
+  const preclass = await runPreclass(sb, byId);
+  const staff = await runStaff(sb, byId);
+  return { ...parents, preclass, staff };
+}
+
+/** Sends waiting 2-hour pre-class reminders queued in zalo_preclass_sends. */
+async function runPreclass(sb: SupabaseClient, byId: Map<number, Bot>, onlySessionId?: string) {
+  let q = sb
+    .from("zalo_preclass_sends")
+    .select("id, session_id, student_id, homework_status, needs_parent_help, parent_help_note")
+    .eq("state", "waiting")
+    .order("created_at", { ascending: true })
+    .limit(40);
+  if (onlySessionId) q = q.eq("session_id", onlySessionId);
+
+  const { data: waiting, error } = await q;
+  if (error || !waiting?.length) return { claimed: 0, sent: 0, failed: 0 };
+
+  const [{ data: preSet }, { data: botSet }] = await Promise.all([
+    sb.from("zalo_preclass_settings").select("hours_before").eq("id", 1).maybeSingle(),
+    sb.from("zalo_bot_settings").select("link_base").eq("id", 1).maybeSingle(),
+  ]);
+  const hoursBefore = Number(preSet?.hours_before ?? 2);
+  const linkBase = String(botSet?.link_base || "https://user.hanoienglish.com").replace(/\/+$/, "");
+
+  const sessionIds = [...new Set(waiting.map((w: any) => w.session_id))];
+  const studentIds = [...new Set(waiting.map((w: any) => w.student_id))];
+  const [{ data: sessions }, { data: students }, { data: links }, { data: rLinks }] = await Promise.all([
+    sb.from("sessions").select("id, date, start_time, class_id, classes(name)").in("id", sessionIds),
+    sb.from("students").select("id, full_name").in("id", studentIds),
+    sb.from("zalo_bot_links").select("student_id, chat, zalo_bot_chats(id, bot, chat_id, blocked_at)").in("student_id", studentIds),
+    sb.from("report_parent_links").select("student_id, token").in("student_id", studentIds),
+  ]);
+
+  const sessById = new Map((sessions ?? []).map((s: any) => [s.id, s]));
+  const stuById = new Map((students ?? []).map((s: any) => [s.id, s]));
+  const tokByStu = new Map((rLinks ?? []).map((r: any) => [r.student_id, r.token]));
+  const chatsByStu = new Map<string, Chat[]>();
+  for (const l of (links ?? []) as any[]) {
+    const c = Array.isArray(l.zalo_bot_chats) ? l.zalo_bot_chats[0] : l.zalo_bot_chats;
+    if (!c || c.blocked_at) continue;
+    const arr = chatsByStu.get(l.student_id) ?? [];
+    arr.push({ id: c.id, bot: Number(c.bot), chat_id: String(c.chat_id) });
+    chatsByStu.set(l.student_id, arr);
+  }
+
+  let sent = 0, failed = 0;
+  for (const w of waiting as any[]) {
+    // Atomic claim so two runners never double-send the same reminder
+    const { data: claimedRow } = await sb
+      .from("zalo_preclass_sends")
+      .update({ state: "sending" })
+      .eq("id", w.id)
+      .eq("state", "waiting")
+      .select("id")
+      .maybeSingle();
+    if (!claimedRow) continue;
+
+    const sess: any = sessById.get(w.session_id);
+    const stu: any = stuById.get(w.student_id);
+    const chats = chatsByStu.get(w.student_id) ?? [];
+    if (!sess || !stu || !chats.length) {
+      await sb.from("zalo_preclass_sends").update({ state: "skipped", last_error: "No connected Zalo chat" }).eq("id", w.id);
+      continue;
+    }
+
+    const clsObj = Array.isArray(sess.classes) ? sess.classes[0] : sess.classes;
+    const tok = tokByStu.get(w.student_id);
+    const text = preclassReminderMessage({
+      studentName: String(stu.full_name || "con"),
+      className: String(clsObj?.name || "HEC"),
+      startTime: String(sess.start_time || ""),
+      hoursBefore,
+      homeworkStatus: (w.homework_status || "unknown") as PreclassHomeworkStatus,
+      needsParentHelp: w.needs_parent_help === true,
+      parentHelpNote: w.parent_help_note ?? null,
+      link: tok ? `${linkBase}/r/${tok}` : null,
+    });
+
+    let okN = 0;
+    const errs: string[] = [];
+    for (const c of chats) {
+      const bot = byId.get(c.bot);
+      if (!bot?.token) { errs.push("Bot not connected"); continue; }
+      const r = await say(sb, bot, c.chat_id, text);
+      if (r.outcome === "ok") {
+        okN++;
+        await sb.from("zalo_bot_chats").update({ last_ok_at: new Date().toISOString(), fails: 0 }).eq("id", c.id);
+      } else if (r.outcome === "gone") {
+        await sb.from("zalo_bot_chats").update({ blocked_at: new Date().toISOString() }).eq("id", c.id);
+        errs.push("Parent blocked or removed the bot");
+      } else {
+        errs.push(r.why || r.outcome);
+      }
+    }
+
+    await sb.from("zalo_preclass_sends").update({
+      state: okN > 0 ? "sent" : "failed",
+      message_text: text,
+      sent_count: okN,
+      sent_at: okN > 0 ? new Date().toISOString() : null,
+      last_error: okN > 0 ? null : [...new Set(errs)].join("; ").slice(0, 500),
+    }).eq("id", w.id);
+
+    if (okN > 0) sent++;
+    else failed++;
+  }
+  return { claimed: waiting.length, sent, failed };
+}
+
+/** Resolves matched students and unique active parent Zalo chats for an admin broadcast using composable filters. */
+async function resolveBroadcastAudience(sb: SupabaseClient, body: any) {
+  const hanoiNow = new Date(Date.now() + 7 * 3600 * 1000);
+  const today = hanoiNow.toISOString().slice(0, 10);
+  const tomorrow = new Date(hanoiNow.getTime() + 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const weekEnd = new Date(hanoiNow.getTime() + 6 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const defaultMonth = today.slice(0, 7);
+  const weekAgoIso = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+
+  const filter: BroadcastFilter = normalizeBroadcastFilter(body, defaultMonth);
+
+  const [
+    { data: stuRows },
+    { data: enrRows },
+    { data: invRows },
+    { data: sessRows },
+    { data: hwSubRows },
+    { data: parentLinkRows },
+    { data: zaloLinkRows },
+  ] = await Promise.all([
+    sb.from("students").select("id, full_name, is_active, family_id, families(id, name)"),
+    sb
+      .from("enrollments")
+      .select("student_id, class_id, start_date, end_date, classes(name)")
+      .lte("start_date", today)
+      .or(`end_date.is.null,end_date.gte.${today}`),
+    sb
+      .from("invoices")
+      .select("student_id, status, total_amount, recorded_payment")
+      .eq("month", filter.tuition_month),
+    sb
+      .from("sessions")
+      .select("id, class_id, date, status")
+      .gte("date", today)
+      .lte("date", weekEnd)
+      .neq("status", "Canceled"),
+    sb.from("homework_submissions").select("student_id, submitted_at").gte("submitted_at", weekAgoIso),
+    sb.from("report_parent_links").select("student_id, last_seen_at"),
+    sb.from("zalo_bot_links").select("student_id, zalo_bot_chats(id, bot, chat_id, display_name, blocked_at)"),
+  ]);
+
+  const upcomingSessions = (sessRows ?? []) as any[];
+  const upcomingSessionIds = upcomingSessions.map((s) => s.id);
+  const { data: hwCheckRows } = upcomingSessionIds.length
+    ? await sb
+        .from("preclass_homework_checks")
+        .select("session_id, student_id, homework_status, needs_parent_help")
+        .in("session_id", upcomingSessionIds)
+    : { data: [] as any[] };
+
+  const classesByStu = new Map<string, { ids: string[]; names: string[] }>();
+  for (const e of (enrRows ?? []) as any[]) {
+    const sid = String(e.student_id);
+    const entry = classesByStu.get(sid) ?? { ids: [], names: [] };
+    if (e.class_id && !entry.ids.includes(e.class_id)) entry.ids.push(String(e.class_id));
+    const cObj = Array.isArray(e.classes) ? e.classes[0] : e.classes;
+    if (cObj?.name && !entry.names.includes(cObj.name)) entry.names.push(String(cObj.name));
+    classesByStu.set(sid, entry);
+  }
+
+  const invoiceByStu = new Map<string, { status: string | null; total: number; paid: number }>();
+  for (const inv of (invRows ?? []) as any[]) {
+    invoiceByStu.set(String(inv.student_id), {
+      status: inv.status ? String(inv.status) : null,
+      total: Number(inv.total_amount || 0),
+      paid: Number(inv.recorded_payment || 0),
+    });
+  }
+
+  const todayClasses = new Set<string>();
+  const tomorrowClasses = new Set<string>();
+  const weekClasses = new Set<string>();
+  for (const s of upcomingSessions) {
+    weekClasses.add(String(s.class_id));
+    if (s.date === today) todayClasses.add(String(s.class_id));
+    if (s.date === tomorrow) tomorrowClasses.add(String(s.class_id));
+  }
+
+  const hwSubmittedSet = new Set((hwSubRows ?? []).map((h: any) => String(h.student_id)));
+  const checkByStu = new Map<string, { status: "done" | "partial" | "not_done" | "unknown"; help: boolean }>();
+  for (const chk of (hwCheckRows ?? []) as any[]) {
+    const sid = String(chk.student_id);
+    const prev = checkByStu.get(sid);
+    const help = Boolean(prev?.help || chk.needs_parent_help === true);
+    const status = (chk.homework_status || prev?.status || "unknown") as "done" | "partial" | "not_done" | "unknown";
+    checkByStu.set(sid, { status, help });
+  }
+
+  const linkByStu = new Map<string, { ever: boolean; recent: boolean }>();
+  const sevenDaysAgoMs = Date.now() - 7 * 24 * 3600 * 1000;
+  for (const pl of (parentLinkRows ?? []) as any[]) {
+    const sid = String(pl.student_id);
+    const seen = pl.last_seen_at ? Date.parse(String(pl.last_seen_at)) : NaN;
+    const ever = Number.isFinite(seen);
+    const recent = ever && seen >= sevenDaysAgoMs;
+    const prev = linkByStu.get(sid);
+    linkByStu.set(sid, { ever: Boolean(prev?.ever || ever), recent: Boolean(prev?.recent || recent) });
+  }
+
+  const familyCounts = new Map<string, number>();
+  for (const s of (stuRows ?? []) as any[]) {
+    if (!filter.include_inactive && s.is_active !== true) continue;
+    if (s.family_id) familyCounts.set(String(s.family_id), (familyCounts.get(String(s.family_id)) ?? 0) + 1);
+  }
+
+  const candidates: BroadcastStudentCandidate[] = ((stuRows ?? []) as any[]).map((s) => {
+    const sid = String(s.id);
+    const famObj = Array.isArray(s.families) ? s.families[0] : s.families;
+    const cls = classesByStu.get(sid) ?? { ids: [], names: [] };
+    const inv = invoiceByStu.get(sid);
+    const chk = checkByStu.get(sid);
+    const hwStatus = chk?.status ?? (hwSubmittedSet.has(sid) ? "done" : "unknown");
+    const lnk = linkByStu.get(sid);
+    return {
+      id: sid,
+      full_name: String(s.full_name || "Student"),
+      is_active: s.is_active === true,
+      family_id: s.family_id ? String(s.family_id) : null,
+      family_name: famObj?.name ? String(famObj.name) : null,
+      sibling_count: s.family_id ? (familyCounts.get(String(s.family_id)) ?? 1) : 1,
+      class_ids: cls.ids,
+      class_names: cls.names,
+      invoice_status: inv?.status ?? null,
+      invoice_total: inv?.total ?? 0,
+      invoice_paid: inv?.paid ?? 0,
+      has_class_today: cls.ids.some((cid) => todayClasses.has(cid)),
+      has_class_tomorrow: cls.ids.some((cid) => tomorrowClasses.has(cid)),
+      has_class_week: cls.ids.some((cid) => weekClasses.has(cid)),
+      homework_status: hwStatus,
+      needs_parent_help: chk?.help === true,
+      link_opened_ever: lnk?.ever === true,
+      link_opened_7d: lnk?.recent === true,
+    };
+  });
+
+  const links: BroadcastChatLink[] = [];
+  for (const r of (zaloLinkRows ?? []) as any[]) {
+    const c = Array.isArray(r.zalo_bot_chats) ? r.zalo_bot_chats[0] : r.zalo_bot_chats;
+    if (!c) continue;
+    links.push({
+      student_id: String(r.student_id),
+      chat_pk: String(c.id),
+      bot: Number(c.bot),
+      chat_id: String(c.chat_id),
+      display_name: c.display_name ? String(c.display_name) : null,
+      blocked_at: c.blocked_at ? String(c.blocked_at) : null,
+    });
+  }
+
+  return { filter, ...filterBroadcastAudience(candidates, links, filter) };
+}
+
+async function preclassPreview(sb: SupabaseClient) {
+  const hanoiNow = new Date(Date.now() + 7 * 3600 * 1000);
+  const today = hanoiNow.toISOString().slice(0, 10);
+  const tomorrow = new Date(hanoiNow.getTime() + 24 * 3600 * 1000).toISOString().slice(0, 10);
+
+  const [{ data: preSet }, { data: sessions }] = await Promise.all([
+    sb.from("zalo_preclass_settings").select("enabled, hours_before, updated_at").eq("id", 1).maybeSingle(),
+    sb
+      .from("sessions")
+      .select("id, class_id, date, start_time, end_time, status, classes(name)")
+      .in("date", [today, tomorrow])
+      .neq("status", "Canceled")
+      .order("date", { ascending: true })
+      .order("start_time", { ascending: true })
+      .limit(40),
+  ]);
+
+  const sessList = (sessions ?? []) as any[];
+  const classIds = [...new Set(sessList.map((s) => s.class_id))];
+  const sessionIds = sessList.map((s) => s.id);
+
+  if (!sessList.length) {
+    return json({
+      ok: true,
+      settings: preSet ?? { enabled: false, hours_before: 2 },
+      sessions: [],
+    });
+  }
+
+  const [{ data: enr }, { data: checks }, { data: sends }] = await Promise.all([
+    sb
+      .from("enrollments")
+      .select("class_id, student_id, start_date, end_date, students!inner(id, full_name, is_active)")
+      .in("class_id", classIds),
+    sb.from("preclass_homework_checks").select("*").in("session_id", sessionIds),
+    sb.from("zalo_preclass_sends").select("session_id, student_id, state, sent_at, last_error").in("session_id", sessionIds),
+  ]);
+
+  const activeEnr = (enr ?? []).filter((e: any) => e.students?.is_active === true);
+  const studentIds = [...new Set(activeEnr.map((e: any) => String(e.student_id)))];
+  const weekAgo = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+
+  const [{ data: hwSubs }, { data: zLinks }] = studentIds.length
+    ? await Promise.all([
+        sb.from("homework_submissions").select("student_id, submitted_at").in("student_id", studentIds).gte("submitted_at", weekAgo),
+        sb.from("zalo_bot_links").select("student_id, zalo_bot_chats(id, blocked_at)").in("student_id", studentIds),
+      ])
+    : [{ data: [] as any[] }, { data: [] as any[] }];
+
+  const hwSubmittedSet = new Set((hwSubs ?? []).map((h: any) => String(h.student_id)));
+  const zaloCountByStu = new Map<string, number>();
+  for (const l of (zLinks ?? []) as any[]) {
+    const c = Array.isArray(l.zalo_bot_chats) ? l.zalo_bot_chats[0] : l.zalo_bot_chats;
+    if (!c || c.blocked_at) continue;
+    zaloCountByStu.set(l.student_id, (zaloCountByStu.get(l.student_id) ?? 0) + 1);
+  }
+  const checkByKey = new Map((checks ?? []).map((c: any) => [`${c.session_id}:${c.student_id}`, c]));
+  const sendByKey = new Map((sends ?? []).map((s: any) => [`${s.session_id}:${s.student_id}`, s]));
+
+  const out = sessList.map((s) => {
+    const clsObj = Array.isArray(s.classes) ? s.classes[0] : s.classes;
+    const kids = activeEnr
+      .filter((e: any) => e.class_id === s.class_id && e.start_date <= s.date && (!e.end_date || e.end_date >= s.date))
+      .map((e: any) => {
+        const sid = String(e.student_id);
+        const chk: any = checkByKey.get(`${s.id}:${sid}`);
+        const snd: any = sendByKey.get(`${s.id}:${sid}`);
+        const autoHwDone = hwSubmittedSet.has(sid);
+        return {
+          student_id: sid,
+          full_name: String(e.students?.full_name || "Student"),
+          homework_status: chk?.homework_status ?? (autoHwDone ? "done" : "unknown"),
+          auto_submitted_hw: autoHwDone,
+          needs_parent_help: chk?.needs_parent_help === true,
+          parent_help_note: chk?.parent_help_note ?? "",
+          zalo_chats: zaloCountByStu.get(sid) ?? 0,
+          send_state: snd?.state ?? null,
+          sent_at: snd?.sent_at ?? null,
+          send_error: snd?.last_error ?? null,
+        };
+      })
+      .sort((a: any, b: any) => a.full_name.localeCompare(b.full_name));
+
+    return {
+      session_id: s.id,
+      class_id: s.class_id,
+      class_name: String(clsObj?.name || "Class"),
+      date: s.date,
+      start_time: s.start_time,
+      end_time: s.end_time,
+      students: kids,
+    };
+  });
+
+  return json({
+    ok: true,
+    settings: preSet ?? { enabled: false, hours_before: 2 },
+    sessions: out,
+  });
+}
+
+async function preclassSendNow(sb: SupabaseClient, body: any) {
+  const byId = new Map((await bots(sb)).map((b) => [b.id, b]));
+  if (body?.test_only === true) {
+    const { data: s } = await sb.from("zalo_bot_settings").select("test_chat").eq("id", 1).maybeSingle();
+    if (!s?.test_chat) return json({ error: 'Write to the bot from your own Zalo, then press "This is me" in Fix it first.' }, 400);
+    const { data: chat } = await sb.from("zalo_bot_chats").select("bot, chat_id").eq("id", s.test_chat).maybeSingle();
+    const bot = byId.get(Number(chat?.bot));
+    if (!chat || !bot?.token) return json({ error: "Your test Zalo bot is not connected." }, 400);
+    const text = preclassReminderMessage({
+      studentName: String(body?.sample_student || "Bé Minh"),
+      className: String(body?.sample_class || "Venus"),
+      startTime: String(body?.sample_time || "17:30"),
+      hoursBefore: Number(body?.hours_before || 2),
+      homeworkStatus: (body?.sample_homework || "not_done") as PreclassHomeworkStatus,
+      needsParentHelp: body?.sample_help !== false,
+      parentHelpNote: typeof body?.sample_note === "string" ? body.sample_note : null,
+    });
+    const r = await say(sb, bot, String(chat.chat_id), text);
+    return r.outcome === "ok" ? json({ ok: true, test: true }) : json({ ok: false, error: r.why || r.outcome }, 400);
+  }
+
+  const sessionId = String(body?.session_id || "");
+  if (!sessionId) return json({ error: "session_id is required" }, 400);
+  const { error: qErr } = await sb.rpc("zalo_preclass_queue_due", { p_session_id: sessionId });
+  if (qErr) return json({ error: qErr.message }, 400);
+  const res = await runPreclass(sb, byId, sessionId);
+  return json({ ok: true, ...res });
+}
+
+async function broadcastPreview(sb: SupabaseClient, body: any) {
+  const audience = await resolveBroadcastAudience(sb, body);
+
+  const month = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 7) + "-01";
+  const [{ data: usage }, botList] = await Promise.all([
+    sb.from("zalo_bot_usage").select("bot, messages").eq("month", month),
+    bots(sb),
+  ]);
+  const activeBots = botList.filter((b) => !!b.token).length;
+  const usedThisMonth = (usage ?? []).reduce((sum: number, u: any) => sum + Number(u.messages || 0), 0);
+
+  return json({
+    ok: true,
+    active_bots: activeBots,
+    student_count: audience.matched_students.length,
+    recipient_chats: audience.active_chats.length,
+    total_matched_chats: audience.all_chats.length,
+    excluded_chats: audience.all_chats.length - audience.active_chats.length,
+    filter_summary: audience.filter_summary,
+    recipients: audience.all_chats.map((c) => ({
+      id: c.id,
+      name: c.display_name || "Parent",
+      family_names: c.family_names,
+      excluded: c.excluded,
+      students: c.students,
+    })),
+    sample_recipients: audience.active_chats.slice(0, 8).map((c) => ({
+      name: c.display_name || "Parent",
+      students: c.students.map((s) => s.name),
+    })),
+    unconnected_count: audience.unconnected_students.length,
+    unconnected_students: audience.unconnected_students.slice(0, 50),
+    used_this_month: usedThisMonth,
+    monthly_quota: activeBots * 3000,
+  });
+}
+
+async function broadcastSend(sb: SupabaseClient, body: any, actorId: string) {
+  const title = typeof body?.title === "string" ? body.title.trim().slice(0, 140) : "";
+  const rawBody = typeof body?.message === "string" ? body.message.trim() : "";
+  const text = customBroadcastMessage(title, rawBody);
+  if (!text) return json({ error: "Please write a message first." }, 400);
+
+  const byId = new Map((await bots(sb)).map((b) => [b.id, b]));
+
+  if (body?.test_only === true) {
+    const { data: s } = await sb.from("zalo_bot_settings").select("test_chat").eq("id", 1).maybeSingle();
+    if (!s?.test_chat) return json({ error: 'Write to the bot from your own Zalo, then press "This is me" in Fix it first.' }, 400);
+    const { data: chat } = await sb.from("zalo_bot_chats").select("bot, chat_id").eq("id", s.test_chat).maybeSingle();
+    const bot = byId.get(Number(chat?.bot));
+    if (!chat || !bot?.token) return json({ error: "Your test Zalo bot is not connected." }, 400);
+    const r = await say(sb, bot, String(chat.chat_id), text);
+    await sb.from("zalo_custom_broadcasts").insert({
+      title: title || null,
+      message_text: text,
+      target_scope: "all",
+      filter_summary: "Test to admin Zalo",
+      recipient_chats: 1,
+      sent_count: r.outcome === "ok" ? 1 : 0,
+      failed_count: r.outcome === "ok" ? 0 : 1,
+      is_test: true,
+      status: r.outcome === "ok" ? "sent" : "failed",
+      last_error: r.outcome === "ok" ? null : (r.why || r.outcome).slice(0, 500),
+      created_by: actorId,
+      sent_at: r.outcome === "ok" ? new Date().toISOString() : null,
+    });
+    return r.outcome === "ok" ? json({ ok: true, test: true, sent: 1, failed: 0 }) : json({ ok: false, error: r.why || r.outcome }, 400);
+  }
+
+  const audience = await resolveBroadcastAudience(sb, body);
+  const chats = audience.active_chats;
+  if (!chats.length) return json({ error: "No connected parent Zalo chats match those filters." }, 400);
+
+  let sent = 0, failed = 0;
+  const errs: string[] = [];
+  for (const c of chats) {
+    const bot = byId.get(c.bot);
+    if (!bot?.token) { failed++; errs.push("Bot not connected"); continue; }
+    const r = await say(sb, bot, c.chat_id, text);
+    if (r.outcome === "ok") {
+      sent++;
+      await sb.from("zalo_bot_chats").update({ last_ok_at: new Date().toISOString(), fails: 0 }).eq("id", c.id);
+    } else {
+      failed++;
+      if (r.outcome === "gone") {
+        await sb.from("zalo_bot_chats").update({ blocked_at: new Date().toISOString() }).eq("id", c.id);
+      }
+      errs.push(r.why || r.outcome);
+    }
+  }
+
+  const status = sent === chats.length ? "sent" : sent > 0 ? "partial" : "failed";
+  const hasExtraFilter =
+    audience.filter.tuition_status !== "any" ||
+    audience.filter.schedule !== "any" ||
+    audience.filter.homework !== "any" ||
+    audience.filter.engagement !== "any" ||
+    audience.filter.family_size !== "any" ||
+    audience.filter.include_inactive ||
+    audience.filter.exclude_chat_ids.length > 0;
+
+  await sb.from("zalo_custom_broadcasts").insert({
+    title: title || null,
+    message_text: text,
+    target_scope: hasExtraFilter && audience.filter.scope === "all" ? "filtered" : audience.filter.scope,
+    target_class_ids: audience.filter.class_ids,
+    target_family_ids: audience.filter.family_ids,
+    target_student_ids: audience.filter.student_ids,
+    filter_config: audience.filter,
+    filter_summary: audience.filter_summary,
+    recipient_chats: chats.length,
+    sent_count: sent,
+    failed_count: failed,
+    is_test: false,
+    status,
+    last_error: errs.length ? [...new Set(errs)].join("; ").slice(0, 500) : null,
+    created_by: actorId,
+    sent_at: sent > 0 ? new Date().toISOString() : null,
+  });
+
+  return json({ ok: sent > 0, recipients: chats.length, sent, failed, status, filter_summary: audience.filter_summary, error: sent === 0 ? errs[0] : undefined });
 }
 
 async function runParents(sb: SupabaseClient) {
@@ -377,6 +905,10 @@ Deno.serve(async (req) => {
     if (action === "disconnect") return await disconnect(sb, body);
     if (action === "check") return await check(sb, body);
     if (action === "test") return await test(sb);
+    if (action === "preclass_preview") return await preclassPreview(sb);
+    if (action === "preclass_send_now") return await preclassSendNow(sb, body);
+    if (action === "broadcast_preview") return await broadcastPreview(sb, body);
+    if (action === "broadcast_send") return await broadcastSend(sb, body, gate.userId);
     return json({ error: "Unknown action" }, 400);
   } catch (e) {
     return json({ error: String((e as Error)?.message ?? e).slice(0, 300) }, 500);
