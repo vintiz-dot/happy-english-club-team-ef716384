@@ -38,7 +38,7 @@ export function TeacherZaloCard({ eveningTime }: { eveningTime?: string }) {
   if (!c.bot) {
     return (
       <Surface padding="sm" className="space-y-1">
-        <p className="flex items-center gap-2 text-hec-body font-medium text-hec-ink"><MessageCircle aria-hidden="true" className="h-4 w-4" />Run sheets on your Zalo</p>
+        <p className="flex items-center gap-2 text-hec-body font-medium text-hec-ink"><MessageCircle aria-hidden="true" className="h-4 w-4" />Lesson updates on your Zalo</p>
         <p className="text-hec-small text-hec-ink-soft">
           Not set up yet: the school has not connected its Zalo Bot (Admin, Fix it, "Lesson reports on Zalo"). Until then the bell on this site tells you at {at} that a run sheet is ready.
         </p>
@@ -50,13 +50,13 @@ export function TeacherZaloCard({ eveningTime }: { eveningTime?: string }) {
   return (
     <Surface padding="sm" className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="flex items-center gap-2 text-hec-body font-medium text-hec-ink"><MessageCircle aria-hidden="true" className="h-4 w-4" />Run sheets on your Zalo</p>
+        <p className="flex items-center gap-2 text-hec-body font-medium text-hec-ink"><MessageCircle aria-hidden="true" className="h-4 w-4" />Lesson updates on your Zalo</p>
         <StatusBadge tone={c.linked ? "success" : "neutral"}>{c.linked ? `Connected${c.linked_name ? `: ${c.linked_name}` : ""}` : "Not connected"}</StatusBadge>
       </div>
       {c.linked ? (
         <>
           <p className="text-hec-small text-hec-ink-soft">
-            At {at} the evening before each of your lessons, {c.bot_name || "the school's bot"} sends you its run sheet, and a note when its papers are printed or were not. Send STOP to the bot to turn it off.
+            {c.bot_name || "The school's bot"} sends you each lesson's run sheet at {at} the evening before, a note when papers are printed, confirmation when lesson recordings or Lark mic uploads reach the server, and a link as soon as each lesson report is ready to review. Send STOP to the bot to turn it off.
           </p>
           <Button size="sm" variant="outline" className="min-h-hec-target" onClick={async () => {
             try { await unlinkZalo(); setNote("Disconnected. Your code below connects it again."); } catch (e) { setNote(packError(e)); }

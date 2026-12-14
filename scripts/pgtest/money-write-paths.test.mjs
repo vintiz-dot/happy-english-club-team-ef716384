@@ -411,6 +411,9 @@ console.log('\n2. every RPC called is pinned');
     // Pre-class homework check & 2h Zalo reminders (20261214020000_zalo_parent_reminders_and_broadcasts.sql, 14 Dec 2026): no money.
     zalo_preclass_settings_set: 'no (admin only: toggles automatic pre-class Zalo reminders and hours_before in zalo_preclass_settings)',
     zalo_preclass_queue_due: 'no (service role, from zalo-bot: queues due 2-hour pre-class Zalo reminders into zalo_preclass_sends)',
+    // Teacher Zalo alerts for uploads arriving & lesson reports ready (20261214150000_zalo_teacher_upload_report_alerts.sql, 14 Dec 2026): no money.
+    zalo_teacher_alerts_claim: 'no (service role, from zalo-bot: claims waiting teacher upload/report Zalo alerts with lesson context)',
+    zalo_teacher_alerts_done: 'no (service role, from zalo-bot: records delivery outcome for one teacher Zalo alert)',
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));

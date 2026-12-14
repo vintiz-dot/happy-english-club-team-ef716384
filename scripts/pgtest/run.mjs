@@ -780,6 +780,18 @@ const SUITES = [
   // draft's own call, a class too big for one call, each way the read can fail, and "Write the children's parts again".
   { name: "child highlights", file: "child-highlights.test.mjs", migrations: [] },
   { name: "child highlights function", file: "child-highlights-fn.test.mjs", migrations: [] },
+  {
+    name: "zalo teacher alerts",
+    file: "zalo-teacher-alerts.test.mjs",
+    migrations: [
+      "20261209200000_zalo_lesson_reports.sql",
+      "20261209230000_parent_push_alerts.sql",
+      "20261210170000_parent_link_signup.sql",
+      "20261210180000_zalo_bot_reports.sql",
+      "20261210200000_lesson_packs.sql",
+      "20261214150000_zalo_teacher_upload_report_alerts.sql",
+    ],
+  },
 ];
 
 const run = (suite) =>

@@ -166,6 +166,97 @@ export function customBroadcastMessage(title: string | null | undefined, body: s
   return `${header}\n\n${cleanBody}`.slice(0, 2000);
 }
 
+export type TeacherAlertKind = "recording_uploaded" | "lark_uploaded" | "report_ready";
+
+export interface TeacherAlertJob {
+  kind: TeacherAlertKind;
+  className: string;
+  lessonDate: string; // YYYY-MM-DD
+  startTime?: string | null; // HH:MM or HH:MM:SS
+  sessionId: string;
+  siteBase?: string | null;
+  recordingComplete?: boolean;
+  hasStudentsMic?: boolean;
+  /** Newly arrived Lark transmitter numbers (e.g. ["1", "2", "3", "4"]). */
+  arrivedMics?: string[];
+  /** All Lark transmitter numbers currently held on the server for this lesson. */
+  allMics?: string[];
+  minutes?: number | null;
+  lessonTitle?: string | null;
+  rebuild?: boolean;
+  voiceQuestions?: number;
+}
+
+function formatMicList(mics: string[] | undefined): string {
+  const nums = [...new Set((mics ?? []).map((x) => clean(String(x), 4)).filter((x) => /^[1-8]$/.test(x)))]
+    .sort((a, b) => Number(a) - Number(b));
+  if (!nums.length) return "";
+  return nums.length === 1 ? `Lark mic ${nums[0]}` : `Lark mics ${nums.join(", ")}`;
+}
+
+/** Direct link to the lesson report / recording page for teachers. */
+export function lessonReportLink(siteBase: string | null | undefined, sessionId: string): string {
+  const base = String(siteBase || "https://user.hanoienglish.com").replace(/\/+$/, "");
+  return `${base}/teacher/lesson-report/${sessionId}`;
+}
+
+/**
+ * Teacher Zalo Bot alert when lesson uploads reach the server or when a lesson report draft is ready.
+ * Pure, plain English, zero emoji, <= 2000 chars, always keeps the direct link.
+ */
+export function teacherAlertMessage(j: TeacherAlertJob): string {
+  const cls = clean(j.className, 50) || "your class";
+  const whenParts = [dayMonth(j.lessonDate), j.startTime ? shortClock(j.startTime) : ""].filter(Boolean);
+  const where = whenParts.length ? `${cls} (${whenParts.join(", ")})` : cls;
+  const link = lessonReportLink(j.siteBase, j.sessionId);
+
+  if (j.kind === "recording_uploaded") {
+    const mins = typeof j.minutes === "number" && j.minutes > 0 ? ` (${Math.round(j.minutes)} min)` : "";
+    const received: string[] = [`classroom recording${mins}`];
+    if (j.hasStudentsMic) received.push("students' mic");
+    const micsText = formatMicList(j.allMics);
+    if (micsText) received.push(micsText);
+
+    const lines = [
+      `${SCHOOL}: Lesson recording uploaded to the server for ${where}.`,
+      `On the server now: ${received.join(", ")}.`,
+      micsText
+        ? "The server is processing the audio and will message you when the lesson report is ready."
+        : "You can upload the Lark mics when ready, or the server will build the lesson report automatically.",
+      `Lesson page: ${link}`,
+    ];
+    return lines.join("\n").slice(0, 2000);
+  }
+
+  if (j.kind === "lark_uploaded") {
+    const just = formatMicList(j.arrivedMics?.length ? j.arrivedMics : j.allMics) || "Lark mics";
+    const all = formatMicList(j.allMics);
+    const sameList = !all || all === just;
+    const lines = [
+      `${SCHOOL}: Lark mic uploads arrived on the server for ${where}.`,
+      sameList ? `Received on server: ${just}.` : `Just arrived: ${just}. Server now holds: ${all}.`,
+      j.recordingComplete === false
+        ? "It is safe to unplug the transmitters. Waiting for the classroom recording to finish uploading before building the report."
+        : "It is safe to unplug the transmitters. The server is processing the audio and will message you when the lesson report is ready.",
+      `Lesson page: ${link}`,
+    ];
+    return lines.join("\n").slice(0, 2000);
+  }
+
+  // report_ready
+  const title = clean(String(j.lessonTitle ?? ""), 120);
+  const vq = Math.max(0, Math.round(Number(j.voiceQuestions ?? 0)));
+  const lines = [
+    `${SCHOOL}: ${j.rebuild ? "Updated lesson report is ready to review" : "Lesson report is ready to review"} for ${where}.`,
+  ];
+  if (title) lines.push(`Lesson: ${title}`);
+  if (vq > 0) {
+    lines.push(`${vq} voice ${vq === 1 ? "question is" : "questions are"} waiting on the page.`);
+  }
+  lines.push(`Open to check and approve: ${link}`);
+  return lines.join("\n").slice(0, 2000);
+}
+
 /** What Zalo's answer to sendMessage means for the queue. */
 export type SendOutcome = "ok" | "gone" | "quota" | "token" | "retry" | "bad";
 export function sendOutcome(httpStatus: number, ok: boolean, errorCode: number | null): SendOutcome {
