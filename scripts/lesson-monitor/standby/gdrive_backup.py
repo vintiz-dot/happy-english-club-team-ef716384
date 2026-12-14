@@ -26,9 +26,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
+import urllib.parse
+import urllib.request
 
 REMOTE_NAME = "hecgdrive"
 KEEP_DAILY = 14
@@ -109,7 +111,37 @@ def _write_secret_file(folder: Path, name: str, content: str) -> Path:
     return dest
 
 
-def write_rclone_config(work: Path, env: Mapping[str, str] | None = None) -> tuple[Path, str, str]:
+def _refresh_oauth_token(env: Mapping[str, str]) -> tuple[str, str]:
+    """Exchange GDRIVE_REFRESH_TOKEN for a fresh Google access_token so rclone starts with a valid Bearer token."""
+    body = urllib.parse.urlencode({
+        "client_id": (env.get("GDRIVE_CLIENT_ID") or "").strip(),
+        "client_secret": (env.get("GDRIVE_CLIENT_SECRET") or "").strip(),
+        "refresh_token": (env.get("GDRIVE_REFRESH_TOKEN") or "").strip(),
+        "grant_type": "refresh_token",
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://oauth2.googleapis.com/token",
+        data=body,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        tok = json.loads(resp.read().decode("utf-8"))
+    access = str(tok.get("access_token") or "").strip()
+    if not access:
+        raise RuntimeError("Google OAuth refresh returned no access_token")
+    expires_in = int(tok.get("expires_in") or 3500)
+    exp = (datetime.now(timezone.utc) + timedelta(seconds=max(60, expires_in - 60))).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return access, exp
+
+
+def write_rclone_config(
+    work: Path,
+    env: Mapping[str, str] | None = None,
+    *,
+    access_token: str = "",
+    expiry: str = "1970-01-01T00:00:00Z",
+) -> tuple[Path, str, str]:
     """Create an ephemeral 0600 rclone.conf inside `work` and return (conf_path, mode, remote_base)."""
     e = os.environ if env is None else env
     mode = auth_mode(e)
@@ -135,10 +167,10 @@ def write_rclone_config(work: Path, env: Mapping[str, str] | None = None) -> tup
             lines.append(f"root_folder_id = {folder_id}")
     else:
         token_obj = {
-            "access_token": "",
+            "access_token": access_token,
             "token_type": "Bearer",
             "refresh_token": (e.get("GDRIVE_REFRESH_TOKEN") or "").strip(),
-            "expiry": "1970-01-01T00:00:00Z",
+            "expiry": expiry,
         }
         lines.append(f"client_id = {(e.get('GDRIVE_CLIENT_ID') or '').strip()}")
         lines.append(f"client_secret = {(e.get('GDRIVE_CLIENT_SECRET') or '').strip()}")
@@ -228,8 +260,14 @@ def upload_backup(
 
     work = Path(tempfile.mkdtemp(prefix="hec-gdrive-up-"))
     os.chmod(work, 0o700)
+    stage = "config"
     try:
-        conf_path, mode, remote_base = write_rclone_config(work, e)
+        access, exp = ("", "1970-01-01T00:00:00Z")
+        if mode == "oauth" and run_cmd is subprocess.run:
+            stage = "oauth_refresh"
+            access, exp = _refresh_oauth_token(e)
+        conf_path, mode, remote_base = write_rclone_config(work, e, access_token=access, expiry=exp)
+        stage = "encrypt"
         enc_path = work / f"{day}.tar.gz.age"
         meta = encrypt_archive(archive, enc_path, rec, run_cmd)
         now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -245,6 +283,7 @@ def upload_backup(
         man_path = work / f"{day}.manifest.json"
         man_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
+        stage = "upload"
         remote_daily = f"{remote_base}daily/{day}.tar.gz.age"
         _run_tool(["rclone", "--config", str(conf_path), "copyto", str(enc_path), remote_daily], RCLONE_TIMEOUT_S, run_cmd)
         _run_tool(["rclone", "--config", str(conf_path), "copyto", str(man_path), f"{remote_base}daily/{day}.manifest.json"],
@@ -252,12 +291,14 @@ def upload_backup(
         if monthly:
             _run_tool(["rclone", "--config", str(conf_path), "copyto", str(enc_path), f"{remote_base}monthly/{day[:7]}.tar.gz.age"],
                       RCLONE_TIMEOUT_S, run_cmd)
+        stage = "prune"
         _prune_remote_daily(conf_path, remote_base, KEEP_DAILY, run_cmd)
         return {
             "ok": True,
             "configured": True,
             "encrypted": True,
             "mode": mode,
+            "stage": "done",
             "day": day,
             "key": f"daily/{day}.tar.gz.age",
             "cipher_bytes": meta["cipher_bytes"],
@@ -272,6 +313,7 @@ def upload_backup(
             "configured": True,
             "encrypted": True,
             "mode": mode,
+            "stage": stage,
             "day": day,
             "error": re.sub(r"\s+", " ", str(exc)).strip()[:300],
         }
@@ -303,7 +345,10 @@ def verify_restore(
     work = Path(tempfile.mkdtemp(prefix="hec-gdrive-verify-"))
     os.chmod(work, 0o700)
     try:
-        conf_path, mode, remote_base = write_rclone_config(work, e)
+        access, exp = ("", "1970-01-01T00:00:00Z")
+        if mode == "oauth" and run_cmd is subprocess.run:
+            access, exp = _refresh_oauth_token(e)
+        conf_path, mode, remote_base = write_rclone_config(work, e, access_token=access, expiry=exp)
         key_file = _write_secret_file(work, "age.key", key_txt + "\n")
 
         if not day:
@@ -431,7 +476,7 @@ def _cli(argv: list[str]) -> int:
         args.out_json.parent.mkdir(parents=True, exist_ok=True)
         args.out_json.write_text(json.dumps(res), encoding="utf-8")
     # Print only non-sensitive summary keys to stdout (safe for public workflow logs)
-    safe = {k: res.get(k) for k in ("ok", "configured", "encrypted", "mode", "day", "cipher_bytes", "plain_bytes", "decrypt_ok", "restore_ok") if k in res}
+    safe = {k: res.get(k) for k in ("ok", "configured", "encrypted", "mode", "stage", "day", "cipher_bytes", "plain_bytes", "decrypt_ok", "restore_ok") if k in res}
     print(json.dumps(safe))
     return 0 if res.get("ok") else 1
 
