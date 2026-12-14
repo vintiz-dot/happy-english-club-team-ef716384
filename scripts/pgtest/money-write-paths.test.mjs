@@ -406,6 +406,8 @@ console.log('\n2. every RPC called is pinned');
     voice_gold_decide: 'no (admin only, someone who gave neither answer: the third look that settles a disputed turn)',
     // Backup rebuild-kit audit log (20261212041000_ops_rebuild_kit.sql, 12 Dec 2026): admin only, no money anywhere.
     ops_rebuild_kit_note: 'no (service role, from rebuild-kit: records an admin download of the disaster-recovery rebuild kit in ops_rebuild_kit_downloads)',
+    // Parent Link Engagement Monitor (20261214013000_parent_engagement_monitor.sql, 14 Dec 2026): admin read-only, no money.
+    parent_engagement_overview: 'read (admin only: parent report-link open counts and 7d/30d engagement summary)',
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));
