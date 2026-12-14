@@ -173,12 +173,13 @@ jobs:
                    CASE WHEN jsonb_typeof(v.t::jsonb) = 'object' AND octet_length(v.t::jsonb::text) <= 20000 THEN v.t::jsonb END
                  END
           FROM v;
-          DO $$
-          BEGIN
-            IF to_regprocedure('public.ops_backup_gdrive_note(jsonb)') IS NOT NULL
-               AND pg_input_is_valid(:'gdrive'::text, 'jsonb') THEN
-              PERFORM public.ops_backup_gdrive_note(:'gdrive'::jsonb);
-            END IF;
+          WITH g AS MATERIALIZED (SELECT :'gdrive'::text AS t)
+          SELECT CASE
+            WHEN to_regprocedure('public.ops_backup_gdrive_note(jsonb)') IS NOT NULL
+             AND pg_input_is_valid(g.t, 'jsonb')
+             AND jsonb_typeof(g.t::jsonb) = 'object'
+             AND octet_length(g.t::jsonb::text) <= 20000
+            THEN public.ops_backup_gdrive_note(g.t::jsonb)
           END
-          $$;
+          FROM g;
           SQL
