@@ -45,7 +45,7 @@ The worker lives in `cloud-run/hec-worker/` and handles:
    - `SUPABASE_SERVICE_ROLE_KEY` = your Supabase service role key
    - `SUPABASE_MGMT_TOKEN` = your Supabase Management API token
    - `HEC_WORKER_SECRET` = any random 32-character password you pick
-   - `OPENAI_API_KEY` / `GEMINI_API_KEY` / `HEC_FILES_SERVER_KEY` (for TTS, AI, and R2 audio caching)
+   - `OPENAI_API_KEY` / `GEMINI_API_KEY` (for TTS and AI; R2 audio caching reuses `SUPABASE_SERVICE_ROLE_KEY` automatically)
    - `FIREBASE_DATABASE_URL` & `FIREBASE_DATABASE_SECRET` (optional, for live pulses)
 6. In **Cloudflare Pages > `happy-class-mate` > Environment variables**, add:
    - `VITE_CLOUD_RUN_WORKER_URL` = your Cloud Run URL

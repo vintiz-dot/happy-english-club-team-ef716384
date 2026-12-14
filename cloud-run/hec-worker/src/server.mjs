@@ -138,39 +138,65 @@ async function synthesizeSpeechMp3(text, pace) {
   throw new Error("TTS synthesis failed across all configured models");
 }
 
-/** Uploads MP3 clip to Cloudflare R2 (hec-files) and returns a signed read URL. */
-async function storeAndSignR2Audio(objectPath, mp3Bytes) {
-  if (!HEC_FILES_SERVER_KEY) {
-    return `data:audio/mpeg;base64,${mp3Bytes.toString("base64")}`;
+function hecFilesAuthHeaders() {
+  if (HEC_FILES_SERVER_KEY) return { "x-hec-server-key": HEC_FILES_SERVER_KEY };
+  if (SUPABASE_SERVICE_ROLE_KEY) {
+    return {
+      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+      "x-hec-as": "service",
+    };
   }
-  const putUrl = `${HEC_FILES_URL}/v1/object/course-media/${encodeURIComponent(objectPath).replace(/%2F/g, "/")}`;
-  const up = await fetch(putUrl, {
+  return null;
+}
+
+/** Signs a read/write request against the Cloudflare R2 hec-files Worker. */
+async function callHecFilesSign(body) {
+  const auth = hecFilesAuthHeaders();
+  if (!auth) return null;
+  const res = await fetch(`${HEC_FILES_URL}/v1/sign`, {
+    method: "POST",
+    headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10000),
+  }).catch(() => null);
+  if (!res || !res.ok) return null;
+  return await res.json().catch(() => null);
+}
+
+/** Checks whether a TTS MP3 clip already exists in R2; returns signed read URL on hit. */
+async function findCachedR2Audio(objectPath) {
+  const signed = await callHecFilesSign({ op: "read", bucket: "course-media", paths: [objectPath], ttl: 3600 });
+  const url = signed?.urls?.[objectPath];
+  if (!url) return null;
+  const head = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(6000) }).catch(() => null);
+  return head?.ok ? url : null;
+}
+
+/** Uploads MP3 clip to Cloudflare R2 (hec-files) using SUPABASE_SERVICE_ROLE_KEY and returns a signed read URL. */
+async function storeAndSignR2Audio(objectPath, mp3Bytes) {
+  const dataUri = `data:audio/mpeg;base64,${mp3Bytes.toString("base64")}`;
+  const writeSigned = await callHecFilesSign({
+    op: "write",
+    bucket: "course-media",
+    path: objectPath,
+    size: mp3Bytes.length,
+    type: "audio/mpeg",
+  });
+  if (!writeSigned?.url) return dataUri;
+
+  const up = await fetch(writeSigned.url, {
     method: "PUT",
     headers: {
-      "x-hec-server-key": HEC_FILES_SERVER_KEY,
       "Content-Type": "audio/mpeg",
+      "Content-Length": String(mp3Bytes.length),
     },
     body: mp3Bytes,
     signal: AbortSignal.timeout(15000),
-  });
-  if (!up.ok) {
-    return `data:audio/mpeg;base64,${mp3Bytes.toString("base64")}`;
-  }
-  const signRes = await fetch(`${HEC_FILES_URL}/v1/sign`, {
-    method: "POST",
-    headers: {
-      "x-hec-server-key": HEC_FILES_SERVER_KEY,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ bucket: "course-media", paths: [objectPath], ttlSeconds: 3600 }),
-    signal: AbortSignal.timeout(10000),
-  });
-  if (signRes.ok) {
-    const j = await signRes.json().catch(() => null);
-    const url = j?.urls?.[objectPath];
-    if (url) return url;
-  }
-  return `data:audio/mpeg;base64,${mp3Bytes.toString("base64")}`;
+  }).catch(() => null);
+  if (!up || !up.ok) return dataUri;
+
+  const readSigned = await callHecFilesSign({ op: "read", bucket: "course-media", paths: [objectPath], ttl: 3600 });
+  return readSigned?.urls?.[objectPath] || dataUri;
 }
 
 async function handleTts(req, res) {
@@ -183,6 +209,10 @@ async function handleTts(req, res) {
     const line = normalizeGameSpeechText(raw);
     const hash = ttsCacheHash(line, pace);
     const path = `game-tts/${hash}.mp3`;
+    const hitUrl = await findCachedR2Audio(path);
+    if (hitUrl) {
+      return { url: hitUrl, hash, cached: true, provider: "cloudrun-r2-cache", voice: "coral" };
+    }
     const { bytes, provider } = await synthesizeSpeechMp3(line, pace);
     const url = await storeAndSignR2Audio(path, bytes);
     return { url, hash, cached: false, provider, voice: "coral" };
@@ -414,7 +444,7 @@ const server = http.createServer(async (req, res) => {
           pdf: true,
           db_watchdog: !!SUPABASE_MGMT_TOKEN,
           firebase_rtdb: !!(FIREBASE_DATABASE_URL && FIREBASE_DATABASE_SECRET),
-          r2_cache: !!HEC_FILES_SERVER_KEY,
+          r2_cache: !!(HEC_FILES_SERVER_KEY || SUPABASE_SERVICE_ROLE_KEY),
         },
         now: new Date().toISOString(),
       });
