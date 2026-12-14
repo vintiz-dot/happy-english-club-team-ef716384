@@ -1,5 +1,5 @@
 name: Database backup
-run-name: Database backup (${{ github.event_name == 'schedule' && 'nightly' || 'by hand' }})
+run-name: Database backup by hand
 
 # A copy of the whole database, made here by hand: the stand-in for a night the lesson server cannot make it.
 #
@@ -35,9 +35,6 @@ run-name: Database backup (${{ github.event_name == 'schedule' && 'nightly' || '
 # with the database password in it, docs/DEPLOYS.md) and CLOUDFLARE_API_TOKEN (R2).
 # Restore: docs/BACKUPS.md. Running the school without Supabase: docs/RUN_WITHOUT_SUPABASE.md.
 on:
-  schedule:
-    # 03:45 AM Hanoi (20:45 UTC) every night: full R2 + encrypted Google Drive backup & restore check
-    - cron: "45 20 * * *"
   workflow_dispatch:
     inputs:
       during_lesson:
