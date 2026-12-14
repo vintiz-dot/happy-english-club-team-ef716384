@@ -36,6 +36,16 @@ import { isNoAnswer, readCommand, readControlLog, readView, readVitals, requestC
 import { DatabasePanel, type RestartNote } from "@/components/admin/control/DatabasePanel";
 import { ServerPanel } from "@/components/admin/control/ServerPanel";
 import { SetupSheet } from "@/components/admin/control/SetupSheet";
+import { GoogleCloudPanel } from "@/components/admin/control/GoogleCloudPanel";
+import { FirebaseLivePanel } from "@/components/admin/control/FirebaseLivePanel";
+import { ParentEngagementPanel } from "@/components/admin/control/ParentEngagementPanel";
+import {
+  readCloudRunHealth,
+  readFilesWorkerHealth,
+  readFirebaseLiveHealth,
+  readParentEngagement,
+} from "@/components/admin/control/googleData";
+import { ARCHITECTURE_PILLARS, cloudRunState, firebaseLiveState } from "@/lib/ops/googleRelief";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -49,6 +59,10 @@ const SERVER_KEY = ["fix-it", "server"] as const;
 const UPDATE_KEY = ["fix-it", "server-update"] as const;
 const STANDBY_KEY = ["fix-it", "standby"] as const;
 const BACKUPS_KEY = ["fix-it", "backups"] as const;
+const CLOUDRUN_KEY = ["control", "cloud-run"] as const;
+const FIREBASE_KEY = ["control", "firebase-live"] as const;
+const FILES_KEY = ["control", "files-worker"] as const;
+const ENGAGEMENT_KEY = ["control", "parent-engagement"] as const;
 
 /** The page's own restart press, kept for this browser tab so a reload still says "Restarting". */
 const RESTARTED_KEY = "hec-control:restarted-at";
@@ -116,8 +130,28 @@ export default function ControlCenterTab() {
   const backups = useQuery({ queryKey: BACKUPS_KEY, queryFn: readBackups, retry: false, staleTime: 10 * 60_000 });
   const log = useQuery({ queryKey: LOG_KEY, queryFn: readControlLog, retry: false, staleTime: 30_000, refetchInterval: 60_000 });
 
+  // New backend relief stack probes (work independently even when Supabase is slow or restarting)
+  const cloudRun = useQuery({ queryKey: CLOUDRUN_KEY, queryFn: readCloudRunHealth, retry: false, staleTime: 15_000, refetchInterval: 45_000 });
+  const firebase = useQuery({ queryKey: FIREBASE_KEY, queryFn: readFirebaseLiveHealth, retry: false, staleTime: 15_000, refetchInterval: 45_000 });
+  const filesWorker = useQuery({ queryKey: FILES_KEY, queryFn: readFilesWorkerHealth, retry: false, staleTime: 30_000, refetchInterval: 60_000 });
+  const engagement = useQuery({ queryKey: ENGAGEMENT_KEY, queryFn: readParentEngagement, retry: false, staleTime: 30_000, refetchInterval: 90_000 });
+
+  const [crPings, setCrPings] = useState<number[]>([]);
+  useEffect(() => {
+    const ms = cloudRun.data?.ms;
+    if (ms != null && cloudRun.dataUpdatedAt) setCrPings((p) => pushPing(p, ms));
+  }, [cloudRun.dataUpdatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [fbPings, setFbPings] = useState<number[]>([]);
+  useEffect(() => {
+    const ms = firebase.data?.ms;
+    if (ms != null && firebase.dataUpdatedAt) setFbPings((p) => pushPing(p, ms));
+  }, [firebase.dataUpdatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const checkAll = () => {
-    for (const q of [pulse, view, server, command, update, standby, backups, log]) void q.refetch();
+    for (const q of [pulse, view, server, command, update, standby, backups, log, cloudRun, firebase, filesWorker, engagement]) {
+      void q.refetch();
+    }
   };
 
   // ---------------------------------------------------------------------------------------------- the database
@@ -176,16 +210,20 @@ export default function ControlCenterTab() {
   // ---------------------------------------------------------------------------------------------- the line at the top
   const sb = standby.data ? standbyWords(standby.data.row, now) : null;
   const bk = backups.data ? backupWords(backups.data, now) : null;
+  const crState = cloudRun.data ? cloudRunState(cloudRun.data) : null;
+  const fbState = firebase.data ? firebaseLiveState(firebase.data) : null;
   const parts: { level: Level; title: string }[] = [
     { level: dbState.level, title: dbState.title },
     { level: srvState.level, title: srvState.title },
+    ...(crState && cloudRun.data?.configured ? [{ level: crState.level, title: crState.title }] : []),
+    ...(fbState && firebase.data?.configured ? [{ level: fbState.level, title: fbState.title }] : []),
     ...(sb ? [{ level: sb.level as Level, title: sb.title }] : []),
     ...(bk ? [{ level: bk.level as Level, title: bk.title }] : []),
   ];
   const overall = overallWords(parts.map((p) => p.level));
   const needs = parts.filter((p) => p.level === "act" || p.level === "watch").map((p) => p.title);
-  const checkedAt = Math.max(pulse.dataUpdatedAt || 0, pulse.errorUpdatedAt || 0);
-  const checking = pulse.isFetching || view.isFetching || server.isFetching;
+  const checkedAt = Math.max(pulse.dataUpdatedAt || 0, pulse.errorUpdatedAt || 0, cloudRun.dataUpdatedAt || 0);
+  const checking = pulse.isFetching || view.isFetching || server.isFetching || cloudRun.isFetching || firebase.isFetching;
 
   const logRows = log.data ?? [];
 
@@ -194,7 +232,7 @@ export default function ControlCenterTab() {
       <PageHeader
         eyebrow="Admin"
         title="Control center"
-        description="The two machines the app runs on: the main database at Supabase and the lesson server at Oracle Cloud. How they are, and the buttons that fix them."
+        description="Your school's backend systems (Supabase database, Oracle lesson server, Google Cloud worker, Firebase live updates) plus parent link engagement."
         actionsPlacement="title"
         actions={(
           <div className="flex">
@@ -213,7 +251,7 @@ export default function ControlCenterTab() {
             <div className="min-w-0 space-y-1">
               <p className="font-display text-hec-h1 font-medium leading-tight">{overall.title}</p>
               <p className="text-hec-small text-hec-ink-soft">
-                {needs.length ? `${needs.join(". ")}.` : "The main database, the lesson server and both backups."}
+                {needs.length ? `${needs.join(". ")}.` : "Supabase database, Oracle lesson server, Google Cloud worker, Firebase live updates, and backups."}
                 {checkedAt ? ` Checked at ${hanoiWhen(new Date(checkedAt).toISOString(), now)}; this page checks again by itself.` : ""}
               </p>
             </div>
@@ -233,7 +271,22 @@ export default function ControlCenterTab() {
         </div>
       </Surface>
 
-      <div className="mb-10 grid items-start gap-6 lg:grid-cols-2">
+      {/* 4-pillar backend architecture map */}
+      <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Backend architecture overview">
+        {ARCHITECTURE_PILLARS.map((p) => (
+          <Surface key={p.key} tone="sunken" padding="sm" className="space-y-1">
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="text-hec-small font-semibold text-hec-ink">{p.name}</p>
+              <span className="text-hec-caption text-hec-ink-soft">{p.cost}</span>
+            </div>
+            <p className="text-hec-caption font-medium text-hec-ink-soft">{p.provider}</p>
+            <p className="text-hec-caption text-hec-ink-soft leading-relaxed">{p.owns}</p>
+          </Surface>
+        ))}
+      </div>
+
+      {/* Core servers: Supabase + Oracle VM */}
+      <div className="mb-8 grid items-start gap-6 lg:grid-cols-2">
         <DatabasePanel
           state={dbState} gauges={dbGauges} pings={pings} silent={silent} vitals={vitals} vitalsNote={vitalsNote}
           view={view.data} backup={bk} backupRows={backups.data ?? null} now={now}
@@ -243,6 +296,35 @@ export default function ControlCenterTab() {
           row={row} state={srvState} gauges={srvGauges} vitals={srvVitals}
           command={command.data} update={update.data} standby={standby.data} dbSilent={silent} now={now}
           onCommand={onCommand} onUpdate={onUpdate}
+        />
+      </div>
+
+      {/* Relief & live infrastructure: Google Cloud Run + Firebase Realtime Database */}
+      <div className="mb-8 grid items-start gap-6 lg:grid-cols-2">
+        <GoogleCloudPanel
+          health={cloudRun.data}
+          files={filesWorker.data}
+          pings={crPings}
+          now={now}
+          onRecheck={() => { void cloudRun.refetch(); void filesWorker.refetch(); }}
+        />
+        <FirebaseLivePanel
+          health={firebase.data}
+          cloudRunReady={!!cloudRun.data?.reachable && !!cloudRun.data?.capabilities?.firebase_rtdb}
+          pings={fbPings}
+          now={now}
+          onRecheck={() => { void firebase.refetch(); }}
+        />
+      </div>
+
+      {/* Parent link engagement measurement dashboard */}
+      <div className="mb-10">
+        <ParentEngagementPanel
+          rows={engagement.data?.rows ?? null}
+          isLoading={engagement.isLoading}
+          error={engagement.isError ? String((engagement.error as Error)?.message ?? engagement.error) : null}
+          hasDetailedCounts={engagement.data?.hasDetailedCounts ?? true}
+          now={now}
         />
       </div>
 
