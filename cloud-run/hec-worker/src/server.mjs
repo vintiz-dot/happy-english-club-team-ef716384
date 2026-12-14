@@ -13,11 +13,16 @@
  */
 import http from "node:http";
 import {
+  GOOGLE_TTS_DEFAULT_EN_VOICE,
+  GOOGLE_TTS_DEFAULT_VI_VOICE,
   corsOriginFor,
   decideDbWatchdogAction,
+  googleSpeakingRate,
   normalizeGameSpeechText,
   normalizePace,
   parsePrometheusSwapMb,
+  pickGoogleTtsVoice,
+  synthesizeWithFallback,
   timingSafeMatch,
   ttsCacheHash,
 } from "./helpers.mjs";
@@ -34,6 +39,8 @@ const HEC_FILES_URL = (process.env.HEC_FILES_URL || "https://hec-files.vintizfje
 const HEC_FILES_SERVER_KEY = process.env.HEC_FILES_SERVER_KEY || "";
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY || "";
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
+const GOOGLE_TTS_API_KEY = process.env.GOOGLE_TTS_API_KEY || "";
+const GCP_PROJECT_ID = process.env.GCP_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT || "hec-live-sync";
 const FIREBASE_DATABASE_URL = (process.env.FIREBASE_DATABASE_URL || "").replace(/\/+$/, "");
 const FIREBASE_DATABASE_SECRET = process.env.FIREBASE_DATABASE_SECRET || "";
 
@@ -110,8 +117,70 @@ async function authenticateCaller(req, { requireStaff = false, allowScheduler = 
   return { kind: "user", userId: user.id, roles };
 }
 
-/** Synthesizes MP3 audio using OpenAI neural TTS (consistent with game-tts studio voice). */
-async function synthesizeSpeechMp3(text, pace) {
+let cachedGcpToken = { token: "", expiresAt: 0 };
+
+/** Obtains a Google Cloud OAuth2 access token from Cloud Run's built-in metadata server (keyless). */
+async function getGcpAccessToken() {
+  if (cachedGcpToken.token && Date.now() < cachedGcpToken.expiresAt - 120_000) {
+    return cachedGcpToken.token;
+  }
+  const res = await fetch(
+    "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+    {
+      headers: { "Metadata-Flavor": "Google" },
+      signal: AbortSignal.timeout(4000),
+    },
+  );
+  if (!res.ok) throw new Error(`GCP metadata token HTTP ${res.status}`);
+  const j = await res.json();
+  if (!j?.access_token) throw new Error("GCP metadata returned no access_token");
+  cachedGcpToken = {
+    token: String(j.access_token),
+    expiresAt: Date.now() + Number(j.expires_in || 3600) * 1000,
+  };
+  return cachedGcpToken.token;
+}
+
+/** Primary TTS: Google Cloud Text-to-Speech (Neural2 — 1M free characters/month, English + Vietnamese). */
+async function synthesizeGoogleTtsMp3({ text, ssml, pace, voiceSpec }) {
+  const endpoint = GOOGLE_TTS_API_KEY
+    ? `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(GOOGLE_TTS_API_KEY)}`
+    : "https://texttospeech.googleapis.com/v1/text:synthesize";
+  const headers = { "Content-Type": "application/json" };
+  if (!GOOGLE_TTS_API_KEY) {
+    const token = await getGcpAccessToken();
+    headers.Authorization = `Bearer ${token}`;
+    headers["x-goog-user-project"] = GCP_PROJECT_ID;
+  }
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      input: ssml ? { ssml } : { text },
+      voice: {
+        languageCode: voiceSpec.languageCode,
+        name: voiceSpec.name,
+      },
+      audioConfig: {
+        audioEncoding: "MP3",
+        speakingRate: googleSpeakingRate(pace),
+      },
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Google Cloud TTS HTTP ${res.status}: ${errText.slice(0, 180)}`);
+  }
+  const j = await res.json().catch(() => ({}));
+  if (!j?.audioContent) throw new Error("Google Cloud TTS returned empty audioContent");
+  const bytes = Buffer.from(String(j.audioContent), "base64");
+  if (!bytes.length) throw new Error("Google Cloud TTS decoded 0 bytes");
+  return { bytes, provider: "google-cloud-tts", voice: voiceSpec.name };
+}
+
+/** Automatic fallback TTS: OpenAI neural voices (gpt-4o-mini-tts -> tts-1). */
+async function synthesizeOpenAiMp3(text, pace) {
   if (!OPENAI_API_KEY) throw new Error("OPENAI_API_KEY not configured on Cloud Run worker");
   const speed = pace === "slow" ? 0.84 : pace === "brisk" ? 1.04 : 0.94;
   for (const model of ["gpt-4o-mini-tts", "tts-1"]) {
@@ -132,10 +201,19 @@ async function synthesizeSpeechMp3(text, pace) {
     });
     if (res.ok) {
       const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length > 0) return { bytes: buf, provider: `cloudrun-${model}` };
+      if (buf.length > 0) return { bytes: buf, provider: `openai-fallback-${model}`, voice: "coral" };
     }
   }
-  throw new Error("TTS synthesis failed across all configured models");
+  throw new Error("OpenAI fallback TTS failed across all models");
+}
+
+/** Unified TTS synthesizer: tries Google Cloud Text-to-Speech first, falls back to OpenAI voices automatically. */
+async function synthesizeSpeechMp3({ text, ssml, pace, voiceSpec }) {
+  return await synthesizeWithFallback({
+    googleSynth: () => synthesizeGoogleTtsMp3({ text, ssml, pace, voiceSpec }),
+    openAiSynth: OPENAI_API_KEY ? () => synthesizeOpenAiMp3(text || ssml.replace(/<[^>]+>/g, " ").trim(), pace) : null,
+    onFallback: (err) => console.warn("hec-worker TTS falling back to OpenAI:", err.message),
+  });
 }
 
 function hecFilesAuthHeaders() {
@@ -200,22 +278,49 @@ async function storeAndSignR2Audio(objectPath, mp3Bytes) {
 }
 
 async function handleTts(req, res) {
-  const caller = await authenticateCaller(req);
+  const caller = await authenticateCaller(req, { allowScheduler: true });
   if (!caller) return sendJson(req, res, 401, { error: "Unauthorized" });
   const body = await readJsonBody(req);
   const pace = normalizePace(body?.pace);
+  const requestedVoice = typeof body?.voice === "string" ? body.voice : null;
+  const requestedLang = typeof body?.lang === "string" ? body.lang : null;
+
+  // Raw MP3 mode for server-to-server callers (e.g., Defend My Level / Supabase edge functions)
+  if (body?.format === "mp3") {
+    const rawSsml = typeof body?.ssml === "string" && body.ssml.trim().startsWith("<speak") ? body.ssml.trim().slice(0, 4500) : "";
+    const line = normalizeGameSpeechText(body?.text);
+    if (!rawSsml && !line) return sendJson(req, res, 400, { error: "text or ssml is required" });
+    const voiceSpec = pickGoogleTtsVoice(line || rawSsml, requestedVoice, requestedLang);
+    const { bytes, provider, voice } = await synthesizeSpeechMp3({
+      text: line || undefined,
+      ssml: rawSsml || undefined,
+      pace,
+      voiceSpec,
+    });
+    res.writeHead(200, {
+      ...corsHeaders(req),
+      "Content-Type": "audio/mpeg",
+      "Content-Length": String(bytes.length),
+      "X-TTS-Provider": provider,
+      "X-TTS-Voice": voice,
+      "Cache-Control": "no-store",
+    });
+    res.end(bytes);
+    return;
+  }
 
   const synthOne = async (raw) => {
     const line = normalizeGameSpeechText(raw);
-    const hash = ttsCacheHash(line, pace);
-    const path = `game-tts/${hash}.mp3`;
+    const voiceSpec = pickGoogleTtsVoice(line, requestedVoice, requestedLang);
+    const hash = ttsCacheHash(line, pace, voiceSpec.name);
+    const path = `game-tts/gtts-v2/${hash}.mp3`;
     const hitUrl = await findCachedR2Audio(path);
     if (hitUrl) {
-      return { url: hitUrl, hash, cached: true, provider: "cloudrun-r2-cache", voice: "coral" };
+      return { url: hitUrl, hash, cached: true, provider: "cloudrun-r2-cache", voice: voiceSpec.name };
     }
-    const { bytes, provider } = await synthesizeSpeechMp3(line, pace);
+    const { bytes, provider, voice } = await synthesizeSpeechMp3({ text: line, pace, voiceSpec });
     const url = await storeAndSignR2Audio(path, bytes);
-    return { url, hash, cached: false, provider, voice: "coral" };
+    return { url, hash, cached: false, provider, voice };
   };
 
   if (Array.isArray(body?.texts)) {
@@ -224,7 +329,11 @@ async function handleTts(req, res) {
     for (const line of unique) {
       clips[line] = await synthOne(line);
     }
-    return sendJson(req, res, 200, { clips, voice: "coral", engine: "cloud-run" });
+    return sendJson(req, res, 200, {
+      clips,
+      voice: requestedVoice || GOOGLE_TTS_DEFAULT_EN_VOICE,
+      engine: "cloud-run",
+    });
   }
 
   const line = normalizeGameSpeechText(body?.text);
@@ -438,13 +547,19 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         service: "hec-cloud-run-worker",
         capabilities: {
-          tts: !!OPENAI_API_KEY,
+          tts: true,
           ai_openai: !!OPENAI_API_KEY,
           ai_gemini: !!GEMINI_API_KEY,
           pdf: true,
           db_watchdog: !!SUPABASE_MGMT_TOKEN,
           firebase_rtdb: !!(FIREBASE_DATABASE_URL && FIREBASE_DATABASE_SECRET),
           r2_cache: !!(HEC_FILES_SERVER_KEY || SUPABASE_SERVICE_ROLE_KEY),
+        },
+        tts_providers: {
+          primary: "google-cloud-tts",
+          fallback: OPENAI_API_KEY ? "openai" : null,
+          default_voice: GOOGLE_TTS_DEFAULT_EN_VOICE,
+          vietnamese_voice: GOOGLE_TTS_DEFAULT_VI_VOICE,
         },
         now: new Date().toISOString(),
       });

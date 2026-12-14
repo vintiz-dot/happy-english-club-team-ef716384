@@ -67,7 +67,9 @@ export function GoogleCloudPanel({
       if (!res.ok) {
         setNotes((n) => ({ ...n, tts: { level: "error", text: res.error || "Voice test failed." } }));
       } else {
-        const where = res.cached ? "served from R2 cache" : `generated fresh (${res.provider || "OpenAI"})`;
+        const where = res.cached
+          ? "served from R2 cache"
+          : `generated fresh (${res.provider || "Google Cloud TTS"})`;
         setNotes((n) => ({ ...n, tts: { level: "ok", text: `Voice ready in ${res.ms} ms — ${where}.` } }));
         if (res.url && typeof Audio !== "undefined") {
           try {
@@ -155,6 +157,12 @@ export function GoogleCloudPanel({
       <Facts
         label="About the Google Cloud worker"
         rows={[
+          {
+            label: "Voice engine",
+            value: health?.ttsProviders?.fallback
+              ? "Google Cloud Neural2 (OpenAI fallback)"
+              : "Google Cloud Neural2 (1M free chars/mo)",
+          },
           { label: "Nightly database guard", value: "Every day at 4:17 AM Hanoi (Cloud Scheduler)" },
           { label: "Last checked", value: health?.checkedAt ? agoWords(health.checkedAt, now) || "just now" : "Not yet" },
           {

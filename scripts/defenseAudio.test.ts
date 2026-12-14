@@ -75,6 +75,36 @@ describe("defense-audio SSML, voices, and hashing", () => {
     expect(openAiFallback.bytes.length).toBe(3);
   });
 
+  test("prefers Google Cloud TTS via Cloud Run for listening audio and falls back to OpenAI when unavailable", async () => {
+    const seen: string[] = [];
+    const googleRes = await synthesizeDefenseAudio("Tom: Hello.\nAnna: Hi Tom!", {
+      cloudRunUrl: "https://worker.example.run.app",
+      workerSecret: "sec-123",
+      openAiKey: "oa-key",
+      fetch: (async (url: string | URL | Request, init?: RequestInit) => {
+        seen.push(String(url));
+        expect(String(init?.body)).toContain("Neural2");
+        return new Response(new Uint8Array([4, 5, 6, 7]), {
+          status: 200,
+          headers: { "x-tts-provider": "google-cloud-tts" },
+        });
+      }) as typeof fetch,
+    });
+    expect(googleRes.provider).toBe("google");
+    expect(seen).toEqual(["https://worker.example.run.app/v1/tts"]);
+
+    const fbRes = await synthesizeDefenseAudio("Tom: Hello.", {
+      cloudRunUrl: "https://worker.example.run.app",
+      workerSecret: "sec-123",
+      openAiKey: "oa-key",
+      fetch: (async (url: string | URL | Request) => {
+        if (String(url).includes("worker.example.run.app")) return new Response("err", { status: 502 });
+        return new Response(new Uint8Array([8, 9]), { status: 200 });
+      }) as typeof fetch,
+    });
+    expect(fbRes.provider).toBe("openai");
+  });
+
   test("ensureItemAudio caches by hash, skips duplicate generation, regenerates on script edit, and clears stale file", async () => {
     const uploads: Array<{ path: string; size: number }> = [];
     const removals: string[][] = [];

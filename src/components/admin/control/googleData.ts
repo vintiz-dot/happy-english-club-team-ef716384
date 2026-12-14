@@ -67,6 +67,12 @@ export async function readCloudRunHealth(): Promise<CloudRunHealth> {
       ok?: boolean;
       service?: string;
       capabilities?: Record<string, unknown>;
+      tts_providers?: {
+        primary?: string;
+        fallback?: string | null;
+        default_voice?: string;
+        vietnamese_voice?: string;
+      };
       now?: string;
     };
     const caps = emptyCapabilities();
@@ -81,6 +87,14 @@ export async function readCloudRunHealth(): Promise<CloudRunHealth> {
       checkedAt: body?.now || new Date().toISOString(),
       service: body?.service || "hec-cloud-run-worker",
       capabilities: caps,
+      ttsProviders: body?.tts_providers
+        ? {
+            primary: String(body.tts_providers.primary || "google-cloud-tts"),
+            fallback: body.tts_providers.fallback ? String(body.tts_providers.fallback) : null,
+            defaultVoice: body.tts_providers.default_voice,
+            vietnameseVoice: body.tts_providers.vietnamese_voice,
+          }
+        : null,
       error: body?.ok === true ? null : "Unexpected worker response",
     };
   } catch (e) {

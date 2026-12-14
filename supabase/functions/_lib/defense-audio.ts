@@ -43,6 +43,9 @@ export interface ScriptLine {
 }
 
 export interface TtsEnv {
+  cloudRunUrl?: string | null;
+  workerSecret?: string | null;
+  googleTtsApiKey?: string | null;
   azureKey?: string | null;
   azureRegion?: string | null;
   openAiKey?: string | null;
@@ -53,6 +56,9 @@ export function ttsEnvFromDeno(): TtsEnv {
   // deno-lint-ignore no-explicit-any
   const env = (globalThis as any).Deno?.env;
   return {
+    cloudRunUrl: env?.get("CLOUD_RUN_WORKER_URL") ?? null,
+    workerSecret: env?.get("HEC_WORKER_SECRET") ?? null,
+    googleTtsApiKey: env?.get("GOOGLE_TTS_API_KEY") ?? null,
     azureKey: env?.get("azure_key") ?? null,
     azureRegion: env?.get("AZURE_SPEECH_REGION") || "southeastasia",
     openAiKey: env?.get("OPENAI_API_KEY") ?? null,
@@ -153,15 +159,123 @@ export async function scriptAudioHash(script: string): Promise<string> {
     .slice(0, 24);
 }
 
-/** Synthesize MP3 audio via Azure Neural TTS (primary) or OpenAI TTS (fallback). */
+const GOOGLE_FEMALE_VOICES = ["en-GB-Neural2-A", "en-US-Neural2-F", "en-GB-Neural2-C"] as const;
+const GOOGLE_MALE_VOICES = ["en-GB-Neural2-B", "en-US-Neural2-D", "en-GB-Neural2-D"] as const;
+
+/** Build Google Cloud Neural2 SSML with distinct voices per speaker and natural dialogue pauses. */
+export function buildGoogleDefenseSsml(script: string): string {
+  const lines = parseScriptLines(script);
+  const out = new Map<string, string>();
+  const used = new Set<string>();
+  let fi = 0;
+  let mi = 0;
+  let ni = 0;
+  for (const { speaker } of lines) {
+    if (out.has(speaker)) continue;
+    const key = speaker.toLowerCase();
+    let voice: string;
+    if (key === "narrator") {
+      voice = GOOGLE_FEMALE_VOICES[0];
+    } else if (FEMALE_NAMES.has(key)) {
+      voice = GOOGLE_FEMALE_VOICES[fi++ % GOOGLE_FEMALE_VOICES.length];
+    } else if (MALE_NAMES.has(key)) {
+      voice = GOOGLE_MALE_VOICES[mi++ % GOOGLE_MALE_VOICES.length];
+    } else {
+      const combined = [GOOGLE_FEMALE_VOICES[0], GOOGLE_MALE_VOICES[0], GOOGLE_FEMALE_VOICES[1], GOOGLE_MALE_VOICES[1]];
+      voice = combined.find((v) => !used.has(v)) ?? combined[ni++ % combined.length];
+    }
+    used.add(voice);
+    out.set(speaker, voice);
+  }
+  const body = lines
+    .map((line, i) => {
+      const v = out.get(line.speaker) ?? GOOGLE_FEMALE_VOICES[0];
+      const pause = i > 0 ? `<break time="380ms"/>` : "";
+      return `${pause}<voice name="${v}">${escapeXml(line.text)}</voice>`;
+    })
+    .join("");
+  return `<speak>${body}</speak>`;
+}
+
+function decodeBase64(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** Synthesize MP3 audio via Google Cloud TTS (primary), Azure Neural TTS, or OpenAI TTS (fallback). */
 export async function synthesizeDefenseAudio(
   script: string,
   env: TtsEnv,
-): Promise<{ bytes: Uint8Array; provider: "azure" | "openai" }> {
+): Promise<{ bytes: Uint8Array; provider: "google" | "azure" | "openai" }> {
   const f = env.fetch ?? fetch;
   const lines = parseScriptLines(script);
   if (!lines.length) throw new Error("Listening script is empty");
 
+  // 1a. Primary: Google Cloud TTS via Cloud Run worker (keyless GCP auth)
+  if (env.cloudRunUrl && env.workerSecret) {
+    try {
+      const base = env.cloudRunUrl.replace(/\/+$/, "");
+      const res = await f(`${base}/v1/tts`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-worker-secret": env.workerSecret,
+        },
+        body: JSON.stringify({
+          ssml: buildGoogleDefenseSsml(script),
+          text: lines.map((l) => l.text).join(" ... "),
+          pace: "normal",
+          voice: "british_female",
+          format: "mp3",
+        }),
+      });
+      if (res.ok) {
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (bytes.byteLength > 0) {
+          const prov = (res.headers.get("x-tts-provider") || "").toLowerCase();
+          return { bytes, provider: prov.includes("openai") ? "openai" : "google" };
+        }
+      } else {
+        console.warn(`defense-audio: Cloud Run Google TTS HTTP ${res.status}`);
+      }
+    } catch (e) {
+      console.warn("defense-audio: Cloud Run Google TTS error:", e instanceof Error ? e.message : e);
+    }
+  }
+
+  // 1b. Primary: direct Google Cloud TTS REST API when GOOGLE_TTS_API_KEY is configured
+  if (env.googleTtsApiKey) {
+    try {
+      const res = await f(
+        `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(env.googleTtsApiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            input: { ssml: buildGoogleDefenseSsml(script) },
+            voice: { languageCode: "en-GB", name: "en-GB-Neural2-A" },
+            audioConfig: { audioEncoding: "MP3", speakingRate: 0.94 },
+          }),
+        },
+      );
+      if (res.ok) {
+        const j = await res.json().catch(() => ({}));
+        if (typeof j?.audioContent === "string" && j.audioContent.length > 0) {
+          const bytes = decodeBase64(j.audioContent);
+          if (bytes.byteLength > 0) return { bytes, provider: "google" };
+        }
+      } else {
+        const errText = await res.text().catch(() => "");
+        console.warn(`defense-audio: Google TTS ${res.status}: ${errText.slice(0, 200)}`);
+      }
+    } catch (e) {
+      console.warn("defense-audio: Google TTS error:", e instanceof Error ? e.message : e);
+    }
+  }
+
+  // 2. Legacy Azure Neural TTS if configured
   if (env.azureKey) {
     const region = (env.azureRegion || "southeastasia").trim();
     const ssml = buildDefenseSsml(script);
@@ -187,6 +301,7 @@ export async function synthesizeDefenseAudio(
     }
   }
 
+  // 3. Fallback: OpenAI neural TTS
   if (env.openAiKey) {
     const plain = lines
       .map((l) => (l.speaker === "Narrator" ? l.text : l.text))
@@ -214,7 +329,7 @@ export async function synthesizeDefenseAudio(
     return { bytes, provider: "openai" };
   }
 
-  throw new Error("Neither azure_key nor OPENAI_API_KEY is configured for listening audio");
+  throw new Error("Neither Google Cloud TTS, azure_key, nor OPENAI_API_KEY is configured for listening audio");
 }
 
 export async function ensureItemAudio(

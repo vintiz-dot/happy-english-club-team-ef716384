@@ -19,6 +19,9 @@ export const GAME_TTS_MAX_CHARS = 480;
 export type GameTtsPace = "slow" | "normal" | "brisk";
 
 export interface GameTtsEnv {
+  cloudRunUrl?: string | null;
+  workerSecret?: string | null;
+  googleTtsApiKey?: string | null;
   azureKey?: string | null;
   azureRegion?: string | null;
   openAiKey?: string | null;
@@ -29,6 +32,9 @@ export function gameTtsEnvFromDeno(): GameTtsEnv {
   // deno-lint-ignore no-explicit-any
   const env = (globalThis as any).Deno?.env;
   return {
+    cloudRunUrl: env?.get("CLOUD_RUN_WORKER_URL") ?? null,
+    workerSecret: env?.get("HEC_WORKER_SECRET") ?? null,
+    googleTtsApiKey: env?.get("GOOGLE_TTS_API_KEY") ?? null,
     azureKey: env?.get("azure_key") ?? null,
     azureRegion: env?.get("AZURE_SPEECH_REGION") || "southeastasia",
     openAiKey: env?.get("OPENAI_API_KEY") ?? null,
@@ -106,16 +112,95 @@ export async function gameSpeechPath(text: string, pace: GameTtsPace = "normal")
   };
 }
 
-/** Synthesize consistent MP3 audio via Azure Neural TTS (primary) or OpenAI TTS (fallback). */
+function googleSpeakingRateFor(pace: GameTtsPace): number {
+  if (pace === "slow") return 0.82;
+  if (pace === "brisk") return 1.06;
+  return 0.94;
+}
+
+const VI_CHAR_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+
+function decodeBase64Bytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** Synthesize consistent MP3 audio via Google Cloud TTS (primary), Azure Neural TTS, or OpenAI TTS (fallback). */
 export async function synthesizeGameSpeech(
   text: string,
   pace: GameTtsPace,
   env: GameTtsEnv,
-): Promise<{ bytes: Uint8Array; provider: "azure" | "openai" }> {
+): Promise<{ bytes: Uint8Array; provider: "google" | "azure" | "openai" }> {
   const clean = normalizeGameSpeechText(text);
   if (!clean) throw new Error("Speech text is empty");
   const f = env.fetch ?? fetch;
 
+  // 1a. Primary: Google Cloud TTS via Cloud Run worker (keyless GCP auth)
+  if (env.cloudRunUrl && env.workerSecret) {
+    try {
+      const base = env.cloudRunUrl.replace(/\/+$/, "");
+      const res = await f(`${base}/v1/tts`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-worker-secret": env.workerSecret,
+        },
+        body: JSON.stringify({ text: clean, pace, format: "mp3" }),
+      });
+      if (res.ok) {
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (bytes.byteLength > 0) {
+          const prov = (res.headers.get("x-tts-provider") || "").toLowerCase();
+          return { bytes, provider: prov.includes("openai") ? "openai" : "google" };
+        }
+      } else {
+        console.warn(`game-tts: Cloud Run Google TTS HTTP ${res.status}`);
+      }
+    } catch (e) {
+      console.warn("game-tts: Cloud Run Google TTS error:", e instanceof Error ? e.message : e);
+    }
+  }
+
+  // 1b. Primary: direct Google Cloud TTS REST API when GOOGLE_TTS_API_KEY is configured
+  if (env.googleTtsApiKey) {
+    try {
+      const isVi = VI_CHAR_RE.test(clean);
+      const res = await f(
+        `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(env.googleTtsApiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            input: { text: clean },
+            voice: {
+              languageCode: isVi ? "vi-VN" : "en-US",
+              name: isVi ? "vi-VN-Neural2-A" : "en-US-Neural2-F",
+            },
+            audioConfig: {
+              audioEncoding: "MP3",
+              speakingRate: googleSpeakingRateFor(pace),
+            },
+          }),
+        },
+      );
+      if (res.ok) {
+        const j = await res.json().catch(() => ({}));
+        if (typeof j?.audioContent === "string" && j.audioContent.length > 0) {
+          const bytes = decodeBase64Bytes(j.audioContent);
+          if (bytes.byteLength > 0) return { bytes, provider: "google" };
+        }
+      } else {
+        const errText = await res.text().catch(() => "");
+        console.warn(`game-tts: Google TTS ${res.status}: ${errText.slice(0, 200)}`);
+      }
+    } catch (e) {
+      console.warn("game-tts: Google TTS error:", e instanceof Error ? e.message : e);
+    }
+  }
+
+  // 2. Legacy Azure Neural TTS if configured
   if (env.azureKey) {
     const region = (env.azureRegion || "southeastasia").trim();
     const ssml = buildGameTtsSsml(clean, pace);
@@ -141,6 +226,7 @@ export async function synthesizeGameSpeech(
     }
   }
 
+  // 3. Fallback: OpenAI neural TTS
   if (env.openAiKey) {
     const res = await f("https://api.openai.com/v1/audio/speech", {
       method: "POST",
@@ -165,14 +251,14 @@ export async function synthesizeGameSpeech(
     return { bytes, provider: "openai" };
   }
 
-  throw new Error("Neither azure_key nor OPENAI_API_KEY is configured for game TTS");
+  throw new Error("Neither Google Cloud TTS, azure_key, nor OPENAI_API_KEY is configured for game TTS");
 }
 
 export interface EnsureGameAudioResult {
   url: string;
   hash: string;
   cached: boolean;
-  provider: "cache" | "azure" | "openai";
+  provider: "cache" | "google" | "azure" | "openai";
 }
 
 /**
