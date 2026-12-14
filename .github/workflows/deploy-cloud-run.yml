@@ -20,24 +20,42 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check Google Cloud secrets are configured
+      - name: Check Google Cloud configuration
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
           GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
         run: |
-          if [ -z "$GCP_PROJECT_ID" ] || [ -z "$GCP_SA_KEY" ]; then
-            echo "::notice::Google Cloud Run is not linked yet. Follow docs/GOOGLE_INFRA_SETUP.md to add GCP_PROJECT_ID and GCP_SA_KEY."
+          if [ -z "$GCP_PROJECT_ID" ]; then
+            echo "::notice::Google Cloud Run is not linked yet. Follow docs/GOOGLE_INFRA_SETUP.md."
             exit 0
           fi
-          echo "ready=1" >> "$GITHUB_ENV"
+          if [ -n "$GCP_WIF_PROVIDER" ] && [ -n "$GCP_SERVICE_ACCOUNT" ]; then
+            echo "auth_mode=wif" >> "$GITHUB_ENV"
+            echo "ready=1" >> "$GITHUB_ENV"
+          elif [ -n "$GCP_SA_KEY" ]; then
+            echo "auth_mode=key" >> "$GITHUB_ENV"
+            echo "ready=1" >> "$GITHUB_ENV"
+          else
+            echo "::notice::Add GCP_WIF_PROVIDER + GCP_SERVICE_ACCOUNT variables (or GCP_SA_KEY secret) to enable automatic deploys."
+            exit 0
+          fi
 
       - name: Run worker unit tests
         if: env.ready == '1'
         working-directory: cloud-run/hec-worker
         run: node --test src/worker.test.mjs
 
-      - name: Authenticate to Google Cloud
-        if: env.ready == '1'
+      - name: Authenticate to Google Cloud (keyless Workload Identity)
+        if: env.auth_mode == 'wif'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Authenticate to Google Cloud (service account key)
+        if: env.auth_mode == 'key'
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
@@ -65,4 +83,4 @@ jobs:
             --quiet
           URL=$(gcloud run services describe hec-worker --project="$GCP_PROJECT_ID" --region="$GCP_REGION" --format='value(status.url)')
           echo "Cloud Run worker live at: $URL"
-          curl -fsS "$URL/healthz"
+          curl -fsS "$URL/v1/health"

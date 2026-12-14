@@ -403,7 +403,7 @@ const server = http.createServer(async (req, res) => {
     }
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
 
-    if (req.method === "GET" && url.pathname === "/healthz") {
+    if (req.method === "GET" && (url.pathname === "/v1/health" || url.pathname === "/healthz" || url.pathname === "/")) {
       return sendJson(req, res, 200, {
         ok: true,
         service: "hec-cloud-run-worker",
