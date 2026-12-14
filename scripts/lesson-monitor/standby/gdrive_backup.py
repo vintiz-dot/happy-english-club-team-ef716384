@@ -116,7 +116,8 @@ def write_rclone_config(work: Path, env: Mapping[str, str] | None = None) -> tup
     if not mode:
         raise RuntimeError("Google Drive credentials are not configured")
     folder_id = (e.get("GDRIVE_FOLDER_ID") or "").strip()
-    lines = [f"[{REMOTE_NAME}]", "type = drive", "scope = drive"]
+    scope = "drive" if mode == "sa" else "drive.file"
+    lines = [f"[{REMOTE_NAME}]", "type = drive", f"scope = {scope}"]
     if mode == "sa":
         sa_raw = _env_or_file(e, "GDRIVE_SA_JSON", "HEC_GDRIVE_SA_FILE", Path("/var/lib/hec-standby/gdrive-sa.json"))
         # Validate JSON if inline; if path to file, read & copy into ephemeral 0600 file inside work/

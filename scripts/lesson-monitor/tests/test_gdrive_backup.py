@@ -56,6 +56,7 @@ def test_write_rclone_config_both_modes(tmp_path):
     assert mode == "oauth"
     assert base == f"{gdrive_backup.REMOTE_NAME}:"
     txt = conf_oauth.read_text()
+    assert "scope = drive.file" in txt
     assert "refresh-tok" in txt
     assert "root_folder_id = folder-123" in txt
 
@@ -69,6 +70,7 @@ def test_write_rclone_config_both_modes(tmp_path):
     conf_sa, mode2, _ = gdrive_backup.write_rclone_config(d2, sa_env)
     assert mode2 == "sa"
     txt2 = conf_sa.read_text()
+    assert "scope = drive\n" in txt2
     assert "team_drive = drive-9" in txt2
     assert (d2 / "sa.json").is_file()
 
