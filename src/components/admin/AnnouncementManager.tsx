@@ -16,6 +16,8 @@ import { Plus, Upload, Users } from "lucide-react";
 import { format } from "date-fns";
 import { EmptyState, ErrorState, Page, PageHeader, RowActions, RowItem, RowList, SkeletonRows, StatusBadge, Table, Tbody, Td, Th, Thead, Tr } from "@/components/aurelia";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
+import { ZaloBroadcastPanel } from "@/components/admin/announcements/ZaloBroadcastPanel";
+import { PreClassHomeworkPanel } from "@/components/admin/announcements/PreClassHomeworkPanel";
 
 const DISPLAY_TYPES = [
   { value: "banner", label: "Banner" },
@@ -97,6 +99,7 @@ export const AnnouncementManager = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(defaultForm);
   const [uploading, setUploading] = useState(false);
+  const [activeTab, setActiveTab] = useState<"app" | "zalo" | "preclass">("app");
 
   // Fetch classes and students for targeting
   const { data: allClasses = [] } = useQuery({
@@ -121,7 +124,7 @@ export const AnnouncementManager = () => {
       }
       return data;
     },
-    enabled: form.target_audience === "students" || form.target_audience === "paying_students",
+    enabled: activeTab === "zalo" || form.target_audience === "students" || form.target_audience === "paying_students",
   });
 
   const resetForm = () => {
@@ -274,17 +277,56 @@ export const AnnouncementManager = () => {
     <Page variant="workspace">
       <PageHeader
         eyebrow="Settings"
-        title="Announcements"
-        description="Site-wide notices. Each one shows to its audience between its start and end time while it is active."
-        meta={!isLoading && !feedFailed ? <span>{announcements.length} announcements</span> : undefined}
+        title="Announcements & Parent Messages"
+        description="Site-wide notices, custom Zalo Bot messages to parents, and the 2-hour pre-class homework & materials reminder."
+        meta={!isLoading && !feedFailed && activeTab === "app" ? <span>{announcements.length} announcements</span> : undefined}
         actions={
-          <Button onClick={openCreate} className="w-full gap-2 sm:w-auto">
-            <Plus className="h-4 w-4" aria-hidden /> New announcement
-          </Button>
+          activeTab === "app" ? (
+            <Button onClick={openCreate} className="w-full gap-2 sm:w-auto">
+              <Plus className="h-4 w-4" aria-hidden /> New announcement
+            </Button>
+          ) : undefined
         }
       />
 
-      {isLoading ? (
+      <div className="mb-6 flex flex-wrap gap-2" role="tablist" aria-label="Announcement channels">
+        <Button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "app"}
+          variant={activeTab === "app" ? "default" : "outline"}
+          size="sm"
+          onClick={() => setActiveTab("app")}
+        >
+          App announcements
+        </Button>
+        <Button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "zalo"}
+          variant={activeTab === "zalo" ? "default" : "outline"}
+          size="sm"
+          onClick={() => setActiveTab("zalo")}
+        >
+          Message parents (Zalo Bot)
+        </Button>
+        <Button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "preclass"}
+          variant={activeTab === "preclass" ? "default" : "outline"}
+          size="sm"
+          onClick={() => setActiveTab("preclass")}
+        >
+          Pre-class check &amp; 2h reminders
+        </Button>
+      </div>
+
+      {activeTab === "zalo" ? (
+        <ZaloBroadcastPanel classes={allClasses} students={allStudents} />
+      ) : activeTab === "preclass" ? (
+        <PreClassHomeworkPanel />
+      ) : isLoading ? (
         <SkeletonRows rows={4} label="Loading announcements" />
       ) : feedFailed ? (
         <ErrorState

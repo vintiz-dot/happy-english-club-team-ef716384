@@ -408,6 +408,9 @@ console.log('\n2. every RPC called is pinned');
     ops_rebuild_kit_note: 'no (service role, from rebuild-kit: records an admin download of the disaster-recovery rebuild kit in ops_rebuild_kit_downloads)',
     // Parent Link Engagement Monitor (20261214013000_parent_engagement_monitor.sql, 14 Dec 2026): admin read-only, no money.
     parent_engagement_overview: 'read (admin only: parent report-link open counts and 7d/30d engagement summary)',
+    // Pre-class homework check & 2h Zalo reminders (20261214020000_zalo_parent_reminders_and_broadcasts.sql, 14 Dec 2026): no money.
+    zalo_preclass_settings_set: 'no (admin only: toggles automatic pre-class Zalo reminders and hours_before in zalo_preclass_settings)',
+    zalo_preclass_queue_due: 'no (service role, from zalo-bot: queues due 2-hour pre-class Zalo reminders into zalo_preclass_sends)',
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));
