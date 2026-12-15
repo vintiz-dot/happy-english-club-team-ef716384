@@ -26,7 +26,7 @@ import { deviceId } from "@/lib/desktopCheckin";
 import { classBook } from "@/lib/lessonDecks/views";
 import { bookFor, loadPack, packError, packMissing, setDeck, type Pack } from "@/lib/lessonPack/api";
 import { answerKey, buildPile, quizSheet, runSheetDoc } from "@/lib/lessonPack/paper";
-import { downloadPaper, printPack } from "@/lib/lessonPack/printJob";
+import { downloadPaper, printFullClassPackInBrowser, printPack } from "@/lib/lessonPack/printJob";
 import { courseLabel, pileWords, printStateWords, type PrintState } from "@/lib/lessonPack/runSheet";
 
 const TONE: Record<PrintState, "neutral" | "success" | "warn" | "danger" | "brass"> = {
@@ -149,6 +149,10 @@ export default function LessonPack() {
                     {busy === "print" ? "Printing" : state === "printed" ? "Print again" : "Print now"}
                   </Button>
                 ) : null}
+                <Button variant={bridge ? "outline" : "default"} className="min-h-hec-target" disabled={!!busy} onClick={() => void act("print-all", () => printFullClassPackInBrowser(p))}>
+                  {busy === "print-all" ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Printer aria-hidden="true" className="h-4 w-4" />}
+                  {busy === "print-all" ? "Preparing pack..." : "Print all students' pack"}
+                </Button>
                 <Button variant="outline" className="min-h-hec-target" disabled={!!busy} onClick={() => void act("key", () => downloadPaper(answerKey(d)))}>
                   <FileDown aria-hidden="true" className="h-4 w-4" />Answer key (PDF)
                 </Button>
@@ -157,7 +161,13 @@ export default function LessonPack() {
                 </Button>
               </div>
             ) : null}
-            {!bridge && pile ? <p className="text-hec-small text-hec-ink-soft">Named sheets print from the school laptop (HEC Classroom). Here you can download the sheet without a name and print as many as you need.</p> : null}
+            {pile ? (
+              <p className="text-hec-small text-hec-ink-soft">
+                {state === "failed" || state === "missed"
+                  ? "Automatic printing did not complete. Use Print all students' pack above to print every child's named sheet, the cover page, and the answer key on any printer or save as PDF."
+                  : "Printer unavailable or away from the school laptop? Press Print all students' pack to print every child's named sheet and the answer key from any browser or save as PDF."}
+              </p>
+            ) : null}
             {note ? <p role="status" className={note.ok ? "text-hec-small text-hec-ink" : "text-hec-small text-hec-danger"}>{note.text}</p> : null}
           </Surface>
         </Section>

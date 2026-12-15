@@ -520,6 +520,13 @@ function TeacherDashboardInner() {
           )}
           <TextLink to="/teacher/videos" arrow>Video homework progress</TextLink>
         </li>
+
+        {/* Lesson packs: print every child's quiz pack if the printer fails, and connect Zalo updates (teachers & TAs). */}
+        <li className="py-3">
+          <p className="text-hec-body font-medium text-hec-ink">Lesson packs &amp; Zalo updates</p>
+          <p className="text-hec-small text-hec-ink-soft">Print all students' sheets on any printer, or connect your Zalo Bot.</p>
+          <TextLink to="/lesson-packs" arrow>Open lesson packs</TextLink>
+        </li>
       </ul>
       {/* The queue itself (it renders nothing when empty or failed; the line above says which). */}
       <div className="pt-4">
