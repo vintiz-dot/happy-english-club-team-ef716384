@@ -93,7 +93,7 @@ export function startNowMessage(j: { ok?: boolean; reason?: string; replaced?: b
 /** A recording stopped after its lesson window (the server marks it abandoned: never proof the lesson ran) that keeps
  * the whole lesson's audio: at least this share of the lesson. The same figure as recorder__mic_target_ok in the
  * database (20261130160000), which holds teacher and room each to it. */
-export const LATE_STOP_MIN_SHARE = 0.6;
+export const LATE_STOP_MIN_SHARE = 0.2;
 
 function lateStopHoldsLesson(i: RecordedLessonInput): boolean {
   return i.status === "abandoned" && String(i.abandonReason ?? "").trim().toLowerCase() === "stopped after the lesson window"

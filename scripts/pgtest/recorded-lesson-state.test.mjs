@@ -26,8 +26,8 @@ ok("it says the audio is kept and transcribed", /audio is kept and is transcribe
 eq("stopped late and the report is made: ready", S({ ...late, hasReport: true }).key, "ready");
 ok("a late stop holding the lesson says so, the minutes saved, transcription and mics", /stopped after the lesson window; 94 of 90 min were saved.*transcribed, and Lark mics can still be added/.test(S(late).text), S(late).text);
 ok("a late stop is never called failed", !/failed/.test(S(late).text));
-eq("late stop at 60 % of the lesson: Lark mics offered", LARK({ ...late, recordedS: 54 * 60 }), true);
-eq("late stop under 60 %: no mics", LARK({ ...late, recordedS: 54 * 60 - 1 }), false);
+eq("late stop at 20 % of the lesson: Lark mics offered", LARK({ ...late, recordedS: 18 * 60 }), true);
+eq("late stop under 20 %: no mics", LARK({ ...late, recordedS: 18 * 60 - 1 }), false);
 eq("late stop with the audio deleted: no mics", LARK({ ...late, audioDeleted: true }), false);
 eq("late stop, length unknown: no mics", LARK({ ...late, recordedS: null }), false);
 eq("abandoned for switch_off / session_canceled / never finished: no mics", ["switch_off", "session_canceled", "never finished", "deletion requested"].map((r) => LARK({ ...late, abandonReason: r })), [false, false, false, false]);
