@@ -3,7 +3,9 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { TAProfileDrawer } from "./ta/TAProfileDrawer";
+import { Link } from "react-router-dom";
+import { flushSync } from "react-dom";
+import { carry, useCarryNavigate } from "@/components/fx/Carry";
 import { describeRate } from "@/lib/payRate";
 import { RowMoreMenu, focusRowMore } from "@/components/admin/people/RowMoreMenu";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
@@ -32,7 +34,14 @@ interface TeachingAssistantsListProps {
 
 export function TeachingAssistantsList({ onCreate }: TeachingAssistantsListProps) {
   const queryClient = useQueryClient();
-  const [selectedTA, setSelectedTA] = useState<any>(null);
+  const carryNavigate = useCarryNavigate();
+  const [carrying, setCarrying] = useState<string | null>(null);
+  const openTA = (e: React.MouseEvent, id: string) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    flushSync(() => setCarrying(id));
+    carryNavigate(`/teachers/assistants/${id}`);
+  };
   // A search over the rows already held: nothing is fetched for it.
   const [query, setQuery] = useState("");
 
@@ -170,13 +179,14 @@ export function TeachingAssistantsList({ onCreate }: TeachingAssistantsListProps
               {shown.map((ta) => (
                 <Tr key={ta.id}>
                   <Td>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTA(ta)}
-                      className={`rounded-hec-sm text-left ${DIRECTORY_NAME_LINK}`}
+                    <Link
+                      to={`/teachers/assistants/${ta.id}`}
+                      onClick={(e) => openTA(e, ta.id)}
+                      style={carrying === ta.id ? { viewTransitionName: carry(`assistant-${ta.id}`) } : undefined}
+                      className={DIRECTORY_NAME_LINK}
                     >
                       {ta.full_name}
-                    </button>
+                    </Link>
                     {ta.email ? <p className="break-all text-hec-ink-soft">{ta.email}</p> : null}
                   </Td>
                   <Td className="tabular-nums">{ta.phone || <span className="text-hec-ink-soft">No phone</span>}</Td>
@@ -195,13 +205,14 @@ export function TeachingAssistantsList({ onCreate }: TeachingAssistantsListProps
             <RowItem
               key={ta.id}
               title={
-                <button
-                  type="button"
-                  onClick={() => setSelectedTA(ta)}
-                  className="rounded-hec-sm text-left after:absolute after:inset-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                <Link
+                  to={`/teachers/assistants/${ta.id}`}
+                  onClick={(e) => openTA(e, ta.id)}
+                  style={carrying === ta.id ? { viewTransitionName: carry(`assistant-${ta.id}`) } : undefined}
+                  className="after:absolute after:inset-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
                 >
                   {ta.full_name}
-                </button>
+                </Link>
               }
               description={ta.email}
               trailing={statusBadges(ta)}
@@ -228,7 +239,6 @@ export function TeachingAssistantsList({ onCreate }: TeachingAssistantsListProps
         onReset={query !== "" ? () => setQuery("") : undefined}
       />
       {body}
-      {selectedTA && <TAProfileDrawer ta={selectedTA} onClose={() => setSelectedTA(null)} />}
       <ConfirmDestructiveDialog
         open={confirmDeactivate !== null}
         onOpenChange={(next) => {

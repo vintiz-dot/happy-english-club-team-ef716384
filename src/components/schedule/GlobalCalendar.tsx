@@ -36,6 +36,8 @@ interface GlobalCalendarProps {
    * since a teacher must not be able to ask for a colleague's schedule.
    */
   teacherId?: string;
+  /** Admin-only: show one teaching assistant's sessions (via session_participants). */
+  taId?: string;
   onAddSession?: (date: Date) => void;
   onEditSession?: (session: any) => void;
   /**
@@ -146,6 +148,7 @@ const GlobalCalendar = ({
   role,
   classId,
   teacherId,
+  taId,
   onAddSession,
   onEditSession,
   onSelectSession,
@@ -197,7 +200,7 @@ const GlobalCalendar = ({
   }, []);
 
   const { data: rawSessions = [], isLoading, isError, isFetching, refetch } = useQuery({
-    queryKey: ["calendar-sessions", role, classId, teacherId, studentId, range.start, range.end, user?.id],
+    queryKey: ["calendar-sessions", role, classId, teacherId, taId, studentId, range.start, range.end, user?.id],
     queryFn: async () => {
       let query = supabase
         .from("sessions")
@@ -212,7 +215,16 @@ const GlobalCalendar = ({
 
       // An admin inspecting one teacher's schedule. Deliberately admin-only:
       // honouring it for a teacher would let them read a colleague's diary.
-      if (teacherId && role === "admin") {
+      if (taId && role === "admin") {
+        const { data: spData } = await supabase
+          .from("session_participants")
+          .select("session_id")
+          .eq("teaching_assistant_id", taId)
+          .eq("participant_type", "teaching_assistant");
+        const sessionIds = spData?.map((sp) => sp.session_id) || [];
+        if (sessionIds.length === 0) return [];
+        query = query.in("id", sessionIds);
+      } else if (teacherId && role === "admin") {
         query = query.eq("teacher_id", teacherId);
       } else if (!classId && role === "teacher") {
         const { data: teacher } = await supabase

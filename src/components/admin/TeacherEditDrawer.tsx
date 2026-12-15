@@ -30,9 +30,13 @@ import { PayRateHistory } from "@/components/admin/staff/PayRateHistory";
 interface TeacherEditDrawerProps {
   teacher: any;
   onClose: () => void;
+  staffKind?: "teacher" | "assistant";
 }
 
-export function TeacherEditDrawer({ teacher, onClose }: TeacherEditDrawerProps) {
+export function TeacherEditDrawer({ teacher, onClose, staffKind = "teacher" }: TeacherEditDrawerProps) {
+  const isTA = staffKind === "assistant";
+  const roleLabel = isTA ? "teaching assistant" : "teacher";
+  const roleCap = isTA ? "Teaching assistant" : "Teacher";
   const queryClient = useQueryClient();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -62,21 +66,22 @@ export function TeacherEditDrawer({ teacher, onClose }: TeacherEditDrawerProps) 
       // in force set to 0. Leaving the old number behind would mean a
       // teacher switched to per-session still carries an hourly rate that
       // every payroll screen would be free to display.
-      const { error } = await supabase
-        .from("teachers")
-        .update({
-          full_name: fullName,
-          email,
-          phone,
-          bio,
-          is_active: isActive,
-        })
-        .eq("id", teacher.id);
+      const { error } = isTA
+        ? await supabase
+            .from("teaching_assistants")
+            .update({ full_name: fullName, email, phone, bio, is_active: isActive, updated_at: new Date().toISOString() })
+            .eq("id", teacher.id)
+        : await supabase
+            .from("teachers")
+            .update({ full_name: fullName, email, phone, bio, is_active: isActive })
+            .eq("id", teacher.id);
 
       if (error) throw error;
 
-      toast.success("Teacher updated successfully");
-      queryClient.invalidateQueries({ queryKey: ["teachers"] });
+      toast.success(`${roleCap} updated successfully`);
+      queryClient.invalidateQueries({ queryKey: [isTA ? "teaching-assistants" : "teachers"] });
+      queryClient.invalidateQueries({ queryKey: ["teacher-profile", staffKind, teacher.id] });
+      queryClient.invalidateQueries({ queryKey: ["teacher-profile", teacher.id] });
       onClose();
     } catch (error: any) {
       toast.error(error.message || "Failed to update teacher");
@@ -110,21 +115,29 @@ export function TeacherEditDrawer({ teacher, onClose }: TeacherEditDrawerProps) 
     if (!teacher?.id) return;
     setIsDeleting(true);
     try {
-      const { data, error } = await supabase
-        .from("teachers")
-        .update({ is_active: !isArchived })
-        .eq("id", teacher.id)
-        .select("id");
+      const { data, error } = isTA
+        ? await supabase
+            .from("teaching_assistants")
+            .update({ is_active: !isArchived, updated_at: new Date().toISOString() })
+            .eq("id", teacher.id)
+            .select("id")
+        : await supabase
+            .from("teachers")
+            .update({ is_active: !isArchived })
+            .eq("id", teacher.id)
+            .select("id");
       if (error) throw error;
       if (!data || data.length === 0) {
-        throw new Error("You don't have permission to change this teacher.");
+        throw new Error(`You don't have permission to change this ${roleLabel}.`);
       }
       toast.success(
         isArchived
           ? `${teacher.full_name} is back on the staff list`
           : `${teacher.full_name} archived — their records and past payroll are kept`,
       );
-      queryClient.invalidateQueries({ queryKey: ["teachers"] });
+      queryClient.invalidateQueries({ queryKey: [isTA ? "teaching-assistants" : "teachers"] });
+      queryClient.invalidateQueries({ queryKey: ["teacher-profile", staffKind, teacher.id] });
+      queryClient.invalidateQueries({ queryKey: ["teacher-profile", teacher.id] });
       setConfirmOpen(false);
       onClose();
     } catch (error: any) {
@@ -173,7 +186,7 @@ export function TeacherEditDrawer({ teacher, onClose }: TeacherEditDrawerProps) 
 
           <PayRateHistory
             staffId={teacher.id}
-            staffType="teacher"
+            staffType={staffKind}
             staff={teacher}
           />
 
@@ -215,8 +228,8 @@ export function TeacherEditDrawer({ teacher, onClose }: TeacherEditDrawerProps) 
             {isDeleting
               ? "Working..."
               : isArchived
-                ? "Restore teacher"
-                : "Archive teacher"}
+                ? `Restore ${roleLabel}`
+                : `Archive ${roleLabel}`}
           </Button>
         </div>
       </SheetContent>
