@@ -1219,7 +1219,8 @@ await section('S3 F-12 destination-day rules, each alone', async () => {
   let n = 0;
   for (const [label, key, seed] of families) {
     const s = await mk();
-    const day = await clock(14 + n++);
+    // Stay at least 39 days before clock(45)'s locked payroll month on every calendar date.
+    const day = await clock(2 + n++);
     await seed(s.cid, s.teacher, day.date);
     const change = { date: day.date, start_time: '17:30', end_time: '19:00' };
     const p = await preview(s.sid, 'move', change);
