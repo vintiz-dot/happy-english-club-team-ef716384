@@ -11,6 +11,7 @@
  * one-line note) and an EmptyState that says why it is empty. A classmate's name is shown in full, never truncated.
  * Classmates appear as a name and their shared piece only: no scores, no notes (AGENTS.md, "Who may see and write what").
  */
+import { getSupabaseBaseUrl } from "@/lib/supabaseUrl";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, FileText, Link2, Users } from "lucide-react";
@@ -32,7 +33,7 @@ import { isImagePath, studentNames, type ClassWorkItem } from "@/lib/workGallery
 
 async function fetchSharedFile(shareId: string): Promise<Blob> {
   const { data: { session } } = await supabase.auth.getSession();
-  const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/work-gallery-file`, {
+  const res = await fetch(`${getSupabaseBaseUrl()}/functions/v1/work-gallery-file`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

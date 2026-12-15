@@ -22,6 +22,7 @@
  *   7. Full-screen mode encouragement with exit detection
  *   8. Live 18s heartbeat + immediate stage/word-count sync to the Teacher Live Monitor
  */
+import { getSupabaseBaseUrl } from "@/lib/supabaseUrl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -64,7 +65,7 @@ interface PendingAway {
 
 const HEARTBEAT_MS = 18_000;
 const DEBOUNCE_MS = 1_500;
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const SUPABASE_URL = getSupabaseBaseUrl() || undefined;
 const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
 
 const pendingKeyFor = (testId: string) => `hec-defend-proctor-away:${testId}`;

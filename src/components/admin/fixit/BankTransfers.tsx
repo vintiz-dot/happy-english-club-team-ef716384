@@ -15,6 +15,7 @@
  */
 // The new tables (20261208230000) are not in the generated types yet: rows are read untyped.
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { getSupabaseBaseUrl } from "@/lib/supabaseUrl";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, Landmark, Loader2 } from "lucide-react";
@@ -30,7 +31,7 @@ const db = supabase as any;
 const FEED_KEY = ["fix-it", "bank-feed"] as const;
 const LIST_KEY = ["fix-it", "bank-transfers"] as const;
 const PAYERS_KEY = ["fix-it", "bank-payers"] as const;
-const INFLOW_URL = `${import.meta.env.VITE_SUPABASE_URL ?? ""}/functions/v1/bank-inflow`;
+const INFLOW_URL = `${getSupabaseBaseUrl()}/functions/v1/bank-inflow`;
 
 interface FeedStatus { connected: boolean; made_at: string | null; last_used_at: string | null; last_transfer_at: string | null; waiting: number }
 interface Transfer {

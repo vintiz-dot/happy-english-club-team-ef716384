@@ -1,3 +1,4 @@
+import { getSupabaseBaseUrl } from "@/lib/supabaseUrl";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -73,7 +74,7 @@ export function ProfilePictureUpload({
 
       // Call the edge function
       const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/update-student-avatar`,
+        `${getSupabaseBaseUrl()}/functions/v1/update-student-avatar`,
         {
           method: 'POST',
           headers: {

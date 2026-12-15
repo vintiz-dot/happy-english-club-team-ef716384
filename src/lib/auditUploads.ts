@@ -9,6 +9,7 @@
  * clip and refuses a child with no consent on record); if the upload then
  * fails, the row is removed again so no clip points at a missing file.
  */
+import { getSupabaseBaseUrl } from "@/lib/supabaseUrl";
 import { supabase } from "@/integrations/supabase/client";
 import { AUDIT_BUCKET, extFor, storagePathFor, type UploadStage } from "@/lib/auditClips";
 
@@ -146,7 +147,7 @@ async function send(path: string, s: Source, onPct: (n: number) => void) {
   await new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     s.xhr = xhr;
-    xhr.open("POST", `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/${AUDIT_BUCKET}/${path}`);
+    xhr.open("POST", `${getSupabaseBaseUrl()}/storage/v1/object/${AUDIT_BUCKET}/${path}`);
     xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     xhr.setRequestHeader("apikey", import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
     xhr.setRequestHeader("Content-Type", s.file.type);
