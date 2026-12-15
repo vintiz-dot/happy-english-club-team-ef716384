@@ -90,19 +90,27 @@ export function startNowMessage(j: { ok?: boolean; reason?: string; replaced?: b
   }
 }
 
-/** A recording stopped after its lesson window (the server marks it abandoned: never proof the lesson ran) that keeps
- * the whole lesson's audio: at least this share of the lesson. The same figure as recorder__mic_target_ok in the
- * database (20261130160000), which holds teacher and room each to it. */
+/** A recording stopped after its lesson window (the server marks it abandoned: never proof the lesson ran) that kept
+ * most of the lesson's audio (used for wording only; Lark mics can always be added as a backup even when the primary
+ * recording failed or captured little audio). */
 export const LATE_STOP_MIN_SHARE = 0.6;
+
+const WITHDRAWN_REASONS = new Set(["switch_off", "session_canceled", "deletion requested"]);
 
 function lateStopHoldsLesson(i: RecordedLessonInput): boolean {
   return i.status === "abandoned" && String(i.abandonReason ?? "").trim().toLowerCase() === "stopped after the lesson window"
     && !i.audioDeleted && i.recordedS != null && i.lessonS != null && i.lessonS > 0 && i.recordedS >= i.lessonS * LATE_STOP_MIN_SHARE;
 }
 
-/** "Add Lark mics" is offered for a complete recording whose audio is kept, and for a late-stopped one that holds the lesson. */
+/** "Add Lark mics" is offered for any complete or failed/abandoned recording whose audio is kept, unless withdrawn on
+ * purpose (switch_off, session_canceled, deletion requested). Lark transmitters are the backup when primary fails. */
 export function canAddLarkMics(i: RecordedLessonInput): boolean {
-  return (i.status === "complete" && !i.audioDeleted) || lateStopHoldsLesson(i);
+  if (i.audioDeleted) return false;
+  if (i.status === "complete") return true;
+  if (i.status === "abandoned") {
+    return !WITHDRAWN_REASONS.has(String(i.abandonReason ?? "").trim().toLowerCase());
+  }
+  return false;
 }
 
 export function recordedLessonState(i: RecordedLessonInput & { monitor?: null }): RecordedLessonState<RecordedLessonBaseKey>;
@@ -120,7 +128,7 @@ export function recordedLessonState(i: RecordedLessonInput): RecordedLessonState
   // A recording stopped late or never finished keeps its audio and is transcribed anyway (owner, 30 Nov 2026:
   // never throw away what was recorded). Only a recording withdrawn on purpose, or with no audio, is a failure.
   const withdrawn = ["switch_off", "session_canceled", "deletion requested"].includes(String(i.abandonReason ?? ""));
-  const rescued = i.status === "abandoned" && !withdrawn && !i.audioDeleted && i.recordedS != null && i.recordedS > 0;
+  const rescued = i.status === "abandoned" && !withdrawn && !i.audioDeleted && ((i.recordedS != null && i.recordedS > 0) || (m?.micTracks ?? 0) > 0 || !!m?.importing || held);
   if (i.status === "abandoned" && !rescued && !(i.hasReport && !withdrawn)) {
     return mk("failed", "bad", `The recording failed${i.abandonReason ? ` (${String(i.abandonReason).slice(0, 80)})` : ""}.${saved}`, true);
   }
