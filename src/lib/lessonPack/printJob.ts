@@ -68,3 +68,70 @@ export async function downloadPaper(doc: PaperDoc): Promise<void> {
   const made = await makeDocument("lesson-material", doc.material as unknown as Record<string, unknown>, { variant: doc.variant });
   downloadBlob(made.blob, `${doc.title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || "lesson-pack"}.pdf`);
 }
+
+/**
+ * Combine the entire lesson pile (cover page, run sheet if enabled, answer key, every enrolled child's named quiz
+ * sheet, and spare sheets) into one browser print window so any teacher or TA can print all student packs on any
+ * printer (or Save as PDF) if the classroom laptop's automatic printer fails.
+ *
+ * Uses the exact same buildPile() + prepareHtml("lesson-material") path, so student sheets never carry answers.
+ */
+export async function printFullClassPackInBrowser(pack: Pack): Promise<string> {
+  const s = pack.data.settings;
+  const pile = buildPile(pack.data, pack.sheet, { spare: s.spare_copies, runSheetOnPaper: s.run_sheet_on_paper });
+  if (!pile || !pile.docs.length) {
+    throw new Error(pack.sheet.recall.why || "There is nothing to print for this lesson.");
+  }
+
+  // Open the window synchronously while inside the user's click gesture so pop-up blockers never block it.
+  const win = window.open("", "_blank");
+  if (!win) {
+    throw new Error("Your browser blocked the print window. Allow pop-ups for this site and press Print again.");
+  }
+  win.document.open();
+  win.document.write(
+    `<!doctype html><html><head><meta charset="utf-8"><title>Preparing ${pack.sheet.className} pack...</title>` +
+    `<style>body{font-family:system-ui,sans-serif;padding:32px;color:#1b263b;}</style></head>` +
+    `<body><p>Preparing all ${pile.docs.length} documents for ${pack.sheet.className}...</p></body></html>`
+  );
+  win.document.close();
+
+  try {
+    const rendered = [];
+    for (const d of pile.docs) rendered.push(await asHtml(d));
+
+    // Extract styles from the first HEC Docs document and body content from each document so every sheet keeps
+    // identical HEC Docs typography while starting cleanly on a new printed page.
+    const first = rendered[0].html;
+    const headMatch = first.match(/<head[^>]*>([\s\S]*?)<\/head>/i);
+    const headInner = headMatch ? headMatch[1] : "";
+    const bodies = rendered.map((r, idx) => {
+      const m = r.html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+      const inner = m ? m[1] : r.html;
+      return `<section class="hec-pack-doc${idx > 0 ? " hec-pack-break" : ""}">${inner}</section>`;
+    }).join("\n");
+
+    const combined =
+      `<!doctype html><html lang="en"><head>${headInner}` +
+      `<title>${pack.sheet.className} · ${pack.sheet.day} — Full Class Pack</title>` +
+      `<style>` +
+      `.hec-pack-toolbar{position:sticky;top:0;z-index:999;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 20px;background:#1b263b;color:#fff;font-family:system-ui,sans-serif;font-size:14px;}` +
+      `.hec-pack-toolbar button{background:#fff;color:#1b263b;border:0;border-radius:8px;padding:8px 16px;font-weight:600;cursor:pointer;}` +
+      `.hec-pack-break{break-before:page;page-break-before:always;}` +
+      `@media screen{.hec-pack-doc{border-bottom:2px dashed #cbd5e1;padding-bottom:24px;margin-bottom:24px;}}` +
+      `@media print{.hec-pack-toolbar{display:none !important;}.hec-pack-doc{border:0;margin:0;padding:0;}}` +
+      `</style></head><body>` +
+      `<div class="hec-pack-toolbar"><span><strong>${pack.sheet.className}</strong> · ${pile.docs.length} documents (cover, answer key, and all named student sheets)</span><button type="button" onclick="window.print()">Print / Save as PDF</button></div>` +
+      `${bodies}` +
+      `<script>window.addEventListener("load",function(){setTimeout(function(){window.focus();window.print();},400);});</script>` +
+      `</body></html>`;
+
+    win.document.open();
+    win.document.write(combined);
+    win.document.close();
+    return `Opened the full class pack (${pile.docs.length} documents: cover, answer key, and all named student sheets). Choose any printer or Save as PDF.`;
+  } catch (e) {
+    win.close();
+    throw e;
+  }
+}

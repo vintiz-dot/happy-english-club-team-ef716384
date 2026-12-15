@@ -7,7 +7,9 @@
  * Zalo to the school's bot so the run sheet arrives at 20:00 the evening before; for an admin, the settings
  * (Off / Ask first / Automatic, who prints for every class, the evening hour).
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { Loader2, Printer } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Layout from "@/components/Layout";
@@ -17,7 +19,8 @@ import { PrinterPanel } from "@/components/lessonPack/PrinterPanel";
 import { TeacherZaloCard } from "@/components/lessonPack/TeacherZaloCard";
 import { useAuth } from "@/hooks/useAuth";
 import { desktopPrint } from "@/lib/desktop";
-import { packError, packMissing, readDays } from "@/lib/lessonPack/api";
+import { loadPack, packError, packMissing, readDays } from "@/lib/lessonPack/api";
+import { printFullClassPackInBrowser } from "@/lib/lessonPack/printJob";
 import type { DayLesson, PackDays } from "@/lib/lessonPack/autopilot";
 import { dayLabel, printStateWords, timeRange, type PrintState } from "@/lib/lessonPack/runSheet";
 
@@ -52,6 +55,21 @@ export default function LessonPacks() {
     return [...m.entries()];
   }, [days.data]);
   const inApp = !!desktopPrint();
+  const [printingId, setPrintingId] = useState<string | null>(null);
+  const [printNote, setPrintNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const quickPrintAll = async (sessionId: string) => {
+    setPrintingId(sessionId); setPrintNote(null);
+    try {
+      const loaded = await loadPack(sessionId);
+      if (!loaded) throw new Error("This lesson pack could not be loaded.");
+      const msg = await printFullClassPackInBrowser(loaded);
+      setPrintNote({ ok: true, text: msg });
+    } catch (e) {
+      setPrintNote({ ok: false, text: packError(e) });
+    } finally {
+      setPrintingId(null);
+    }
+  };
   const d = days.data;
 
   let list: React.ReactNode;
@@ -69,8 +87,8 @@ export default function LessonPacks() {
           <Section key={date} title={`${dayLabel(date)}${date === d?.today ? " · today" : date === plusDays(d?.today ?? date, 1) ? " · tomorrow" : ""}`} size="md">
             <ul className="divide-y divide-hec-line rounded-hec-lg border border-hec-line bg-hec-surface">
               {lessons.map((l) => (
-                <li key={l.id}>
-                  <Link to={`/lesson-pack/${l.id}`} className={`flex min-h-hec-target flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-hec-sunken ${FOCUS}`}>
+                <li key={l.id} className="flex flex-wrap items-center gap-2 pr-3">
+                  <Link to={`/lesson-pack/${l.id}`} className={`flex min-h-hec-target min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-hec-sunken ${FOCUS}`}>
                     <span className="w-28 shrink-0 text-hec-body tabular-nums text-hec-ink">{timeRange(l.start_time, l.end_time)}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-hec-body font-medium text-hec-ink">{l.class_name}</span>
@@ -80,6 +98,16 @@ export default function LessonPacks() {
                       <StatusBadge tone={TONE[l.print_state] ?? "neutral"} nowrap={false}>{printStateWords(l.print_state, l.print_detail)}</StatusBadge>
                     ) : null}
                   </Link>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="min-h-hec-target shrink-0"
+                    disabled={printingId !== null}
+                    onClick={() => void quickPrintAll(l.id)}
+                  >
+                    {printingId === l.id ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Printer aria-hidden="true" className="h-4 w-4" />}
+                    Print all
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -115,9 +143,10 @@ export default function LessonPacks() {
                 )}
               </Surface>
               {inApp ? <PrinterPanel twoSided={d.settings.two_sided} /> : null}
-              {role === "teacher" ? <TeacherZaloCard eveningTime={d.settings.evening_time} /> : null}
+              {role === "teacher" || role === "admin" ? <TeacherZaloCard eveningTime={d.settings.evening_time} /> : null}
             </div>
           ) : null}
+          {printNote ? <p role="status" className={printNote.ok ? "text-hec-small text-hec-ink" : "text-hec-small text-hec-danger"}>{printNote.text}</p> : null}
           {list}
           {role === "admin" ? <PackSettings onChanged={() => void qc.invalidateQueries({ queryKey: DAYS_KEY })} /> : null}
         </div>
