@@ -1,14 +1,20 @@
--- Allow adding Lark mics to late-stopped recordings that captured at least 20 % of the lesson
--- (down from 60 % in 20261130160000).
+-- Always allow uploading Lark transmitter files when the primary laptop recording fails, crashes,
+-- stops early, or stops after the lesson window (owner, 15 Dec 2026: "I MUST BE ABLE TO UPLOAD LARK
+-- FILES INCASE THE PRIMARY option fails").
 --
--- Why: SKY 1 (15 Dec 2026) recorded 23 of 90 minutes (25.6 %) before the classroom laptop tab stopped
--- and crash-recovered after the lesson window (status = 'abandoned', abandon_reason = 'stopped after the
--- lesson window'). The hold trigger waited for Lark mics ("Waiting for your Lark mics"), but the 60 %
--- floor in recorder__mic_target_ok and canAddLarkMics hid "Add Lark mics" and refused uploads — even
--- though Lark transmitters record internally for the full lesson and are the exact recovery path.
+-- Why: Lark transmitters record internally as an independent backup. Previously, recorder__mic_target_ok
+-- required an abandoned recording to have abandon_reason = 'stopped after the lesson window' AND at least
+-- 60 % of both room and teacher tracks, which blocked Lark uploads whenever the primary recorder crashed
+-- early (e.g. SKY 1 on 15 Dec 2026, 23 of 90 min) or failed completely (0 min / 'never finished').
 --
--- Short failed starts (e.g. 2 of 20 min = 10 %) remain refused. Attendance proof is untouched (the
--- recording remains 'abandoned').
+-- What changes:
+--   1. recorder__mic_target_ok: allows any 'complete' or 'abandoned' recording whose audio has not been
+--      deleted and has no deletion request, as long as it was NOT withdrawn on purpose
+--      ('switch_off', 'session_canceled', 'deletion requested'). No minimum room/teacher audio floor.
+--   2. lesson_monitor__readable: allows an abandoned (non-withdrawn) recording to be transcribed if it
+--      has confirmed audio on either the room track OR any uploaded Lark mic track (mic1..mic8).
+--
+-- Attendance proof is untouched (the recording remains 'abandoned').
 
 BEGIN;
 
@@ -30,17 +36,34 @@ AS $function$
         r.status = 'complete'
         OR (
           r.status = 'abandoned'
-          AND lower(btrim(COALESCE(r.abandon_reason, ''))) = 'stopped after the lesson window'
-          AND (SELECT COALESCE(sum(c.t_end_ms - c.t_start_ms), 0) FROM public.class_recording_chunks c
-                WHERE c.recording_id = r.id AND c.track = 'room' AND c.confirmed_at IS NOT NULL) * 10
-              >= floor(extract(epoch FROM (r.scheduled_end - r.scheduled_start)) * 1000)::bigint * 2
-          AND (SELECT COALESCE(sum(c.t_end_ms - c.t_start_ms), 0) FROM public.class_recording_chunks c
-                WHERE c.recording_id = r.id AND c.track = 'teacher' AND c.confirmed_at IS NOT NULL) * 10
-              >= floor(extract(epoch FROM (r.scheduled_end - r.scheduled_start)) * 1000)::bigint * 2
+          AND lower(btrim(COALESCE(r.abandon_reason, ''))) NOT IN ('switch_off', 'session_canceled', 'deletion requested')
         )
       ));
 $function$;
 REVOKE ALL ON FUNCTION public.recorder__mic_target_ok(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.recorder__mic_target_ok(uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.lesson_monitor__readable(p_recording uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $function$
+  SELECT EXISTS (
+    SELECT 1 FROM public.class_recordings r
+     WHERE r.id = p_recording
+       AND (
+         r.status = 'complete'
+         OR (r.status = 'abandoned'
+             AND lower(btrim(COALESCE(r.abandon_reason, ''))) NOT IN ('switch_off', 'session_canceled', 'deletion requested')
+             AND EXISTS (SELECT 1 FROM public.class_recording_chunks c
+                          WHERE c.recording_id = r.id
+                            AND (c.track = 'room' OR c.track LIKE 'mic%')
+                            AND c.confirmed_at IS NOT NULL))
+       ));
+$function$;
+REVOKE ALL ON FUNCTION public.lesson_monitor__readable(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.lesson_monitor__readable(uuid) TO authenticated, service_role;
 
 COMMIT;
