@@ -795,7 +795,11 @@ const SUITES = [
   {
     name: "lesson report daily limit",
     file: "lesson-report-claim-limit.test.mjs",
-    migrations: ["20261121130000_lesson_reports.sql", "20261215080000_lesson_report_claim_daily_limit.sql"],
+    migrations: [
+      "20261121130000_lesson_reports.sql",
+      "20261215080000_lesson_report_claim_daily_limit.sql",
+      "20261215090000_cap_auto_lesson_report_builds.sql",
+    ],
   },
 ];
 

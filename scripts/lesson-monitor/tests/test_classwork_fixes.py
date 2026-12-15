@@ -62,6 +62,19 @@ def test_requested_build_is_not_asked_again_while_it_builds(pilot_root):
     assert len(req) == 2
 
 
+def test_dead_building_draft_stops_after_max_auto_requests(pilot_root):
+    """A timed-out Edge Function build must NEVER loop overnight: stop cleanly after 2 requests."""
+    classwork.follow("s1", SINCE)
+    req = []
+    ask = lambda a, row: req.append(row) or "requested"  # noqa: E731
+    api = FollowApi(draft={"status": "building", "started_at": at(10).isoformat()})
+    assert classwork.follow_up(api, ask, now=at(40))["build"] == 1
+    assert classwork.follow_up(api, ask, now=at(55))["build"] == 1
+    # 3rd look after both requests died: must stop (done), never fire a 3rd Opus call!
+    assert classwork.follow_up(api, ask, now=at(70))["done"] == 1
+    assert classwork.load() == {} and len(req) == 2
+
+
 def test_failed_request_backs_off_15_minutes_and_a_failed_draft_is_given_up_after_3(pilot_root):
     classwork.follow("s1", SINCE)
     req = []
