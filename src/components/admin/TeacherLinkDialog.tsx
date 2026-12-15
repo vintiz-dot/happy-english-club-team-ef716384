@@ -81,10 +81,15 @@ export function TeacherLinkDialog({ teacher, onClose, onSuccess, staffKind = "te
 
   const unlinkMutation = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase
-        .from(isTA ? "teaching_assistants" : "teachers")
-        .update({ user_id: null, ...(isTA ? { updated_at: new Date().toISOString() } : {}) })
-        .eq("id", teacher.id);
+      const { error } = isTA
+        ? await supabase
+            .from("teaching_assistants")
+            .update({ user_id: null, updated_at: new Date().toISOString() })
+            .eq("id", teacher.id)
+        : await supabase
+            .from("teachers")
+            .update({ user_id: null })
+            .eq("id", teacher.id);
 
       if (error) throw error;
     },

@@ -35,7 +35,6 @@ interface TeacherEditDrawerProps {
 
 export function TeacherEditDrawer({ teacher, onClose, staffKind = "teacher" }: TeacherEditDrawerProps) {
   const isTA = staffKind === "assistant";
-  const tableName = isTA ? "teaching_assistants" : "teachers";
   const roleLabel = isTA ? "teaching assistant" : "teacher";
   const roleCap = isTA ? "Teaching assistant" : "Teacher";
   const queryClient = useQueryClient();
@@ -67,17 +66,15 @@ export function TeacherEditDrawer({ teacher, onClose, staffKind = "teacher" }: T
       // in force set to 0. Leaving the old number behind would mean a
       // teacher switched to per-session still carries an hourly rate that
       // every payroll screen would be free to display.
-      const { error } = await supabase
-        .from(tableName)
-        .update({
-          full_name: fullName,
-          email,
-          phone,
-          bio,
-          is_active: isActive,
-          ...(isTA ? { updated_at: new Date().toISOString() } : {}),
-        })
-        .eq("id", teacher.id);
+      const { error } = isTA
+        ? await supabase
+            .from("teaching_assistants")
+            .update({ full_name: fullName, email, phone, bio, is_active: isActive, updated_at: new Date().toISOString() })
+            .eq("id", teacher.id)
+        : await supabase
+            .from("teachers")
+            .update({ full_name: fullName, email, phone, bio, is_active: isActive })
+            .eq("id", teacher.id);
 
       if (error) throw error;
 
@@ -118,11 +115,17 @@ export function TeacherEditDrawer({ teacher, onClose, staffKind = "teacher" }: T
     if (!teacher?.id) return;
     setIsDeleting(true);
     try {
-      const { data, error } = await supabase
-        .from(tableName)
-        .update({ is_active: !isArchived, ...(isTA ? { updated_at: new Date().toISOString() } : {}) })
-        .eq("id", teacher.id)
-        .select("id");
+      const { data, error } = isTA
+        ? await supabase
+            .from("teaching_assistants")
+            .update({ is_active: !isArchived, updated_at: new Date().toISOString() })
+            .eq("id", teacher.id)
+            .select("id")
+        : await supabase
+            .from("teachers")
+            .update({ is_active: !isArchived })
+            .eq("id", teacher.id)
+            .select("id");
       if (error) throw error;
       if (!data || data.length === 0) {
         throw new Error(`You don't have permission to change this ${roleLabel}.`);

@@ -68,6 +68,7 @@ const CONTEXT = {
   admin: {
     "/students/:id": "Students > a row (StudentsList)",
     "/teachers/:id": "Teachers > a row (TeachersList)",
+    "/teachers/assistants/:id": "Teachers > Teaching assistants > a row (TeachingAssistantsList)",
     "/families/:id": "Families > a row (FamiliesList)",
     "/admin/classes/:id": "Classes > a class card (ClassesTab)",
     "/admin/tuition-review": "Home > alert queue 'bills needing review' (AdminAlerts); Finance > Tuition toolbar (TuitionToolbar)",
