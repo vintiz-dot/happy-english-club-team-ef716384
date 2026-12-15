@@ -571,9 +571,9 @@ export function packLink(siteBase: string | null | undefined, sessionId: string)
 export function staffReplyText(kind: "staff_linked" | "staff_stopped", name?: string | null): string {
   if (kind === "staff_linked") {
     return [
-      `Connected${name ? `, ${one(name, 60)}` : ""}. From now on Happy English Club sends you each lesson's run sheet here the evening before, and a note when its papers are printed.`,
+      `Connected${name ? `, ${one(name, 60)}` : ""}. From now on Happy English Club sends you each lesson's run sheet here the evening before, printing notes, confirmation when lesson uploads reach the server, and a link when each lesson report is ready to review.`,
       "Send STOP to turn this off.",
     ].join("\n");
   }
-  return "Stopped. Happy English Club will not send run sheets here any more. Your code on the Lesson packs page connects it again.";
+  return "Stopped. Happy English Club will not send teacher lesson updates here any more. Your code on the Lesson packs page connects it again.";
 }

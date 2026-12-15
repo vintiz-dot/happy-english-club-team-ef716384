@@ -103,7 +103,10 @@ export function PackSettings({ onChanged }: { onChanged?: () => void }) {
         </Surface>
 
         <Surface padding="sm" className="space-y-3">
-          <p className="text-hec-body font-medium text-hec-ink">The evening message to teachers</p>
+          <p className="text-hec-body font-medium text-hec-ink">Teacher messages on Zalo</p>
+          <p className="text-hec-small text-hec-ink-soft">
+            Sends connected teachers their evening run sheet, printing notes, confirmation when recordings or Lark uploads reach the server, and a notice when each lesson report is ready to review.
+          </p>
           <div className="flex flex-wrap items-end gap-4">
             <div>
               <Label htmlFor="lp-evening" className="text-hec-caption text-hec-ink-soft">Sent at (the evening before)</Label>

@@ -33,9 +33,11 @@ import {
   reportMessage,
   replyText,
   sendOutcome,
+  teacherAlertMessage,
   testMessage,
   type PreclassHomeworkStatus,
   type ReplyKind,
+  type TeacherAlertKind,
 } from "../_lib/zalo-bot-text.ts";
 import {
   filterBroadcastAudience,
@@ -223,12 +225,79 @@ async function runStaff(sb: SupabaseClient, byId: Map<number, Bot>) {
   return { claimed: jobs.length, sent, failed };
 }
 
+interface TeacherAlertRow {
+  id: string;
+  kind: TeacherAlertKind;
+  session_id: string;
+  bot: number;
+  chat: string;
+  chat_id: string;
+  class_name: string;
+  lesson_date: string;
+  start_time: string | null;
+  site_base: string | null;
+  recording_complete: boolean;
+  has_students_mic: boolean;
+  all_mics: string[];
+  voice_questions: number;
+  detail: {
+    mics?: string[];
+    minutes?: number | null;
+    lesson_title?: string | null;
+    rebuild?: boolean;
+  } | null;
+}
+
+/** Sends waiting teacher alerts for lesson uploads arriving on the server and ready lesson reports. */
+async function runTeacherAlerts(sb: SupabaseClient, byId: Map<number, Bot>) {
+  const { data, error } = await sb.rpc("zalo_teacher_alerts_claim", { p_limit: 20 });
+  if (error) return { claimed: 0, sent: 0, failed: 0 };
+  const jobs = (data ?? []) as TeacherAlertRow[];
+  let sent = 0, failed = 0;
+  for (const j of jobs) {
+    let outcome = "bad", why: string | null = null;
+    try {
+      const bot = byId.get(Number(j.bot));
+      if (!bot?.token) why = "The bot is not connected";
+      else {
+        const text = teacherAlertMessage({
+          kind: j.kind,
+          className: j.class_name,
+          lessonDate: j.lesson_date,
+          startTime: j.start_time,
+          sessionId: j.session_id,
+          siteBase: j.site_base,
+          recordingComplete: j.recording_complete === true,
+          hasStudentsMic: j.has_students_mic === true,
+          arrivedMics: Array.isArray(j.detail?.mics) ? j.detail.mics : [],
+          allMics: Array.isArray(j.all_mics) ? j.all_mics : [],
+          minutes: typeof j.detail?.minutes === "number" ? j.detail.minutes : null,
+          lessonTitle: j.detail?.lesson_title ?? null,
+          rebuild: j.detail?.rebuild === true,
+          voiceQuestions: Number(j.voice_questions) || 0,
+        });
+        const r = await say(sb, bot, String(j.chat_id), text);
+        outcome = r.outcome === "ok" ? "ok" : r.outcome === "gone" ? "gone" : r.outcome === "retry" || r.outcome === "quota" ? "retry" : "bad";
+        why = r.outcome === "ok" ? null : r.outcome === "gone" ? "Zalo will not deliver: the teacher removed or blocked the bot"
+          : r.outcome === "quota" ? "This month's free messages are used up, or too many at once" : r.why;
+      }
+    } catch (e) {
+      outcome = "retry";
+      why = String((e as Error)?.message ?? e).slice(0, 300);
+    }
+    await sb.rpc("zalo_teacher_alerts_done", { p_id: j.id, p_outcome: outcome, p_error: why });
+    outcome === "ok" ? sent++ : failed++;
+  }
+  return { claimed: jobs.length, sent, failed };
+}
+
 async function run(sb: SupabaseClient) {
   const byId = new Map((await bots(sb)).map((b) => [b.id, b]));
   const parents = await runParents(sb);
   const preclass = await runPreclass(sb, byId);
   const staff = await runStaff(sb, byId);
-  return { ...parents, preclass, staff };
+  const teacherAlerts = await runTeacherAlerts(sb, byId);
+  return { ...parents, preclass, staff, teacherAlerts };
 }
 
 /** Sends waiting 2-hour pre-class reminders queued in zalo_preclass_sends. */
