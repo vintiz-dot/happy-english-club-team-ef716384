@@ -792,6 +792,11 @@ const SUITES = [
       "20261214150000_zalo_teacher_upload_report_alerts.sql",
     ],
   },
+  {
+    name: "lesson report daily limit",
+    file: "lesson-report-claim-limit.test.mjs",
+    migrations: ["20261121130000_lesson_reports.sql", "20261215080000_lesson_report_claim_daily_limit.sql"],
+  },
 ];
 
 const run = (suite) =>
