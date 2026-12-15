@@ -39,6 +39,9 @@ BUILD_DEAD_MIN = 12
 ASKED_WAIT_MIN = 12
 RETRY_WAIT_MIN = 15
 MAX_FAILED_TRIES = 3
+# Hard cap on automatic draft requests per lesson (owner, 15 Dec 2026): prevents a timed-out
+# Edge Function build or repeated late classwork OCR from looping overnight and burning tokens.
+MAX_AUTO_REQUESTS = 2
 HANOI = timezone(timedelta(hours=7))
 
 
@@ -58,10 +61,13 @@ def _ts(v) -> datetime | None:
 
 
 def decide(session: dict, works: list[dict], draft: dict | None, approved: bool, now: datetime,
-           followed_since: datetime, next_at: datetime | None = None, tries: int = 0) -> str:
+           followed_since: datetime, next_at: datetime | None = None, tries: int = 0, asked: int = 0) -> str:
     """'wait' | 'build' | 'rebuild' | 'done'. Pure. works: the class's student_work rows in the window.
-    next_at / tries: the lesson's own bookkeeping (no new request before next_at; tries = failed requests so far)."""
+    next_at / tries / asked: the lesson's own bookkeeping (no new request before next_at; tries = failed
+    requests so far; asked = successful build/rebuild requests already sent for this lesson)."""
     if approved or now - followed_since > timedelta(hours=FOLLOW_HOURS):
+        return "done"
+    if asked >= MAX_AUTO_REQUESTS:
         return "done"
     if draft and draft.get("status") == "failed" and tries >= MAX_FAILED_TRIES:
         return "done"
@@ -108,16 +114,21 @@ def save(d: dict) -> None:
 
 
 def _entry(v) -> dict:
-    """One followed lesson as {since, next_at, tries}; the older format is just the ISO `since` string."""
+    """One followed lesson as {since, next_at, tries, asked}; the older format is just the ISO `since` string."""
     if isinstance(v, dict):
-        return {"since": v.get("since"), "next_at": v.get("next_at"), "tries": int(v.get("tries") or 0)}
-    return {"since": v if isinstance(v, str) else None, "next_at": None, "tries": 0}
+        return {
+            "since": v.get("since"),
+            "next_at": v.get("next_at"),
+            "tries": int(v.get("tries") or 0),
+            "asked": int(v.get("asked") or 0),
+        }
+    return {"since": v if isinstance(v, str) else None, "next_at": None, "tries": 0, "asked": 0}
 
 
 def follow(session_id: str, now: datetime | None = None) -> None:
     d = load()
     if session_id not in d:
-        d[session_id] = {"since": (now or datetime.now(timezone.utc)).isoformat(), "next_at": None, "tries": 0}
+        d[session_id] = {"since": (now or datetime.now(timezone.utc)).isoformat(), "next_at": None, "tries": 0, "asked": 0}
     save(d)
 
 
@@ -146,16 +157,19 @@ def follow_up(api, request, now: datetime | None = None) -> dict:
         except ApiError:
             counts["unreadable"] += 1
             continue
-        act = decide(s, works, draft, approved, now, _ts(e["since"]) or now, _ts(e["next_at"]), e["tries"])
+        act = decide(s, works, draft, approved, now, _ts(e["since"]) or now, _ts(e["next_at"]), e["tries"], e["asked"])
         counts[act] += 1
         if act == "done":
-            if not approved and draft and draft.get("status") == "failed" and e["tries"] >= MAX_FAILED_TRIES:
+            if not approved and e["asked"] >= MAX_AUTO_REQUESTS:
+                pc.log(f"class report for lesson {sid} stopped after {e['asked']} automatic build request(s)")
+            elif not approved and draft and draft.get("status") == "failed" and e["tries"] >= MAX_FAILED_TRIES:
                 pc.log(f"class report for lesson {sid} given up after {e['tries']} failed tries")
             d.pop(sid, None)
         elif act in ("build", "rebuild"):
             pc.log(f"class report {act} for lesson {sid} ({len(works)} piece(s) of class work)")
             res = request(api, {"recording_id": f"session {sid}", "session_id": sid})
             if res is None or res == "requested":
+                e["asked"] += 1
                 e["next_at"] = (now + timedelta(minutes=ASKED_WAIT_MIN)).isoformat()
             else:
                 e["tries"] += 1

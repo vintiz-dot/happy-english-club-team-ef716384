@@ -79,7 +79,14 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const MAX_PHOTOS = 12;
 const MAX_WORK_IMAGES = 4;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_WORK_CHARS_EACH = 1200;
+const MAX_WORK_CHARS_TOTAL = 24000;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+
+function draftEffort(): "low" | "medium" | "high" {
+  const v = (Deno.env.get("DRAFT_EFFORT") || "low").trim().toLowerCase();
+  return v === "medium" || v === "high" ? v : "low";
+}
 
 function toBase64(buf: Uint8Array): string {
   let bin = "";
@@ -302,7 +309,15 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
 
   const ownWork = (works.data ?? []).filter((w: any) => w.student_id && enrolled.has(w.student_id));
   const workOwner = new Map<string, string>(ownWork.map((w: any) => [w.id, w.student_id]));
-  const workText = new Map<string, string>(ownWork.map((w: any) => [w.id, String(w.ocr_text ?? "").slice(0, 3000)]));
+  const workText = new Map<string, string>();
+  let workCharsLeft = MAX_WORK_CHARS_TOTAL;
+  for (const w of ownWork) {
+    const raw = String(w.ocr_text ?? "");
+    const take = Math.max(0, Math.min(MAX_WORK_CHARS_EACH, workCharsLeft));
+    const slice = raw.slice(0, take);
+    workCharsLeft -= slice.length;
+    workText.set(w.id, slice);
+  }
 
   const hwAll = hws.data ?? [];
   const setToday = hwAll.filter((h: any) => hanoiDate(h.created_at) === date && h.submission_type !== "quiz");
@@ -533,7 +548,7 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     // Too big for structured outputs' grammar (the API refused it, 21 Nov 2026); cleanDraft checks every field.
     strict: false,
     maxTokens: 20000,
-    effort: "medium",
+    effort: draftEffort(),
   });
   const kids = await childJob;
   return { body: applyChildParts(cleanDraft(reply.data, ctx, workText), kids.parts, kids.meta), model: reply.model, usage: reply.usage, children: kids };
@@ -568,7 +583,10 @@ Deno.serve(async (req) => {
   if (sErr) return json({ error: "The lesson could not be read" }, 503);
   if (!session) return json({ error: "Not found" }, 404);
 
-  const { data: run, error: claimErr } = await asCaller.rpc("lesson_report_claim", { p_session: sessionId, p_redo: input?.redo === true });
+  const claimArgs = input?.from_monitor === true
+    ? { p_session: sessionId, p_redo: input?.redo === true, p_auto: true }
+    : { p_session: sessionId, p_redo: input?.redo === true };
+  const { data: run, error: claimErr } = await asCaller.rpc("lesson_report_claim", claimArgs);
   if (claimErr) {
     if (claimErr.code === "42501") return json({ error: "Only a teacher of this class or an admin can build its lesson report" }, 403);
     if (claimErr.code === "P0001") return json({ error: claimErr.message }, 409);

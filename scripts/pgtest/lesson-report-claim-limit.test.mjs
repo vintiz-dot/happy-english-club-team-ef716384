@@ -1,8 +1,9 @@
-// Verifies lesson_report_claim allows >6 builds in a Hanoi day (up to 15) and refuses the 16th.
+// Verifies lesson_report_claim caps automatic server builds (p_auto=true) at 2 per Hanoi day,
+// while allowing teachers up to 8 total builds per lesson per Hanoi day (refusing the 9th).
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 
-const [BASE, MINE] = process.argv.slice(2);
+const MIGS = process.argv.slice(2);
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
 
@@ -37,20 +38,23 @@ await db.exec(`
   GRANT SELECT ON ALL TABLES IN SCHEMA public TO authenticated;
   GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
 `);
-await db.exec(readFileSync(BASE, "utf8"));
-await db.exec(readFileSync(MINE, "utf8"));
+for (const m of MIGS) await db.exec(readFileSync(m, "utf8"));
 
 const ADMIN = "11111111-1111-1111-1111-111111111111";
 await db.query(`INSERT INTO public.user_roles VALUES ($1, 'admin')`, [ADMIN]);
 const cls = (await db.query(`INSERT INTO public.classes (name) VALUES ('Venus') RETURNING id`)).rows[0].id;
 const ses = (await db.query(`INSERT INTO public.sessions (class_id, date) VALUES ($1, current_date) RETURNING id`, [cls])).rows[0].id;
 
-async function claim() {
+async function claim(auto = false, twoArg = false) {
   await db.exec("BEGIN");
   await db.query(`SELECT set_config('test.uid', $1, true)`, [ADMIN]);
   await db.exec("SET LOCAL ROLE authenticated");
   try {
-    const r = (await db.query(`SELECT public.lesson_report_claim($1, false) run`, [ses])).rows[0].run;
+    const sql = twoArg
+      ? `SELECT public.lesson_report_claim($1, false) run`
+      : `SELECT public.lesson_report_claim($1, false, $2) run`;
+    const params = twoArg ? [ses] : [ses, auto];
+    const r = (await db.query(sql, params)).rows[0].run;
     await db.exec("COMMIT");
     return r;
   } catch (e) {
@@ -59,16 +63,29 @@ async function claim() {
   }
 }
 
-let lastRun = 0;
-for (let i = 1; i <= 15; i++) {
-  lastRun = await claim();
+// 2 automatic overnight builds allowed
+const r1 = await claim(true);
+await db.query(`UPDATE public.lesson_report_drafts SET status = 'ready', finished_at = now() WHERE session_id = $1`, [ses]);
+const r2 = await claim(true);
+await db.query(`UPDATE public.lesson_report_drafts SET status = 'ready', finished_at = now() WHERE session_id = $1`, [ses]);
+ok("allows up to 2 automatic builds in a Hanoi day", r1 === 1 && r2 === 2, `${r1}, ${r2}`);
+
+// 3rd automatic build is refused!
+let errAuto3 = null;
+try { await claim(true); } catch (e) { errAuto3 = e.message; }
+ok("refuses 3rd automatic build on the same Hanoi day", /limit \(2\)/.test(errAuto3 ?? ""), errAuto3 ?? "allowed");
+
+// Teacher manual builds (including legacy 2-arg call) still work up to total 8
+let lastRun = 2;
+for (let i = 3; i <= 8; i++) {
+  lastRun = await claim(false, i === 3);
   await db.query(`UPDATE public.lesson_report_drafts SET status = 'ready', finished_at = now() WHERE session_id = $1`, [ses]);
 }
-ok("allows up to 15 builds in a single Hanoi day (past the old 6-build cap)", lastRun === 15, String(lastRun));
+ok("teacher manual builds still work after auto cap, up to 8 total/day", lastRun === 8, String(lastRun));
 
-let err16 = null;
-try { await claim(); } catch (e) { err16 = e.message; }
-ok("refuses the 16th build in the same Hanoi day", /15 times today/.test(err16 ?? ""), err16 ?? "allowed");
+let err9 = null;
+try { await claim(false); } catch (e) { err9 = e.message; }
+ok("refuses the 9th total build in the same Hanoi day", /8 times today/.test(err9 ?? ""), err9 ?? "allowed");
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
