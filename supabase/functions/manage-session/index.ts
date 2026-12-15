@@ -7,6 +7,7 @@ import {
   guardError, isUuid, json, mapDbError, preview, readReason, refreshAndRecord, refreshDone, rpc,
   type GuardError,
 } from '../_lib/session-guard.ts';
+import { moneyConfirm, moneyPreview, refreshMoneyChange } from '../_lib/money-guard.ts';
 
 // Cancel, un-cancel, delete and move go through the checked RPCs of
 // 20261112091000_session_cancel_guard.sql, called WITH THE ADMIN'S OWN JWT
@@ -17,8 +18,8 @@ import {
 // docs/evidence/D2-edge-build.md "Contract for the dialogs (D3)".
 
 const SessionActionSchema = z.object({
-  action: z.enum(['preview', 'update', 'move', 'cancel', 'force-cancel', 'change-status', 'uncancel',
-                  'bulk-delete', 'delete', 'refresh-tuition', 'create']),
+  action: z.enum(['preview', 'pay-preview', 'update', 'move', 'cancel', 'force-cancel', 'change-status', 'uncancel',
+                  'set-teacher', 'set-time', 'set-staff', 'bulk-delete', 'delete', 'refresh-tuition', 'create']),
   data: z.record(z.any()),
 });
 
@@ -174,6 +175,116 @@ Deno.serve(async (req) => {
       return json({ ok: true, preview: p.data, consequences: storedConsequences(p.data) });
     }
 
+    const PAY_OPS = new Set(['unhold', 'hold', 'reteach', 'retime', 'restaff', 'create']);
+    const payArgsOf = (op: string, raw: Record<string, any>): Record<string, unknown> => {
+      if (op === 'create') {
+        return {
+          class_id: raw.class_id,
+          date: raw.date,
+          start_time: raw.start_time,
+          end_time: raw.end_time,
+          teacher_id: raw.teacher_id,
+          notes: raw.notes ?? null,
+          rate_override_vnd: raw.rate_override_vnd ?? null,
+        };
+      }
+      const out: Record<string, unknown> = { session_id: raw.id ?? raw.session_id };
+      if (raw.teacher_id !== undefined) out.teacher_id = raw.teacher_id;
+      if (raw.start_time !== undefined) out.start_time = raw.start_time;
+      if (raw.end_time !== undefined) out.end_time = raw.end_time;
+      if (raw.participants !== undefined) out.participants = raw.participants;
+      return out;
+    };
+
+    const confirmedMoney = async (op: string, args: Record<string, unknown>, auditAction: string, entityId: string | null) => {
+      const r = await moneyConfirm(
+        asCaller,
+        'session',
+        op,
+        args,
+        {
+          reason: typeof data.reason === 'string' ? data.reason : null,
+          token: typeof data.token === 'string' ? data.token : null,
+          confirm: data.confirm === true,
+          correction_reason: correction(),
+        },
+        { attached: { source: 'manage-session', via_action: action } },
+      );
+      if ('error' in r) {
+        if (r.error.code === 'token_stale') {
+          const fresh = await moneyPreview(asCaller, 'session', op, args);
+          return fail(r.error, { preview: 'data' in fresh ? fresh.data : null });
+        }
+        return fail(r.error);
+      }
+      const result = r.data;
+      let tuition: any = { status: 'none', results: [], remaining: 0, failed: [], event_recorded: false };
+      if (result?.override_id) {
+        try {
+          tuition = await refreshMoneyChange(supabase, asCaller, result.override_id);
+        } catch (e) {
+          tuition = { status: 'failed', results: [], failed: [], event_recorded: false, event_error: String((e as Error)?.message ?? e) };
+        }
+      }
+      try {
+        await audit(auditAction, entityId ?? result?.target_id ?? null, {
+          override_id: result?.override_id ?? null,
+          op,
+          tier: result?.tier ?? null,
+          reason: data.reason ?? null,
+        });
+      } catch (e) {
+        console.error('audit entry after committed pay change failed:', (e as Error)?.message ?? e);
+      }
+      return json({ ok: true, result, tuition });
+    };
+
+    // ------------------------------------------------------- pay-preview
+    if (action === 'pay-preview') {
+      const op = String(data.op ?? '');
+      if (!PAY_OPS.has(op)) {
+        return fail(guardError(400, 'bad_action', 'op must be unhold, hold, reteach, retime, restaff or create.'));
+      }
+      const args = payArgsOf(op, data);
+      if (op !== 'create' && !isUuid(args.session_id)) {
+        return fail(guardError(400, 'bad_request', 'A lesson id is required.'));
+      }
+      const p = await moneyPreview(asCaller, 'session', op, args);
+      if ('error' in p) return fail(p.error);
+      return json({ ok: true, preview: p.data });
+    }
+
+    // --------------------------------------------------------- set-staff
+    if (action === 'set-staff') {
+      const bad = needId(); if (bad) return fail(bad);
+      if (!Array.isArray(data.participants)) {
+        return fail(guardError(400, 'bad_request', 'participants must be a list.'));
+      }
+      return confirmedMoney('restaff', payArgsOf('restaff', data), 'session_restaff', data.id);
+    }
+
+    // ------------------------------------------------------- set-teacher
+    if (action === 'set-teacher') {
+      const bad = needId(); if (bad) return fail(bad);
+      if (!isUuid(data.teacher_id)) {
+        return fail(guardError(400, 'bad_request', 'teacher_id is required.'));
+      }
+      return confirmedMoney('reteach', payArgsOf('reteach', data), 'session_reteach', data.id);
+    }
+
+    // ---------------------------------------------------------- set-time
+    if (action === 'set-time') {
+      const bad = needId(); if (bad) return fail(bad);
+      if (!TIME.test(data.start_time ?? '') || !TIME.test(data.end_time ?? '')) {
+        return fail(guardError(400, 'bad_request', 'start_time and end_time HH:MM are required.'));
+      }
+      return confirmedMoney('retime', {
+        session_id: data.id,
+        start_time: hhmmss(data.start_time),
+        end_time: hhmmss(data.end_time),
+      }, 'session_retime', data.id);
+    }
+
     // ----------------------------------------------- cancel / force-cancel
     if (action === 'cancel' || action === 'force-cancel') {
       const bad = needId(); if (bad) return fail(bad);
@@ -239,8 +350,11 @@ Deno.serve(async (req) => {
       }
       if (oldSession.status === status) return json({ ok: true, unchanged: true });
 
-      // Scheduled <-> Held: not a guarded kind. Unchanged behaviour, but the
-      // write is the admin's own (no service key on sessions).
+      // Scheduled <-> Held: when confirmed via PayGuardDialog (token present), run through money_change_checked.
+      if (typeof data.token === 'string' && data.token !== '') {
+        const payOp = status === 'Held' ? 'hold' : 'unhold';
+        return confirmedMoney(payOp, { session_id: id }, 'session_status_change', id);
+      }
       const { error } = await asCaller.from('sessions').update({ status, updated_by: user.id }).eq('id', id);
       if (error) return fail(mapDbError(error));
       await audit('session_status_change', id, {
@@ -425,6 +539,9 @@ Deno.serve(async (req) => {
 
     // ------------------------------------------------------------ create
     if (action === 'create') {
+      if (typeof data.token === 'string' && data.token !== '') {
+        return confirmedMoney('create', payArgsOf('create', data), 'session_create', null);
+      }
       const { class_id, date, start_time, end_time, teacher_id, rate_override_vnd, notes, status, is_manual, manual_reason } = data;
 
       const { data: newSession, error } = await supabase.from('sessions').insert({
