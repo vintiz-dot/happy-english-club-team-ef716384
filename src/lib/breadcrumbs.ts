@@ -15,7 +15,7 @@
  */
 export const APP_ROUTES: string[] = [
   "/", "/auth", "/.lovable/oauth/consent", "/auth/reset-password", "/claim", "/dashboard", "/watch/:token", "/r/:token", "/cal/:token", "/feedback",
-  "/teacher/videos", "/students", "/students/:id", "/teachers", "/teachers/:id", "/classes", "/families", "/families/:id",
+  "/teacher/videos", "/students", "/students/:id", "/teachers", "/teachers/assistants/:id", "/teachers/:id", "/classes", "/families", "/families/:id",
   "/admin", "/admin/classes/:id", "/admin/tuition-review", "/admin/enrollment-requests", "/admin/website-signups", "/admin/voice-test-set", "/students/:id/tuition", "/teacher/dashboard", "/board-window/:classId", "/board-preview/:style", "/games-preview",
   "/teacher/classes/:id", "/teacher/payroll", "/teacher/attendance", "/teacher/assignments", "/teacher/journal",
   "/teacher/exam-reports", "/teacher/level-defense", "/teacher/leaderboards", "/teacher/arcade", "/teacher/speak-games", "/teacher/resources", "/teacher/vocabulary-audit", "/teacher/books",
@@ -42,13 +42,14 @@ export const PARENT_PAGES: Record<string, string> = {
   "/student": "/student/dashboard",
   "/family": "/family/dashboard",
   "/admin/classes": "/admin?tab=classes",
+  "/teachers/assistants": "/teachers?tab=assistants",
 };
 
 export type Crumb = { label: string; href?: string };
 
 // Labels match the menu (navSections.ts), sentence case. `/admin` is the admin's Home (round 2: one name per page).
 const ROUTE_LABELS: Record<string, string> = {
-  admin: "Home", students: "Students", teachers: "Teachers", families: "Families", schedule: "Schedule", classes: "Classes",
+  admin: "Home", students: "Students", teachers: "Teachers", assistants: "Teaching assistants", families: "Families", schedule: "Schedule", classes: "Classes",
   dashboard: "Home", teacher: "Teacher", student: "Student", family: "Family", attendance: "Attendance",
   assignments: "Assignments", journal: "Journal", payroll: "Payroll", leaderboards: "Leaderboard", profile: "Profile",
   "exam-reports": "Exam reports", "lesson-report": "Lesson report", "lesson-highlights": "Lesson highlights", "lesson-reports": "Lesson monitor", "class-reports": "Lesson reports", recorder: "Record & transcripts",

@@ -20,6 +20,7 @@ import type { Tone } from "@/components/aurelia";
 
 interface TeacherProfileAuditProps {
   teacherId: string;
+  entity?: string;
 }
 
 function toneOf(action: string): Tone {
@@ -53,14 +54,14 @@ function Diff({ value }: { value: unknown }) {
   );
 }
 
-export function TeacherProfileAudit({ teacherId }: TeacherProfileAuditProps) {
+export function TeacherProfileAudit({ teacherId, entity = "teacher" }: TeacherProfileAuditProps) {
   const { data: auditLogs, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ["teacher-audit", teacherId],
+    queryKey: ["teacher-audit", entity, teacherId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("audit_log")
         .select("*")
-        .eq("entity", "teacher")
+        .eq("entity", entity)
         .eq("entity_id", teacherId)
         .order("occurred_at", { ascending: false })
         .limit(50);

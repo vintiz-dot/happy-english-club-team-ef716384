@@ -22,9 +22,11 @@ interface TeacherLinkDialogProps {
   teacher: any;
   onClose: () => void;
   onSuccess?: () => void;
+  staffKind?: "teacher" | "assistant";
 }
 
-export function TeacherLinkDialog({ teacher, onClose, onSuccess }: TeacherLinkDialogProps) {
+export function TeacherLinkDialog({ teacher, onClose, onSuccess, staffKind = "teacher" }: TeacherLinkDialogProps) {
+  const isTA = staffKind === "assistant";
   const queryClient = useQueryClient();
   const [selectedUserId, setSelectedUserId] = useState("");
 
@@ -42,11 +44,23 @@ export function TeacherLinkDialog({ teacher, onClose, onSuccess }: TeacherLinkDi
 
   const linkMutation = useMutation({
     mutationFn: async (userId: string) => {
+      if (isTA) {
+        const { error: taErr } = await supabase
+          .from("teaching_assistants")
+          .update({ user_id: userId, updated_at: new Date().toISOString() })
+          .eq("id", teacher.id);
+        if (taErr) throw taErr;
+        const { error: roleErr } = await supabase
+          .from("user_roles")
+          .upsert({ user_id: userId, role: "teacher" }, { onConflict: "user_id,role" });
+        if (roleErr) throw roleErr;
+        return { ok: true };
+      }
       const response = await supabase.functions.invoke("manage-admin-users", {
-        body: { 
-          action: "linkToTeacher", 
-          userId: userId, 
-          teacherId: teacher.id 
+        body: {
+          action: "linkToTeacher",
+          userId: userId,
+          teacherId: teacher.id,
         },
       });
 
@@ -54,9 +68,10 @@ export function TeacherLinkDialog({ teacher, onClose, onSuccess }: TeacherLinkDi
       return response.data;
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["teacher-profile", staffKind, teacher.id] });
       queryClient.invalidateQueries({ queryKey: ["teacher-profile", teacher.id] });
-      queryClient.invalidateQueries({ queryKey: ["teachers"] });
-      toast.success("Teacher linked to user successfully");
+      queryClient.invalidateQueries({ queryKey: [isTA ? "teaching-assistants" : "teachers"] });
+      toast.success(isTA ? "Teaching assistant linked to user successfully" : "Teacher linked to user successfully");
       onSuccess?.();
     },
     onError: (error: any) => {
@@ -67,16 +82,17 @@ export function TeacherLinkDialog({ teacher, onClose, onSuccess }: TeacherLinkDi
   const unlinkMutation = useMutation({
     mutationFn: async () => {
       const { error } = await supabase
-        .from("teachers")
-        .update({ user_id: null })
+        .from(isTA ? "teaching_assistants" : "teachers")
+        .update({ user_id: null, ...(isTA ? { updated_at: new Date().toISOString() } : {}) })
         .eq("id", teacher.id);
 
       if (error) throw error;
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["teacher-profile", staffKind, teacher.id] });
       queryClient.invalidateQueries({ queryKey: ["teacher-profile", teacher.id] });
-      queryClient.invalidateQueries({ queryKey: ["teachers"] });
-      toast.success("Teacher unlinked from user");
+      queryClient.invalidateQueries({ queryKey: [isTA ? "teaching-assistants" : "teachers"] });
+      toast.success(isTA ? "Teaching assistant unlinked from user" : "Teacher unlinked from user");
       onSuccess?.();
     },
     onError: (error: any) => {
