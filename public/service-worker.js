@@ -3,7 +3,7 @@
 // without end (Mars, 9 Dec). A new name drops every v1 cache when this worker takes over.
 // v3 (11 Dec 2026): new app icons under the same addresses (/icons/icon-192.png, -512); a new name drops the old
 // copies so the browser's icon check sees the new pictures, not the cached ones.
-const CACHE_NAME = "happy-class-mate-v3";
+const CACHE_NAME = "happy-class-mate-v4";
 
 // Is this response what the request asked for? A script or style sheet that comes back as a web page is never kept
 // and never served from the cache.
@@ -68,7 +68,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
 
   // Skip supabase and database endpoints
-  if (url.hostname.includes("supabase.co")) {
+  if (url.hostname.includes("supabase.co") || url.pathname.startsWith("/sb/")) {
     return;
   }
 

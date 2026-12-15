@@ -14,6 +14,7 @@
  * has no network and takes at most 2 MB. Any failure there (offline, the free
  * allowance used up) falls back to the browser rasteriser below, per child.
  */
+import { getSupabaseBaseUrl } from "@/lib/supabaseUrl";
 import { useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
@@ -34,7 +35,7 @@ const db = supabase as any;
 async function fileBlob(kind: "photo" | "work", id: string, studentId: string | null): Promise<Blob | null> {
   try {
     const { data: { session } } = await supabase.auth.getSession();
-    const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/lesson-report-file`, {
+    const res = await fetch(`${getSupabaseBaseUrl()}/functions/v1/lesson-report-file`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

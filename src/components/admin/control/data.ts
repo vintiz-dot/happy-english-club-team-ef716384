@@ -7,6 +7,7 @@
  * ever comes to the browser. Every read has a time limit, because the page matters most when the database is frozen
  * (8 Dec 2026) and a read that hangs would freeze the page with it.
  */
+import { getSupabaseBaseUrl } from "@/lib/supabaseUrl";
 import { supabase } from "@/integrations/supabase/client";
 import { isMissingFunction } from "@/components/admin/fixit/data";
 import {
@@ -69,7 +70,7 @@ export async function readVitals(): Promise<{ vitals: DbVitals | null; ms: numbe
 
 // ------------------------------------------------------------------------------------------------- Supabase itself
 
-const CONTROL_URL = `${import.meta.env.VITE_SUPABASE_URL ?? ""}/functions/v1/ops-control`;
+const CONTROL_URL = `${getSupabaseBaseUrl()}/functions/v1/ops-control`;
 
 /** The session's token, without waiting on a sign-in server that may be down with the database. */
 async function accessToken(): Promise<string> {

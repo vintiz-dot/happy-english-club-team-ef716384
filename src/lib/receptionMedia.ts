@@ -6,6 +6,7 @@
  * to fit 1920x1080 before upload. Videos go up as they are (the TV plays MP4,
  * iPhone MOV and WebM) with a progress bar, like Audit clips.
  */
+import { getSupabaseBaseUrl } from "@/lib/supabaseUrl";
 import { supabase } from "@/integrations/supabase/client";
 
 export const PHOTO_BUCKET = "reception";
@@ -47,7 +48,7 @@ export async function uploadForTv(bucket: string, folder: string, body: Blob, ty
   const path = `${folder}/${Date.now()}-${rand()}.${ext}`;
   await new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/${bucket}/${path}`);
+    xhr.open("POST", `${getSupabaseBaseUrl()}/storage/v1/object/${bucket}/${path}`);
     xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     xhr.setRequestHeader("apikey", import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
     xhr.setRequestHeader("Content-Type", type);

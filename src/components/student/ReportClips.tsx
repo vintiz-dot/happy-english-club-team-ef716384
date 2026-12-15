@@ -10,6 +10,7 @@
  * A clip is not fetched until it is pressed: the tile shows its title and length; the press asks lesson-report-file
  * for a two-hour link (the same check again) and the phone's own player plays it in place, with its own controls.
  */
+import { getSupabaseBaseUrl } from "@/lib/supabaseUrl";
 import { useState } from "react";
 import { Loader2, Play } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -21,7 +22,7 @@ import { clipLength, type ReportClip } from "@/lib/reportClips";
 async function clipUrl(clipId: string, studentId: string, linkToken: string | null): Promise<string> {
   const publicKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
   const { data: { session } } = linkToken ? { data: { session: null } } : await supabase.auth.getSession();
-  const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/lesson-report-file`, {
+  const res = await fetch(`${getSupabaseBaseUrl()}/functions/v1/lesson-report-file`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

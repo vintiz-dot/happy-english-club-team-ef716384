@@ -1,3 +1,4 @@
+import { getSupabaseBaseUrl } from "@/lib/supabaseUrl";
 import { useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,7 +30,7 @@ export function FamilyTuitionExplainer({ studentId }: { studentId: string }) {
     abortRef.current = ctrl;
     try {
       const { data: s } = await supabase.auth.getSession();
-      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/explain-family-tuition`, {
+      const res = await fetch(`${getSupabaseBaseUrl()}/functions/v1/explain-family-tuition`, {
         method: "POST",
         signal: ctrl.signal,
         headers: {

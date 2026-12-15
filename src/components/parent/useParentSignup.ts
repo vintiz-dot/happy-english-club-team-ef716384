@@ -7,6 +7,7 @@
  * signed in. Then the child is selected and the app opens on `next` (a page inside the app) or the child's reports.
  * Any other answer is kept in `step` for the card to say: choose a PIN, give the PIN, or why it did not open.
  */
+import { getSupabaseBaseUrl } from "@/lib/supabaseUrl";
 import { useCallback, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -35,7 +36,7 @@ export function useParentSignup(token: string) {
       let status: number | null = null;
       let body: unknown = null;
       try {
-        const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/parent-link-signup`, {
+        const res = await fetch(`${getSupabaseBaseUrl()}/functions/v1/parent-link-signup`, {
           method: "POST",
           // The app's public key, never a session: whoever is signed in on this phone is not the one signing up.
           headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}` },

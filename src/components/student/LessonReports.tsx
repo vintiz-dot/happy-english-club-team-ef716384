@@ -22,6 +22,7 @@
  * with its word). The rows carry no per-child speaking figures (staff only) and none is drawn here. The rows carry
  * no teacher name, so none is shown: the page line says only that a teacher checked the report.
  */
+import { getSupabaseBaseUrl } from "@/lib/supabaseUrl";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -90,7 +91,7 @@ const LinkSignIn = createContext<((next: string) => void) | null>(null);
 async function fetchReportFile(kind: "photo" | "work", id: string, studentId: string, linkToken: string | null): Promise<Blob> {
   const publicKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
   const { data: { session } } = linkToken ? { data: { session: null } } : await supabase.auth.getSession();
-  const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/lesson-report-file`, {
+  const res = await fetch(`${getSupabaseBaseUrl()}/functions/v1/lesson-report-file`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
