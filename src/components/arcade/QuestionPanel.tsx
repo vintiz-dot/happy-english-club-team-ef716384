@@ -23,16 +23,15 @@
 import { useEffect, useRef, useState } from "react";
 import { PipImage } from "@/components/fx/PipImage";
 import type { Answer, Ask } from "@/lib/arcade/ask";
-import { judgeBuilt, judgeSaid, judgeTap, judgeTyped } from "@/lib/arcade/judge";
+import { arcadeHearPlan, judgeBuilt, judgeSaid, judgeTap, judgeTyped, type ArcadeHearPlan } from "@/lib/arcade/judge";
 import type { Plan } from "@/lib/arcade/levels";
 import { rightOption } from "@/lib/arcade/sheet";
 import type { Question } from "@/lib/arcade/types";
-import type { SpeakKind } from "@/lib/speakGames/hear";
 import { spokenWords } from "@/lib/speakGames/hear";
 import type { Ear } from "@/lib/speakGames/listen";
 import { prefetchGameSpeech, sayAloud, stopVoice } from "@/lib/speakGames/voice";
 import { optionPhotoUrl, optionsReadAloudScript, SIMULTANEOUS_MODES } from "@/lib/arcade/phase2";
-import { useArcadeSession } from "./GateLog";
+import { useArcadeSession, type VoiceTurnReport } from "./GateLog";
 import { Clock, MicDot, Wave, tint } from "./HudBits";
 import { WeatherCardAccent } from "@/components/fx/WeatherAtmosphere";
 import "./hush.css";
@@ -110,6 +109,40 @@ export function QuestionPanel(p: QuestionPanelProps) {
   const waveRef = useRef<HTMLDivElement | null>(null);
   const live = useRef(p);
   live.current = p;
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const voiceRef = useRef<{
+    hp: ArcadeHearPlan;
+    together: boolean;
+    tryNo: number;
+    qType: string;
+    startedAt: number;
+    utterances: number;
+    heardWords: number;
+    lastWhy: string;
+    lastError: string | null;
+    reported: boolean;
+  } | null>(null);
+
+  const reportVoice = (outcome: VoiceTurnReport["outcome"]) => {
+    const v = voiceRef.current;
+    if (!v || v.reported) return;
+    v.reported = true;
+    sessionRef.current?.onVoiceTurn?.({
+      qType: v.qType,
+      kind: v.hp.kind,
+      scripted: v.hp.scripted,
+      together: v.together,
+      tryNo: v.tryNo,
+      matched: outcome === "matched",
+      outcome,
+      why: v.lastWhy,
+      utterances: v.utterances,
+      heardWords: v.heardWords,
+      ms: Date.now() - v.startedAt,
+      ...(v.lastError ? { error: v.lastError } : {}),
+    });
+  };
 
   const [open, setOpen] = useState(false);
   const [listening, setListening] = useState(false);
@@ -125,7 +158,11 @@ export function QuestionPanel(p: QuestionPanelProps) {
     setSimReadyCrews([]);
   }, [p.askKey, t.q.id, t.tryNo]);
 
-  const submit = (a: Answer) => { stopVoice(); live.current.onAnswer(a); };
+  const submit = (a: Answer) => {
+    if (a.teacher) reportVoice(a.ok ? "teacher_right" : "teacher_miss");
+    stopVoice();
+    live.current.onAnswer(a);
+  };
 
   // the voice on screen: rings in the world and the wave in the panel
   useEffect(() => {
@@ -150,29 +187,60 @@ export function QuestionPanel(p: QuestionPanelProps) {
     const q = t.q;
     const ear = p.ear;
     setOpen(false); setListening(false); setHeard(""); setTyped(""); setPlaced([]); setTimeLeft(null);
+    voiceRef.current = null;
     setNote(t.together ? "" : t.tryNo > 1 ? t.note ?? "Not yet. One more try!" : "");
     fx?.hush?.(true);
     let clock: ReturnType<typeof setInterval> | null = null;
 
-    const listen = async (kind: SpeakKind, say: string | null, phrases: string[], seconds: number, accept: (text: string) => boolean, onMatch: () => void) => {
+    const listen = async (hp: ArcadeHearPlan, seconds: number, accept: (text: string) => boolean, onMatch: () => void) => {
       if (!usable(ear)) return;
       const since = Date.now();
       let tries = 0;
+      const isSolo = !!live.current.plan.solo && !t.together;
+      const maxTries = isSolo ? 2 : 6;
+      const maxListenMs = isSolo ? 25000 : t.seconds != null ? t.seconds * 1000 : 35000;
+      voiceRef.current = {
+        hp,
+        together: t.together,
+        tryNo: t.tryNo,
+        qType: q.type,
+        startedAt: since,
+        utterances: 0,
+        heardWords: 0,
+        lastWhy: "silent",
+        lastError: null,
+        reported: false,
+      };
       setListening(true);
       fx?.duck?.(true);
       while (!signal.aborted) {
         const got = await ear.hear({
-          kind, say, phrases, seconds,
+          kind: hp.kind, say: hp.say, phrases: hp.phrases, scripted: hp.scripted, seconds,
           onPartial: (text) => { setHeard(text); const v = judgeSaid(q, { text }, plan); fx?.charge?.(v.marks?.length ? v.marks.filter((m) => m.heard).length / v.marks.length : Math.min(0.8, spokenWords(text).length / 4)); },
           enough: accept, signal,
         });
         if (signal.aborted) break;
-        if (accept(got.text) || (kind === "talk" && judgeSaid(q, got, plan).ok)) { onMatch(); break; }
+        const vState = voiceRef.current;
+        if (vState) {
+          vState.utterances += 1;
+          const wordsNow = spokenWords(got.text).length;
+          if (wordsNow > vState.heardWords) vState.heardWords = wordsNow;
+          if (got.error) vState.lastError = got.error;
+        }
+        const v = t.together
+          ? { ok: spokenWords(got.text).length > 0, why: spokenWords(got.text).length > 0 ? "ok" : "silent" }
+          : judgeSaid(q, got, plan);
+        if (vState) vState.lastWhy = got.error ? `error:${got.error}` : v.why;
+        if (accept(got.text) || (hp.kind === "talk" && v.ok)) {
+          reportVoice("matched");
+          onMatch();
+          break;
+        }
         if (got.text.trim()) { tries++; setHeard(got.text); }
-        // the microphone never marks a child wrong: after two goes it steps back and the teacher decides
+        // the microphone never marks a child wrong: after two goes at home (or once a class turn settles) it steps back and the teacher decides
         // (alone at home it says so, and the rules bring the question back in a way the game can check)
-        if (tries >= 2 || kind === "talk" || Date.now() - since > 25000) {
-          if (live.current.plan.solo && !t.together) { setListening(false); fx?.duck?.(false); submit({ ok: false, by: "say", unheard: true }); return; }
+        if (tries >= maxTries || hp.kind === "talk" || Date.now() - since > maxListenMs) {
+          if (isSolo) { reportVoice("unheard"); setListening(false); fx?.duck?.(false); submit({ ok: false, by: "say", unheard: true }); return; }
           if (!live.current.plan.solo) setNote("Teacher decides: SPACE = right, X = not yet");
           break;
         }
@@ -189,7 +257,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
         fx?.duck?.(false);
         if (signal.aborted) return;
         setOpen(true);
-        void listen("echo", q.answer, [], 10, (text) => spokenWords(text).length > 0, () => submit({ ok: true }));
+        void listen(arcadeHearPlan(q, plan, true), 10, (text) => spokenWords(text).length > 0, () => submit({ ok: true }));
         return;
       }
       const thinkS = t.tryNo === 1 ? plan.think : 1;
@@ -223,16 +291,14 @@ export function QuestionPanel(p: QuestionPanelProps) {
             if (clock) clearInterval(clock);
             // time is a miss only where the game itself can judge; a talk or an acted answer just ends
             // (alone at home a talk is ended by the listening itself, which runs for the same time)
-            if (judged && q.type !== "talk") submit({ ok: false }); else if (!plan.solo) setNote("Time! Teacher decides: SPACE = right, X = not yet");
+            if (judged && q.type !== "talk") { reportVoice("time"); submit({ ok: false }); } else if (!plan.solo) setNote("Time! Teacher decides: SPACE = right, X = not yet");
           }
         }, 250);
       }
       if (t.way.by === "say" && judged) {
         const accept = (text: string) => judgeSaid(q, { text }, plan).ok;
-        const kind: SpeakKind = q.type === "talk" ? "talk" : q.type === "read" ? "echo" : q.type === "fix" || q.type === "order" ? "fix" : q.type === "choose" || spokenWords(q.answer).length <= 3 ? "name" : "recall";
-        const say = kind === "echo" || kind === "recall" ? q.answer || q.q : null;
-        const phrases = q.type === "choose" ? q.options : kind === "name" ? [q.answer, ...q.accept] : q.type === "talk" ? q.keywords : [];
-        void listen(kind, say, phrases, q.type === "talk" ? t.seconds ?? plan.talkSeconds : Math.min(15, t.seconds ?? 12), accept, () => submit({ ok: true }));
+        const hp = arcadeHearPlan(q, plan, false);
+        void listen(hp, q.type === "talk" ? t.seconds ?? plan.talkSeconds : Math.min(15, t.seconds ?? 14), accept, () => submit({ ok: true }));
       }
     })();
 
@@ -309,7 +375,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
       }
       if (k === " ") submit({ ok: true, teacher: true });
       else if (k === "x") submit({ ok: false, teacher: true });
-      else if (k === "s") { stopVoice(); p.onSkip(); }
+      else if (k === "s") { reportVoice("skipped"); stopVoice(); p.onSkip(); }
       else if (k === "enter" && t.way.by === "build") sendBuilt();
       else if (t.way.by === "tap" && t.way.options && !t.together) {
         const i = ["1", "2", "3", "4"].indexOf(k) >= 0 ? Number(k) - 1 : ["a", "b", "c", "d"].indexOf(k);
@@ -451,7 +517,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
                 <div style={{ display: "flex", gap: "calc(var(--u) * 10)", marginTop: "calc(var(--u) * 10)" }}>
                   <button type="button" className="hb-tool" style={{ flex: 1 }} onClick={() => submit({ ok: true, teacher: true })}>Right</button>
                   <button type="button" className="hb-tool" style={{ flex: 1 }} onClick={() => submit({ ok: false, teacher: true })}>Not yet</button>
-                  <button type="button" className="hb-tool" style={{ flex: 1 }} onClick={() => { stopVoice(); p.onSkip(); }}>Skip</button>
+                  <button type="button" className="hb-tool" style={{ flex: 1 }} onClick={() => { reportVoice("skipped"); stopVoice(); p.onSkip(); }}>Skip</button>
                 </div>
               </>
             )}

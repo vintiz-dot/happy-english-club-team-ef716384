@@ -21,6 +21,9 @@
  * (SETTLE_MS) are starting choices. Tune them from real plays, never by feel.
  */
 import { supabase } from "@/integrations/supabase/client";
+import { listInputs, loadProfile } from "@/lib/recorder/devices";
+import { claimMic } from "@/lib/voiceAward/micClaims";
+import { gameAudioConstraints, loadChosenGameMic, pickClassMic, type ClassMicWhy } from "./classMic";
 import type { Heard, SpeakKind } from "./hear";
 
 export type EarName = "azure" | "browser" | "typed" | "none";
@@ -32,6 +35,8 @@ export interface HearOptions {
   say?: string | null;
   /** words to listen out for (the word to name, the word to use); never given for a fix */
   phrases?: string[];
+  /** override whether Azure runs scripted PronunciationAssessmentConfig; false uses continuous dictation */
+  scripted?: boolean;
   /** how long to listen at most */
   seconds: number;
   /** words so far, while the child is still talking */
@@ -44,6 +49,9 @@ export interface HearOptions {
 
 export interface Ear {
   name: EarName;
+  micLabel?: string | null;
+  micWhy?: ClassMicWhy | null;
+  classroom?: boolean;
   hear(o: HearOptions): Promise<Heard>;
   /** how loud the microphone is right now, 0-1, for the moving ring on screen */
   level(): number;
@@ -64,17 +72,113 @@ export function inAppBrowser(userAgent: string): boolean {
 
 // ------------------------------------------------------------------ the microphone and its level
 
-interface Mic { stream: MediaStream; level: () => number; close: () => void }
+interface Mic {
+  stream: MediaStream;
+  micLabel: string | null;
+  micWhy: ClassMicWhy | null;
+  classroom: boolean;
+  level: () => number;
+  close: () => void;
+}
 
-async function openMic(): Promise<Mic | EarProblem> {
+function classifyMicError(e: unknown): EarProblem {
+  const name = (e as { name?: string })?.name ?? "";
+  return name === "NotAllowedError" || name === "SecurityError" ? "denied" : "no-mic";
+}
+
+function isDeviceConstraintError(e: unknown): boolean {
+  const name = (e as { name?: string })?.name ?? "";
+  return name === "OverconstrainedError" || name === "NotFoundError" || name === "DevicesNotFoundError";
+}
+
+async function openMic(o: OpenOptions = {}): Promise<Mic | EarProblem> {
   if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return "no-mic";
+  const classroom = !!o.classroom;
+  const releaseClaim = classroom ? claimMic("class-game", { exclusive: true }) : null;
+  let supported: Record<string, boolean> | undefined;
+  try {
+    supported = navigator.mediaDevices.getSupportedConstraints?.() as unknown as Record<string, boolean> | undefined;
+  } catch {
+    supported = undefined;
+  }
+
+  const profile = classroom && o.userId ? loadProfile(o.userId) : null;
+  const chosen = classroom && !o.deviceId ? loadChosenGameMic(o.userId) : null;
+  let targetId: string | null = o.deviceId ?? null;
+  let micWhy: ClassMicWhy | null = o.deviceId ? "chosen" : null;
+
+  if (classroom && !targetId) {
+    const inputs = await listInputs().catch(() => []);
+    if (inputs.some((d) => !!d.label)) {
+      const picked = pickClassMic(inputs, { profile, chosen });
+      targetId = picked.device?.deviceId ?? null;
+      micWhy = picked.why;
+    }
+  }
+
   let stream: MediaStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: gameAudioConstraints({ classroom, deviceId: targetId, supported }),
+    });
   } catch (e) {
-    const name = (e as { name?: string })?.name ?? "";
-    return name === "NotAllowedError" || name === "SecurityError" ? "denied" : "no-mic";
+    if (targetId && isDeviceConstraintError(e)) {
+      let retryId: string | null = null;
+      if (classroom) {
+        const inputs = await listInputs().catch(() => []);
+        if (inputs.some((d) => !!d.label)) {
+          const picked = pickClassMic(inputs, { profile });
+          retryId = picked.device?.deviceId ?? null;
+          micWhy = picked.why;
+        }
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: gameAudioConstraints({ classroom, deviceId: retryId, supported }),
+        });
+      } catch (e2) {
+        if (retryId && isDeviceConstraintError(e2)) {
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({
+              audio: gameAudioConstraints({ classroom, deviceId: null, supported }),
+            });
+            micWhy = null;
+          } catch (e3) {
+            releaseClaim?.();
+            return classifyMicError(e3);
+          }
+        } else {
+          releaseClaim?.();
+          return classifyMicError(e2);
+        }
+      }
+    } else {
+      releaseClaim?.();
+      return classifyMicError(e);
+    }
   }
+
+  if (classroom && !targetId) {
+    const inputs = await listInputs().catch(() => []);
+    const picked = pickClassMic(inputs, { profile, chosen });
+    const currentId = stream.getAudioTracks()[0]?.getSettings?.().deviceId;
+    if (picked.device?.deviceId && picked.device.deviceId !== currentId) {
+      try {
+        const nextStream = await navigator.mediaDevices.getUserMedia({
+          audio: gameAudioConstraints({ classroom: true, deviceId: picked.device.deviceId, supported }),
+        });
+        for (const t of stream.getTracks()) t.stop();
+        stream = nextStream;
+        micWhy = picked.why;
+      } catch {
+        /* keep initial stream if switching to the picked room device failed */
+      }
+    } else if (!micWhy) {
+      micWhy = picked.why;
+    }
+  }
+
+  const micLabel = stream.getAudioTracks()[0]?.label || null;
   let ctx: AudioContext | null = null;
   let analyser: AnalyserNode | null = null;
   let buf: Uint8Array | null = null;
@@ -82,6 +186,7 @@ async function openMic(): Promise<Mic | EarProblem> {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (Ctx) {
       ctx = new Ctx();
+      if (ctx.state === "suspended") void ctx.resume().catch(() => undefined);
       analyser = ctx.createAnalyser();
       analyser.fftSize = 512;
       ctx.createMediaStreamSource(stream).connect(analyser);
@@ -90,6 +195,9 @@ async function openMic(): Promise<Mic | EarProblem> {
   } catch { /* no meter: the game still listens */ }
   return {
     stream,
+    micLabel,
+    micWhy,
+    classroom,
     level: () => {
       if (!analyser || !buf) return 0;
       analyser.getByteTimeDomainData(buf);
@@ -100,6 +208,7 @@ async function openMic(): Promise<Mic | EarProblem> {
     close: () => {
       for (const t of stream.getTracks()) t.stop();
       void ctx?.close().catch(() => undefined);
+      releaseClaim?.();
     },
   };
 }
@@ -147,32 +256,42 @@ async function azureEar(mic: Mic): Promise<Ear | null> {
     const speechConfig = sdk.SpeechConfig.fromAuthorizationToken(t.value, t.region);
     speechConfig.speechRecognitionLanguage = "en-US";
     // Children stop to think: a pause is not the end of the answer.
-    speechConfig.setProperty(sdk.PropertyId.Speech_SegmentationSilenceTimeoutMs, "1200");
+    speechConfig.setProperty(sdk.PropertyId.Speech_SegmentationSilenceTimeoutMs, o.kind === "name" ? "750" : "1200");
     speechConfig.setProperty(sdk.PropertyId.SpeechServiceConnection_InitialSilenceTimeoutMs, String(Math.round(o.seconds * 1000)));
     const audioConfig = sdk.AudioConfig.fromStreamInput(new MediaStream(mic.stream.getAudioTracks()));
     const recognizer = new sdk.SpeechRecognizer(speechConfig, audioConfig);
-    const scripted = (o.kind === "echo" || o.kind === "recall") && !!o.say;
-    if (scripted) {
-      const pa = new sdk.PronunciationAssessmentConfig(o.say!, sdk.PronunciationAssessmentGradingSystem.HundredMark, sdk.PronunciationAssessmentGranularity.Word, true);
+    const scripted = o.scripted ?? (!mic.classroom && (o.kind === "echo" || o.kind === "recall") && !!o.say);
+    const phrases = (o.phrases?.length ? o.phrases : !scripted && o.say ? [o.say] : [])
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (scripted && o.say) {
+      const pa = new sdk.PronunciationAssessmentConfig(o.say, sdk.PronunciationAssessmentGradingSystem.HundredMark, sdk.PronunciationAssessmentGranularity.Word, true);
       pa.applyTo(recognizer);
-    } else if (o.phrases?.length && o.kind !== "fix" && o.kind !== "join") {
+    } else if (phrases.length && o.kind !== "fix" && o.kind !== "join") {
       const list = sdk.PhraseListGrammar.fromRecognizer(recognizer);
-      for (const p of o.phrases) list.addPhrase(p);
+      for (const p of phrases) list.addPhrase(p);
     }
 
     return new Promise<Heard>((resolve) => {
       const finals: string[] = [];
+      let lastPartial = "";
+      let cancelError: string | null = null;
       let lastJson: unknown = null;
       let spoke = 0; // seconds of speech in the finished phrases
       let done = false;
       let settle: ReturnType<typeof setTimeout> | null = null;
+      let partialTimer: ReturnType<typeof setTimeout> | null = null;
       const finish = () => {
         if (done) return;
         done = true;
         if (settle) clearTimeout(settle);
+        if (partialTimer) clearTimeout(partialTimer);
         clearTimeout(limit);
         o.signal?.removeEventListener("abort", finish);
-        const out: Heard = scripted && lastJson ? scriptedHeard(lastJson) : { text: finals.join(" "), seconds: spoke || null };
+        const text = [...finals, lastPartial.trim()].filter(Boolean).join(" ");
+        const out: Heard = scripted && lastJson
+          ? { ...scriptedHeard(lastJson), ...(cancelError ? { error: cancelError } : {}) }
+          : { text, seconds: spoke || null, ...(cancelError ? { error: cancelError } : {}) };
         const close = () => { try { recognizer.close(); } catch { /* closed */ } };
         if (scripted) close();
         else { try { recognizer.stopContinuousRecognitionAsync(close, close); } catch { close(); } }
@@ -185,10 +304,28 @@ async function azureEar(mic: Mic): Promise<Ear | null> {
 
       recognizer.recognizing = (_s, e) => {
         if (settle) { clearTimeout(settle); settle = null; }
-        o.onPartial?.([...finals, e.result.text].join(" "));
+        lastPartial = e.result.text ?? "";
+        const liveText = [...finals, lastPartial].filter(Boolean).join(" ");
+        o.onPartial?.(liveText);
+        if (mic.classroom && !scripted && o.kind === "name") {
+          if (o.enough?.(liveText)) {
+            if (!partialTimer) {
+              partialTimer = setTimeout(() => {
+                partialTimer = null;
+                const currentText = [...finals, lastPartial].filter(Boolean).join(" ");
+                if (o.enough?.(currentText)) finish();
+              }, 450);
+            }
+          } else if (partialTimer) {
+            clearTimeout(partialTimer);
+            partialTimer = null;
+          }
+        }
       };
       recognizer.recognized = (_s, e) => {
         if (e.result.reason !== sdk.ResultReason.RecognizedSpeech || !e.result.text) return;
+        lastPartial = "";
+        if (partialTimer) { clearTimeout(partialTimer); partialTimer = null; }
         finals.push(e.result.text);
         spoke += Number(e.result.duration ?? 0) / 10_000_000;
         try { lastJson = JSON.parse(e.result.properties.getProperty(sdk.PropertyId.SpeechServiceResponse_JsonResult)); } catch { lastJson = null; }
@@ -199,7 +336,12 @@ async function azureEar(mic: Mic): Promise<Ear | null> {
         if (scripted || o.enough?.(text)) { finish(); return; }
         if (o.kind !== "talk") settle = setTimeout(finish, SETTLE_MS);
       };
-      recognizer.canceled = () => finish();
+      recognizer.canceled = (_s, e) => {
+        if (e?.reason === sdk.CancellationReason?.Error) {
+          cancelError = String(e.errorCode ?? "canceled").slice(0, 60);
+        }
+        finish();
+      };
       if (scripted) {
         // One phrase, heard once: Azure marks left-out words only in this mode (not in continuous recognition).
         recognizer.recognizeOnceAsync(
@@ -218,7 +360,7 @@ async function azureEar(mic: Mic): Promise<Ear | null> {
     });
   };
 
-  return { name: "azure", hear, level: mic.level, close: mic.close };
+  return { name: "azure", micLabel: mic.micLabel, micWhy: mic.micWhy, classroom: mic.classroom, hear, level: mic.level, close: mic.close };
 }
 
 // ------------------------------------------------------------------ the browser's own recognition
@@ -247,6 +389,7 @@ function browserEar(mic: Mic | null): Ear | null {
       rec.interimResults = true;
       rec.maxAlternatives = 1;
       let finals = "";
+      let lastInterim = "";
       let done = false;
       let settle: ReturnType<typeof setTimeout> | null = null;
       const started = Date.now();
@@ -257,7 +400,8 @@ function browserEar(mic: Mic | null): Ear | null {
         clearTimeout(limit);
         o.signal?.removeEventListener("abort", finish);
         try { rec.abort(); } catch { /* stopped */ }
-        resolve({ text: finals.trim(), seconds: finals.trim() ? (Date.now() - started) / 1000 : null });
+        const text = (finals + " " + lastInterim).trim();
+        resolve({ text, seconds: text ? (Date.now() - started) / 1000 : null });
       };
       const limit = setTimeout(finish, o.seconds * 1000 + 1500);
       o.signal?.addEventListener("abort", finish);
@@ -267,6 +411,7 @@ function browserEar(mic: Mic | null): Ear | null {
           const r = e.results[i];
           if (r.isFinal) finals += " " + r[0].transcript; else interim += " " + r[0].transcript;
         }
+        lastInterim = interim;
         if (settle) { clearTimeout(settle); settle = null; }
         o.onPartial?.((finals + interim).trim());
         if (!interim.trim() && finals.trim()) {
@@ -278,7 +423,7 @@ function browserEar(mic: Mic | null): Ear | null {
       rec.onend = () => finish();
       try { rec.start(); } catch { finish(); }
     });
-  return { name: "browser", hear, level: () => mic?.level() ?? 0, close: () => mic?.close() };
+  return { name: "browser", micLabel: mic?.micLabel ?? null, micWhy: mic?.micWhy ?? null, classroom: mic?.classroom ?? false, hear, level: () => mic?.level() ?? 0, close: () => mic?.close() };
 }
 
 // ------------------------------------------------------------------ typed (preview and tests only)
@@ -330,13 +475,19 @@ export interface OpenOptions {
   preview?: boolean;
   /** tests and the preview's "no microphone" switch */
   typed?: boolean;
+  /** opened from a classroom game: prefer the room microphone, disable browser noiseSuppression, pause Voice Points */
+  classroom?: boolean;
+  /** explicit hardware microphone deviceId selected by the teacher */
+  deviceId?: string | null;
+  /** signed-in user id, to resolve the saved Class Recorder device profile */
+  userId?: string | null;
 }
 
 /** Call from a tap: browsers give the microphone only to a page the person has just touched. */
 export async function openEar(o: OpenOptions = {}): Promise<Ear | EarProblem> {
   if (o.typed) return typedEar();
   if (typeof navigator !== "undefined" && inAppBrowser(navigator.userAgent)) return "in-app-browser";
-  const mic = await openMic();
+  const mic = await openMic(o);
   if (typeof mic === "string") return mic;
   if (!o.preview) {
     const azure = await azureEar(mic).catch(() => null);

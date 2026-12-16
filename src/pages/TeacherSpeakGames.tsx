@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Mic, Users } from "lucide-react";
@@ -8,6 +8,7 @@ import { FOCUS } from "@/components/aurelia/shared";
 import { useSpinnerClasses, useSpinnerLesson, useSpinnerPool } from "@/components/classroom-tools/useSpinnerClass";
 import { useClassDeckState } from "@/components/lessonDecks/useClassDeckState";
 import { PipReview } from "@/components/speakGames/PipReview";
+import { ClassMicPicker, useClassMic } from "@/components/speakGames/ClassMicPicker";
 import { TeamShowdown, type ShowdownSave } from "@/components/speakGames/TeamShowdown";
 import { SpeakWords, T } from "@/components/speakGames/text";
 import { BUTTON_BRASS, BUTTON_SECONDARY, CARD } from "@/components/student/nova/ivory";
@@ -15,6 +16,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import type { SpeakAnswer } from "@/lib/speakGames/api";
 import { sw } from "@/lib/speakGames/copy";
+import { useGameVoiceLog } from "@/lib/speakGames/gameVoiceClient";
+import { newGameRunId } from "@/lib/speakGames/gameVoiceLog";
 import { START_SKILL } from "@/lib/speakGames/ladder";
 import { readsAloud } from "@/lib/speakGames/level";
 import { noEar, openEar, type Ear, type EarProblem } from "@/lib/speakGames/listen";
@@ -37,7 +40,7 @@ interface WeekRow { student_id: string; said_right: number; plays: number; days:
  */
 export function TeacherSpeakContent() {
   const qc = useQueryClient();
-  const { role } = useAuth();
+  const { user, role } = useAuth();
   const { lesson, ready } = useSpinnerLesson();
   const classes = useSpinnerClasses();
   const [picked, setPicked] = useState<string | null>(null);
@@ -47,6 +50,9 @@ export function TeacherSpeakContent() {
   const deck = useClassDeckState(classId);
   const [unit, setUnit] = useState<number | null>(null);
   useEffect(() => setUnit(null), [classId]);
+  const classMic = useClassMic(user?.id ?? null, true);
+  const voiceLog = useGameVoiceLog(user?.id ?? null);
+  const runMetaRef = useRef<{ runId: string; turns: number; matched: number; saved: number } | null>(null);
 
   const cls = useQuery({
     queryKey: ["speak-class", classId],
@@ -83,26 +89,104 @@ export function TeacherSpeakContent() {
   const [problem, setProblem] = useState<EarProblem | null>(null);
   const [opening, setOpening] = useState(false);
   const close = useCallback(() => {
+    const m = runMetaRef.current;
+    if (m && ear && ear.name !== "none") {
+      voiceLog.add({
+        runId: m.runId,
+        step: "close",
+        game: "showdown",
+        classId,
+        sessionId: onLesson ? lesson!.sessionId : null,
+        detail: { turns: m.turns, matched: m.matched, saved: m.saved },
+      });
+      voiceLog.flush();
+    }
+    runMetaRef.current = null;
     setEar((e) => { e?.close(); return null; });
     void qc.invalidateQueries({ queryKey: ["speak-class-week", classId] });
     void qc.invalidateQueries({ queryKey: ["speak-class-skill", classId] });
-  }, [qc, classId]);
+  }, [qc, classId, ear, lesson, onLesson, voiceLog]);
   useEffect(() => () => { setEar((e) => { e?.close(); return null; }); }, []);
 
   const start = async () => {
     setOpening(true);
     setProblem(null);
-    const e = await openEar();
+    const runId = newGameRunId();
+    const sessionId = onLesson ? lesson!.sessionId : null;
+    const e = await openEar({
+      classroom: true,
+      deviceId: classMic.targetDeviceId,
+      userId: user?.id ?? null,
+    });
     setOpening(false);
-    if (typeof e === "string") { setProblem(e); return; }
+    void classMic.refresh();
+    if (typeof e === "string") {
+      voiceLog.add({
+        runId,
+        step: "open_failed",
+        game: "showdown",
+        classId,
+        sessionId,
+        detail: { problem: e },
+      });
+      setProblem(e);
+      return;
+    }
+    runMetaRef.current = { runId, turns: 0, matched: 0, saved: 0 };
+    voiceLog.add({
+      runId,
+      step: "open",
+      game: "showdown",
+      classId,
+      sessionId,
+      detail: {
+        ear: e.name,
+        mic: e.micLabel ?? "unknown",
+        micWhy: e.micWhy ?? "auto",
+        classroom: !!e.classroom,
+      },
+    });
     setEar(e);
   };
 
   const onSave = useCallback(async (seconds: number, results: { student_id: string; score: number; answers: SpeakAnswer[] }[]): Promise<ShowdownSave> => {
     const { data, error } = await db.rpc("speak_class_finish", { p_class: classId, p_game: "showdown", p_seconds: Math.round(seconds), p_results: results });
     if (error) throw new Error(error.message);
-    return { saved: (data?.saved ?? []).length, skipped: (data?.skipped ?? []).length };
+    const saved = (data?.saved ?? []).length;
+    if (runMetaRef.current) runMetaRef.current.saved += saved;
+    return { saved, skipped: (data?.skipped ?? []).length };
   }, [classId]);
+
+  const onShowdownVoiceTurn = useCallback((turn: { kind: string; matched: boolean; why: string; hasText: boolean; hasError: boolean; error?: string | null }) => {
+    const m = runMetaRef.current;
+    if (!m) return;
+    m.turns += 1;
+    if (turn.matched) m.matched += 1;
+    if (turn.error) {
+      voiceLog.add({
+        runId: m.runId,
+        step: "error",
+        game: "showdown",
+        classId,
+        sessionId: onLesson ? lesson!.sessionId : null,
+        detail: { error: turn.error, kind: turn.kind },
+      });
+    }
+    voiceLog.add({
+      runId: m.runId,
+      step: "turn",
+      game: "showdown",
+      classId,
+      sessionId: onLesson ? lesson!.sessionId : null,
+      detail: {
+        kind: turn.kind,
+        matched: turn.matched,
+        why: turn.why,
+        hasText: turn.hasText,
+        hasError: turn.hasError,
+      },
+    });
+  }, [classId, lesson, onLesson, voiceLog]);
 
   const players = useMemo(() => pool.data?.students ?? [], [pool.data]);
   const names = useMemo(() => new Map(players.map((p) => [p.id, p.label])), [players]);
@@ -113,7 +197,7 @@ export function TeacherSpeakContent() {
       <SpeakWords vi={false}>
         <TeamShowdown
           players={players} bank={book.bank} skill={skill.data ?? START_SKILL} focusUnit={book.focusUnit}
-          readAloud={readsAloud(book.level)} ear={ear} onSave={onSave} onClose={close}
+          readAloud={readsAloud(book.level)} ear={ear} onVoiceTurn={onShowdownVoiceTurn} onSave={onSave} onClose={close}
         />
       </SpeakWords>
     );
@@ -164,6 +248,7 @@ export function TeacherSpeakContent() {
                   >
                     {book.units.map((u) => <option key={u.unit} value={u.unit}>{u.unit}. {u.title}{u.unit === book.nowUnit ? " (the deck the class is on)" : ""}</option>)}
                   </select>
+                  <ClassMicPicker mic={classMic} id="showdown-class-mic" />
                   <div className="flex flex-wrap items-center gap-3">
                     <button type="button" className={BUTTON_BRASS} disabled={opening || book.status !== "ready" || players.length < 2} onClick={() => void start()} data-showdown-open>
                       <Mic className="h-5 w-5" aria-hidden="true" />Open the game

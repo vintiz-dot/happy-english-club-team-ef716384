@@ -15,7 +15,7 @@
  *
  * Pure: hear.ts imports nothing either.
  */
-import { judge as judgeSpoken, matchWords, normalise, saidPhrase, same, spokenWords, type Heard } from "../speakGames/hear";
+import { judge as judgeSpoken, matchWords, normalise, saidPhrase, same, spokenWords, type Heard, type SpeakKind } from "../speakGames/hear";
 import type { Plan } from "./levels";
 import { WAYS, rightOption } from "./sheet";
 import type { AnswerBy, GameAnswers, Question } from "./types";
@@ -51,6 +51,77 @@ function saidExactly(heard: string, phrase: string): boolean {
   if (!p.length) return false;
   for (let s = 0; s + p.length <= h.length; s++) if (p.every((w, k) => same(w, h[s + k], true))) return true;
   return false;
+}
+
+export interface ArcadeHearPlan {
+  kind: SpeakKind;
+  say: string | null;
+  phrases: string[];
+  scripted: boolean;
+}
+
+function dedupePhrases(items: string[], max = 16): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of items) {
+    const t = raw.trim();
+    if (!t || t.length > 120) continue;
+    const key = t.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(t);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/**
+ * Words/phrases to hint to Azure's PhraseListGrammar when listening to an arcade question.
+ * Grammar fixes and word-ordering questions return [] so the engine is never pulled toward the fix.
+ */
+export function arcadePhrases(q: Question, plan: Plan): string[] {
+  if (q.type === "fix" || q.type === "order" || q.type === "act") return [];
+  if (q.type === "choose") return dedupePhrases(q.options);
+  if (q.type === "talk") return dedupePhrases(q.keywords);
+  if (q.type === "read") return dedupePhrases([q.answer || q.q], 4);
+  const base = [q.answer, ...q.accept];
+  const keys = plan.keyWordPass ? base.flatMap((a) => keyWords(a)) : [];
+  return dedupePhrases([...base, ...keys]);
+}
+
+/**
+ * How the arcade asks the microphone to listen for a question:
+ * - On the class screen, always use continuous open recognition (`scripted: false`) with PhraseListGrammar
+ *   rather than single-shot PronunciationAssessmentConfig, so short words like "cat" in "It's a cat.",
+ *   synonyms in `accept`, and answers spoken after a teacher prompt are all kept.
+ * - At home (`plan.solo`), only `read` aloud uses scripted assessment.
+ */
+export function arcadeHearPlan(q: Question, plan: Plan, together = false): ArcadeHearPlan {
+  if (together) {
+    const ans = (q.answer || q.q).trim();
+    return { kind: "name", say: null, phrases: dedupePhrases([ans, ...keyWords(ans)], 12), scripted: false };
+  }
+  if (q.type === "talk") return { kind: "talk", say: null, phrases: arcadePhrases(q, plan), scripted: false };
+  if (q.type === "fix" || q.type === "order") return { kind: "fix", say: null, phrases: [], scripted: false };
+  if (q.type === "choose") return { kind: "name", say: null, phrases: arcadePhrases(q, plan), scripted: false };
+  if (q.type === "read") {
+    return plan.solo
+      ? { kind: "echo", say: q.answer || q.q, phrases: [], scripted: true }
+      : { kind: "answer", say: null, phrases: arcadePhrases(q, plan), scripted: false };
+  }
+  const short =
+    plan.keyWordPass ||
+    spokenWords(q.answer).length <= 4 ||
+    q.accept.some((a) => {
+      const n = spokenWords(a).length;
+      return n > 0 && n <= 3;
+    });
+  return {
+    kind: short ? "name" : "answer",
+    say: null,
+    phrases: arcadePhrases(q, plan),
+    scripted: false,
+  };
 }
 
 /** The game's call on a SPOKEN answer. */

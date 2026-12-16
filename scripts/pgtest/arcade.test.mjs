@@ -261,6 +261,10 @@ console.log("judge: how a question is answered in a game");
   const tiles = by("g", "question").tiles;
   ok("tiles: every word, never in the answer's own order", tiles.slice().sort().join(" ") === "My brother is me taller than" && tiles.join(" ") !== "My brother is taller than me");
   eq("the frame after a miss blanks the key words", [J.frameOf("It's a cat."), J.frameOf("She rode her bike to school.")], ["It's a c__.", "She r___ her b___ to s_____."]);
+  const hpCat = J.arcadeHearPlan(Q({ answer: "It's a cat.", accept: ["a cat", "cat"] }), young, false);
+  eq("Band 0 'It's a cat.' listens with open name recognition and phrase hints (never scripted)", [hpCat.kind, hpCat.say, hpCat.scripted, hpCat.phrases], ["name", null, false, ["It's a cat.", "a cat", "cat"]]);
+  const hpReadSolo = J.arcadeHearPlan(Q({ type: "read", q: "The cat sat.", answer: "The cat sat." }), { ...older, solo: true }, false);
+  ok("solo read aloud keeps scripted echo; class read aloud does not", hpReadSolo.scripted === true && J.arcadeHearPlan(Q({ type: "read", q: "The cat sat.", answer: "The cat sat." }), older, false).scripted === false);
 }
 
 console.log("crew run: crews, turns and gems");

@@ -42,7 +42,7 @@ const TEAM: Record<TeamIndex, { name: SpeakCopyKey; fill: string; text: string; 
 export interface ShowdownSave { saved: number; skipped: number }
 
 export function TeamShowdown({
-  players, bank, skill, focusUnit, readAloud, ear, onSave, onClose,
+  players, bank, skill, focusUnit, readAloud, ear, onVoiceTurn, onSave, onClose,
 }: {
   /** the children in the room */
   players: Player[];
@@ -52,6 +52,7 @@ export function TeamShowdown({
   focusUnit: number | null;
   readAloud: boolean;
   ear: Ear;
+  onVoiceTurn?: (turn: { kind: string; matched: boolean; why: string; hasText: boolean; hasError: boolean; error?: string | null }) => void;
   onSave: (seconds: number, results: { student_id: string; score: number; answers: SpeakAnswer[] }[]) => Promise<ShowdownSave>;
   onClose: () => void;
 }) {
@@ -233,7 +234,17 @@ export function TeamShowdown({
               : <T k="showdown.speaks" vars={{ name: who?.label ?? "" }} noVi />}
             <span className="ml-2 tabular-nums text-hec-ink-soft">{playing.stealing ? Math.round(q.points / 2) : q.points}</span>
           </p>
-          <TaskTurn key={`${playing.square}:${playing.stealing}`} item={q.item} ear={ear} readAloud={readAloud} plain onVerdict={setHeard}>
+          <TaskTurn key={`${playing.square}:${playing.stealing}`} item={q.item} ear={ear} readAloud={readAloud} plain onVerdict={(r) => {
+            setHeard(r);
+            onVoiceTurn?.({
+              kind: q.item.kind,
+              matched: r.verdict.ok,
+              why: r.verdict.why,
+              hasText: r.heard.text.trim().length > 0,
+              hasError: !!r.heard.error,
+              ...(r.heard.error ? { error: r.heard.error } : {}),
+            });
+          }}>
             <div className="flex w-full flex-col items-center gap-3">
               {heard?.heard.text.trim() ? (
                 <p className="max-w-prose text-center text-hec-small text-hec-ink-soft"><T k="showdown.mic.says" noVi /> <span className="italic text-hec-ink">{heard.heard.text}</span></p>

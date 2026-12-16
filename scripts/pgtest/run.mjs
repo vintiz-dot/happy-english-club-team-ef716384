@@ -62,6 +62,7 @@ const SUITES = [
   { name: "voice phrase spotter", file: "voice-phrase-spotter.test.mjs", migrations: [] },
   { name: "voice no set-up and talk key", file: "voice-no-setup.test.mjs", migrations: [] },
   { name: "voice try record", file: "voice-try-log.test.mjs", migrations: ["20261210120000_voice_point_tries.sql"] },
+  { name: "game voice tries", file: "game-voice-tries.test.mjs", migrations: ["20261216164000_game_voice_tries.sql"] },
   // 11 Dec 2026: the listening service is asked with a thinking setting its model takes, a second time when slow.
   { name: "voice award ask", file: "voice-award-ask.test.mjs", migrations: [] },
   { name: "voice talk key from any window", file: "voice-talk-key-anywhere.test.mjs", migrations: [] },

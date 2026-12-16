@@ -180,6 +180,8 @@ export interface Heard {
   clarity?: number | null;
   /** seconds of speech, for a long talk */
   seconds?: number | null;
+  /** non-fatal recognition cancellation code when Azure stopped early */
+  error?: string | null;
 }
 
 export interface Task {

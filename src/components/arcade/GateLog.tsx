@@ -9,6 +9,7 @@
  */
 import { createContext, useContext } from "react";
 import type { ClassGoal, SimultaneousMode } from "@/lib/arcade/phase2";
+import type { SpeakKind } from "@/lib/speakGames/hear";
 import type { GateResult } from "./QuestionGate";
 
 export type GateReport = (r: GateResult, who: { name: string; group: string }) => void;
@@ -16,11 +17,27 @@ export type GateReport = (r: GateResult, who: { name: string; group: string }) =
 export const GateLog = createContext<GateReport | null>(null);
 export const useGateLog = () => useContext(GateLog);
 
+export interface VoiceTurnReport {
+  qType: string;
+  kind: SpeakKind;
+  scripted: boolean;
+  together: boolean;
+  tryNo: number;
+  matched: boolean;
+  outcome: "matched" | "teacher_right" | "teacher_miss" | "skipped" | "unheard" | "time";
+  why: string;
+  utterances: number;
+  heardWords: number;
+  ms: number;
+  error?: string | null;
+}
+
 export interface ArcadeSessionState {
   simultaneous: SimultaneousMode;
   crewNames: string[];
   cooperativeNow: boolean;
   goal: ClassGoal | null;
+  onVoiceTurn?: (turn: VoiceTurnReport) => void;
 }
 
 export const ArcadeSessionCtx = createContext<ArcadeSessionState | null>(null);

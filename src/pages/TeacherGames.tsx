@@ -7,13 +7,14 @@ import { EmptyState, ErrorState, Page, PageHeader, SkeletonRows } from "@/compon
 import { UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia/UnderlineTabs";
 import { FOCUS } from "@/components/aurelia/shared";
 import { TeacherSpeakContent } from "./TeacherSpeakGames";
-import { GateLog, ArcadeSessionCtx, type GateReport } from "@/components/arcade/GateLog";
+import { GateLog, ArcadeSessionCtx, type GateReport, type VoiceTurnReport } from "@/components/arcade/GateLog";
 import { MODES, type Mode, type ModeProps, type ModeSummary } from "@/components/arcade/modes";
 import { WeatherBackdrop, WeatherPill } from "@/components/fx/WeatherAtmosphere";
 import { HomeGames } from "@/components/arcade/teacher/HomeGames";
 import { MissionsPanel } from "@/components/arcade/teacher/Missions";
 import { ProgressPanel } from "@/components/arcade/teacher/Progress";
 import { QuestionSets } from "@/components/arcade/teacher/QuestionSets";
+import { ClassMicPicker, useClassMic } from "@/components/speakGames/ClassMicPicker";
 import { useSpinnerClasses, useSpinnerLesson, useSpinnerPool } from "@/components/classroom-tools/useSpinnerClass";
 import { BUTTON_BRASS, BUTTON_SECONDARY, CARD } from "@/components/student/nova/ivory";
 import { useAuth } from "@/hooks/useAuth";
@@ -36,6 +37,8 @@ import { READY_BOOKS, curriculumToBookKey, earlierReadyQuestions, listReadySets 
 import { SAMPLE_SETS, sampleFor } from "@/lib/arcade/sample";
 import type { GameAnswers, Question, QuestionSet } from "@/lib/arcade/types";
 import { classBook } from "@/lib/lessonDecks/views";
+import { useGameVoiceLog } from "@/lib/speakGames/gameVoiceClient";
+import { newGameRunId } from "@/lib/speakGames/gameVoiceLog";
 import { classLevel } from "@/lib/speakGames/level";
 import { openEar, type Ear, type EarProblem } from "@/lib/speakGames/listen";
 import { useClassBank, type GameClass } from "@/lib/speakGames/useClassBank";
@@ -54,6 +57,7 @@ const screenOf = (m: Mode) => {
 };
 
 interface Running {
+  runId: string;
   mode: Mode; set: QuestionSet; ear: Ear | null; props: Pick<ModeProps, "plan" | "crews" | "gates" | "answers" | "look">;
   /** the set's questions with the earlier ones mixed in (record.ts), and where each came from */
   questions: Question[]; origins: Origins;
@@ -199,6 +203,9 @@ export default function TeacherGames() {
   const [running, setRunning] = useState<Running | null>(null);
   const [problem, setProblem] = useState<EarProblem | null>(null);
   const [opening, setOpening] = useState(false);
+  const classMic = useClassMic(user?.id ?? null, activeTab === "arcade" && micOn && !mode?.noMic);
+  const voiceLog = useGameVoiceLog(user?.id ?? null);
+  const playMetaRef = useRef<{ runId: string; game: string; classId: string | null; sessionId: string | null; asked: number; right: number; saved: boolean } | null>(null);
 
   const realSet = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(set.id);
   const comeBack = useMemo(() => {
@@ -208,8 +215,9 @@ export default function TeacherGames() {
       .filter((b): b is { pick: ReviewPick; q: Question } => !!b.q && b.q.type !== "talk");
   }, [spaced, history.data, gates, set.id, realSet, questionOf]);
 
-  const launch = (ear: Ear | null) => {
+  const launch = (ear: Ear | null, existingRunId?: string) => {
     if (!mode) return;
+    const runId = existingRunId ?? newGameRunId();
     const customCfg = parseCustomConfig(set.custom);
     const setup = customCfg?.setup;
     const mixed = mixIn(set.questions, realSet ? set.id : null, comeBack);
@@ -233,8 +241,18 @@ export default function TeacherGames() {
     const clampedCrews = Math.max(1, Math.min(effectiveCrews, Math.max(1, players.length)));
     const crewNames = Array.from({ length: clampedCrews }, (_, i) => setup?.crewNames?.[i] || CREW_LOOKS[i % CREW_LOOKS.length].name);
     const goal = classGoalOn ? beatLastWeekGoal(history.data ?? [], effectiveGates) : null;
+    playMetaRef.current = {
+      runId,
+      game: mode.id,
+      classId,
+      sessionId: onLesson ? lesson!.sessionId : null,
+      asked: 0,
+      right: 0,
+      saved: false,
+    };
     setLiveProgress({ asked: 0, right: 0, secSum: 0, secCount: 0 });
     setRunning({
+      runId,
       mode,
       set,
       ear,
@@ -254,18 +272,64 @@ export default function TeacherGames() {
   };
   const start = async () => {
     setProblem(null);
-    if (!micOn) { launch(null); return; }
+    const runId = newGameRunId();
+    const sessionId = onLesson ? lesson!.sessionId : null;
+    if (!micOn) { launch(null, runId); return; }
     setOpening(true);
-    const e = await openEar();
+    const e = await openEar({
+      classroom: true,
+      deviceId: classMic.targetDeviceId,
+      userId: user?.id ?? null,
+    });
     setOpening(false);
-    if (typeof e === "string") { setProblem(e); return; }
-    launch(e);
+    void classMic.refresh();
+    if (typeof e === "string") {
+      voiceLog.add({
+        runId,
+        step: "open_failed",
+        game: mode?.id ?? "arcade",
+        classId,
+        sessionId,
+        detail: { problem: e, band: plan.band, answers },
+      });
+      setProblem(e);
+      return;
+    }
+    voiceLog.add({
+      runId,
+      step: "open",
+      game: mode?.id ?? "arcade",
+      classId,
+      sessionId,
+      detail: {
+        ear: e.name,
+        mic: e.micLabel ?? "unknown",
+        micWhy: e.micWhy ?? "auto",
+        classroom: !!e.classroom,
+        band: plan.band,
+        answers,
+      },
+    });
+    launch(e, runId);
   };
   const close = useCallback(() => {
+    const meta = playMetaRef.current;
+    if (meta && running?.ear) {
+      voiceLog.add({
+        runId: meta.runId,
+        step: "close",
+        game: meta.game,
+        classId: meta.classId,
+        sessionId: meta.sessionId,
+        detail: { asked: meta.asked, right: meta.right, saved: meta.saved },
+      });
+      voiceLog.flush();
+    }
+    playMetaRef.current = null;
     setRunning((r) => { r?.ear?.close(); return null; });
     void qc.invalidateQueries({ queryKey: ["arcade-plays", classId] });
     void qc.invalidateQueries({ queryKey: ["arcade-history", classId] });
-  }, [qc, classId]);
+  }, [qc, classId, running?.ear, voiceLog]);
   useEffect(() => () => { setRunning((r) => { r?.ear?.close(); return null; }); }, []);
 
   const keep = useCallback(async (summary: ModeSummary, seconds: number) => {
@@ -275,10 +339,47 @@ export default function TeacherGames() {
     const items = answered.current.slice(0, 120);
     try {
       await savePlay({ classId, game: running.mode.id, setId: real ? running.set.id : null, setTitle: running.set.title, seconds, summary: { ...summary, items } });
+      if (playMetaRef.current?.runId === running.runId) playMetaRef.current.saved = true;
     } catch (e) {
       throw new Error(notReady(e) ? "This game was not kept: keeping games starts with the next update of the app." : e instanceof Error ? e.message : "This game could not be kept.");
     }
   }, [running, classId]);
+
+  const onVoiceTurn = useCallback((turn: VoiceTurnReport) => {
+    const meta = playMetaRef.current;
+    if (!meta) return;
+    if (turn.error) {
+      voiceLog.add({
+        runId: meta.runId,
+        step: "error",
+        game: meta.game,
+        classId: meta.classId,
+        sessionId: meta.sessionId,
+        detail: { error: turn.error, kind: turn.kind, qType: turn.qType },
+      });
+    }
+    voiceLog.add({
+      runId: meta.runId,
+      step: "turn",
+      game: meta.game,
+      classId: meta.classId,
+      sessionId: meta.sessionId,
+      detail: {
+        qType: turn.qType,
+        kind: turn.kind,
+        scripted: turn.scripted,
+        together: turn.together,
+        tryNo: turn.tryNo,
+        matched: turn.matched,
+        outcome: turn.outcome,
+        why: turn.why,
+        utterances: turn.utterances,
+        heardWords: turn.heardWords,
+        ms: turn.ms,
+        ...(turn.error ? { error: turn.error } : {}),
+      },
+    });
+  }, [voiceLog]);
 
   const onGate: GateReport = useCallback((r, who) => {
     const from = running?.origins.get(r.q.id);
@@ -295,6 +396,10 @@ export default function TeacherGames() {
       ...(r.simultaneous ? { sim: 1 as const } : {}),
     });
     if (!r.skipped) {
+      if (playMetaRef.current) {
+        playMetaRef.current.asked += 1;
+        if (r.ok) playMetaRef.current.right += 1;
+      }
       setLiveProgress((cur) => ({
         asked: cur.asked + 1,
         right: cur.right + (r.ok ? 1 : 0),
@@ -317,6 +422,7 @@ export default function TeacherGames() {
             crewNames: running.crewNames,
             cooperativeNow: coopNow,
             goal: running.goal,
+            onVoiceTurn,
           }}
         >
           <Suspense fallback={<div className="fixed inset-0 grid place-items-center bg-[#0b0a1e] text-white" role="status">Loading the game</div>}>
@@ -444,6 +550,10 @@ export default function TeacherGames() {
                   <Choice<"mic" | "teacher"> label="Spoken answers" value={micOn ? "mic" : "teacher"} onChange={(v) => setMic(v === "mic")} options={[{ value: "teacher", label: "I listen and press the key" }, { value: "mic", label: "The microphone listens too" }]} />
                 )}
               </div>
+
+              {answers !== "quiet" && !mode?.noMic && micOn && (
+                <ClassMicPicker mic={classMic} id="arcade-class-mic" />
+              )}
 
               <p className="text-hec-small text-hec-ink-soft">
                 {players.length} children{pool.data?.from === "present" ? " marked present" : " enrolled (the register is not marked yet)"}{players.length ? `: ${players.map((x) => x.name).join(", ")}` : ""}.
