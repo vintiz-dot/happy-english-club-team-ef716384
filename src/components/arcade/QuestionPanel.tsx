@@ -21,6 +21,7 @@
  * to tap or build. "I don't know" is an honest miss that leads to the hint, never a skip.
  */
 import { useEffect, useRef, useState } from "react";
+import { PipImage } from "@/components/fx/PipImage";
 import type { Answer, Ask } from "@/lib/arcade/ask";
 import { judgeBuilt, judgeSaid, judgeTap, judgeTyped } from "@/lib/arcade/judge";
 import type { Plan } from "@/lib/arcade/levels";
@@ -458,9 +459,12 @@ export function QuestionPanel(p: QuestionPanelProps) {
         </>
       ) : (
         <>
-          <div>
-            <div className="hb-d hb-echo-head" style={{ color: p.echo?.ok ? "var(--hb-right)" : "var(--hb-soft-violet)" }}>{p.echo?.headline}</div>
-            {p.echo?.note && <div className="hb-note">{p.echo.note}</div>}
+          <div style={{ display: "flex", alignItems: "center", gap: "calc(var(--u) * 12)" }}>
+            <PipImage pose={p.echo?.ok ? "celebrating" : "encouraging"} size={84} cheer={!!p.echo?.ok} still />
+            <div>
+              <div className="hb-d hb-echo-head" style={{ color: p.echo?.ok ? "var(--hb-right)" : "var(--hb-soft-violet)" }}>{p.echo?.headline}</div>
+              {p.echo?.note && <div className="hb-note">{p.echo.note}</div>}
+            </div>
           </div>
           {ans && (
             <div>

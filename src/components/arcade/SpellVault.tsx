@@ -14,6 +14,7 @@
  * so no child needs to tell the colours apart.
  */
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PipImage } from "@/components/fx/PipImage";
 import { VAULT, keysOf, nextWord, over, showClue, speller, standings, startVault, tryWord, vaultSummary, type Mark, type TryResult, type VaultState } from "@/lib/arcade/spellVault";
 import { loadWords } from "@/lib/arcade/words";
 import { sayAloud, stopVoice } from "@/lib/speakGames/voice";
@@ -441,9 +442,14 @@ export function SpellVault(p: ModeProps) {
                 scene={{ kind: "open", props: { word: r.target.word, solved: r.done === "solved", gems: r.done === "solved" ? lastGems : 0, colour: game.crews[r.done === "solved" ? r.rows[r.rows.length - 1].crew : r.crew].colour,
                   line: r.done !== "solved" ? `${r.rows.length} ${r.rows.length === 1 ? "try" : "tries"}: this one stays for next time` : solo ? `Found in ${r.rows.length} ${r.rows.length === 1 ? "try" : "tries"}` : `${game.crews[r.rows[r.rows.length - 1].crew].name} · ${r.rows[r.rows.length - 1].by} spelled it in try ${r.rows.length}` } }} />
             </Suspense>
-            <p className="sv-sr">{r.done === "solved" ? "The vault is open. " : "The word was "}{r.target.word}</p>
-            {r.target.clue && <p className="sv-clue-text">{r.target.clue}</p>}
-            {r.target.explain && <p className="sv-explain">{r.target.explain}</p>}
+            <div style={{ display: "flex", alignItems: "center", gap: "calc(var(--u) * 12)" }}>
+              <PipImage pose={r?.done === "solved" ? "celebrating" : "encouraging"} size={72} still cheer={r?.done === "solved"} />
+              <div>
+                <p className="sv-sr">{r.done === "solved" ? "The vault is open. " : "The word was "}{r.target.word}</p>
+                {r.target.clue && <p className="sv-clue-text">{r.target.clue}</p>}
+                {r.target.explain && <p className="sv-explain">{r.target.explain}</p>}
+              </div>
+            </div>
             <button type="button" className="hb-d hb-cta" onClick={() => { voice.current?.abort(); openWord(gameRef.current); }} autoFocus data-sv-next>
               {game.at + 1 >= game.words.length ? "FINISH" : "NEXT WORD"}
             </button>

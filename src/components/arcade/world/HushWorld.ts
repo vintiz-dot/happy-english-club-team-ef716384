@@ -26,6 +26,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
+import { addUniform } from "./uniform";
 import { lookOf, type Look } from "@/lib/arcade/looks";
 import {
   GRADE_SHADER, SIGN_WORDS, crackTexture, dotTexture, hush, hushGlow, makeFrontier, membraneTexture, roadTextures, seeded, signTexture,
@@ -843,6 +844,7 @@ export class HushWorld {
       mat.roughness = 0.62; mat.metalness = 0;
       mesh.material = mat;
     });
+    addUniform(o, r.colour);
     o.position.y = 0.72;
     o.rotation.y = 0.87;
     r.group.add(o);
