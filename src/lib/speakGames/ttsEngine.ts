@@ -11,6 +11,7 @@
  */
 import { supabase } from "@/integrations/supabase/client";
 import { callCloudRunJson, isCloudRunWorkerEnabled } from "@/lib/cloudRunWorker";
+import { beginAppSpeech } from "@/lib/voiceAward/ttsActivity";
 
 export type GameTtsPace = "slow" | "normal" | "brisk";
 
@@ -245,12 +246,22 @@ export async function playGameSpeech(
   if (opts.signal?.aborted) return;
 
   if (clipUrl) {
-    const played = await playAudioUrl(clipUrl, opts.signal);
-    if (played || opts.signal?.aborted) return;
+    const endSpeech = beginAppSpeech();
+    try {
+      const played = await playAudioUrl(clipUrl, opts.signal);
+      if (played || opts.signal?.aborted) return;
+    } finally {
+      endSpeech();
+    }
   }
 
   // Offline / unauthenticated preview fallback only
-  await fallbackBrowserSpeak(line, pace, opts.signal);
+  const endFallback = beginAppSpeech();
+  try {
+    await fallbackBrowserSpeak(line, pace, opts.signal);
+  } finally {
+    endFallback();
+  }
 }
 
 /**

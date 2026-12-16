@@ -53,6 +53,8 @@ export function VoiceAwardTool() {
     refreshProfile,
     talk: runTalk,
     cancelTalk,
+    holdingTalk,
+    beginHoldTalk,
     talkKey,
     setTalkKey,
     talkReach,
@@ -108,7 +110,9 @@ export function VoiceAwardTool() {
   const talkStarting = pref && !listening && pill.state === "starting";
   const talkDisabled = busyNow || talkStarting || (pref && !listening && !canStart);
   const talkLabel = recordingNow
-    ? "Listening… tap when done"
+    ? holdingTalk
+      ? "Holding… release to send"
+      : "Listening… tap when done"
     : phase === "saving"
       ? "Saving…"
       : phase === "checking" || phase === "asking"
@@ -119,6 +123,14 @@ export function VoiceAwardTool() {
   const talk = () => {
     if (needsClassPick) classSelectRef.current?.focus();
     runTalk();
+  };
+  const onTalkPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 || recordingNow || talkDisabled) return;
+    if (needsClassPick) {
+      classSelectRef.current?.focus();
+      return;
+    }
+    beginHoldTalk();
   };
   const lessonLine = !pref
     ? null
@@ -232,10 +244,11 @@ export function VoiceAwardTool() {
             ) : (
               <QuietButton
                 size="md"
+                onPointerDown={onTalkPointerDown}
                 onClick={talk}
                 disabled={talkDisabled}
                 aria-pressed={false}
-                aria-label="Talk: say a command now, without HEC"
+                aria-label="Talk: tap or hold to say a command now, without HEC"
                 data-voice-talk-button
                 data-talk-phase={phase}
               >
@@ -261,7 +274,7 @@ export function VoiceAwardTool() {
             ) : (
               <span>
                 Talk key: <span className="font-semibold">{talkKey ? talkKeyLabel(talkKey) : "none"}</span>
-                {talkKey ? ". Press it, say the command, stop talking." : "."}
+                {talkKey ? ". Tap (or hold) it, say the command, let go." : "."}
               </span>
             )}
             {!picking && (

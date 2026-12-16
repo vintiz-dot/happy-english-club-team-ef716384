@@ -183,6 +183,12 @@ export interface ListenerHandle {
   talk?(by?: "key" | "button"): "started" | "ended" | "busy";
   /** Immediately stops an active Talk recording and returns to listening without sending a clip. */
   cancelTalk?(): boolean;
+  /** Sets or clears push-to-talk hold mode; while held, silence does not auto-end the command. */
+  setHolding?(holding: boolean): void;
+  /** Ends a push-to-talk hold: sends the clip immediately if speech was heard, else cancels cleanly. */
+  releaseHold?(): "sent" | "cancelled" | "idle";
+  /** Finishes an active command immediately when speech was heard, or cancels cleanly when silent. */
+  finishOrCancelTalk?(): "sent" | "cancelled" | "idle";
   /**
    * How it listens for the wake word: phrase (the speech model, any voice), samples (the teacher's
    * own "HEC" samples: the speech model could not load), or key (neither: only the talk key works).
