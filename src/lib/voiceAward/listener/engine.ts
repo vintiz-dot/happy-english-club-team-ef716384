@@ -336,6 +336,19 @@ export class ListenerEngine {
     return "started";
   }
 
+  /** Cancels an active recording cleanly and returns to listening without sending a clip. */
+  cancelTalk(): boolean {
+    if (this.stopped || this.phase !== "recording") return false;
+    this.phase = "listening";
+    this.waitingSpeech = false;
+    this.cmdSpeech = 0;
+    this.pending = [];
+    this.speechRun = 0;
+    this.spotFloor = this.total;
+    if (!this.paused) this.events.onState("listening");
+    return true;
+  }
+
   private nothingSaid(): void {
     this.phase = "listening";
     this.waitingSpeech = false;

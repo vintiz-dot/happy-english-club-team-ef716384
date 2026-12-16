@@ -25,6 +25,8 @@
  */
 
 export const LESSON_MARGIN_MIN = 10;
+/** How many minutes before start_time a lesson opens for voice points (covers the 30-min turnover between classes). */
+export const LESSON_OPEN_EARLY_MIN = 30;
 const HANOI_OFFSET_MS = 7 * 3600 * 1000;
 
 export interface LessonRow {
@@ -74,14 +76,42 @@ export function lessonsInWindow(rows: readonly LessonRow[], now: HanoiClock): Le
 }
 
 /**
- * Lessons a command may be for now: today, not cancelled, from 10 minutes before the start
+ * Lessons a command may be for now: today, not cancelled, from 30 minutes before the start
  * until the end of the day (after class too). The server's rule (voice-award `lessonOk`).
  */
 export function lessonsOpenForPoints(rows: readonly LessonRow[], now: HanoiClock): LessonRow[] {
   return (rows ?? []).filter((r) => {
     if (!r || r.date !== now.date || r.status === "Canceled") return false;
-    return now.minutes >= minutesOf(r.start_time) - LESSON_MARGIN_MIN;
+    return now.minutes >= minutesOf(r.start_time) - LESSON_OPEN_EARLY_MIN;
   });
+}
+
+/** Formats minutes since midnight (e.g. 1140 -> "19:00"). */
+export function formatClockMinutes(totalMinutes: number): string {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.floor(totalMinutes)));
+  return `${pad(Math.floor(clamped / 60))}:${pad(clamped % 60)}`;
+}
+
+/** The earliest non-cancelled lesson today that has not opened for points yet, if any. */
+export function nextLessonToday(
+  rows: readonly LessonRow[],
+  now: HanoiClock,
+): { lesson: LessonRow; startAt: string; opensAt: string } | null {
+  const upcoming = (rows ?? [])
+    .filter((r) => {
+      if (!r || r.date !== now.date || r.status === "Canceled") return false;
+      const start = minutesOf(r.start_time);
+      return Number.isFinite(start) && now.minutes < start - LESSON_OPEN_EARLY_MIN;
+    })
+    .sort((a, b) => minutesOf(a.start_time) - minutesOf(b.start_time));
+  if (!upcoming.length) return null;
+  const lesson = upcoming[0];
+  const startMin = minutesOf(lesson.start_time);
+  return {
+    lesson,
+    startAt: formatClockMinutes(startMin),
+    opensAt: formatClockMinutes(Math.max(0, startMin - LESSON_OPEN_EARLY_MIN)),
+  };
 }
 
 export type LessonPick =

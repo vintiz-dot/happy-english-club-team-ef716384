@@ -181,6 +181,8 @@ export interface ListenerHandle {
    * records, that was all. busy: paused, no microphone, or a spoken command is being recorded.
    */
   talk?(by?: "key" | "button"): "started" | "ended" | "busy";
+  /** Immediately stops an active Talk recording and returns to listening without sending a clip. */
+  cancelTalk?(): boolean;
   /**
    * How it listens for the wake word: phrase (the speech model, any voice), samples (the teacher's
    * own "HEC" samples: the speech model could not load), or key (neither: only the talk key works).

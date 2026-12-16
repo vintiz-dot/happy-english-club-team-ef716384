@@ -14,14 +14,14 @@
  * set-up dialog is the provider's too (openSetup()). A voice command saves
  * points to the children marked Present or Late in that lesson.
  */
-import { useEffect, useState } from "react";
-import { Keyboard, Mic, Undo2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Keyboard, Mic, Undo2, X } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { useVoiceAward, useVoiceLevel } from "@/contexts/VoiceAwardContext";
 import { pillClickStarts } from "@/lib/voiceAward/alwaysOn";
 import { talkKeyLabel, talkKeyOk, talkKeyReachWords } from "@/lib/voiceAward/talkKey";
 import { cardTitle } from "@/lib/voiceAward/flow";
-import { Hint, QuietButton, ToolCard } from "./studio/StudioKit";
+import { ActionButton, Hint, QuietButton, ToolCard } from "./studio/StudioKit";
 
 function timeOf(at: number): string {
   return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -37,6 +37,8 @@ export function VoiceAwardTool() {
     pill,
     statusLine,
     notice,
+    noticeKind,
+    nextLesson,
     classId,
     setClassId,
     classes,
@@ -49,7 +51,8 @@ export function VoiceAwardTool() {
     openSetup,
     undo,
     refreshProfile,
-    talk,
+    talk: runTalk,
+    cancelTalk,
     talkKey,
     setTalkKey,
     talkReach,
@@ -95,17 +98,37 @@ export function VoiceAwardTool() {
 
   if (!allowed) return null;
 
-  const problem = phase === "error";
+  const classSelectRef = useRef<HTMLSelectElement | null>(null);
+  const problem = phase === "error" || noticeKind === "error";
   const ready = profileState === "ready";
   const listening = pref && pill.state === "listening";
   const canStart = pref && pillClickStarts(pill.state);
+  const recordingNow = listening && phase === "recording";
+  const busyNow = phase === "checking" || phase === "asking" || phase === "saving";
+  const talkStarting = pref && !listening && pill.state === "starting";
+  const talkDisabled = busyNow || talkStarting || (pref && !listening && !canStart);
+  const talkLabel = recordingNow
+    ? "Listening… tap when done"
+    : phase === "saving"
+      ? "Saving…"
+      : phase === "checking" || phase === "asking"
+        ? "Working…"
+        : talkStarting
+          ? "Starting mic…"
+          : "Talk";
+  const talk = () => {
+    if (needsClassPick) classSelectRef.current?.focus();
+    runTalk();
+  };
   const lessonLine = !pref
     ? null
     : needsClassPick
       ? "More than one lesson is running: pick the class for your commands."
       : session
-        ? `Commands go to the lesson running now${classes.find((c) => c.id === classId) ? `: ${classes.find((c) => c.id === classId)?.name}` : ""}.`
-        : "No lesson is running now. Commands work during a lesson.";
+        ? `Commands go to the lesson open now${classes.find((c) => c.id === classId) ? `: ${classes.find((c) => c.id === classId)?.name}` : ""}.`
+        : nextLesson
+          ? `Next lesson today: ${nextLesson.className} at ${nextLesson.startAt} (opens for points at ${nextLesson.opensAt}, 30 minutes before class).`
+          : "No lesson is open for points right now. Commands work from 30 minutes before a lesson until the end of the day.";
 
   return (
     <ToolCard
@@ -153,6 +176,7 @@ export function VoiceAwardTool() {
           <label className="block text-hec-small">
             <span className="mb-1 block font-medium text-hec-ink">Which class?</span>
             <select
+              ref={classSelectRef}
               value={needsClassPick ? "" : (classId ?? "")}
               onChange={(e) => setClassId(e.target.value || null)}
               className={`min-h-hec-target w-full rounded-hec-md border border-hec-line-strong bg-hec-raised px-3 py-2 text-hec-body text-hec-ink ${FOCUS}`}
@@ -182,10 +206,42 @@ export function VoiceAwardTool() {
               <Mic className="h-4 w-4" aria-hidden /> {pill.state === "other_window" ? "Listen in this window" : "Start listening"}
             </QuietButton>
           )}
-          {listening && (
-            <QuietButton size="md" onClick={talk} aria-label="Talk: say a command now, without HEC">
-              <Mic className="h-4 w-4" aria-hidden /> {phase === "recording" ? "Listening… tap when done" : "Talk"}
-            </QuietButton>
+          {pref && (
+            recordingNow ? (
+              <>
+                <ActionButton
+                  size="md"
+                  className="w-auto"
+                  onClick={talk}
+                  aria-pressed={true}
+                  aria-label="Talk: listening for your command, tap when done"
+                  data-voice-talk-button
+                  data-talk-phase={phase}
+                >
+                  <Mic className="h-4 w-4 animate-pulse" aria-hidden /> {talkLabel}
+                </ActionButton>
+                <QuietButton
+                  size="md"
+                  onClick={cancelTalk}
+                  aria-label="Cancel Talk recording"
+                  data-voice-talk-cancel
+                >
+                  <X className="h-4 w-4" aria-hidden /> Cancel
+                </QuietButton>
+              </>
+            ) : (
+              <QuietButton
+                size="md"
+                onClick={talk}
+                disabled={talkDisabled}
+                aria-pressed={false}
+                aria-label="Talk: say a command now, without HEC"
+                data-voice-talk-button
+                data-talk-phase={phase}
+              >
+                <Mic className="h-4 w-4" aria-hidden /> {talkLabel}
+              </QuietButton>
+            )
           )}
           <QuietButton size="md" onClick={openSetup}>
             <Mic className="h-4 w-4" aria-hidden /> {ready ? "Redo my voice set-up" : "Set up my voice (optional)"}

@@ -393,7 +393,7 @@ const FIXES: [RegExp, string][] = [
   [/marked absent and the command was not sure/i, "Mark the child present or late on the register, then say the command again."],
   [/did not sound like the teacher/i, "Wear the clip-on mic and choose it as the teacher microphone in the class recorder, or use the talk key."],
   [/could not be reached/i, "Check the internet connection in the classroom."],
-  [/lesson is not open for points/i, "Commands work from 10 minutes before a lesson until the end of that day. Check the lesson is on the timetable."],
+  [/lesson is not open for points/i, "Commands work from 30 minutes before a lesson until the end of that day. Check the lesson is on the timetable."],
   [/service was too slow|service failed|no usable answer/i, "Nothing to do in the classroom: say the command again. The service is asked a second time by itself; if this stays the most frequent reason, it needs a look."],
   [/service is not set up/i, "The listening service has no key. It needs a look."],
   [/Two lessons at once/i, "Pick the class in Classroom tools > Voice points when two lessons run at once."],
@@ -402,7 +402,7 @@ const FIXES: [RegExp, string][] = [
   [/No command was understood|Nothing was done|did not hear a points command|could not understand/i, "Start with HEC and add, give or take, then the points and the name: \"HEC add 5 to Bella\"."],
 ];
 
-const OUTSIDE_FIX = "Commands work from 10 minutes before a lesson until the end of that day.";
+const OUTSIDE_FIX = "Commands work from 30 minutes before a lesson until the end of that day.";
 
 export function triesWords(counts: TryCounts, days: number): TriesWords {
   const span = days === 1 ? "today" : `in the last ${days} days`;

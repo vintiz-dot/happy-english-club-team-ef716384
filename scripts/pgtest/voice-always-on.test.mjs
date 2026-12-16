@@ -454,10 +454,13 @@ console.log("which lesson a command is for (the server's rule)");
   eq("back to back, 17:05: the new lesson", A.pickLesson([b1, b2], clock(17 * 60 + 5)).lesson?.id, "b2");
   eq("back to back, the person's pick of the first one stands in its late margin", A.pickLesson([b1, b2], clock(17 * 60 + 5), "b1").lesson?.id, "b1");
 
-  // After class (owner, 5 Dec 2026): voice points keep working until the end of the day.
+  // After class (owner, 5 Dec 2026) and pre-class setup (16 Dec 2026: 30 min before start): voice points work until the end of the day.
   eq("open for points: 11 minutes after the end", A.lessonsOpenForPoints([a], clock(18 * 60 + 41)).length, 1);
   eq("open for points: 23:59", A.lessonsOpenForPoints([a], clock(23 * 60 + 59)).length, 1);
-  eq("open for points: not 11 minutes before the start", A.lessonsOpenForPoints([a], clock(16 * 60 + 49)).length, 0);
+  eq("open for points: 30 minutes before the start (the turnover window)", A.lessonsOpenForPoints([a], clock(16 * 60 + 30)).length, 1);
+  eq("open for points: 17 minutes before the start (19:13 before a 19:30 class)", A.lessonsOpenForPoints([L("m", "mars", "19:30:00", "21:00:00")], clock(19 * 60 + 13)).length, 1);
+  eq("open for points: not 31 minutes before the start", A.lessonsOpenForPoints([a], clock(16 * 60 + 29)).length, 0);
+  eq("nextLessonToday names the upcoming lesson and when points open", A.nextLessonToday([L("m", "mars", "19:30:00", "21:00:00", { className: "Mars" })], clock(18 * 60 + 45))?.opensAt, "19:00");
   eq("open for points: not another day", A.lessonsOpenForPoints([L("y", "class-a", "17:00", "18:30", { date: "2026-11-30" })], clock(20 * 60)).length, 0);
   eq("open for points: not cancelled", A.lessonsOpenForPoints([L("x", "class-a", "17:00", "18:30", { status: "Canceled" })], clock(20 * 60)).length, 0);
   const after = A.pickLesson([a], clock(21 * 60));

@@ -99,6 +99,7 @@ import {
 import {
   initialAlwaysOn,
   mayListen,
+  pillClickStarts,
   pillText,
   reduceAlwaysOn,
   wantsHandle,
@@ -109,7 +110,7 @@ import {
   type PillState,
 } from "@/lib/voiceAward/alwaysOn";
 import { claimMic, exclusiveClaimOwner, subscribeMicClaims } from "@/lib/voiceAward/micClaims";
-import { hanoiNow, lessonsInWindow, lessonsOpenForPoints, pickLesson, type LessonPick, type LessonRow } from "@/lib/voiceAward/lessonNow";
+import { hanoiNow, lessonsInWindow, lessonsOpenForPoints, minutesOf, nextLessonToday, pickLesson, type LessonPick, type LessonRow } from "@/lib/voiceAward/lessonNow";
 import {
   closeVoiceContext,
   ensureVoiceContext,
@@ -227,6 +228,10 @@ interface VoiceAwardValue {
   statusLine: string;
   /** The last sentence the assistant said, or null. */
   notice: string | null;
+  /** Whether the last notice is an error or ordinary info. */
+  noticeKind: "info" | "error" | null;
+  /** Today's next upcoming lesson when no lesson is open for points yet, or null. */
+  nextLesson: { className: string; startAt: string; opensAt: string } | null;
   /** The class of the lesson a command would be for now, or null. */
   classId: string | null;
   /** Several lessons running: the person picks the class (kept for that lesson only). */
@@ -266,6 +271,8 @@ interface VoiceAwardValue {
   /* ------------------------------------------- no set-up, talk key (10 Dec 2026) */
   /** The Talk button: a command starts now, with no wake word (the same as the talk key). */
   talk(): void;
+  /** Cancels an active Talk recording and returns immediately to listening. */
+  cancelTalk(): void;
   /** KeyboardEvent.code of the talk key on this device, or "" when there is none. */
   talkKey: string;
   /** null: back to F9. "": no talk key. */
@@ -291,6 +298,8 @@ const Ctx = createContext<VoiceAwardValue>({
   phase: "off",
   statusLine: "",
   notice: null,
+  noticeKind: null,
+  nextLesson: null,
   classId: null,
   setClassId: noop,
   classes: [],
@@ -314,6 +323,7 @@ const Ctx = createContext<VoiceAwardValue>({
   forgetVoice: async () => false,
   registerPill: () => noop,
   talk: noop,
+  cancelTalk: noop,
   talkKey: "",
   setTalkKey: noop,
   talkReach: "page",
@@ -350,7 +360,7 @@ export function useVoiceLevel(): number {
 export const OPEN_VOICE_TOOL_EVENT = "hec-open-voice-award-tool";
 
 const ALREADY_SAVED = "Already saved — say 'HEC undo' to remove it.";
-export const NO_LESSON_SENTENCE = "No lesson of today is open for points yet (they open 10 minutes before the start), so I did nothing.";
+export const NO_LESSON_SENTENCE = "No lesson of today is open for points yet (they open 30 minutes before the start), so I did nothing.";
 const NOTICE_MS = 5000;
 const SAVED_KEY = (uid: string) => `hec-voice-award-saved:${uid}`;
 const QUERY_KEYS_AFTER_SAVE = [
@@ -464,6 +474,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const [listenerState, setListenerState] = useState<ListenerState>("loading");
+  const listenerStateRef = useRef<ListenerState>("loading");
+  listenerStateRef.current = listenerState;
   const [listenerDetail, setListenerDetail] = useState<string | null>(null);
   const [busy, setBusy] = useState<"asking" | "saving" | null>(null);
   const [card, setCard] = useState<VoiceCard | null>(null);
@@ -568,7 +580,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     setTalkKeyState(readTalkKey(userId));
   }, [userId]);
 
-  /** Says something: on the pill for about 5 s, to a screen reader, and as a toast on a phone when it went wrong. */
+  /** Says something: on the pill for about 5 s, to a screen reader, and as a toast when it went wrong. */
   const say = useCallback((text: string | null, kind: "info" | "error" = "info") => {
     if (!text) {
       setNoticeState(null);
@@ -577,9 +589,9 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     }
     setNoticeState({ text, kind, at: Date.now() });
     setNoticeFresh(true);
-    if (kind === "error" && isPhoneWidth()) {
+    if (kind === "error") {
       try {
-        toast.error(text);
+        toast.error(text, { id: "hec-voice-error" });
       } catch {
         /* no toaster mounted */
       }
@@ -872,11 +884,10 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     [role, userId],
   );
 
-  // Check the classes whose lessons are in their window now (a teacher: about one call a lesson).
+  // Check the classes of today's lessons (a teacher: 1-3 calls a day) so the cache is warm before class opens.
   useEffect(() => {
     if (!allowed || role === "admin" || !lessonsQ.data) return;
-    const open = lessonsOpenForPoints(lessonsQ.data, hanoiNow(tick));
-    for (const r of open) if (!teachCache.current.has(`${userId}:${r.class_id}`)) void teaches(r.class_id);
+    for (const r of lessonsQ.data) if (!teachCache.current.has(`${userId}:${r.class_id}`)) void teaches(r.class_id);
   }, [allowed, role, userId, lessonsQ.data, tick, teaches]);
 
   const displayPick: LessonPick = useMemo(() => {
@@ -935,6 +946,15 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     : null;
   const classId = currentLesson?.class_id ?? null;
   const needsClassPick = displayPick.kind === "choose";
+  const nextLesson = useMemo(() => {
+    if (displayPick.kind !== "none" || !lessonsQ.data) return null;
+    void teachVersion;
+    const mine = mineNow(lessonsQ.data);
+    const hit = nextLessonToday(mine.length ? mine : lessonsQ.data, hanoiNow(tick));
+    return hit ? { className: hit.lesson.className || "Class", startAt: hit.startAt, opensAt: hit.opensAt } : null;
+  }, [displayPick.kind, lessonsQ.data, mineNow, teachVersion, tick]);
+  const nextLessonRef = useRef(nextLesson);
+  nextLessonRef.current = nextLesson;
 
   const setClassId = useCallback(
     (id: string | null) => {
@@ -2034,6 +2054,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   // The talk key pressed outside this page (the laptop's app heard it): when, and where.
   const outsidePressRef = useRef<{ at: number; where: "anywhere" | "window" } | null>(null);
   const lastKeyPressRef = useRef(0);
+  const pendingButtonTalkAt = useRef(0);
   const talkBy = useCallback(
     (by: "key" | "button", where?: "anywhere" | "window") => {
       if (by === "key") {
@@ -2046,16 +2067,43 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       const cur = aoRef.current;
       if (!h?.talk || cur.state !== "listening") {
         // Only where voice points is on; a key press never opens the microphone by itself.
+        if (by === "button" && wantsLock(cur)) {
+          if (pillClickStarts(cur.state)) {
+            pendingButtonTalkAt.current = Date.now();
+            unlockAudio();
+            dispatch({ type: "GESTURE", onPill: true });
+            if (cur.lock === "busy" && !cur.claim) stealRef.current?.();
+            say("Starting the microphone. Get ready to speak.");
+            return;
+          }
+          if (cur.state === "starting") {
+            pendingButtonTalkAt.current = Date.now();
+            say("Starting the microphone. Get ready to speak.");
+            return;
+          }
+          say(pillText(cur).detail || "Voice points is not listening yet.", "error");
+          return;
+        }
         if (wantsLock(cur)) say("Voice points is not listening yet, so the talk key did nothing.", "error");
         return;
       }
       // A press that starts nothing is still a try, so the record shows it (11 Dec 2026: presses made
       // while the last command was being worked on left no trace).
-      const pressOnly = (reason: "busy" | "no_lesson", text: string, kind: "info" | "error") => {
+      const pressOnly = (reason: "busy" | "no_lesson" | "choose_class", text: string, kind: "info" | "error") => {
         const t: TryInfo = { id: newTryId(), trigger: by, classId: null, sessionId: null };
         track("heard", { ...(where ? { where } : {}), lessonNow: lessonRunningRef.current(), v: TRY_RULES }, t);
         track("not_sent", { reason, atPress: true }, t);
-        say(text, kind);
+        const display =
+          reason === "no_lesson" && nextLessonRef.current
+            ? `${text} Next today: ${nextLessonRef.current.className} at ${nextLessonRef.current.startAt} (opens at ${nextLessonRef.current.opensAt}).`
+            : text;
+        const entryKind: VoiceCommandEntry["kind"] = kind === "error" ? "error" : "ignored";
+        setCommands((prev) =>
+          prev[0]?.kind === entryKind && prev[0]?.text === display
+            ? [{ ...prev[0], at: Date.now() }, ...prev.slice(1)]
+            : [{ id: ++cmdId.current, at: Date.now(), kind: entryKind, text: display }, ...prev].slice(0, 6),
+        );
+        say(display, kind);
       };
       if (busyRef.current === "asking") {
         pressOnly("busy", "Still working on the last command.", "info");
@@ -2068,13 +2116,52 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         pressOnly("no_lesson", NO_LESSON_SENTENCE, "error");
         return;
       }
+      if (rows) {
+        const nowClock = hanoiNow();
+        const openAll = lessonsOpenForPoints(rows, nowClock);
+        const cacheReady = role === "admin" || openAll.every((r) => teachCache.current.has(`${userId}:${r.class_id}`));
+        if (cacheReady) {
+          const pick = pickLesson(mineNow(rows), nowClock, chosenRef.current);
+          if (pick.kind === "none") {
+            pressOnly("no_lesson", NO_LESSON_SENTENCE, "error");
+            return;
+          }
+          if (pick.kind === "choose") {
+            const n = new Set(pick.lessons.map((l) => l.class_id)).size;
+            pressOnly("choose_class", `${n === 2 ? "Two" : "Several"} lessons are running: pick the class first.`, "error");
+            return;
+          }
+        }
+      }
       outsidePressRef.current = where ? { at: Date.now(), where } : null;
+      const wasRecording = listenerStateRef.current === "recording";
       const r = h.talk(by);
       if (r === "busy") say("I am already listening to a command.");
+      else if (r === "ended") say(null);
+      else if (wasRecording) say("Listening now. Say your command, or tap Cancel to stop.");
     },
-    [say, track],
+    [dispatch, mineNow, role, say, track, unlockAudio, userId],
   );
   const talk = useCallback(() => talkBy("button"), [talkBy]);
+  const cancelTalk = useCallback(() => {
+    pendingButtonTalkAt.current = 0;
+    if (handleRef.current?.cancelTalk?.()) {
+      say("Cancelled.");
+    }
+  }, [say]);
+
+  // Safety guard: never allow a stalled audio worklet to leave "recording" stuck indefinitely.
+  useEffect(() => {
+    if (listenerState !== "recording") return;
+    const t = window.setTimeout(() => {
+      if (listenerStateRef.current === "recording") {
+        handleRef.current?.cancelTalk?.();
+        setListenerState("listening");
+        say("I did not hear a command in time, so I stopped recording.");
+      }
+    }, 13_000);
+    return () => window.clearTimeout(t);
+  }, [listenerState, say]);
 
   /* ------------------------------------------------- the listening record */
   // The record of tries only knows a command that BEGAN. Whether voice points was listening in a
@@ -2149,6 +2236,13 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const [pickingTalkKey, setPickingTalkKey] = useState(false);
   const talkByRef = useRef(talkBy);
   talkByRef.current = talkBy;
+  // If the user clicked Talk while the microphone was still starting, begin Talk as soon as listening is ready.
+  useEffect(() => {
+    if (!listeningNow || !pendingButtonTalkAt.current) return;
+    const age = Date.now() - pendingButtonTalkAt.current;
+    pendingButtonTalkAt.current = 0;
+    if (age < 12_000) talkByRef.current("button");
+  }, [listeningNow]);
   useEffect(() => {
     const bridge = desktopTalkKey();
     if (!bridge) return;
@@ -2269,17 +2363,17 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         ? "saving"
         : busy === "asking"
           ? "asking"
-          : card
-            ? "card"
-            : ao.state === "listening"
-              ? listenerState === "recording" || listenerState === "checking"
-                ? listenerState
-                : "listening"
-              : ao.state === "error"
-                ? "error"
-                : ao.state === "paused_mic_busy" || ao.state === "backgrounded" || ao.state === "other_window" || ao.state === "needs_tap"
-                  ? "paused"
-                  : "loading";
+          : ao.state === "listening" && (listenerState === "recording" || listenerState === "checking")
+            ? listenerState
+            : card
+              ? "card"
+              : ao.state === "listening"
+                ? "listening"
+                : ao.state === "error"
+                  ? "error"
+                  : ao.state === "paused_mic_busy" || ao.state === "backgrounded" || ao.state === "other_window" || ao.state === "needs_tap"
+                    ? "paused"
+                    : "loading";
 
   const pill: VoicePill = useMemo(() => {
     if (!allowed || ao.state === "hidden") return HIDDEN_PILL;
@@ -2300,11 +2394,14 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       const hot = phase === "recording" || phase === "checking" || phase === "asking" || phase === "card" || phase === "saving";
       tone = hot ? "hot" : "on";
       const sub = SUB_LABEL[phase];
+      const nowClock = hanoiNow();
       const lessonText =
         displayPick.kind === "one"
-          ? lessonsInWindow([displayPick.lesson], hanoiNow()).length
+          ? lessonsInWindow([displayPick.lesson], nowClock).length
             ? `Lesson: ${displayPick.lesson.className || "this class"}.`
-            : `After class: points go to today's ${displayPick.lesson.className || "class"} lesson.`
+            : nowClock.minutes < minutesOf(displayPick.lesson.start_time)
+              ? `Before class: points go to today's ${displayPick.lesson.className || "class"} lesson.`
+              : `After class: points go to today's ${displayPick.lesson.className || "class"} lesson.`
           : displayPick.kind === "choose"
             ? "Several lessons are running: pick the class."
             : "No lesson is running now.";
@@ -2333,6 +2430,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     phase,
     statusLine,
     notice: notice?.text ?? null,
+    noticeKind: notice?.kind ?? null,
+    nextLesson,
     classId,
     setClassId,
     classes,
@@ -2356,6 +2455,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     forgetVoice,
     registerPill,
     talk,
+    cancelTalk,
     talkKey,
     setTalkKey,
     talkReach,
