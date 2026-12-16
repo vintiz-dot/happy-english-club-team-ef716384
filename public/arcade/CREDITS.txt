@@ -4,6 +4,7 @@ models/Rogue.glb, Mage.glb, Knight.glb, Barbarian.glb
   KayKit Character Pack: Adventurers 1.0, by Kay Lousberg (kaylousberg.com). Licence: CC0 1.0 (public domain).
   Source: github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
   Changed here: the weapons were removed and eleven of the animations kept, to make the files small.
+  Changed here (16 Dec 2026): the riders wear the Happy English Club uniform (scarf in the crew colour, HEC badge, backpack), drawn by the app's own code (src/components/arcade/world/uniform.ts).
 
 models/robot.glb
   RobotExpressive, by Tomás Laulhé, modified by Don McCurdy. Licence: CC0 1.0 (public domain).

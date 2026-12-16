@@ -21,6 +21,7 @@ Read this before changing `src/lib/arcade`, `src/components/arcade`, `public/arc
 - **Who may read what.** `arcade_sets` hold the answers: no child or family login can read them. A teacher reads their own sets and sets assigned to their classes; staff of a class write its assignments and its plays; policies are scoped by `is_teacher_of_class`, never by the role alone. `arcade_plays` keeps crews and gems for a class game, nothing ranked per child.
 - **Removing a set** takes it off the list (`archived_at`); it is never deleted from the page.
 - The 3D city is plain three.js (`world/HushWorld.ts`), not react-three-fiber. Models are CC0 (`public/arcade/CREDITS.txt`); a new asset gets a line there with its licence.
+- The riders wear the HEC uniform (`world/uniform.ts`: crew-colour scarf, navy and gold HEC badge and backpack, on the chest bone); Pip shows in every answer card (`QuestionPanel` echo) and in Spell Vault's reveal. The mystery portraits and the Loudlings are not restyled: their looks are game rules.
 
 ## Phase 1 of the research review (owner, 11 Dec 2026: "Use it to revise the game")
 The owner reviewed the research (Claude Doc "Research: Teaching and games") and set four phases; Phase 1 is "protect the learning principles". What it binds, in every mode:
