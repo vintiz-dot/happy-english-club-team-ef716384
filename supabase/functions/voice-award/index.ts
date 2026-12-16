@@ -181,10 +181,11 @@ Deno.serve(async (req) => {
 
     const s: any = sessRes.data;
     const now = hanoiNow();
-    // From 10 minutes before the start until the end of that day in Hanoi: after class too
-    // (owner, 5 Dec 2026). Same rule as src/lib/voiceAward/lessonNow.ts lessonsOpenForPoints.
+    // From 30 minutes before the start until the end of that day in Hanoi: covers pre-class setup
+    // and after class too (owner, 5 Dec & 16 Dec 2026). Same rule as src/lib/voiceAward/lessonNow.ts lessonsOpenForPoints.
+    const LESSON_OPEN_EARLY_MIN = 30;
     const lessonOk = !!s && s.class_id === classId && s.status !== "Canceled" && s.date === now.date &&
-      now.minutes >= minutesOf(s.start_time) - 10;
+      now.minutes >= minutesOf(s.start_time) - LESSON_OPEN_EARLY_MIN;
     if (!lessonOk) return fail("no_lesson", "This class has no lesson today that has started.");
 
     const teaches = teachRes.data === true || spender.roles.has("admin");

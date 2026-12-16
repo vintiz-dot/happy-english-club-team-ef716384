@@ -209,6 +209,11 @@ console.log("the talk key");
   ok("pressed again while talking: that was all", eng.talk("key") === "ended" && ev.commands.length === 2 && ev.commands[1].trigger === "key");
   await feed(quiet(1));
 
+  ok("cancelTalk when not recording does nothing", eng.cancelTalk() === false);
+  eng.talk("button");
+  await feed(talkSound(0.8));
+  ok("cancelTalk while recording stops immediately without sending or rejecting", eng.cancelTalk() === true && ev.commands.length === 2 && ev.rejected.length === 1 && ev.states[ev.states.length - 1] === "listening");
+
   eng.pause();
   ok("paused (something else uses the microphone): the key does nothing", eng.talk("key") === "busy");
   eng.resume();

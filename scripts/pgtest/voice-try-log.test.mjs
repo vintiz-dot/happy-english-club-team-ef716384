@@ -236,7 +236,7 @@ console.log("reading the record");
   const few = T.triesWords({ tries: 3, saved: 2, outside: 0, reasons: [{ why: "No command was understood", count: 1 }] }, 7);
   ok("under five tries one miss is not a verdict", few.level === "ok");
   const out = T.triesWords({ tries: 0, saved: 0, outside: 2, reasons: [] }, 7);
-  ok("tries only outside lessons: said plainly, nothing 'needs a look'", out.level === "info" && /only tried outside lessons/.test(out.title) && /10 minutes before/.test(out.fix));
+  ok("tries only outside lessons: said plainly, nothing 'needs a look'", out.level === "info" && /only tried outside lessons/.test(out.title) && /30 minutes before/.test(out.fix));
 }
 
 // ---------------------------------------------------------------- what is not a miss, and why the service failed
