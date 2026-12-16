@@ -137,6 +137,7 @@ import { PHONE_NO_AUDIO_MS, ScreenKeeper } from "@/lib/recorder/phoneWake";
 import { VoiceAwardCard } from "@/components/voiceAward/VoiceAwardCard";
 import { VoiceAwardStatusPill } from "@/components/voiceAward/VoiceAwardStatusPill";
 import { HecHeardBurst } from "@/components/voiceAward/HecHeardBurst";
+import { VoiceListeningStrip } from "@/components/voiceAward/VoiceListeningStrip";
 
 const VoiceEnrolDialogLazy = lazy(() =>
   import("@/components/voiceAward/VoiceEnrolDialog").then((m) => ({ default: m.VoiceEnrolDialog })),
@@ -273,6 +274,14 @@ interface VoiceAwardValue {
   talk(): void;
   /** Cancels an active Talk recording and returns immediately to listening. */
   cancelTalk(): void;
+  /** Finishes an active recording immediately if speech was captured, or cancels cleanly if silent. */
+  finishTalk(): void;
+  /** True while the Talk button or talk key is being held down (push-to-talk). */
+  holdingTalk: boolean;
+  /** Starts push-to-talk when pressing down on the Talk button. */
+  beginHoldTalk(): void;
+  /** Ends push-to-talk when releasing the Talk button. */
+  endHoldTalk(): boolean;
   /** KeyboardEvent.code of the talk key on this device, or "" when there is none. */
   talkKey: string;
   /** null: back to F9. "": no talk key. */
@@ -324,6 +333,10 @@ const Ctx = createContext<VoiceAwardValue>({
   registerPill: () => noop,
   talk: noop,
   cancelTalk: noop,
+  finishTalk: noop,
+  holdingTalk: false,
+  beginHoldTalk: noop,
+  endHoldTalk: () => false,
   talkKey: "",
   setTalkKey: noop,
   talkReach: "page",
@@ -361,6 +374,8 @@ export const OPEN_VOICE_TOOL_EVENT = "hec-open-voice-award-tool";
 
 const ALREADY_SAVED = "Already saved — say 'HEC undo' to remove it.";
 export const NO_LESSON_SENTENCE = "No lesson of today is open for points yet (they open 30 minutes before the start), so I did nothing.";
+/** Hold duration (ms) above which pressing Talk or the talk key acts as walkie-talkie hold-to-talk. */
+export const HOLD_TALK_MIN_MS = 400;
 const NOTICE_MS = 5000;
 const SAVED_KEY = (uid: string) => `hec-voice-award-saved:${uid}`;
 const QUERY_KEYS_AFTER_SAVE = [
@@ -491,6 +506,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const [teachVersion, setTeachVersion] = useState(0);
   const [talkKey, setTalkKeyState] = useState<string>(() => readTalkKey(userId));
   const [listenMode, setListenMode] = useState<"phrase" | "samples" | "key" | null>(null);
+  const [holdingTalk, setHoldingTalk] = useState(false);
 
   // Refs the listener callbacks read, so they never see a stale card or lesson.
   const cardRef = useRef<VoiceCard | null>(null);
@@ -1688,6 +1704,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     h?.stop();
     setListenMode(null);
     setLevel(0);
+    listenerStateRef.current = "loading";
     setListenerState("loading");
     setListenerDetail(null);
   }, []);
@@ -1703,6 +1720,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         // "recording" is only ever entered from "listening" when the wake phrase was heard or the talk
         // key was pressed (listener/engine.ts): both show the same "I am listening to you".
         if (st === "recording") announceWakeHeard();
+        listenerStateRef.current = st;
         setListenerState(st);
         setListenerDetail(detail ?? null);
       },
@@ -2142,26 +2160,104 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     },
     [dispatch, mineNow, role, say, track, unlockAudio, userId],
   );
-  const talk = useCallback(() => talkBy("button"), [talkBy]);
+  const talk = useCallback(() => {
+    if (Date.now() < suppressButtonClickUntilRef.current) {
+      suppressButtonClickUntilRef.current = 0;
+      return;
+    }
+    talkBy("button");
+  }, [talkBy]);
+
+  const holdPressRef = useRef<{ by: "button" | "key"; startedAt: number; timer: number | null } | null>(null);
+  const suppressButtonClickUntilRef = useRef(0);
+
+  const clearHoldState = useCallback(() => {
+    const cur = holdPressRef.current;
+    if (cur?.timer !== null && cur?.timer !== undefined) window.clearTimeout(cur.timer);
+    holdPressRef.current = null;
+    setHoldingTalk(false);
+    handleRef.current?.setHolding?.(false);
+  }, []);
+
+  const beginHoldTalk = useCallback(() => {
+    if (aoRef.current.state !== "listening" || listenerStateRef.current === "recording" || busyRef.current === "asking") {
+      return;
+    }
+    clearHoldState();
+    talkBy("button");
+    if ((listenerStateRef.current as ListenerState) === "recording") {
+      handleRef.current?.setHolding?.(true);
+      const timer = window.setTimeout(() => setHoldingTalk(true), HOLD_TALK_MIN_MS);
+      holdPressRef.current = { by: "button", startedAt: Date.now(), timer };
+    }
+  }, [clearHoldState, talkBy]);
+
+  const endHoldTalk = useCallback((): boolean => {
+    const cur = holdPressRef.current;
+    if (!cur || cur.by !== "button") return false;
+    if (cur.timer !== null) window.clearTimeout(cur.timer);
+    const heldMs = Date.now() - cur.startedAt;
+    holdPressRef.current = null;
+    setHoldingTalk(false);
+    handleRef.current?.setHolding?.(false);
+    suppressButtonClickUntilRef.current = Date.now() + 450;
+    if (heldMs >= HOLD_TALK_MIN_MS) {
+      const res = handleRef.current?.releaseHold?.();
+      if (res === "cancelled") say("Nothing heard while holding Talk.");
+      else if (res === "sent") say(null);
+    }
+    return true;
+  }, [say]);
+
+  useEffect(() => {
+    if (!allowed) return;
+    const onUp = () => {
+      if (holdPressRef.current?.by === "button") endHoldTalk();
+    };
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("pointercancel", onUp, true);
+    window.addEventListener("blur", onUp);
+    return () => {
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onUp, true);
+      window.removeEventListener("blur", onUp);
+    };
+  }, [allowed, endHoldTalk]);
+
   const cancelTalk = useCallback(() => {
     pendingButtonTalkAt.current = 0;
+    clearHoldState();
     if (handleRef.current?.cancelTalk?.()) {
       say("Cancelled.");
     }
-  }, [say]);
+  }, [clearHoldState, say]);
+
+  const finishTalk = useCallback(() => {
+    pendingButtonTalkAt.current = 0;
+    clearHoldState();
+    const res = handleRef.current?.finishOrCancelTalk?.();
+    if (res === "cancelled") say("Cancelled.");
+    else if (res === "sent") say(null);
+  }, [clearHoldState, say]);
+
+  // Clear hold indicators whenever recording ends on its own.
+  useEffect(() => {
+    if (listenerState !== "recording") clearHoldState();
+  }, [listenerState, clearHoldState]);
 
   // Safety guard: never allow a stalled audio worklet to leave "recording" stuck indefinitely.
   useEffect(() => {
     if (listenerState !== "recording") return;
     const t = window.setTimeout(() => {
       if (listenerStateRef.current === "recording") {
+        clearHoldState();
         handleRef.current?.cancelTalk?.();
         setListenerState("listening");
         say("I did not hear a command in time, so I stopped recording.");
       }
-    }, 13_000);
+    }, 17_000);
     return () => window.clearTimeout(t);
-  }, [listenerState, say]);
+  }, [clearHoldState, listenerState, say]);
 
   /* ------------------------------------------------- the listening record */
   // The record of tries only knows a command that BEGAN. Whether voice points was listening in a
@@ -2223,11 +2319,36 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       if (document.querySelector("[data-hec-picking-talk-key]")) return;
       if (!isTalkPress({ code: e.code, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, typing }, talkKey)) return;
       e.preventDefault();
+      const wasRec = listenerStateRef.current === "recording";
       talkBy("key");
+      if (!wasRec && (listenerStateRef.current as ListenerState) === "recording") {
+        handleRef.current?.setHolding?.(true);
+        const timer = window.setTimeout(() => setHoldingTalk(true), HOLD_TALK_MIN_MS);
+        holdPressRef.current = { by: "key", startedAt: Date.now(), timer };
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== talkKey) return;
+      const cur = holdPressRef.current;
+      if (!cur || cur.by !== "key") return;
+      if (cur.timer !== null) window.clearTimeout(cur.timer);
+      const heldMs = Date.now() - cur.startedAt;
+      holdPressRef.current = null;
+      setHoldingTalk(false);
+      handleRef.current?.setHolding?.(false);
+      if (heldMs >= HOLD_TALK_MIN_MS) {
+        const res = handleRef.current?.releaseHold?.();
+        if (res === "cancelled") say("Nothing heard while holding the talk key.");
+        else if (res === "sent") say(null);
+      }
     };
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [voiceOn, talkKey, talkBy]);
+    window.addEventListener("keyup", onKeyUp, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+    };
+  }, [voiceOn, talkKey, talkBy, say]);
   // The classroom laptop's app (11 Dec 2026, classroom-laptop/lib/talkKey.cjs): while voice points listens, the app
   // holds the key for the whole laptop when it is a key nothing else needs, and hears any key in its other windows
   // (the board window). A press comes back here and starts a command exactly as a press on this page does. The
@@ -2456,6 +2577,10 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     registerPill,
     talk,
     cancelTalk,
+    finishTalk,
+    holdingTalk,
+    beginHoldTalk,
+    endHoldTalk,
     talkKey,
     setTalkKey,
     talkReach,
@@ -2471,6 +2596,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       {/* The floating pill only while no header pill is on screen (pages without the app's header). */}
       {allowed && headerPills === 0 && pill.state !== "hidden" && <VoiceAwardStatusPill />}
       {allowed && card && <VoiceAwardCard />}
+      {allowed && <VoiceListeningStrip />}
       {allowed && <HecHeardBurst />}
       {allowed && (
         <div className="sr-only" role="status" aria-live="polite">

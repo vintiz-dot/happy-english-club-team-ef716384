@@ -78,6 +78,14 @@ export const TALK_BLIP_FRAMES = 20;
  */
 export const TALK_SHORT_FRAMES = 120;
 export const TALK_SHORT_END_FRAMES = 180;
+/**
+ * Relative-to-peak command VAD (~14% of the speaker's sustained peak linear amplitude = -17 dB):
+ * quieter background classroom chatter after the teacher stops talking does not hold the clip open.
+ */
+export const CMD_PEAK_DROP_DB = 17;
+const CMD_PEAK_HANGOVER = 8;
+/** Maximum recording length while actively holding down push-to-talk. */
+export const HOLD_MAX_CLIP_S = 15;
 /** On the clip-on with no voiceprint: a command this much quieter than the wearer is somebody else. */
 export const FAR_GAP_DB = 15;
 /** Feeds that failed in a row before the engine reports that the spotter stopped. */
@@ -147,6 +155,8 @@ export interface EngineHooks {
    * with (whose `speechDb` may then stand in until the running level is known)? Absent = no.
    */
   closeMic?(): { on: boolean; sameMicAsProfile: boolean };
+  /** True while the app's own TTS / game audio is playing (plus acoustic tail): mutes wake spotting. */
+  appSpeaking?(): boolean;
   /** Diagnostics only. */
   onWakeCheck?(info: { score: number; dists: number[]; heard: boolean; ms: number }): void;
 }
@@ -188,6 +198,14 @@ export class ListenerEngine {
   private talkFrame = 0;
   /** Speech frames in the command being recorded (hangover frames included). */
   private cmdSpeech = 0;
+  /** Push-to-talk hold state: while true, pauses do not auto-cut the command. */
+  private holding = false;
+  /** Top-3 speech frame energies (dB) in the active command so a 1-2 frame pop never skews the peak. */
+  private cmdP0 = -Infinity;
+  private cmdP1 = -Infinity;
+  private cmdP2 = -Infinity;
+  private cmdHang = 0;
+  private cmdQuietRun = 0;
 
   // what was heard while listening, for the record of tries (counts only, never sound)
   private heardSpeechFrames = 0;
@@ -230,8 +248,9 @@ export class ListenerEngine {
     for (let i = 0; i < x.length; i++) s += x[i] * x[i];
     this.levelAcc += s; this.levelN += x.length;
     if (this.levelN >= RATE / 15) {
+      const muted = this.phase !== "recording" && this.hooks.appSpeaking?.() === true;
       const db = 10 * Math.log10(this.levelAcc / this.levelN + 1e-10);
-      this.events.onLevel?.(Math.max(0, Math.min(1, (db + 60) / 50)));
+      this.events.onLevel?.(muted ? 0 : Math.max(0, Math.min(1, (db + 60) / 50)));
       this.levelAcc = 0; this.levelN = 0;
     }
     while (this.total >= this.nextFrame * MFCC_HOP + MFCC_FRAME) this.frame(this.nextFrame++);
@@ -273,6 +292,8 @@ export class ListenerEngine {
     this.vad.reset();
     this.speechRun = 0; this.silenceRun = 99; this.gapBeforeRun = 99;
     this.waitingSpeech = false;
+    this.holding = false;
+    this.resetCmdPeak();
     this.spotOn = false;
     this.spotFresh = true;
     this.spotFloor = this.total;
@@ -281,6 +302,50 @@ export class ListenerEngine {
 
   /** Another microphone is in use: the wearer's level heard so far was another microphone's. */
   forgetLevels(): void { this.levels.reset(); }
+
+  private resetCmdPeak(): void {
+    this.cmdP0 = -Infinity;
+    this.cmdP1 = -Infinity;
+    this.cmdP2 = -Infinity;
+    this.cmdHang = 0;
+    this.cmdQuietRun = 0;
+  }
+
+  private pushCmdPeak(db: number): void {
+    if (!Number.isFinite(db)) return;
+    if (db >= this.cmdP0) {
+      this.cmdP2 = this.cmdP1;
+      this.cmdP1 = this.cmdP0;
+      this.cmdP0 = db;
+    } else if (db >= this.cmdP1) {
+      this.cmdP2 = this.cmdP1;
+      this.cmdP1 = db;
+    } else if (db > this.cmdP2) {
+      this.cmdP2 = db;
+    }
+  }
+
+  private isCommandSpeech(db: number, rawVadSpeech: boolean): boolean {
+    if (!rawVadSpeech) {
+      this.cmdHang = 0;
+      return false;
+    }
+    if (!Number.isFinite(this.cmdP2)) {
+      this.pushCmdPeak(db);
+      this.cmdHang = CMD_PEAK_HANGOVER;
+      return true;
+    }
+    if (db >= this.cmdP2 - CMD_PEAK_DROP_DB) {
+      this.pushCmdPeak(db);
+      this.cmdHang = CMD_PEAK_HANGOVER;
+      return true;
+    }
+    if (this.cmdHang > 0) {
+      this.cmdHang--;
+      return true;
+    }
+    return false;
+  }
 
   /** Number of wake checks run so far (for the tests). */
   get wakeChecks(): number { return this.checks; }
@@ -326,6 +391,8 @@ export class ListenerEngine {
     this.phraseProb = null;
     this.waitingSpeech = true;
     this.cmdSpeech = 0;
+    this.holding = false;
+    this.resetCmdPeak();
     this.talkFrame = this.nextFrame;
     this.wakeFrame = this.nextFrame;
     this.wakeEnd = this.nextFrame;
@@ -341,12 +408,46 @@ export class ListenerEngine {
     if (this.stopped || this.phase !== "recording") return false;
     this.phase = "listening";
     this.waitingSpeech = false;
+    this.holding = false;
     this.cmdSpeech = 0;
+    this.resetCmdPeak();
     this.pending = [];
     this.speechRun = 0;
     this.spotFloor = this.total;
     if (!this.paused) this.events.onState("listening");
     return true;
+  }
+
+  /** Sets push-to-talk hold state; releasing after a quick tap refreshes the wait for the first word. */
+  setHolding(holding: boolean): void {
+    this.holding = holding;
+    if (!holding && this.phase === "recording" && this.waitingSpeech) {
+      this.talkFrame = this.nextFrame;
+    }
+  }
+
+  /** Releases a push-to-talk hold: sends immediately if speech was captured, else cancels cleanly. */
+  releaseHold(): "sent" | "cancelled" | "idle" {
+    this.holding = false;
+    if (this.stopped || this.phase !== "recording") return "idle";
+    if (this.waitingSpeech || this.cmdSpeech < TALK_BLIP_FRAMES) {
+      this.cancelTalk();
+      return "cancelled";
+    }
+    this.finishClip();
+    return "sent";
+  }
+
+  /** Finishes an active recording immediately when speech was captured, or cancels cleanly if silent. */
+  finishOrCancelTalk(): "sent" | "cancelled" | "idle" {
+    this.holding = false;
+    if (this.stopped || this.phase !== "recording") return "idle";
+    if (this.waitingSpeech) {
+      this.cancelTalk();
+      return "cancelled";
+    }
+    this.finishClip();
+    return "sent";
   }
 
   private nothingSaid(): void {
@@ -368,14 +469,18 @@ export class ListenerEngine {
     const samples = this.slice(o, o + MFCC_FRAME);
     if (this.useTemplates) this.feats[f % FEAT_RING] = mfccStatic(samples);
     const db = energyDb(samples);
+    const appMuted = this.phase !== "recording" && this.hooks.appSpeaking?.() === true;
     const speech = this.vad.update(db);
-    if (speech) this.levels.push(db);
-    if (speech) {
+    if (speech && !appMuted) this.levels.push(db);
+    if (speech && !appMuted) {
       this.heardSpeechFrames++;
       if (this.speechRun === 0) this.gapBeforeRun = this.silenceRun;
-      this.speechRun++; this.silenceRun = 0; this.lastSpeechFrame = f;
+      this.speechRun++;
+      this.silenceRun = 0;
+      if (this.phase !== "recording") this.lastSpeechFrame = f;
     } else {
-      this.speechRun = 0; this.silenceRun++;
+      this.speechRun = 0;
+      this.silenceRun++;
     }
 
     if (this.phase === "recording") {
@@ -384,27 +489,62 @@ export class ListenerEngine {
           // The first word after the talk key: the command starts here.
           this.waitingSpeech = false;
           this.cmdSpeech = this.speechRun;
-          this.wakeFrame = Math.max(this.talkFrame, f - this.speechRun + 1);
+          this.resetCmdPeak();
+          const firstF = Math.max(this.talkFrame, f - this.speechRun + 1);
+          for (let k = firstF; k <= f; k++) {
+            const ko = k * MFCC_HOP;
+            if (this.total - ko <= this.cap) this.pushCmdPeak(energyDb(this.slice(ko, ko + MFCC_FRAME)));
+          }
+          this.cmdHang = CMD_PEAK_HANGOVER;
+          this.lastSpeechFrame = f;
+          this.wakeFrame = firstF;
           this.wakeEnd = this.wakeFrame;
           this.clipStart = Math.max(0, this.wakeFrame * MFCC_HOP - Math.round(PRE_ROLL_S * RATE), this.total - this.cap + 1);
-        } else if (((f - this.talkFrame) * MFCC_HOP) / RATE >= TALK_WAIT_S) this.nothingSaid();
+        } else if (!this.holding && ((f - this.talkFrame) * MFCC_HOP) / RATE >= TALK_WAIT_S) {
+          this.nothingSaid();
+        } else if (this.holding && ((f - this.talkFrame) * MFCC_HOP) / RATE >= HOLD_MAX_CLIP_S) {
+          this.nothingSaid();
+        }
         return;
       }
-      if (speech) this.cmdSpeech++;
+      const cmdVox = this.isCommandSpeech(db, speech);
+      if (cmdVox) {
+        this.cmdSpeech++;
+        this.cmdQuietRun = 0;
+        this.lastSpeechFrame = f;
+      } else {
+        this.cmdQuietRun++;
+      }
       const elapsed = (f * MFCC_HOP + MFCC_FRAME - this.wakeFrame * MFCC_HOP) / RATE;
+      if (this.holding) {
+        if (elapsed >= HOLD_MAX_CLIP_S) this.finishClip();
+        return;
+      }
       const manual = this.trigger === "key" || this.trigger === "button";
       if (manual && elapsed < MAX_CLIP_S) {
-        if (this.silenceRun >= END_SILENCE_FRAMES && this.cmdSpeech < TALK_BLIP_FRAMES) {
+        if (this.cmdQuietRun >= END_SILENCE_FRAMES && this.cmdSpeech < TALK_BLIP_FRAMES) {
           // A click or a knock, then quiet: not the first word. Wait for it again; the wait still
           // ends TALK_WAIT_S after the press (the next frame says "nothing said" if that has passed).
           this.waitingSpeech = true;
           this.cmdSpeech = 0;
+          this.resetCmdPeak();
           return;
         }
         // Little said so far: the teacher may be looking for the name.
-        if (this.cmdSpeech < TALK_SHORT_FRAMES && this.silenceRun < TALK_SHORT_END_FRAMES) return;
+        if (this.cmdSpeech < TALK_SHORT_FRAMES && this.cmdQuietRun < TALK_SHORT_END_FRAMES) return;
       }
-      if (this.silenceRun >= END_SILENCE_FRAMES || elapsed >= MAX_CLIP_S) this.finishClip();
+      if (this.cmdQuietRun >= END_SILENCE_FRAMES || elapsed >= MAX_CLIP_S) this.finishClip();
+      return;
+    }
+
+    if (appMuted) {
+      if (this.spotOn) {
+        this.spotOn = false;
+        this.spotEpoch++;
+      }
+      this.spotFresh = true;
+      this.spotFloor = this.total;
+      this.pending = [];
       return;
     }
 
@@ -511,6 +651,18 @@ export class ListenerEngine {
     this.spotOn = false;
     this.phase = "recording";
     this.waitingSpeech = false;
+    this.holding = false;
+    this.cmdSpeech = Math.max(0, wakeEnd - onset + 1);
+    this.resetCmdPeak();
+    const firstF = Math.max(0, onset);
+    const lastF = Math.min(this.nextFrame - 1, Math.max(firstF, wakeEnd));
+    for (let k = firstF; k <= lastF; k++) {
+      const ko = k * MFCC_HOP;
+      if (ko >= 0 && this.total - ko <= this.cap && ko + MFCC_FRAME <= this.total) {
+        this.pushCmdPeak(energyDb(this.slice(ko, ko + MFCC_FRAME)));
+      }
+    }
+    this.cmdHang = CMD_PEAK_HANGOVER;
     this.wakeFrame = onset;
     this.wakeEnd = wakeEnd;
     this.pending = [];

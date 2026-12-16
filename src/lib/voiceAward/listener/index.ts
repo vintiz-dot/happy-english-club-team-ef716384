@@ -13,6 +13,7 @@
 import type { CaptureStats, ListenerEvents, ListenerHandle, MicOpenOptions, VoiceprintProfile } from "../listenerApi";
 import type { ListenerModule } from "../listenerApi";
 import { setCaptureAudioSession } from "../device";
+import { isAppSpeaking } from "../ttsActivity";
 import { MicError, openMic, startContinuousRecording, type Mic } from "./capture";
 import { buildProfileCore } from "./calibrate";
 import { sameMicLabel } from "./closeMic";
@@ -128,6 +129,7 @@ async function startListener(
         const label = mic?.label ?? null;
         return { on: !!opts.isCloseMic?.(label), sameMicAsProfile: !!profile && sameMicLabel(label, profile.micLabel) };
       },
+      appSpeaking: () => isAppSpeaking(),
     });
   } catch (e) {
     teardown();
@@ -169,6 +171,9 @@ async function startListener(
     updateProfile(p: VoiceprintProfile) { eng.updateProfile(p); },
     talk(by) { return mic ? eng.talk(by) : "busy"; },
     cancelTalk() { return mic ? eng.cancelTalk() : false; },
+    setHolding(holding) { eng.setHolding(holding); },
+    releaseHold() { return mic ? eng.releaseHold() : "idle"; },
+    finishOrCancelTalk() { return mic ? eng.finishOrCancelTalk() : "idle"; },
     heard() { return eng.heard(); },
     mode,
     resume() { eng.resume(); },

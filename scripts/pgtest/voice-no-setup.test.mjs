@@ -33,7 +33,7 @@ const work = mkdtempSync(join(tmpdir(), "hec-voice-nosetup-"));
 const out = await build({
   stdin: {
     contents: `
-      export * from "${V}/listener/engine"; export * from "${V}/alwaysOn"; export * as TK from "${V}/talkKey";
+      export * from "${V}/listener/engine"; export * from "${V}/alwaysOn"; export * as TK from "${V}/talkKey"; export * as TTS from "${V}/ttsActivity";
       export { buildPrompt } from "${F}/voice-award-parse";`,
     resolveDir: repo, sourcefile: "entry.ts", loader: "ts",
   },
@@ -441,6 +441,98 @@ console.log("wiring");
   const tool = readFileSync(resolve(repo, "src/components/classroom-tools/VoiceAwardTool.tsx"), "utf8");
   ok("the card has a Talk button and shows the talk key", tool.includes("onClick={talk}") && tool.includes("talkKeyLabel(talkKey)"));
   ok("picking a key marks itself, so the press is not also a talk press", tool.includes("data-hec-picking-talk-key") && ctx.includes("[data-hec-picking-talk-key]"));
+  const strip = readFileSync(resolve(repo, "src/components/voiceAward/VoiceListeningStrip.tsx"), "utf8");
+  ok("floating listening strip is mounted and clickable over Radix sheets", ctx.includes("<VoiceListeningStrip />") && strip.includes('pointerEvents: "auto"') && strip.includes("data-voice-strip-done") && strip.includes("data-voice-strip-cancel"));
+}
+
+// ---------------------------------------------------------------- four classroom upgrades (16 Dec 2026)
+console.log("classroom upgrades: relative-peak silence, hold-to-talk, and app TTS self-mute");
+{
+  // 1. Relative-to-peak silence detection: background chatter 22 dB below the teacher does not hold the clip open
+  {
+    const { ev, eng, feed } = rig(null, {});
+    await feed(quiet(1));
+    eng.talk("button");
+    // Teacher speaks at amp 0.2 (~ -18.8 dB) for 1.8 s, then kids chatter at amp 0.015 (~ -41 dB, 30 dB above quiet floor!) for 4.5 s
+    await feed(join2(quiet(0.1), talkSound(1.8, 0.2), talkSound(4.5, 0.015)));
+    await tick();
+    const c = ev.commands[0];
+    ok("relative-peak VAD ends the clip during quieter background chatter instead of waiting for silence", ev.commands.length === 1 && c.trigger === "button", String(ev.commands.length));
+    ok("trailing background chatter is trimmed off the clip", c && c.durationMs >= 1800 && c.durationMs <= 2650, String(c?.durationMs));
+  }
+  {
+    // Same relative-peak cutoff on a wake-phrase command
+    const lead = quiet(1.5);
+    const spot = fakeSpot([{ at: lead.length + 1600 }]);
+    const { ev, feed } = rig(null, { spot });
+    await feed(lead);
+    await feed(join2(talkSound(2.0, 0.2), talkSound(4.5, 0.015)));
+    await tick();
+    const c = ev.commands[0];
+    ok("wake-phrase command also trims trailing background chatter cleanly", ev.commands.length === 1 && c && c.durationMs >= 2000 && c.durationMs <= 2950, String(c?.durationMs));
+  }
+
+  // 2. Hold-to-talk: stays open across long pauses while held, sends immediately on release (or cancels if silent)
+  {
+    const { ev, eng, feed } = rig(null, {});
+    await feed(quiet(1));
+    eng.talk("button");
+    eng.setHolding(true);
+    // 2.2 s quiet before speaking, 1.0 s speech, 2.4 s mid-sentence pause (> 1.8 s), 1.0 s speech
+    await feed(join2(quiet(2.2), talkSound(1.0, 0.2), quiet(2.4), talkSound(1.0, 0.2)));
+    ok("while held down, a 2.4 s mid-sentence pause does not cut the command", ev.commands.length === 0 && ev.rejected.length === 0);
+    const rel = eng.releaseHold();
+    ok("releasing hold sends the whole command immediately with zero silence wait", rel === "sent" && ev.commands.length === 1 && ev.commands[0].durationMs >= 4200 && ev.commands[0].durationMs <= 4900, `${rel} / ${ev.commands[0]?.durationMs}`);
+
+    // Silent hold -> release cancels cleanly without sending
+    eng.talk("key");
+    eng.setHolding(true);
+    await feed(quiet(6.0));
+    ok("holding past 5 s without speaking does not time out while still held", ev.rejected.length === 0 && ev.states[ev.states.length - 1] === "recording");
+    const relSilent = eng.releaseHold();
+    ok("releasing a silent hold cancels cleanly back to listening", relSilent === "cancelled" && ev.commands.length === 1 && ev.states[ev.states.length - 1] === "listening");
+
+    // finishOrCancelTalk (floating strip Done button)
+    eng.talk("button");
+    await feed(quiet(0.5));
+    ok("Done on floating strip with nothing said yet cancels cleanly", eng.finishOrCancelTalk() === "cancelled" && ev.states[ev.states.length - 1] === "listening");
+    eng.talk("button");
+    await feed(talkSound(1.4, 0.2));
+    ok("Done on floating strip after speaking sends immediately", eng.finishOrCancelTalk() === "sent" && ev.commands.length === 2);
+  }
+
+  // 3. App TTS self-mute (ttsActivity + appSpeaking hook)
+  {
+    K.TTS.resetAppSpeechForTests();
+    let nowMs = 10_000;
+    ok("idle: app is not speaking", K.TTS.isAppSpeaking(nowMs) === false);
+    const stopSpeech = K.TTS.beginAppSpeech(nowMs);
+    ok("while TTS plays: isAppSpeaking is true", K.TTS.isAppSpeaking(nowMs + 500) === true);
+
+    const lead = quiet(1);
+    const spot = fakeSpot([{ at: lead.length + 1600 }]);
+    const { ev, eng, feed } = rig(null, { spot, appSpeaking: () => K.TTS.isAppSpeaking(nowMs) });
+    await feed(join2(lead, talkSound(2, 0.2), quiet(1)));
+    ok("while app TTS plays, laptop speaker audio never feeds the wake spotter", spot.calls.length === 0 && ev.heard.length === 0 && ev.commands.length === 0);
+
+    // Manual Talk button still works even if game audio is playing
+    eng.talk("button");
+    await feed(join2(talkSound(1.5, 0.2), quiet(1.2)));
+    ok("manual Talk button still works while app audio plays", ev.commands.length === 1 && ev.commands[0].trigger === "button");
+
+    // End TTS: 350 ms acoustic tail stays muted, then wake spotting resumes
+    nowMs = 20_000;
+    stopSpeech(nowMs);
+    ok("200 ms after TTS ends: still muted for room echo tail", K.TTS.isAppSpeaking(nowMs + 200) === true);
+    nowMs += K.TTS.APP_SPEECH_TAIL_MS + 20;
+    ok("past 350 ms tail: wake spotting resumes", K.TTS.isAppSpeaking(nowMs) === false);
+
+    const spot2 = fakeSpot([{ at: RATE + 1600 }]);
+    const r2 = rig(null, { spot: spot2, appSpeaking: () => K.TTS.isAppSpeaking(nowMs) });
+    await r2.feed(join2(quiet(1), talkSound(2, 0.2), quiet(1.5)));
+    ok("spoken wake phrase triggers normally again once TTS tail ends", spot2.calls.length > 0 && r2.ev.commands.length === 1);
+    K.TTS.resetAppSpeechForTests();
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
