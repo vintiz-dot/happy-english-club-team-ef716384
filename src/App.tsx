@@ -52,7 +52,6 @@ import { VoiceAwardProvider, useVoiceAward } from "./contexts/VoiceAwardContext"
 
 // Lazy-load every route — keeps initial bundle small and speeds up navigation
 const Index = lazy(() => import("./pages/Index"));
-const OAuthConsent = lazy(() => import("./pages/OAuthConsent"));
 const Auth = lazy(() => import("./pages/Auth"));
 const ClaimAccess = lazy(() => import("./pages/ClaimAccess"));
 const NotFound = lazy(() => import("./pages/NotFound"));
@@ -208,7 +207,6 @@ function AppContent() {
                 <Routes>
                   <Route path="/" element={<Index />} />
                   <Route path="/auth" element={<Auth />} />
-                  <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
                   <Route path="/auth/reset-password" element={<ResetPassword />} />
                   {/* Public: families arrive here from a printed access card.
                       Whoever lands here is locked out, so there is no session
