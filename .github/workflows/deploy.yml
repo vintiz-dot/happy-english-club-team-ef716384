@@ -151,6 +151,7 @@ jobs:
         if: steps.newest.outputs.go == 'yes'
         with:
           node-version: 22
+      # scripts/ci/deploy-base.mjs checks this exact step name to ignore superseded runs where go=no skipped it.
       - name: Which functions changed since the last deploy
         id: plan
         if: steps.newest.outputs.go == 'yes'

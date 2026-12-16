@@ -40,7 +40,7 @@ export async function onRequestGet(context) {
   return new Response(JSON.stringify(manifestFor(token)), {
     headers: {
       "Content-Type": "application/manifest+json; charset=utf-8",
-      "Cache-Control": "public, max-age=86400",
+      "Cache-Control": "private, no-store",
       "X-Robots-Tag": "noindex",
     },
   });

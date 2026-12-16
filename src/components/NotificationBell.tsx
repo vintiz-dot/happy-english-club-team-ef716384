@@ -14,9 +14,12 @@ import { useAuth } from "@/hooks/useAuth";
 import { useIvory } from "@/hooks/useIvory";
 import { cn } from "@/lib/utils";
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export default function NotificationBell() {
   const { studentId } = useStudentProfile();
   const { user, role } = useAuth();
+  const queryKey = ["notifications", user?.id ?? null, studentId, role] as const;
   // The bell is in every area's header: the system's classes only on a listed
   // route, the old ones (verbatim) everywhere else.
   const ivory = useIvory();
@@ -25,7 +28,7 @@ export default function NotificationBell() {
   const queryClient = useQueryClient();
 
   const { data: notifications = [] } = useQuery({
-    queryKey: ["notifications", studentId, role],
+    queryKey,
     queryFn: async () => {
       if (!user) return [];
 
@@ -88,7 +91,7 @@ export default function NotificationBell() {
       }
       
       // For students
-      if (!studentId) return [];
+      if (!studentId || !UUID_RE.test(studentId)) return [];
 
       const { data, error } = await supabase
         .from("notifications")
@@ -100,7 +103,7 @@ export default function NotificationBell() {
       if (error) throw error;
       return data || [];
     },
-    enabled: !!studentId || role === "teacher" || role === "admin",
+    enabled: !!user && (!!studentId || role === "teacher" || role === "admin"),
   });
 
   const unreadCount = notifications.filter((n: any) => !n.is_read).length;
@@ -115,7 +118,7 @@ export default function NotificationBell() {
       if (error) throw error;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["notifications", studentId, role] });
+      queryClient.invalidateQueries({ queryKey });
     },
   });
 
@@ -183,7 +186,7 @@ export default function NotificationBell() {
       if (error) throw error;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["notifications", studentId, role] });
+      queryClient.invalidateQueries({ queryKey });
     },
   });
 

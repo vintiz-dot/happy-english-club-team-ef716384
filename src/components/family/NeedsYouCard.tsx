@@ -39,9 +39,9 @@ export type Unread = { state: "unknown" } | { state: "some"; n: number } | { sta
  * Unknown unless the rows are there: not loaded, failed, or (for "none") a full window.
  */
 export function useUnreadFromBell(): Unread {
-  const { role } = useAuth();
+  const { user, role } = useAuth();
   const { studentId } = useStudentProfile();
-  const { data, isError } = useQuery<any[]>({ queryKey: ["notifications", studentId, role], queryFn: skipToken });
+  const { data, isError } = useQuery<any[]>({ queryKey: ["notifications", user?.id ?? null, studentId, role], queryFn: skipToken });
   if (isError || !Array.isArray(data)) return { state: "unknown" };
   const n = data.filter((row) => !row.is_read).length;
   if (n > 0) return { state: "some", n };

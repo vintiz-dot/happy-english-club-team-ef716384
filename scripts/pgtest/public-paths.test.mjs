@@ -35,6 +35,11 @@ for (const p of PUBLIC_PATHS) ok(`${p} is a route in App.tsx`, app.includes(`pat
 const auth = src("src/hooks/useAuth.tsx");
 ok("useAuth keeps a public page and replaces the entry otherwise", /if \(typeof window === "undefined" \|\| !isPublicPath\(window\.location\.pathname\)\) navigate\("\/auth", \{ replace: true \}\);/.test(auth));
 ok("useAuth imports the helper", /from "@\/lib\/publicPaths"/.test(auth));
+const beforeSignOut = auth.split("const signOut = async ()")[0];
+const navAuthCalls = beforeSignOut.match(/navigate\("\/auth"/g) ?? [];
+const guardedCalls = beforeSignOut.match(/!isPublicPath\(window\.location\.pathname\)\)\s*(?:\{\s*)?navigate\("\/auth",\s*\{\s*replace:\s*true\s*\}\)/g) ?? [];
+ok("every automatic navigate('/auth') in useAuth (including visibilitychange) guards with isPublicPath", navAuthCalls.length >= 2 && navAuthCalls.length === guardedCalls.length, `calls=${navAuthCalls.length} guarded=${guardedCalls.length}`);
+ok("useAuth clears React Query cache on both signOut and cross-tab SIGNED_OUT", (auth.match(/queryClient\?\.clear\(\)/g) ?? []).length >= 2);
 
 // One list (R10-LI-AUTH): the startup guard reads the same module, so the OAuth consent page keeps its request.
 const guard = src("src/components/StartupGuard.tsx");

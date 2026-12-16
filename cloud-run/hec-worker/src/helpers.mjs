@@ -24,7 +24,81 @@ const GOOGLE_VOICE_ALIASES = {
 };
 
 const VIETNAMESE_CHAR_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
-const GOOGLE_VOICE_NAME_RE = /^([a-z]{2}-[A-Z]{2})-[A-Za-z0-9-]+$/;
+const GOOGLE_VOICE_NAME_RE = /^([a-z]{2}-[A-Z]{2})-(?:Neural2|Standard|Wavenet)-[A-Z]$/;
+
+export const VALID_USER_ROLES = new Set(["admin", "teacher", "student", "family"]);
+export const STAFF_ROLES = new Set(["admin", "teacher"]);
+
+export const ALLOWED_GEMINI_MODELS = new Set([
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.0-flash",
+]);
+export const ALLOWED_OPENAI_MODELS = new Set([
+  "gpt-4o-mini",
+  "gpt-4.1-mini",
+  "gpt-4.1-nano",
+]);
+
+/** Evaluates verified user_roles against route requirements (always fail-closed). */
+export function evaluateCallerAccess(
+  roles,
+  { requireRole = false, requireStaff = false, requireAdmin = false } = {},
+) {
+  const set = roles instanceof Set ? roles : new Set(Array.isArray(roles) ? roles : []);
+  if (requireAdmin) return set.has("admin") ? "ok" : "forbidden";
+  if (requireStaff) {
+    for (const r of STAFF_ROLES) if (set.has(r)) return "ok";
+    return "forbidden";
+  }
+  if (requireRole) {
+    for (const r of VALID_USER_ROLES) if (set.has(r)) return "ok";
+    return "forbidden";
+  }
+  return "ok";
+}
+
+export function resolveAiModel(provider, requested) {
+  const clean = typeof requested === "string" ? requested.trim() : "";
+  if (provider === "gemini") {
+    if (!clean) return "gemini-2.5-flash";
+    return ALLOWED_GEMINI_MODELS.has(clean) ? clean : null;
+  }
+  if (!clean) return "gpt-4o-mini";
+  return ALLOWED_OPENAI_MODELS.has(clean) ? clean : null;
+}
+
+export function clampInt(raw, fallback, min, max) {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(n)));
+}
+
+export function createRateLimiter(nowFn = () => Date.now()) {
+  const buckets = new Map();
+  const cleanup = (now) => {
+    if (buckets.size < 256) return;
+    for (const [k, v] of buckets.entries()) {
+      if (v.resetAt <= now) buckets.delete(k);
+    }
+  };
+  return {
+    check(key, limit, windowMs, cost = 1) {
+      const now = nowFn();
+      cleanup(now);
+      let entry = buckets.get(key);
+      if (!entry || entry.resetAt <= now) {
+        entry = { count: 0, resetAt: now + windowMs };
+        buckets.set(key, entry);
+      }
+      if (entry.count + cost > limit) {
+        return { limited: true, remaining: Math.max(0, limit - entry.count), resetAt: entry.resetAt };
+      }
+      entry.count += cost;
+      return { limited: false, remaining: Math.max(0, limit - entry.count), resetAt: entry.resetAt };
+    },
+  };
+}
 
 export function corsOriginFor(origin) {
   if (!origin) return "";
