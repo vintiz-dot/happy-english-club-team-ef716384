@@ -206,6 +206,11 @@ export class Uploader {
     };
   }
 
+  /** Clear cached track-end markers when a closed recording is reopened for late rescue. */
+  clearTrackEnds(recordingId: string): void {
+    for (const t of TRACK_ROLES) this.ended.delete(`${recordingId}|${t}`);
+  }
+
   private async pass(recordingId: string): Promise<UploadProgress> {
     const rec = await this.store.getRecording(recordingId);
     if (!rec) throw new RecorderError("internal", `no local recording ${recordingId}`);

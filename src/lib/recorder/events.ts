@@ -18,6 +18,8 @@ export interface HeldAudio {
   overLimit: boolean;
   /** Owner ruling (round 4): when this unsent audio is deleted by itself (14 days after the server gave the recording up), or null while the server can still take it. */
   deleteAt?: number | null;
+  /** 16 Dec 2026: true when unsent chunks of an abandoned recording can still be sent to the server (within 7 days of the lesson). */
+  canRescue?: boolean;
 }
 
 export interface RecorderEvents {

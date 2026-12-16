@@ -381,7 +381,7 @@ export function refusalView(r: ServerRefusal): ErrorView {
     case "already_live":
       return view("warn", "This lesson is already being recorded", "Another laptop or tab is recording it. If that device goes offline for 2 minutes, this one can take over and carry on recording.", "close_other_tab");
     case "stopped_after_window":
-      return view("warn", "Stopped too late to count", "The server closed this recording. The audio is kept on this laptop.", "ask_admin");
+      return view("warn", "Stopped after the lesson window", "What reached the school server is kept and transcribed; any pieces left on this laptop are sent automatically.", "none");
     case "stop_requested":
       return view("info", "Recording was stopped by the school", "The recording is finishing and saving.", "none");
     case "ahead_of_server_clock":

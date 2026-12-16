@@ -717,8 +717,14 @@ async function refreshHeld(s: Session): Promise<void> {
     for (const before of s.held) {
       const after = list.find((u) => u.recordingId === before.recordingId);
       const p = s.progress.get(before.recordingId);
-      if (after?.phase === "abandoned") gaveUp.push(shortDate(before.sessionDate));
-      else if (!after && (!p || (p.pending === 0 && !p.refused && !p.halted))) saved.push(shortDate(before.sessionDate));
+      if (after?.phase === "abandoned") {
+        // A late-stopped recording whose every chunk reached the server IS saved and transcribed (20261130140000);
+        // only one with unsent or refused pieces left behind is reported as given up.
+        if (after.total > 0 && after.confirmed === after.total && after.refused === 0) saved.push(shortDate(before.sessionDate));
+        else gaveUp.push(shortDate(before.sessionDate));
+      } else if (!after && (!p || (p.pending === 0 && !p.refused && !p.halted))) {
+        saved.push(shortDate(before.sessionDate));
+      }
     }
     if (saved.length || gaveUp.length) {
       const text = gaveUp.length

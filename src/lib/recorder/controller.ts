@@ -203,6 +203,11 @@ const FINAL_STOP_REFUSALS: ServerRefusal[] = ["window_closed", "recording_closed
 export const ARM_STATED_REFUSALS: ServerRefusal[] = ["switch_off", "consent_missing", "session_canceled", "not_teacher", "no_longer_teaching", "session_invalid", "window_closed", "already_live", "too_early"];
 /** Answers to the late send that mean it can never be sent (the school said no, or it is not this teacher's). */
 const LATE_STATED_REFUSALS: ServerRefusal[] = ["switch_off", "consent_missing", "session_canceled", "not_teacher", "no_longer_teaching", "session_invalid", "not_your_recording", "recording_closed"];
+/** How long after a lesson's scheduled end recorder_late_begin accepts late or rescued laptop audio (7 days). */
+const LATE_SEND_WINDOW_MS = 7 * 86_400_000;
+const NON_RESCUABLE_CHUNK_REFUSALS = new Set([
+  "stop_requested", "span_too_long", "below_byte_floor", "conflicting_chunk", "readback_mismatch", "local_store_failed",
+]);
 
 /** A promise that gives up after `ms` (a request to a frozen server can hang for minutes). */
 export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
@@ -492,13 +497,33 @@ export class Recorder {
     return { kind: "retry", err };
   }
 
+  /** Whether an abandoned local recording still holds unsent chunks that recorder_late_begin can rescue. */
+  private isRescuableAbandoned(rec: LocalRecording, chunks: ChunkMeta[], opts: { manual?: boolean; row?: ServerRecording | null } = {}): boolean {
+    if (!this.o.backend.lateBegin) return false;
+    if (rec.format !== "flac" && rec.format !== "pcm-wav") return false;
+    if (!rec.tracks.length || !rec.sessionId) return false;
+    const now = this.serverNow();
+    if (now > ms(rec.scheduledEnd) + LATE_SEND_WINDOW_MS) return false;
+    if (!opts.manual && now < ms(rec.captureClosesAt)) return false;
+    if (!opts.manual && (rec.rescueRefused || (rec.rescueNextAt ?? 0) > now)) return false;
+    if (opts.row) {
+      if (opts.row.status === "deleted") return false;
+      const reason = (opts.row.abandon_reason ?? "").trim().toLowerCase();
+      const stopReq = (opts.row.stop_request_reason ?? "").trim().toLowerCase();
+      if (SAID_NO_ABANDON_REASONS.includes(reason) || reason === "deletion requested" || SAID_NO_ABANDON_REASONS.includes(stopReq)) return false;
+    }
+    return chunks.some((c) => c.state !== "confirmed" && !(c.state === "refused" && NON_RESCUABLE_CHUNK_REFUSALS.has(c.refusal ?? "")));
+  }
+
   /**
-   * 8 Dec 2026 (Jupiter, laptop first): the lesson is over and the server never took this recording live.
+   * 8 Dec 2026 (Jupiter, laptop first): the lesson is over and the server never took this recording live
+   * (or closed it before all chunks arrived: 16 Dec 2026).
    * Send it as audio recorded on the laptop: the server makes (or takes up) the row with this id, stopped,
    * marked as sent late; then the usual upload and Finish. False while that is not possible yet.
    */
   private async sendLate(rec: LocalRecording): Promise<boolean> {
     if (!this.o.backend.lateBegin) return false;
+    const wasAbandoned = rec.phase === "abandoned";
     const chunks = await this.o.store.listChunks(rec.id);
     const durationMs = chunks.reduce((m, c) => Math.max(m, c.tEndMs), 0);
     if (durationMs <= 0 || !rec.tracks.length) {
@@ -507,7 +532,9 @@ export class Recorder {
       await this.saveRec(rec);
       return false;
     }
-    const first = rec.firstSampleServer ?? (ms(rec.clientStartedAt ?? new Date(this.o.now()).toISOString()));
+    const first = rec.startedAtServer
+      ? ms(rec.startedAtServer) - (rec.preStartMs ?? 0)
+      : (rec.firstSampleServer ?? (ms(rec.clientStartedAt ?? new Date(this.o.now()).toISOString())));
     let row: ServerRecording;
     try {
       row = await withTimeout(this.o.backend.lateBegin({
@@ -524,15 +551,40 @@ export class Recorder {
         await this.copyNotNeeded(rec, durationMs);
         return false;
       }
+      if (wasAbandoned) {
+        if (err.code === "server_refused" && !!err.refusal && LATE_STATED_REFUSALS.includes(err.refusal)) {
+          rec.rescueRefused = err.message;
+        } else {
+          rec.rescueAttempts = (rec.rescueAttempts ?? 0) + 1;
+          rec.rescueNextAt = this.serverNow() + backoffDelay(rec.rescueAttempts, { maxMs: 60000 });
+        }
+        await this.saveRec(rec);
+        return false;
+      }
       if (err.code === "server_refused" && !!err.refusal && LATE_STATED_REFUSALS.includes(err.refusal)) {
         await this.startNeverPossible(rec, err.message);
       }
       return false;
     }
+    for (const c of chunks) {
+      if (c.state === "refused" && (c.refusal === "after_stop" || c.refusal === "after_window")) {
+        c.state = c.storagePath ? "registered" : "captured";
+        c.refusal = undefined; c.lastError = undefined; c.attempts = 0; c.nextAttemptAt = undefined;
+        await this.o.store.updateChunk(c);
+      }
+    }
+    for (const t of rec.tracks) {
+      if (t.refusedReason === "after_stop" || t.refusedReason === "after_window") {
+        t.refusedFromSeq = undefined; t.refusedReason = undefined;
+      }
+    }
+    this.uploader.clearTrackEnds(rec.id);
     rec.serverPending = undefined; rec.armInput = undefined; rec.late = true;
+    if (wasAbandoned) { rec.phase = "stopped"; rec.abandonedAt = undefined; }
+    rec.rescueRefused = undefined; rec.rescueAttempts = 0; rec.rescueNextAt = undefined;
     rec.startedAtServer = row.started_at ?? new Date(first).toISOString();
     rec.serverStatus = row.status;
-    rec.preStartMs = 0; rec.preStartAcked = true;
+    rec.preStartMs = row.pre_start_ms ?? 0; rec.preStartAcked = true;
     rec.stopPending = false; rec.stopRefused = undefined;
     rec.captureOpensAt = row.capture_opens_at; rec.captureClosesAt = row.capture_closes_at;
     rec.maxDurationMs = row.max_duration_ms; rec.minBytesPerSec = row.min_bytes_per_sec;
@@ -683,13 +735,28 @@ export class Recorder {
       }
       if (rec.phase === "abandoned") {
         // M2: the server deleted it (retention or a deletion request): the
-        // local copy goes too. Otherwise confirmed bytes are freed and the
-        // unconfirmed audio stays until an explicit Discard.
+        // local copy goes too. Otherwise confirmed bytes are freed, any
+        // rescuable unsent audio within 7 days is sent, and past that the
+        // unconfirmed audio stays until its 14-day expiry or an explicit Discard.
         const row = await this.o.backend.getRecording(rec.id).catch(() => undefined);
-        if (row && row.status === "deleted") { await this.o.store.purgeRecording(rec.id, { allowUnconfirmed: true }); continue; }
+        if (row && (row.status === "deleted" || SAID_NO_ABANDON_REASONS.includes((row.abandon_reason ?? "").trim().toLowerCase()))) {
+          await this.o.store.purgeRecording(rec.id, { allowUnconfirmed: true });
+          continue;
+        }
         await this.o.store.deleteConfirmedBytes(rec.id);
+        await this.dropForbidden(rec.id);
         await this.forgetLabels(rec.id);
-        // Owner ruling: the server can never take it now; 14 days after it was
+        const chunks = await this.o.store.listChunks(rec.id);
+        if (chunks.length > 0 && chunks.every((c) => c.state === "confirmed")) {
+          await this.o.store.purgeRecording(rec.id, { allowUnconfirmed: true });
+          continue;
+        }
+        if (this.isRescuableAbandoned(rec, chunks, { row: row ?? null })) {
+          ids.push(rec.id);
+          void this.drive(rec.id);
+          continue;
+        }
+        // Owner ruling: once it can no longer be sent, 14 days after it was
         // given up the unsent audio is deleted (the countdown is shown meanwhile).
         if (!rec.abandonedAt) await this.saveRec(rec);
         if (this.serverNow() - (rec.abandonedAt ?? this.serverNow()) > this.o.abandonedKeepMs) {
@@ -724,6 +791,12 @@ export class Recorder {
     try {
       let rec = await this.o.store.getRecording(recordingId);
       if (!rec || !this.isMine(rec)) return;   // M1: never another account's recording
+      if (rec.phase === "abandoned") {
+        const chunks = await this.o.store.listChunks(rec.id);
+        if (!this.isRescuableAbandoned(rec, chunks)) return;
+        if (!(await this.sendLate(rec))) return;
+        rec = (await this.o.store.getRecording(recordingId))!;
+      }
       // N-B1: a capture stopped before the server answered its Start.
       if (!rec.startedAtServer && (rec.phase === "stopped" || rec.phase === "finalized")) {
         if (!(await this.lateStart(rec))) return;
@@ -734,14 +807,17 @@ export class Recorder {
       if (!(await this.sendPreStart(rec))) return;
       if (rec.stopPending && !rec.stopRefused) {
         // Ruling (b) / M4: a Stop this late would abandon the row and with it
-        // every pending upload. Upload what can be uploaded FIRST.
+        // every pending upload. Upload what can be uploaded FIRST across the full
+        // 7-day late-send window (never cut off after a single 2-minute pass or 6 hours).
         const tooLate = this.serverNow() > ms(rec.captureClosesAt) + (rec.lateAfterMs ?? 600000);
         let deferStop = false;
         if (tooLate) {
+          const before = await this.uploader.progress(recordingId);
           const p0 = await this.uploader.run(recordingId);
           this.events.emit("upload", await this.decorate(p0, rec));
-          const giveUpAt = ms(rec.captureClosesAt) + (rec.lateAfterMs ?? 600000) + 6 * 3600000;
-          deferStop = p0.pending > 0 && !p0.halted && this.serverNow() < giveUpAt;
+          const giveUpAt = ms(rec.scheduledEnd) + LATE_SEND_WINDOW_MS;
+          const madeProgress = p0.confirmed > before.confirmed;
+          deferStop = p0.pending > 0 && !p0.halted && (madeProgress || this.serverNow() < giveUpAt);
         }
         if (!deferStop && (rec.stopNextAt ?? 0) <= this.serverNow()) await this.sendStop(rec);   // fresh-checked and single-flight: a Stop stopSoon already sent is not sent again
       }
@@ -750,9 +826,17 @@ export class Recorder {
       const p = await this.uploader.run(recordingId);
       rec = (await this.o.store.getRecording(recordingId))!;
       this.events.emit("upload", await this.decorate(p, rec));
+      if (p.pending > 0 && !p.offline && !p.halted && (p.nextWakeAt === null || p.nextWakeAt <= this.serverNow())) {
+        this.driveAgain.add(recordingId);
+      }
       if (p.halted === "recording_closed") {
         const row = await this.o.backend.getRecording(rec.id).catch(() => null);
         if (row && (row.status === "abandoned" || row.status === "deleted")) {
+          const chunks = row.status === "abandoned" ? await this.o.store.listChunks(rec.id) : [];
+          if (row.status === "abandoned" && this.isRescuableAbandoned(rec, chunks, { row }) && (await this.sendLate(rec))) {
+            this.driveAgain.add(recordingId);
+            return;
+          }
           rec.serverStatus = row.status; rec.phase = "abandoned";
           await this.saveRec(rec);
           await this.afterAbandoned(rec.id);
@@ -829,7 +913,12 @@ export class Recorder {
       // row ABANDONED. Read back what the server did and say so.
       if (row.status === "abandoned") {
         rec.phase = "abandoned";
-        this.events.emit("error", new RecorderError("server_refused", `The server did not accept this Stop: ${row.abandon_reason ?? "stopped after the lesson window"}. Audio that is not on the server is kept on this laptop.`, { refusal: "stopped_after_window" }));
+        const chunks = await this.o.store.listChunks(rec.id);
+        const allConfirmed = chunks.length > 0 && chunks.every((c) => c.state === "confirmed");
+        const msg = allConfirmed
+          ? `Stopped after the lesson window: all of the audio is on the school server and is kept for transcription.`
+          : `The server did not accept this Stop: ${row.abandon_reason ?? "stopped after the lesson window"}. Audio that is not on the server is kept on this laptop.`;
+        this.events.emit("error", new RecorderError("server_refused", msg, { refusal: "stopped_after_window" }));
         if (this.active?.rec.id === rec.id) this.setState("abandoned");
       }
       await this.saveRec(rec);
@@ -916,6 +1005,15 @@ export class Recorder {
    * failed is retried by its own backoff, at most a minute). Safe to call any time.
    */
   async resend(): Promise<void> {
+    for (const rec of await this.mine()) {
+      if (rec.phase !== "abandoned") continue;
+      const chunks = await this.o.store.listChunks(rec.id);
+      if (!this.isRescuableAbandoned(rec, chunks, { manual: true })) continue;
+      rec.rescueRefused = undefined;
+      rec.rescueNextAt = 0;
+      await this.saveRec(rec);
+      void this.drive(rec.id);
+    }
     await this.kickUploads();
   }
 
@@ -977,8 +1075,9 @@ export class Recorder {
       for (const c of chunks) if (c.state !== "confirmed") bytes += (await this.o.store.getBytes(r.id, c.track, c.seq))?.length ?? 0;
       if (!bytes) continue;
       const ageMs = Math.max(0, this.serverNow() - r.createdAt);
+      const canRescue = r.phase === "abandoned" ? this.isRescuableAbandoned(r, chunks, { manual: true }) : undefined;
       out.push({ recordingId: r.id, sessionDate: r.sessionDate, phase: r.phase, serverStatus: r.serverStatus, bytes, ageMs, overLimit: ageMs > this.o.stuckAfterMs,
-        deleteAt: r.phase === "abandoned" && r.abandonedAt ? r.abandonedAt + this.o.abandonedKeepMs : null });
+        deleteAt: r.phase === "abandoned" && r.abandonedAt ? r.abandonedAt + this.o.abandonedKeepMs : null, ...(canRescue !== undefined ? { canRescue } : {}) });
     }
     return out;
   }
@@ -1332,7 +1431,12 @@ export class Recorder {
 
   private async kickUploads() {
     for (const rec of await this.mine()) {
-      if (rec.phase === "capturing" && rec.startedAtServer || rec.phase === "stopped" || rec.phase === "finalized") void this.drive(rec.id);
+      if (rec.phase === "capturing" && rec.startedAtServer || rec.phase === "stopped" || rec.phase === "finalized") {
+        void this.drive(rec.id);
+      } else if (rec.phase === "abandoned") {
+        const chunks = await this.o.store.listChunks(rec.id);
+        if (this.isRescuableAbandoned(rec, chunks)) void this.drive(rec.id);
+      }
     }
   }
 
@@ -1697,6 +1801,14 @@ export class Recorder {
         return false;
       }
       return false;
+    }
+    if (row && row.status === "abandoned") {
+      const chunks = await this.o.store.listChunks(rec.id);
+      if (this.isRescuableAbandoned(rec, chunks, { row })) {
+        rec.late = true;
+        await this.saveRec(rec);
+        return this.sendLate(rec);
+      }
     }
     if (row && row.status !== "armed") { await this.startNeverPossible(rec, `the recording is ${row.status} on the server`); return false; }
     return false;
@@ -2419,7 +2531,8 @@ export class Recorder {
     if (stored) {
       for (const t of rec.tracks) {
         const s = stored.tracks.find((x) => x.track === t.track);
-        if (s?.refusedFromSeq !== undefined && (t.refusedFromSeq === undefined || s.refusedFromSeq < t.refusedFromSeq)) {
+        const reopened = rec.late && (s?.refusedReason === "after_stop" || s?.refusedReason === "after_window");
+        if (!reopened && s?.refusedFromSeq !== undefined && (t.refusedFromSeq === undefined || s.refusedFromSeq < t.refusedFromSeq)) {
           t.refusedFromSeq = s.refusedFromSeq; t.refusedReason = s.refusedReason;
         }
       }

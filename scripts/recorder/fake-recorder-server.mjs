@@ -146,9 +146,13 @@ export function createFakeServer(opts = {}) {
     }
     const old = s.recordings.get(a.p_recording);
     if (old) {
-      if (old.started_by !== uid) return err("Not your recording", "42501");
+      if (old.started_by !== uid || old.armed_session_id !== sess.id) return err("Not your recording", "42501");
+      const withdrawn = old.deletion_requested_at || old.audio_deleted_at
+        || ["switch_off", "session_canceled", "deletion requested"].includes(String(old.abandon_reason ?? "").trim().toLowerCase())
+        || ["switch_off", "session_canceled"].includes(String(old.stop_request_reason ?? "").trim().toLowerCase());
+      if (withdrawn) return err(`This recording was withdrawn (${old.abandon_reason ?? old.stop_request_reason ?? "deletion requested"}) and takes no more audio`);
       if (old.imported_at && ["uploading", "complete"].includes(old.status)) return ok({ recording_id: old.id, resumed: true });
-      if (old.status !== "armed") return err(`This recording is ${old.status} and takes no more audio`);
+      if (!["armed", "abandoned"].includes(old.status)) return err(`This recording is ${old.status} and takes no more audio`);
     }
     const base = old ?? {
       id: a.p_recording, class_id: sess.class_id, session_id: sess.id, armed_session_id: sess.id, session_date: sess.date,
@@ -159,10 +163,26 @@ export function createFakeServer(opts = {}) {
       client_started_at: null, client_ended_at: null, stop_requested_at: null, manifest_path: null, manifest_sha256: null, completed_at: null,
       abandoned_at: null, abandon_reason: null, delete_after: iso(sess.end + st.retention_days * 86400000), deletion_requested_at: null, audio_deleted_at: null,
     };
-    const o2 = Math.min(opens, first), c2 = Math.max(closes, fileEnd);
-    const r = { ...base, status: "uploading", started_at: iso(first), ended_at: iso(fileEnd), pre_start_ms: 0, stopped_by: uid, stop_reason: "manual",
-      capture_opens_at: iso(o2), capture_closes_at: iso(c2), max_duration_ms: c2 - o2, imported_at: iso(now), import_note: "recorded on the laptop while the school server did not answer" };
+    const keepStarted = old?.started_at ? Date.parse(old.started_at) : first;
+    const keepPre = old?.started_at ? (old.pre_start_ms ?? 0) : 0;
+    const origin = keepStarted - keepPre;
+    const maxChunkMs = old ? s.chunkRows(old.id).reduce((m, c) => Math.max(m, c.t_end_ms), 0) : 0;
+    const targetEnd = old?.started_at ? Math.max(fileEnd, origin + Math.max(dur, maxChunkMs)) : fileEnd;
+    const prevOpens = old?.capture_opens_at ? Date.parse(old.capture_opens_at) : opens;
+    const prevCloses = old?.capture_closes_at ? Date.parse(old.capture_closes_at) : closes;
+    const o2 = Math.min(prevOpens, origin, first), c2 = Math.max(prevCloses, targetEnd);
+    const r = { ...base, status: "uploading", started_at: iso(keepStarted), ended_at: iso(targetEnd), pre_start_ms: keepPre,
+      stopped_by: old?.stopped_by ?? uid, stop_reason: old?.stop_reason ?? "manual",
+      abandoned_at: null, abandon_reason: null, manifest_path: null, manifest_sha256: null, completed_at: null,
+      capture_opens_at: iso(o2), capture_closes_at: iso(c2), max_duration_ms: c2 - o2, imported_at: iso(now),
+      import_note: old?.status === "abandoned" ? "recorded on the laptop during an internet outage; remaining audio sent after the lesson" : "recorded on the laptop while the school server did not answer" };
     s.recordings.set(r.id, r);
+    if (old?.status === "abandoned") {
+      for (const t of ["teacher", "room"]) {
+        const tr = s.tracks.get(`${r.id}|${t}`);
+        if (tr && tr.chunk_count != null) s.tracks.set(`${r.id}|${t}`, { ...tr, chunk_count: null });
+      }
+    }
     for (const t of a.p_tracks ?? []) {
       const k = `${r.id}|${t.track}`;
       if (!s.tracks.has(k)) s.tracks.set(k, { recording_id: r.id, track: t.track, device_label: t.device_label ?? null, device_hash: t.device_hash ?? null, sample_rate: t.sample_rate, channel_count: 1, codec: a.p_format === "flac" ? "flac" : "pcm_s16le", applied_settings: { sent_late: true }, chunk_count: null });

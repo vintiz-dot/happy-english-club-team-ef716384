@@ -663,7 +663,21 @@ const settle = async () => { await flush(); await new Promise((res) => setTimeou
   r.list = [U0("rec-g", "abandoned", 10, 4)];
   await S.resendHeld(); await settle();
   const t = S.sessionState()?.saved ?? "";
-  ok("given up: said so, never 'Saved'", /gave up the recording of 19 Nov/.test(t) && !/^Saved/.test(t), t);
+  ok("given up with pieces still unsent: said so, never 'Saved'", /gave up the recording of 19 Nov/.test(t) && !/^Saved/.test(t), t);
+  S.detachScreen();
+}
+{
+  // 16 Dec 2026: a late-stopped ('abandoned') recording whose EVERY chunk reached the server is kept and transcribed - report Saved, not 'gave up'.
+  await S.endSession();
+  const st = mem(); S.setStorageForTests(st);
+  const r = sendRec([U0("rec-all", "stopped", 10, 8)]);
+  S.adopt("t-all", r); S.attachScreen();
+  r.upload({ recordingId: "rec-all", total: 10, confirmed: 8, pending: 2 });
+  await settle();
+  r.list = [U0("rec-all", "abandoned", 10, 10, 0)];
+  await S.resendHeld(); await settle();
+  const t = S.sessionState()?.saved ?? "";
+  ok("late-stopped after 100% of pieces were confirmed: says Saved, never 'gave up'", /^Saved: all of the recording of 19 Nov is on the school server\./.test(t), t);
   S.detachScreen();
 }
 {

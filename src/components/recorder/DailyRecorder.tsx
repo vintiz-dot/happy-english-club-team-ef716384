@@ -219,7 +219,7 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
       // 23 Nov 2026: a lesson that was capturing when the page reloaded carries on in the same recording.
       await r.recover({ resume: true });
       startDay(dayDeps(client, userId, now));
-      setStuck((await r.heldAudio().catch(() => [] as HeldAudio[])).filter((h) => h.overLimit || !!h.deleteAt));
+      await refreshStuck(r);
       if (r.state === "ready" || r.state === "idle") setState(r.state);
     } catch (e: any) {
       showError(e?.code ? e : { code: "internal", message: String(e?.message ?? e) } as RecorderError);
@@ -268,11 +268,16 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
     void ready(false).finally(() => { autoPrep.current = false; });
   }, [profile, lessons.isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (lesson) setLessonLabel(lesson.className); }, [lesson?.className]); // eslint-disable-line react-hooks/exhaustive-deps
+  const refreshStuck = useCallback(async (r0 = rec.current) => {
+    if (!r0) return;
+    setStuck((await r0.heldAudio().catch(() => [] as HeldAudio[])).filter((h) => h.overLimit || !!h.deleteAt));
+  }, []);
+
   // 20 Nov 2026: a recording just saved - read the server's list again at once, not in a minute.
   const savedNow = sessionState()?.saved ?? null;
   const heldIds = (sessionState()?.held ?? []).map((h) => h.recordingId).join(",");
   // ...and whenever this laptop's list changes (a recording finished here must not read "on another laptop").
-  useEffect(() => { void mine.refetch(); }, [savedNow, heldIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void mine.refetch(); void refreshStuck(); }, [savedNow, heldIds, refreshStuck]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ------------------------------------------------------------ render
 
@@ -322,7 +327,7 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
 
   // 20 Nov 2026: earlier recordings not all on the server - sent from this laptop (with progress and Send now), or held on another one.
   const ssNow = sessionState();
-  const sendNow = async () => { setSendBusy(true); try { await resendHeld(); } finally { setSendBusy(false); void mine.refetch(); } };
+  const sendNow = async () => { setSendBusy(true); try { await resendHeld(); await refreshStuck(); } finally { setSendBusy(false); void mine.refetch(); } };
   const earlier = earlierRecordings(ssNow && ssNow.userId === userId ? ssNow.held : [], mine.data ?? [],
     ssNow && ssNow.userId === userId ? ssNow.localIds : null, rec.current?.recordingId ?? null);
   const savedNote = ssNow && ssNow.userId === userId ? ssNow.saved : null;
@@ -359,12 +364,30 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
   const stuckShown = stuck.filter((h) => h.bytes >= 1_000_000);
   const heldBox = (stuckShown.length || others) ? (
     <div className="space-y-3">
-      {stuckShown.map((h) => (
-        <Notice key={h.recordingId} tone="warn" title={`Audio from ${h.sessionDate} has not reached the school server`} role="status"
-          action={<Button variant="outline" className="min-h-11" onClick={() => { setDiscardFor(h); setDiscardWord(""); }}>Discard it...</Button>}>
-          {`It has been on this laptop for ${Math.floor(h.ageMs / 86_400_000)} days (${Math.round(h.bytes / 1e6)} MB). ${h.deleteAt ? `The server gave this recording up, so it can never be sent: it is deleted from this laptop by itself on ${new Date(h.deleteAt).toLocaleDateString()}.` : "It is sent as soon as the server can take it."} Discarding it earlier: ask an admin first.`}
-        </Notice>
-      ))}
+      {stuckShown.map((h) => {
+        const rescuable = h.canRescue ?? (!!h.deleteAt && h.ageMs <= 7 * 86_400_000);
+        return (
+          <Notice key={h.recordingId} tone="warn" title={`Audio from ${h.sessionDate} has not reached the school server`} role="status"
+            action={(
+              <div className="flex flex-wrap items-center gap-2">
+                {rescuable ? (
+                  <Button className="min-h-11" disabled={sendBusy} onClick={() => void sendNow()}>
+                    {sendBusy ? <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden /> : null}Send now
+                  </Button>
+                ) : null}
+                <Button variant="outline" className="min-h-11" onClick={() => { setDiscardFor(h); setDiscardWord(""); }}>Discard it...</Button>
+              </div>
+            )}>
+            {`It has been on this laptop for ${Math.floor(h.ageMs / 86_400_000)} days (${Math.round(h.bytes / 1e6)} MB). ${
+              h.deleteAt
+                ? (rescuable
+                  ? `The server closed this recording before all of it arrived. Press Send now to send the remaining audio (within 7 days of the lesson); otherwise it is deleted from this laptop on ${new Date(h.deleteAt).toLocaleDateString()}.`
+                  : `The 7-day window to send it from here has passed (ask an admin to import it if still needed); it is deleted from this laptop by itself on ${new Date(h.deleteAt).toLocaleDateString()}.`)
+                : "It is sent as soon as the server can take it."
+            } Discarding it earlier: ask an admin first.`}
+          </Notice>
+        );
+      })}
       {others ? (
         <Notice tone="info" title="Another teacher has unsent audio on this laptop" role="status">
           {`${others.recordings} recording${others.recordings === 1 ? "" : "s"} (${Math.round(others.bytes / 1e6)} MB) belong to another account. That teacher must sign in on this laptop to send ${others.recordings === 1 ? "it" : "them"}.`}

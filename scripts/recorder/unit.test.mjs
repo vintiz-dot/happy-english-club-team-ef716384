@@ -2949,5 +2949,76 @@ console.log("=== two-channel kit (7 Dec 2026): the students' side goes to the si
   eq("two channels from the kit is what was asked", R.constraintsNotHonoured(c, { channelCount: 2, echoCancellation: false, noiseSuppression: false, autoGainControl: false }), []);
 }
 
+console.log("=== 16 Dec 2026: overnight outage (> 6 h) drains all chunks before Stop, and abandoned recordings with unsent audio are rescued ===");
+{
+  // 1. Reconnecting 14 hours after an evening class (past the old 6-hour giveUpAt): every chunk still uploads BEFORE Stop is sent.
+  clock = Date.parse("2026-11-12T09:55:00.000Z");
+  const w = world({ lessonMs: 60000 });
+  const store = new R.MemoryStore(), src = new FakeSource();
+  const a = recorder(w, store, src);
+  await a.r.prepare();
+  const row = await a.r.arm({ sessionId: w.sid, classId: CLASS, date: "2026-11-12", startTime: "17:00", endTime: "17:01" });
+  a.r.tick(); await a.r.settle();
+  await src.play(12, a.r);
+  w.server.offline = true;
+  await src.play(25, a.r);
+  a.r.kill();
+  w.server.offline = false;
+  const unsentBefore = (await store.listChunks(row.id)).filter((c) => c.state !== "confirmed").length;
+  ok("overnight setup: unsent chunks sit on the laptop when the tab dies", unsentBefore >= 4, String(unsentBefore));
+  clock += 14 * 3600000; // 14 hours later (next morning)
+  const b = recorder(w, store, new FakeSource());
+  await b.r.prepare();
+  await b.r.recover(); await b.r.settle();
+  const serverChunks = w.server.chunkRows(row.id);
+  const localChunks = await store.listChunks(row.id);
+  ok("overnight (> 6 h): every single chunk uploaded and confirmed on the server before Stop",
+    serverChunks.length === localChunks.length && serverChunks.every((c) => c.confirmed_at),
+    `${serverChunks.length} on server vs ${localChunks.length} local`);
+  eq("overnight (> 6 h): 0 bytes left unsent on the laptop", await store.bytesHeld(row.id), 0);
+  await b.r.dispose();
+}
+{
+  // 2. An ALREADY-abandoned recording with unsent chunks on the laptop is rescued via recorder_late_begin (automatically on recover, or via Send now / resend).
+  clock = Date.parse("2026-11-12T09:55:00.000Z");
+  const w = world({ lessonMs: 60000 });
+  const store = new R.MemoryStore(), src = new FakeSource();
+  const a = recorder(w, store, src);
+  await a.r.prepare();
+  const row = await a.r.arm({ sessionId: w.sid, classId: CLASS, date: "2026-11-12", startTime: "17:00", endTime: "17:01" });
+  a.r.tick(); await a.r.settle();
+  await src.play(12, a.r); // first chunks confirmed live
+  w.server.offline = true;
+  await src.play(22, a.r); // later chunks stay only on the laptop
+  a.r.kill();
+
+  // Simulate the server row already abandoned ('stopped after the lesson window') AND the local record marked abandoned before all chunks arrived.
+  clock += 3 * 3600000;
+  const sr = w.server.recordings.get(row.id);
+  sr.status = "abandoned"; sr.abandon_reason = "stopped after the lesson window"; sr.abandoned_at = new Date(clock).toISOString(); sr.ended_at = new Date(clock).toISOString();
+  const loc0 = await store.getRecording(row.id);
+  loc0.phase = "abandoned"; loc0.serverStatus = "abandoned"; loc0.stopPending = false; loc0.abandonedAt = clock;
+  await store.putRecording(loc0);
+  const totalBefore = (await store.listChunks(row.id)).length;
+  const confirmedBefore = (await store.listChunks(row.id)).filter((c) => c.state === "confirmed").length;
+  ok("rescue setup: recording was abandoned with only part of its chunks on the server", confirmedBefore > 0 && confirmedBefore < totalBefore, `${confirmedBefore}/${totalBefore}`);
+
+  // First recover while still offline: heldAudio reports canRescue = true for the UI's Send now button.
+  const c = recorder(w, store, new FakeSource());
+  await c.r.prepare();
+  await c.r.recover(); await c.r.settle();
+  const heldOffline = (await c.r.heldAudio()).find((h) => h.recordingId === row.id);
+  ok("while still offline: unsent audio stays held and advertises canRescue = true", !!heldOffline && heldOffline.bytes > 0 && heldOffline.canRescue === true, JSON.stringify(heldOffline));
+
+  // Internet comes back and teacher presses Send now (resend): rescued via recorder_late_begin and completed!
+  w.server.offline = false;
+  await c.r.resend(); await c.r.settle();
+  const srAfter = w.server.recordings.get(row.id);
+  eq("rescued recording reaches complete on the server (marked imported)", [srAfter.status, !!srAfter.imported_at], ["complete", true]);
+  ok("all chunks (earlier live + rescued offline) are confirmed on the server", w.server.chunkRows(row.id).filter((x) => x.confirmed_at).length >= totalBefore, `${w.server.chunkRows(row.id).length}/${totalBefore}`);
+  eq("local copy is purged once complete (0 bytes held)", await store.bytesHeld(row.id), 0);
+  await c.r.dispose();
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -217,6 +217,10 @@ export interface LocalRecording {
   armInput?: { session_id: string; format: RecorderFormat; chunk_ms: number; purpose?: "lesson" | "evaluation"; device_profile_id?: string | null; client_info?: Record<string, unknown> };
   /** The audio goes to the server after the lesson (recorder_late_begin): never evidence that the lesson ran. */
   late?: boolean;
+  /** 16 Dec 2026: a stated final refusal to rescuing an abandoned recording; cleared on explicit Send now. */
+  rescueRefused?: string;
+  rescueAttempts?: number;
+  rescueNextAt?: number;
   createdAt: number;
   updatedAt: number;
 }
