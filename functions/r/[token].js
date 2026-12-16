@@ -9,6 +9,9 @@
 
 export const TOKEN = /^[0-9a-f]{32}$/;
 
+export const REPORT_TITLE = "Báo cáo buổi học · Happy English Club";
+export const REPORT_DESCRIPTION = "Xem nhận xét buổi học, bài tập và tiến bộ của con tại Happy English Club.";
+
 export function manifestHref(token) {
   return `/r-manifest/${token}`;
 }
@@ -20,9 +23,17 @@ export async function onRequestGet(context) {
   if (!TOKEN.test(token) || !type.includes("text/html") || typeof HTMLRewriter === "undefined") return answer;
   const page = new HTMLRewriter()
     .on('link[rel="manifest"]', { element(el) { el.setAttribute("href", manifestHref(token)); } })
+    .on("title", { element(el) { el.setInnerContent(REPORT_TITLE); } })
+    .on('meta[property="og:title"]', { element(el) { el.setAttribute("content", REPORT_TITLE); } })
+    .on('meta[name="twitter:title"]', { element(el) { el.setAttribute("content", REPORT_TITLE); } })
+    .on('meta[property="og:description"]', { element(el) { el.setAttribute("content", REPORT_DESCRIPTION); } })
+    .on('meta[name="twitter:description"]', { element(el) { el.setAttribute("content", REPORT_DESCRIPTION); } })
+    .on('meta[name="description"]', { element(el) { el.setAttribute("content", REPORT_DESCRIPTION); } })
     .on("head", { element(el) { el.append('<meta name="robots" content="noindex" />', { html: true }); } })
     .transform(answer);
   const out = new Response(page.body, page);
   out.headers.set("Referrer-Policy", "no-referrer");
+  out.headers.set("X-Robots-Tag", "noindex");
+  out.headers.set("Cache-Control", "private, no-store");
   return out;
 }

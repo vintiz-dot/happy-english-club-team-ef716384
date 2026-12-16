@@ -1,15 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   GOOGLE_TTS_DEFAULT_EN_VOICE,
   GOOGLE_TTS_DEFAULT_VI_VOICE,
+  clampInt,
   corsOriginFor,
+  createRateLimiter,
   decideDbWatchdogAction,
+  evaluateCallerAccess,
   googleSpeakingRate,
   normalizeGameSpeechText,
   normalizePace,
   parsePrometheusSwapMb,
   pickGoogleTtsVoice,
+  resolveAiModel,
   synthesizeWithFallback,
   timingSafeMatch,
   ttsCacheHash,
@@ -163,4 +170,56 @@ test("buildSimplePdfBuffer creates a valid multi-page A4 PDF", () => {
   assert.ok(text.includes("%%EOF"));
   assert.ok(text.includes("Page 1 of"));
   assert.ok(text.includes("Page 2 of"));
+});
+
+test("evaluateCallerAccess enforces role, staff, and admin gates fail-closed", () => {
+  assert.equal(evaluateCallerAccess([], { requireRole: true }), "forbidden");
+  assert.equal(evaluateCallerAccess(["unknown"], { requireRole: true }), "forbidden");
+  assert.equal(evaluateCallerAccess(["student"], { requireRole: true }), "ok");
+  assert.equal(evaluateCallerAccess(["family"], { requireRole: true }), "ok");
+  assert.equal(evaluateCallerAccess(["student"], { requireStaff: true }), "forbidden");
+  assert.equal(evaluateCallerAccess(["teacher"], { requireStaff: true }), "ok");
+  assert.equal(evaluateCallerAccess(["admin"], { requireStaff: true }), "ok");
+  assert.equal(evaluateCallerAccess(["teacher"], { requireAdmin: true }), "forbidden");
+  assert.equal(evaluateCallerAccess(["admin"], { requireAdmin: true }), "ok");
+});
+
+test("createRateLimiter blocks past limit and resets after window", () => {
+  let now = 1_000;
+  const rl = createRateLimiter(() => now);
+  assert.equal(rl.check("u1", 2, 10_000).limited, false);
+  assert.equal(rl.check("u1", 2, 10_000).limited, false);
+  assert.equal(rl.check("u1", 2, 10_000).limited, true);
+  assert.equal(rl.check("u2", 2, 10_000).limited, false);
+  now += 10_001;
+  assert.equal(rl.check("u1", 2, 10_000).limited, false);
+});
+
+test("resolveAiModel, clampInt, and voice tier guard block disallowed inputs", () => {
+  assert.equal(resolveAiModel("gemini", undefined), "gemini-2.5-flash");
+  assert.equal(resolveAiModel("gemini", "gemini-2.5-pro"), null);
+  assert.equal(resolveAiModel("openai", "gpt-4o-mini"), "gpt-4o-mini");
+  assert.equal(resolveAiModel("openai", "o1-pro"), null);
+  assert.equal(clampInt(999999, 2048, 64, 4096), 4096);
+  assert.equal(clampInt(1, 2048, 64, 4096), 64);
+  assert.equal(clampInt("bad", 2048, 64, 4096), 2048);
+  // Expensive non-Neural2/Standard/Wavenet voices fall back to default.
+  assert.equal(pickGoogleTtsVoice("Hello", "en-US-Studio-O").name, GOOGLE_TTS_DEFAULT_EN_VOICE);
+  assert.equal(pickGoogleTtsVoice("Hello", "en-US-Chirp3-HD-Aoede").name, GOOGLE_TTS_DEFAULT_EN_VOICE);
+});
+
+test("server.mjs keeps auth fail-closed, keys in headers, raw MP3 server-only, and rate limits", () => {
+  const dir = path.dirname(fileURLToPath(import.meta.url));
+  const src = fs.readFileSync(path.join(dir, "server.mjs"), "utf8");
+  assert.ok(!/if\s*\(\s*requireStaff\s*&&\s*SUPABASE_SERVICE_ROLE_KEY\s*\)/.test(src));
+  assert.ok(src.includes('if (!SUPABASE_SERVICE_ROLE_KEY)'));
+  assert.ok(src.includes('if (!rRes || !rRes.ok)'));
+  assert.ok(!src.includes("?key="));
+  assert.ok(src.includes('x-goog-api-key'));
+  assert.ok(src.includes('if (caller.kind !== "scheduler")'));
+  assert.ok(src.includes('requireAdmin: true'));
+  assert.ok(src.includes('provider === "google-cloud-tts"'));
+  assert.ok(src.includes("rateLimiter.check(`tts-req:"));
+  assert.ok(src.includes("rateLimiter.check(`tts-synth:"));
+  assert.ok(src.includes("rateLimiter.check(`ai:"));
 });

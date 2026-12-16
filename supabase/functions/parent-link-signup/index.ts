@@ -28,7 +28,7 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
 import { requireRole } from "../_lib/auth.ts";
 import { checkRateLimit, getClientIP, rateLimitResponse } from "../_lib/rate-limit.ts";
-import { ensureFamilyAccount, findFamilyAccount, type StudentRow } from "../_lib/student-account.ts";
+import { ensureFamilyAccount, findFamilyAccount, STAFF_ROLES, type StudentRow } from "../_lib/student-account.ts";
 import { pinHash, pinProblem, randomSalt, sameHex } from "../_lib/parent-pin.ts";
 
 const cors = {
@@ -130,9 +130,12 @@ Deno.serve(async (req) => {
         // (=== false / === true: this project's type-check narrows a union only on a compared value)
         if (existing && existing.ok === false) return await blockedStaff();
         const existingUser = existing && existing.ok === true ? existing.userId : null;
-        const has = existingUser
-          ? !!(await sb.from("parent_signup_pins").select("user_id").eq("user_id", existingUser).maybeSingle()).data
-          : false;
+        let has = false;
+        if (existingUser) {
+          const { data: pinRow, error: pinErr } = await sb.from("parent_signup_pins").select("user_id").eq("user_id", existingUser).maybeSingle();
+          if (pinErr) throw pinErr;
+          has = !!pinRow;
+        }
         if (!has) {
           // The first sign-up chooses the PIN. Nothing is made until it is chosen.
           if (!newPin) return json({ ok: false, why: "set_pin" }, 401);
@@ -204,7 +207,12 @@ Deno.serve(async (req) => {
       const force = body?.sign_out === true;
 
       const { count } = await sb.from("report_link_devices").select("id", { count: "exact", head: true }).eq("student_id", studentId);
-      const { data: kid } = await sb.from("students").select("linked_user_id").eq("id", studentId).maybeSingle();
+      const { data: kid } = await sb.from("students").select("linked_user_id, family_id").eq("id", studentId).maybeSingle();
+      let familyPrimaryUserId: string | null = null;
+      if (kid?.family_id) {
+        const { data: fam } = await sb.from("families").select("primary_user_id").eq("id", kid.family_id).maybeSingle();
+        familyPrimaryUserId = fam?.primary_user_id ?? null;
+      }
 
       // As the admin, so the database's own rule decides who may renew.
       const asCaller = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
@@ -215,9 +223,20 @@ Deno.serve(async (req) => {
       if (!renewed) return json({ ok: false, renewed: false, signed_out: false });
 
       let signedOut = false;
-      if (((count ?? 0) > 0 || force) && kid?.linked_user_id) {
-        const { data: u } = await sb.auth.admin.getUserById(kid.linked_user_id);
-        if (u?.user?.email) signedOut = await signOutEverywhere(sb, u.user.email);
+      if ((count ?? 0) > 0 || force) {
+        const targets = [...new Set([kid?.linked_user_id, familyPrimaryUserId].filter((id): id is string => !!id))];
+        let attempted = 0;
+        let failed = 0;
+        for (const uid of targets) {
+          const { data: rRows, error: rErr } = await sb.from("user_roles").select("role").eq("user_id", uid);
+          if (rErr) { failed++; continue; }
+          if ((rRows || []).some((r: { role: string }) => STAFF_ROLES.includes(String(r.role)))) continue;
+          const { data: u, error: uErr } = await sb.auth.admin.getUserById(uid);
+          if (uErr || !u?.user?.email) { failed++; continue; }
+          attempted++;
+          if (!(await signOutEverywhere(sb, u.user.email))) failed++;
+        }
+        signedOut = attempted > 0 && failed === 0;
       }
       await sb.from("audit_log").insert({
         actor_user_id: gate.userId, action: "parent_link_renewed", entity: "student", entity_id: studentId,
@@ -229,6 +248,6 @@ Deno.serve(async (req) => {
     return json({ error: "Unknown action" }, 400);
   } catch (e) {
     console.error("parent-link-signup", (e as Error)?.message ?? e);
-    return json({ ok: false, why: "try_again", error: String((e as Error)?.message ?? e).slice(0, 200) }, 500);
+    return json({ ok: false, why: "try_again" }, 500);
   }
 });

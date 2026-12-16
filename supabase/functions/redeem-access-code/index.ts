@@ -46,6 +46,7 @@ const corsHeaders = {
 
 const MAX_ATTEMPTS = 5;
 const MIN_PASSWORD = 6;
+const MAX_PASSWORD = 128;
 const FORBIDDEN_ROLES = ["admin", "teacher"];
 
 /** One sentence for every failure mode. Never say which one it was. */
@@ -106,21 +107,24 @@ Deno.serve(async (req) => {
     if (normaliseCode(rawCode).length < 6) {
       return respond({ success: false, error: GENERIC_FAILURE }, 400);
     }
-    if (newPassword.length < MIN_PASSWORD) {
+    if (newPassword.length < MIN_PASSWORD || newPassword.length > MAX_PASSWORD) {
       // A password-strength complaint is safe to be specific about: it says
       // nothing about whether the code was real.
       return respond({
         success: false,
-        error: `Please choose a password of at least ${MIN_PASSWORD} characters.`,
+        error: newPassword.length > MAX_PASSWORD
+          ? `Please choose a password of at most ${MAX_PASSWORD} characters.`
+          : `Please choose a password of at least ${MIN_PASSWORD} characters.`,
       }, 400);
     }
 
     const codeHash = await hashCode(rawCode);
-    const { data: row } = await sb
+    const { data: row, error: rowErr } = await sb
       .from("student_access_codes")
       .select("id, student_id, user_id, login_email, expires_at, used_at, revoked_at, attempts")
       .eq("code_hash", codeHash)
       .maybeSingle();
+    if (rowErr) throw rowErr;
 
     // Unknown code. Nothing to count against, so just refuse.
     if (!row) {
@@ -138,15 +142,17 @@ Deno.serve(async (req) => {
       // Count the attempt so a found-and-retried card still trips the lock.
       await sb.from("student_access_codes")
         .update({ attempts: row.attempts + 1 })
-        .eq("id", row.id);
+        .eq("id", row.id)
+        .eq("attempts", row.attempts);
       console.warn(`redeem: spent/expired code ${row.id} from ${ip}`);
       return respond({ success: false, error: GENERIC_FAILURE }, 400);
     }
 
     // Defence in depth: never let a code touch a staff account, even if one
-    // was somehow issued.
-    const { data: roleRows } = await sb
+    // was somehow issued. Fail closed if the role lookup errors.
+    const { data: roleRows, error: roleErr } = await sb
       .from("user_roles").select("role").eq("user_id", row.user_id);
+    if (roleErr) throw roleErr;
     const forbidden = (roleRows || [])
       .map((r: any) => String(r.role))
       .filter((r) => FORBIDDEN_ROLES.includes(r));
@@ -164,22 +170,34 @@ Deno.serve(async (req) => {
       return respond({ success: false, error: GENERIC_FAILURE }, 400);
     }
 
+    // Atomically claim the code BEFORE changing the password so two concurrent requests cannot both succeed.
+    const claimedAt = new Date().toISOString();
+    const { data: claimed, error: claimErr } = await sb.from("student_access_codes")
+      .update({ used_at: claimedAt })
+      .eq("id", row.id)
+      .is("used_at", null)
+      .is("revoked_at", null)
+      .lt("attempts", MAX_ATTEMPTS)
+      .gt("expires_at", claimedAt)
+      .select("id");
+    if (claimErr) throw claimErr;
+    if (!claimed?.length) {
+      return respond({ success: false, error: GENERIC_FAILURE }, 400);
+    }
+
     // ── Set the password the family chose ──────────────────────────────
     const { error: pwErr } = await sb.auth.admin.updateUserById(row.user_id, {
       password: newPassword,
       email_confirm: true,
     });
     if (pwErr) {
+      // Release the claim only when the password itself was rejected, while counting the attempt.
       await sb.from("student_access_codes")
-        .update({ attempts: row.attempts + 1 })
-        .eq("id", row.id);
+        .update({ used_at: null, attempts: row.attempts + 1 })
+        .eq("id", row.id)
+        .eq("used_at", claimedAt);
       return respond({ success: false, error: "Could not set that password. Please try another." }, 400);
     }
-
-    // Burn the code first — if anything below fails, it must not be reusable.
-    await sb.from("student_access_codes")
-      .update({ used_at: new Date().toISOString() })
-      .eq("id", row.id);
 
     // Throw out anyone already holding a session on this account.
     //

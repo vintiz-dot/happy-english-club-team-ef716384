@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 // @ts-expect-error plain JS module without types
 import { affected, emptyEntry, filesOf, functionNames, functionSettings, importsOf, onlyNames } from "./ci/function-deploys.mjs";
 // @ts-expect-error plain JS module without types
-import { FUNCTIONS_JOB, pickBase, runCommit } from "./ci/deploy-base.mjs";
+import { FUNCTIONS_JOB, PLAN_STEP, didFunctionsRun, pickBase, runCommit } from "./ci/deploy-base.mjs";
 
 const repoRoot = join(import.meta.dir, "..");
 const temps: string[] = [];
@@ -140,6 +140,22 @@ describe("deploy-base.mjs", () => {
     // A run that skipped the job (not main's newest) is not a deploy.
     expect(await pickBase([{ id: 5, display_title: `Deploy ${A}` }], async () => [{ name: "Edge functions", conclusion: "skipped" }], 1)).toBe(null);
   });
+
+  test("a superseded run whose job concluded success with PLAN_STEP skipped is ignored so its changes are never dropped", async () => {
+    const runs = [
+      { id: 12, display_title: `Deploy ${C}` },
+      { id: 11, display_title: `Deploy ${B}` },
+      { id: 10, display_title: `Deploy ${A}` },
+    ];
+    const jobs: Record<number, { name: string; conclusion: string; steps?: { name: string; conclusion: string }[] }[]> = {
+      11: [{ name: "Edge functions", conclusion: "success", steps: [{ name: "Still main's newest commit?", conclusion: "success" }, { name: PLAN_STEP, conclusion: "skipped" }] }],
+      10: [{ name: "Edge functions", conclusion: "success", steps: [{ name: "Still main's newest commit?", conclusion: "success" }, { name: PLAN_STEP, conclusion: "success" }] }],
+    };
+    expect(didFunctionsRun(jobs[11][0])).toBe(false);
+    expect(didFunctionsRun(jobs[10][0])).toBe(true);
+    expect(didFunctionsRun({ name: "Edge functions", conclusion: "success", steps: [] })).toBe(false);
+    expect(await pickBase(runs, async (r) => jobs[r.id], 12)).toEqual({ sha: A, run: 10 });
+  });
 });
 
 describe("deploy-functions.sh", () => {
@@ -262,6 +278,7 @@ describe("deploy.yml", () => {
   const yml = readFileSync(join(repoRoot, ".github/workflows/deploy.yml"), "utf8");
   test("the job names and the run name the page and deploy-base.mjs read", () => {
     expect(yml).toContain(`name: ${FUNCTIONS_JOB}\n`);
+    expect(yml).toContain(`name: ${PLAN_STEP}\n`);
     expect(yml).toContain("name: File service\n");
     expect(yml).toContain("run-name: Deploy ${{ github.event.workflow_run.head_sha || github.sha }}");
   });

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, ReactNode, useMemo } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { User, Session } from "@supabase/supabase-js";
 import { useNavigate } from "react-router-dom";
@@ -89,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loading: true,
   });
   const navigate = useNavigate();
+  const queryClient = useContext(QueryClientContext);
   const { setStudentId } = useStudentProfile();
 
   useEffect(() => {
@@ -98,6 +100,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       async (event, session) => {
         if (event === "SIGNED_OUT" || event === "TOKEN_REFRESHED") {
           if (event === "SIGNED_OUT") {
+            queryClient?.clear();
+            setStudentId(undefined);
+            dropDeviceCopies();
             setAuthState({ user: null, session: null, role: null, loading: false });
             // R7/R8 (reset page), R9 Minor 11 (every public page): a public page says itself that the person is no
             // longer signed in, or needs no sign-in at all (feedback, an access card, a video link); sending it to
@@ -158,7 +163,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { data: { session }, error } = await supabase.auth.getSession();
         if (!session && !error) {
           setAuthState({ user: null, session: null, role: null, loading: false });
-          navigate("/auth");
+          if (typeof window === "undefined" || !isPublicPath(window.location.pathname)) {
+            navigate("/auth", { replace: true });
+          }
         }
       }
     };
@@ -170,9 +177,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       subscription.unsubscribe();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [navigate]);
+  }, [navigate, queryClient, setStudentId]);
 
   const signOut = async () => {
+    queryClient?.clear();
     setStudentId(undefined);
     // The class lists kept on this device for a frozen server (src/lib/deviceCopy.ts). Taps kept on this device
     // and not sent yet stay: they belong to this person and are sent when they sign in again.
@@ -198,6 +206,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         /* fall through: state is cleared below */
       }
     }
+    queryClient?.clear();
     setAuthState({ user: null, session: null, role: null, loading: false });
     navigate("/auth");
   };

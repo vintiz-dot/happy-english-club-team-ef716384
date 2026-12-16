@@ -175,7 +175,8 @@ async function createAccountWithHandle(
 
 /** Roles held by a user. Never .single() — multi-role users are normal. */
 async function rolesOf(sb: SupabaseClient, userId: string): Promise<string[]> {
-  const { data } = await sb.from("user_roles").select("role").eq("user_id", userId);
+  const { data, error } = await sb.from("user_roles").select("role").eq("user_id", userId);
+  if (error) throw new Error("Could not verify account roles");
   return (data || []).map((r: any) => String(r.role));
 }
 

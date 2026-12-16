@@ -307,12 +307,13 @@ async function getWordPointsEarned(
   studentId: string,
   word: string,
 ): Promise<number> {
-  const { data } = await sb
+  const { data, error } = await sb
     .from("point_transactions")
     .select("points")
     .eq("student_id", studentId)
     .eq("type", "vocabulary_quiz")
-    .or(`notes.eq.vocab save: ${word},notes.eq.vocab practice: ${word}`);
+    .in("notes", [`vocab save: ${word}`, `vocab practice: ${word}`]);
+  if (error) throw error;
   return (data || []).reduce((sum: number, r: any) => sum + (r.points || 0), 0);
 }
 

@@ -11,7 +11,19 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const FUNCTIONS_JOB = "Edge functions";
+export const PLAN_STEP = "Which functions changed since the last deploy";
 const WORKFLOW = "deploy.yml";
+
+/**
+ * True only when the Edge functions job succeeded AND actually evaluated/deployed (not superseded by a newer commit
+ * on main, where main-newest.sh outputs go=no, PLAN_STEP is skipped, and GitHub still marks the job success).
+ */
+export function didFunctionsRun(job) {
+  if (!job || job.name !== FUNCTIONS_JOB || job.conclusion !== "success") return false;
+  if (!Array.isArray(job.steps)) return true;
+  const plan = job.steps.find((s) => s.name === PLAN_STEP);
+  return !!plan && plan.conclusion === "success";
+}
 
 /** The commit a run deployed: from its name "Deploy <40 hex>", else its head commit. */
 export function runCommit(run) {
@@ -27,7 +39,7 @@ export async function pickBase(runs, jobsOf, current) {
   for (const run of runs) {
     if (String(run.id) === String(current)) continue;
     const jobs = await jobsOf(run);
-    if (jobs.some((j) => j.name === FUNCTIONS_JOB && j.conclusion === "success")) {
+    if (jobs.some(didFunctionsRun)) {
       const sha = runCommit(run);
       if (sha) return { sha, run: run.id };
     }
@@ -48,8 +60,14 @@ const isMain = !!process.argv[1] && fileURLToPath(import.meta.url) === resolve(p
 if (isMain) {
   const repo = process.env.GITHUB_REPOSITORY;
   if (!repo || !process.env.GITHUB_TOKEN) { console.error("Needs GITHUB_REPOSITORY and GITHUB_TOKEN"); process.exit(2); }
-  const { workflow_runs: runs = [] } = await gh(`/repos/${repo}/actions/workflows/${WORKFLOW}/runs?branch=main&status=completed&per_page=30`);
-  const found = await pickBase(runs, async (run) => (await gh(`/repos/${repo}/actions/runs/${run.id}/jobs?per_page=50`)).jobs ?? [], process.env.GITHUB_RUN_ID);
+  const jobsOf = async (run) => (await gh(`/repos/${repo}/actions/runs/${run.id}/jobs?per_page=50`)).jobs ?? [];
+  let found = null;
+  for (let page = 1; page <= 5 && !found; page++) {
+    const { workflow_runs: runs = [] } = await gh(`/repos/${repo}/actions/workflows/${WORKFLOW}/runs?branch=main&status=completed&per_page=100&page=${page}`);
+    if (!runs.length) break;
+    found = await pickBase(runs, jobsOf, process.env.GITHUB_RUN_ID);
+    if (runs.length < 100) break;
+  }
   if (found) { console.error(`Edge functions were last deployed from ${found.sha.slice(0, 7)} (run ${found.run}).`); console.log(found.sha); }
   else console.error("No earlier run deployed the edge functions.");
 }

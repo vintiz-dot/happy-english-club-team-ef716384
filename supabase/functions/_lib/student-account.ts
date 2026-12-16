@@ -51,7 +51,8 @@ export function chooseAccount(i: AccountChoiceInput): { userId: string; from: "o
 type Sb = any;
 
 async function rolesOf(sb: Sb, userId: string): Promise<string[]> {
-  const { data } = await sb.from("user_roles").select("role").eq("user_id", userId);
+  const { data, error } = await sb.from("user_roles").select("role").eq("user_id", userId);
+  if (error) throw new Error("Could not verify account roles");
   return (data || []).map((r: { role: string }) => String(r.role));
 }
 
@@ -86,9 +87,11 @@ interface FamilyLogins { siblings: Array<string | null>; familyPrimary: string |
 
 async function familyLogins(sb: Sb, student: StudentRow): Promise<FamilyLogins> {
   if (!student.family_id) return { siblings: [], familyPrimary: null };
-  const { data: sib } = await sb.from("students").select("linked_user_id, full_name")
+  const { data: sib, error: sibErr } = await sb.from("students").select("linked_user_id, full_name")
     .eq("family_id", student.family_id).eq("is_active", true).neq("id", student.id).order("full_name");
-  const { data: fam } = await sb.from("families").select("primary_user_id").eq("id", student.family_id).maybeSingle();
+  if (sibErr) throw new Error("Could not read family student logins");
+  const { data: fam, error: famErr } = await sb.from("families").select("primary_user_id").eq("id", student.family_id).maybeSingle();
+  if (famErr) throw new Error("Could not read family login");
   return {
     siblings: (sib || []).map((s: { linked_user_id: string | null }) => s.linked_user_id),
     familyPrimary: fam?.primary_user_id ?? null,
@@ -113,7 +116,8 @@ export async function ensureFamilyAccount(sb: Sb, student: StudentRow): Promise<
   if (choice !== "new") {
     const staff = (await rolesOf(sb, choice.userId)).filter((r) => STAFF_ROLES.includes(r));
     if (staff.length) return { ok: false, why: "staff" };
-    const { data: u } = await sb.auth.admin.getUserById(choice.userId);
+    const { data: u, error: uErr } = await sb.auth.admin.getUserById(choice.userId);
+    if (uErr) return { ok: false, why: "failed", detail: "Could not read account" };
     const email = u?.user?.email ?? null;
     if (!email) return { ok: false, why: "no_email" };
     if (choice.from === "sibling") {
