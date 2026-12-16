@@ -20,7 +20,7 @@ const f = join(tmpdir(), `public-paths-${process.pid}.mjs`);
 writeFileSync(f, out.outputFiles[0].text);
 const { isPublicPath, PUBLIC_PATHS } = await import(pathToFileURL(f).href);
 
-for (const p of ["/auth", "/auth/", "/auth/reset-password", "/claim", "/feedback", "/watch/abc123", "/.lovable/oauth/consent"]) {
+for (const p of ["/auth", "/auth/", "/auth/reset-password", "/claim", "/feedback", "/watch/abc123"]) {
   ok(`public: ${p}`, isPublicPath(p) === true);
 }
 for (const p of ["/", "/admin", "/teacher/dashboard", "/family/dashboard", "/tuition", "/watch", "/watch/a/b", "/claimed", "/feedback/x", "/authx"]) {
@@ -41,10 +41,10 @@ const guardedCalls = beforeSignOut.match(/!isPublicPath\(window\.location\.pathn
 ok("every automatic navigate('/auth') in useAuth (including visibilitychange) guards with isPublicPath", navAuthCalls.length >= 2 && navAuthCalls.length === guardedCalls.length, `calls=${navAuthCalls.length} guarded=${guardedCalls.length}`);
 ok("useAuth clears React Query cache on both signOut and cross-tab SIGNED_OUT", (auth.match(/queryClient\?\.clear\(\)/g) ?? []).length >= 2);
 
-// One list (R10-LI-AUTH): the startup guard reads the same module, so the OAuth consent page keeps its request.
+// One list (R10-LI-AUTH): the startup guard reads the same module.
 const guard = src("src/components/StartupGuard.tsx");
 ok("StartupGuard uses the shared list", /from "@\/lib\/publicPaths"/.test(guard) && !/const PUBLIC_PATHS = \[/.test(guard));
-ok("the OAuth consent page is public (it sends to /auth?next= itself)", isPublicPath("/.lovable/oauth/consent") && /\/auth\?next=/.test(src("src/pages/OAuthConsent.tsx")));
+ok("the removed external MCP OAuth consent route is gone", !isPublicPath("/.lovable/oauth/consent") && !app.includes("/.lovable/oauth/consent"));
 
 console.log(`\npublic-paths: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

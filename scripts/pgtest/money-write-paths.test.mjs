@@ -57,8 +57,6 @@ walk(join(repo, 'src'));
 walk(join(repo, 'supabase', 'functions'));
 const rel = (p) => relative(repo, p).replace(/\\/g, '/');
 const src = new Map(files.map((f) => [rel(f), readFileSync(f, 'utf8').replace(/\r\n/g, '\n')]));
-// Generated from src/lib/mcp by the Vite plugin; its tools are scanned at their source.
-src.delete('supabase/functions/mcp/index.ts');
 
 // --------------------------------------------------------------- scanning
 const writes = [];      // { file, table, op, at }

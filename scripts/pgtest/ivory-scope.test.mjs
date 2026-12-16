@@ -39,7 +39,6 @@ console.log("isIvoryRoute");
 eq("rollout complete (R24)", ROLLOUT_COMPLETE, true);
 // With the rollout complete, everything is in the system except the screens whose owners keep them.
 eq("complete: an unlisted path", isIvoryRoute("/no-such-page"), true);
-eq("complete: OAuth consent", isIvoryRoute("/.lovable/oauth/consent"), true);
 eq("complete: unknown admin tab", isIvoryRoute("/admin", "?tab=nope"), true);
 eq("complete: /dashboard as family", isIvoryRoute("/dashboard", "", undefined, undefined, "family"), true);
 eq("complete: / while the role is unknown", isIvoryRoute("/"), true);
@@ -86,7 +85,6 @@ eq("claim flipped (R23)", listedIn("/claim"), true);
 eq("family hub on / flipped (R23)", listedIn("/", "", undefined, false, "family"), true);
 eq("teacher hub on / flipped (R24)", listedIn("/", "", undefined, false, "teacher"), true);
 eq("/ while the role is unknown stays old", listedIn("/"), false);
-eq("OAuth consent not in the R23 list", listedIn("/.lovable/oauth/consent"), false);
 eq("/tuition as student", listedIn("/tuition", "", undefined, false, "student"), true);
 eq("/tuition as family", listedIn("/tuition", "", undefined, false, "family"), true);
 eq("/tuition as admin (R21)", listedIn("/tuition", "", undefined, false, "admin"), true);

@@ -102,7 +102,7 @@ console.log('\n3. the deciders use it, and nothing else restates it');
   const files = [];
   const walk = (d) => { for (const n of readdirSync(d)) { const p = join(d, n); statSync(p).isDirectory() ? walk(p) : /\.ts$/.test(n) && files.push(p); } };
   walk(join(repo, 'supabase', 'functions'));
-  const restating = files.filter((p) => !p.endsWith('sibling-hold.ts') && !p.endsWith(join('mcp', 'index.ts'))
+  const restating = files.filter((p) => !p.endsWith('sibling-hold.ts')
     && /sibling_discount_from/.test(readFileSync(p, 'utf8').replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')))
     .map((p) => p.slice(repo.length + 1).replace(/\\/g, '/'));
   ok('no other edge function reads sibling_discount_from (the rule lives in one file)', restating.length === 0, restating);

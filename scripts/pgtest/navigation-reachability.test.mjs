@@ -53,7 +53,6 @@ const routeFor = (href) => {
 const PUBLIC = {
   "/": "the bare address; sends each role home (pages/Index.tsx)",
   "/auth": "sign-in page",
-  "/.lovable/oauth/consent": "OAuth consent, opened by the agent integration's redirect",
   "/auth/reset-password": "the password-reset email link",
   "/claim": "the printed access card (also linked from the sign-in page)",
   "/dashboard": "where every sign-in lands; redirects by role",
