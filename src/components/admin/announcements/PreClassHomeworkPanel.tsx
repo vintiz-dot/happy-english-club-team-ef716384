@@ -8,8 +8,23 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Clock, HelpCircle, Send, TestTube2 } from "lucide-react";
-import { StatusBadge, Surface } from "@/components/aurelia";
+import { Check, CheckCircle2, CircleDot, Clock, MessageSquare, Send, TestTube2, X, type LucideIcon } from "lucide-react";
+import {
+  EmptyState,
+  ErrorState,
+  FOCUS,
+  NAME,
+  RowList,
+  SkeletonRows,
+  StatusBadge,
+  Surface,
+  Table,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
+} from "@/components/aurelia";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +33,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
+import { cn } from "@/lib/utils";
 import {
   buildPreclassReminderPreview,
   shortClock,
@@ -65,11 +81,38 @@ async function invokeZaloBot(body: Record<string, unknown>) {
   return data;
 }
 
-const HW_OPTIONS: Array<{ value: PreclassHomeworkStatus; label: string }> = [
-  { value: "done", label: "Done" },
-  { value: "partial", label: "Partial" },
-  { value: "not_done", label: "Not done" },
+const HW_OPTIONS: Array<{
+  value: PreclassHomeworkStatus;
+  label: string;
+  icon: LucideIcon;
+  activeClass: string;
+}> = [
+  {
+    value: "done",
+    label: "Done",
+    icon: Check,
+    activeClass: "border-hec-leaf/40 bg-hec-leaf-tint font-semibold text-hec-leaf shadow-hec-1",
+  },
+  {
+    value: "partial",
+    label: "Partial",
+    icon: CircleDot,
+    activeClass: "border-hec-warn/40 bg-hec-warn-tint font-semibold text-hec-warn shadow-hec-1",
+  },
+  {
+    value: "not_done",
+    label: "Not done",
+    icon: X,
+    activeClass: "border-hec-danger/40 bg-hec-danger-tint font-semibold text-hec-danger shadow-hec-1",
+  },
 ];
+
+function zaloStatusBadge(st: PreclassStudent) {
+  if (st.send_state === "sent") return <StatusBadge tone="success">Sent</StatusBadge>;
+  if (st.send_state === "failed") return <StatusBadge tone="danger">Failed</StatusBadge>;
+  if (st.zalo_chats > 0) return <StatusBadge tone="neutral" icon={Send}>Ready ({st.zalo_chats})</StatusBadge>;
+  return <StatusBadge tone="neutral">No Zalo yet</StatusBadge>;
+}
 
 export function PreClassHomeworkPanel() {
   const { user } = useAuth();
@@ -228,14 +271,102 @@ export function PreClassHomeworkPanel() {
     ? activeSession.students.filter((s) => s.zalo_chats > 0 && s.send_state !== "sent").length
     : 0;
 
+  const renderHomeworkPicker = (sessionId: string, st: PreclassStudent, fullWidth = false) => (
+    <div
+      role="radiogroup"
+      aria-label={`${st.full_name} homework status`}
+      className={cn(
+        "grid grid-cols-3 gap-1 rounded-hec-md border border-hec-line bg-hec-sunken p-1",
+        fullWidth ? "w-full" : "inline-grid",
+      )}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {HW_OPTIONS.map((opt) => {
+        const Icon = opt.icon;
+        const selected = st.homework_status === opt.value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            disabled={savingId === st.student_id}
+            className={cn(
+              "inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-hec-sm border px-2.5 text-hec-caption transition-colors duration-hec-1 ease-hec disabled:cursor-not-allowed disabled:opacity-50",
+              FOCUS,
+              selected
+                ? opt.activeClass
+                : "border-transparent bg-transparent font-medium text-hec-ink-soft hover:bg-hec-raised hover:text-hec-ink",
+            )}
+            onClick={(e) => {
+              e.stopPropagation();
+              setPreviewStudentId(st.student_id);
+              if (!selected) {
+                void saveCheck(sessionId, st, { homework_status: opt.value });
+              }
+            }}
+          >
+            <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={selected ? 2.5 : 2} aria-hidden />
+            <span>{opt.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const renderHelpSwitch = (sessionId: string, st: PreclassStudent) => (
+    <label
+      className="inline-flex min-h-hec-target cursor-pointer items-center gap-2.5 whitespace-nowrap text-hec-small"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <Switch
+        aria-label={`Need parent help for ${st.full_name}`}
+        checked={st.needs_parent_help}
+        disabled={savingId === st.student_id}
+        onCheckedChange={(v) => {
+          setPreviewStudentId(st.student_id);
+          void saveCheck(sessionId, st, { needs_parent_help: v });
+        }}
+      />
+      <span className={st.needs_parent_help ? "font-semibold text-hec-warn" : "text-hec-ink-soft"}>
+        {st.needs_parent_help ? "Yes" : "No"}
+      </span>
+    </label>
+  );
+
+  const renderNoteInput = (sessionId: string, st: PreclassStudent) => {
+    const draftKey = `${sessionId}:${st.student_id}`;
+    const noteVal = noteDrafts[draftKey] ?? st.parent_help_note ?? "";
+    return (
+      <Input
+        aria-label={`Short note for ${st.full_name}'s parent`}
+        value={noteVal}
+        maxLength={240}
+        placeholder={st.needs_parent_help ? "e.g. Review Unit 4 spelling" : "Optional note..."}
+        className="text-hec-small"
+        onClick={(e) => e.stopPropagation()}
+        onFocus={() => setPreviewStudentId(st.student_id)}
+        onChange={(e) => {
+          setPreviewStudentId(st.student_id);
+          setNoteDrafts((d) => ({ ...d, [draftKey]: e.target.value }));
+        }}
+        onBlur={() => {
+          if (noteVal.trim() !== (st.parent_help_note ?? "").trim()) {
+            void saveCheck(sessionId, st, { parent_help_note: noteVal });
+          }
+        }}
+      />
+    );
+  };
+
   return (
     <div className="space-y-6" data-preclass-homework-panel>
       {/* Automatic 2-hour reminder bar */}
-      <Surface tone="raised" className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
+      <Surface tone="plain" className="flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Clock className="h-4 w-4 text-hec-ink" aria-hidden />
-            <h2 className="font-display text-hec-h3 font-medium">Automatic pre-class Zalo reminder</h2>
+            <Clock className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
+            <h2 className="font-display text-hec-h2 font-medium text-hec-ink">Automatic pre-class Zalo reminder</h2>
             <StatusBadge tone={settings.enabled ? "success" : "neutral"}>
               {settings.enabled ? `On (${settings.hours_before}h before class)` : "Off (manual only)"}
             </StatusBadge>
@@ -246,14 +377,16 @@ export function PreClassHomeworkPanel() {
         </div>
 
         <div className="flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-2">
-            <Label htmlFor="preclass-hours" className="text-hec-small">Send before class</Label>
+          <div className="flex items-center gap-2.5">
+            <Label htmlFor="preclass-hours" className="whitespace-nowrap text-hec-small text-hec-ink">
+              Send before class
+            </Label>
             <Select
               value={String(settings.hours_before)}
               disabled={savingSetting}
               onValueChange={(v) => void updateSettings(settings.enabled, Number(v))}
             >
-              <SelectTrigger id="preclass-hours" className="w-28 h-9"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="preclass-hours" className="w-32"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="1">1 hour</SelectItem>
                 <SelectItem value="2">2 hours</SelectItem>
@@ -261,31 +394,33 @@ export function PreClassHomeworkPanel() {
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-center gap-2">
+          <label htmlFor="preclass-auto" className="inline-flex min-h-hec-target cursor-pointer items-center gap-2.5">
             <Switch
               id="preclass-auto"
               checked={settings.enabled}
               disabled={savingSetting}
               onCheckedChange={(v) => void updateSettings(v, settings.hours_before)}
             />
-            <Label htmlFor="preclass-auto" className="text-hec-small font-medium">Auto-send</Label>
-          </div>
+            <span className="text-hec-small font-medium text-hec-ink">Auto-send</span>
+          </label>
         </div>
       </Surface>
 
       {/* Upcoming class picker & quick homework check */}
-      <Surface tone="raised" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="font-display text-hec-h3 font-medium">Pre-class homework &amp; parent help quick check</h3>
-            <p className="text-hec-caption text-hec-ink-soft">
+      <Surface tone="plain" className="space-y-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 space-y-1">
+            <h3 className="font-display text-hec-h2 font-medium text-hec-ink">
+              Pre-class homework &amp; parent help quick check
+            </h3>
+            <p className="text-hec-small text-hec-ink-soft">
               Tap whether each student finished homework and whether you need a little parent help before class.
             </p>
           </div>
 
           {sessions.length > 0 ? (
             <Select value={activeSession?.session_id ?? ""} onValueChange={setSelectedSessionId}>
-              <SelectTrigger aria-label="Choose upcoming class" className="w-64">
+              <SelectTrigger aria-label="Choose upcoming class" className="w-full sm:w-72">
                 <SelectValue placeholder="Choose class" />
               </SelectTrigger>
               <SelectContent>
@@ -300,148 +435,161 @@ export function PreClassHomeworkPanel() {
         </div>
 
         {preview.isLoading ? (
-          <p className="text-hec-small text-hec-ink-soft">Loading today's and tomorrow's classes…</p>
+          <SkeletonRows rows={4} label="Loading upcoming classes" />
         ) : preview.isError ? (
-          <p className="text-hec-small text-hec-danger">
-            Could not load upcoming classes yet ({(preview.error as Error).message}).
-          </p>
+          <ErrorState
+            title="Could not load upcoming classes"
+            body={(preview.error as Error).message}
+            onRetry={() => void preview.refetch()}
+          />
         ) : !activeSession ? (
-          <p className="rounded-hec-md border border-hec-line bg-hec-sunken px-4 py-6 text-center text-hec-small text-hec-ink-soft">
-            No scheduled classes found for today or tomorrow.
-          </p>
+          <EmptyState
+            kind="none"
+            title="No scheduled classes for today or tomorrow"
+            body="Upcoming classes appear here automatically so you can check homework and notify parents before lessons begin."
+          />
         ) : (
           <>
-            <div className="overflow-x-auto rounded-hec-md border border-hec-line">
-              <table className="w-full border-collapse text-left text-hec-small">
-                <thead>
-                  <tr className="border-b border-hec-line bg-hec-sunken text-hec-caption text-hec-ink-soft">
-                    <th className="px-3.5 py-2.5 font-medium">Student</th>
-                    <th className="px-3.5 py-2.5 font-medium">Homework check</th>
-                    <th className="px-3.5 py-2.5 font-medium">Need parent help?</th>
-                    <th className="px-3.5 py-2.5 font-medium">Short note for parent (optional)</th>
-                    <th className="px-3.5 py-2.5 font-medium text-right">Zalo reminder</th>
+            {/* Desktop table */}
+            <div className="hidden lg:block">
+              <Table caption={`Pre-class homework check for ${activeSession.class_name}`}>
+                <Thead sticky={false}>
+                  <tr>
+                    <Th>Student</Th>
+                    <Th>Homework check</Th>
+                    <Th>Need parent help?</Th>
+                    <Th>Short note for parent (optional)</Th>
+                    <Th className="text-right">Zalo reminder</Th>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-hec-line">
+                </Thead>
+                <Tbody>
                   {activeSession.students.map((st) => {
-                    const draftKey = `${activeSession.session_id}:${st.student_id}`;
-                    const noteVal = noteDrafts[draftKey] ?? st.parent_help_note ?? "";
+                    const isPreviewed = previewKid?.student_id === st.student_id;
                     return (
-                      <tr
+                      <Tr
                         key={st.student_id}
-                        className="hover:bg-hec-sunken/50"
+                        interactive
+                        className={cn(isPreviewed && "bg-hec-paper/75")}
                         onClick={() => setPreviewStudentId(st.student_id)}
                       >
-                        <td className="px-3.5 py-2.5">
-                          <p className="font-medium text-hec-ink">{st.full_name}</p>
+                        <Td className="align-middle">
+                          <p className={cn(NAME, "font-medium text-hec-ink")}>{st.full_name}</p>
                           {st.auto_submitted_hw ? (
-                            <p className="inline-flex items-center gap-1 text-hec-caption text-hec-leaf">
-                              <CheckCircle2 className="h-3 w-3" aria-hidden />App homework submitted
+                            <p className="mt-0.5 inline-flex items-center gap-1 text-hec-caption text-hec-leaf">
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                              App homework submitted
                             </p>
                           ) : null}
-                        </td>
-                        <td className="px-3.5 py-2.5">
-                          <div className="flex flex-wrap gap-1">
-                            {HW_OPTIONS.map((opt) => (
-                              <Button
-                                key={opt.value}
-                                type="button"
-                                size="sm"
-                                variant={st.homework_status === opt.value ? "default" : "outline"}
-                                disabled={savingId === st.student_id}
-                                className="h-7 px-2.5 text-xs"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void saveCheck(activeSession.session_id, st, { homework_status: opt.value });
-                                }}
-                              >
-                                {opt.label}
-                              </Button>
-                            ))}
-                          </div>
-                        </td>
-                        <td className="px-3.5 py-2.5">
-                          <label
-                            className="inline-flex cursor-pointer items-center gap-2 text-hec-caption"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <Switch
-                              checked={st.needs_parent_help}
-                              disabled={savingId === st.student_id}
-                              onCheckedChange={(v) =>
-                                void saveCheck(activeSession.session_id, st, { needs_parent_help: v })
-                              }
-                            />
-                            <span className={st.needs_parent_help ? "font-medium text-hec-warn" : "text-hec-ink-soft"}>
-                              {st.needs_parent_help ? "Yes" : "No"}
-                            </span>
-                          </label>
-                        </td>
-                        <td className="px-3.5 py-2.5 min-w-[200px]" onClick={(e) => e.stopPropagation()}>
-                          <Input
-                            value={noteVal}
-                            maxLength={240}
-                            placeholder={st.needs_parent_help ? "e.g. Review Unit 4 spelling" : "Optional note…"}
-                            className="h-8 text-hec-caption"
-                            onChange={(e) =>
-                              setNoteDrafts((d) => ({ ...d, [draftKey]: e.target.value }))
-                            }
-                            onBlur={() => {
-                              if (noteVal.trim() !== (st.parent_help_note ?? "").trim()) {
-                                void saveCheck(activeSession.session_id, st, { parent_help_note: noteVal });
-                              }
-                            }}
-                          />
-                        </td>
-                        <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
-                          {st.send_state === "sent" ? (
-                            <StatusBadge tone="success">Sent</StatusBadge>
-                          ) : st.send_state === "failed" ? (
-                            <StatusBadge tone="danger">Failed</StatusBadge>
-                          ) : st.zalo_chats > 0 ? (
-                            <StatusBadge tone="brass">Ready ({st.zalo_chats})</StatusBadge>
-                          ) : (
-                            <StatusBadge tone="neutral">No Zalo yet</StatusBadge>
-                          )}
-                        </td>
-                      </tr>
+                        </Td>
+                        <Td className="align-middle whitespace-nowrap">
+                          {renderHomeworkPicker(activeSession.session_id, st)}
+                        </Td>
+                        <Td className="align-middle whitespace-nowrap">
+                          {renderHelpSwitch(activeSession.session_id, st)}
+                        </Td>
+                        <Td className="min-w-[220px] align-middle">
+                          {renderNoteInput(activeSession.session_id, st)}
+                        </Td>
+                        <Td className="align-middle text-right whitespace-nowrap">
+                          {zaloStatusBadge(st)}
+                        </Td>
+                      </Tr>
                     );
                   })}
-                </tbody>
-              </table>
+                </Tbody>
+              </Table>
             </div>
 
-            {/* Live preview + manual send buttons */}
-            <div className="grid gap-4 pt-2 lg:grid-cols-[1.2fr_auto] lg:items-end">
-              <div className="space-y-1.5">
-                <p className="flex items-center gap-1.5 text-hec-caption font-medium text-hec-ink-soft">
-                  <HelpCircle className="h-3.5 w-3.5" aria-hidden />
-                  Message preview{previewKid ? ` for ${previewKid.full_name}` : ""}
+            {/* Phone & tablet stacked cards (no horizontal scroll) */}
+            <RowList className="lg:hidden">
+              {activeSession.students.map((st) => {
+                const isPreviewed = previewKid?.student_id === st.student_id;
+                return (
+                  <li
+                    key={st.student_id}
+                    className={cn(
+                      "space-y-3 px-4 py-4 first:rounded-t-hec-lg last:rounded-b-hec-lg",
+                      isPreviewed && "bg-hec-paper/75",
+                    )}
+                    onClick={() => setPreviewStudentId(st.student_id)}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className={cn(NAME, "text-hec-body font-medium text-hec-ink")}>{st.full_name}</p>
+                        {st.auto_submitted_hw ? (
+                          <p className="mt-0.5 inline-flex items-center gap-1 text-hec-caption text-hec-leaf">
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                            App homework submitted
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="shrink-0">{zaloStatusBadge(st)}</div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <p className="text-hec-caption font-medium text-hec-ink-soft">Homework check</p>
+                      {renderHomeworkPicker(activeSession.session_id, st, true)}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="text-hec-caption font-medium text-hec-ink-soft">Need parent help?</span>
+                      {renderHelpSwitch(activeSession.session_id, st)}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <p className="text-hec-caption font-medium text-hec-ink-soft">Short note for parent (optional)</p>
+                      {renderNoteInput(activeSession.session_id, st)}
+                    </div>
+                  </li>
+                );
+              })}
+            </RowList>
+
+            {/* Full-width live preview + aligned send footer */}
+            <div className="space-y-3 rounded-hec-lg border border-hec-line bg-hec-sunken p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="flex items-center gap-2 text-hec-small font-medium text-hec-ink">
+                  <MessageSquare className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
+                  <span>Message preview{previewKid ? ` for ${previewKid.full_name}` : ""}</span>
                 </p>
-                <div className="whitespace-pre-wrap rounded-hec-md border border-hec-line bg-hec-sunken p-3.5 text-hec-caption leading-relaxed text-hec-ink">
-                  {sampleText}
-                </div>
+                <span className="text-hec-caption text-hec-ink-soft">
+                  {connectedInSession > 0
+                    ? `${connectedInSession} connected parent${connectedInSession === 1 ? "" : "s"} ready`
+                    : "No connected parent Zalo chats for this class yet"}
+                </span>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={sendingTest}
-                  onClick={() => void sendTest()}
-                >
-                  <TestTube2 className="h-4 w-4" aria-hidden />
-                  {sendingTest ? "Sending test…" : "Test to my Zalo"}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={connectedInSession === 0}
-                  onClick={() => setConfirmSend(true)}
-                >
-                  <Send className="h-4 w-4" aria-hidden />
-                  Send reminders ({connectedInSession})…
-                </Button>
+
+              <div className="whitespace-pre-wrap rounded-hec-md border border-hec-line bg-hec-surface p-3.5 text-hec-small leading-relaxed text-hec-ink">
+                {sampleText}
+              </div>
+
+              <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-hec-caption text-hec-ink-soft">
+                  Select any student row above to preview their personalised reminder.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="w-full sm:w-auto"
+                    disabled={sendingTest}
+                    onClick={() => void sendTest()}
+                  >
+                    <TestTube2 className="h-4 w-4" aria-hidden />
+                    {sendingTest ? "Sending test..." : "Test to my Zalo"}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="w-full sm:w-auto"
+                    disabled={connectedInSession === 0}
+                    onClick={() => setConfirmSend(true)}
+                  >
+                    <Send className="h-4 w-4" aria-hidden />
+                    Send reminders ({connectedInSession})
+                  </Button>
+                </div>
               </div>
             </div>
           </>
@@ -453,9 +601,9 @@ export function PreClassHomeworkPanel() {
         onOpenChange={setConfirmSend}
         title={`Send pre-class reminders for ${activeSession?.class_name ?? "this class"}?`}
         description={`This immediately sends the pre-class Zalo reminder (materials, homework status, and any parent-help note) to ${connectedInSession} connected student family/families who have not received one for this lesson yet.`}
-        keepLabel="Cancel"
+        keepLabel="Keep unsent"
         actionLabel="Send reminders now"
-        busyLabel="Sending…"
+        busyLabel="Sending..."
         tone="confirm"
         onConfirm={sendSessionNow}
       />

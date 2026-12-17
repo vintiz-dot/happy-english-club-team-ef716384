@@ -19,7 +19,22 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Filter, MessageSquare, RotateCcw, Send, TestTube2, UserX, Users } from "lucide-react";
-import { StatusBadge, Surface, TextLink } from "@/components/aurelia";
+import {
+  FOCUS,
+  NAME,
+  RowItem,
+  RowList,
+  StatusBadge,
+  Surface,
+  Table,
+  Tbody,
+  Td,
+  TdNum,
+  TextLink,
+  Th,
+  Thead,
+  Tr,
+} from "@/components/aurelia";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -29,6 +44,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { cn } from "@/lib/utils";
 import {
   BROADCAST_PRESETS,
   countActiveBroadcastFilters,
@@ -295,11 +311,11 @@ export function ZaloBroadcastPanel({
   return (
     <div className="space-y-6" data-zalo-broadcast-panel>
       {/* Comprehensive Audience Filter Card */}
-      <Surface tone="raised" className="space-y-4">
+      <Surface tone="plain" className="space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="flex items-center gap-2 font-display text-hec-h2 font-medium">
-              <Filter className="h-4 w-4 text-hec-ink-soft" aria-hidden />
+          <div className="min-w-0 space-y-1">
+            <h2 className="flex items-center gap-2 font-display text-hec-h2 font-medium text-hec-ink">
+              <Filter className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
               Choose who receives this Zalo message
             </h2>
             <p className="text-hec-small text-hec-ink-soft">
@@ -324,38 +340,43 @@ export function ZaloBroadcastPanel({
         </div>
 
         {preview.data && activeBots === 0 ? (
-          <p className="rounded-hec-md border border-hec-warn/40 bg-hec-sunken px-3.5 py-2.5 text-hec-small text-hec-ink">
+          <p className="rounded-hec-md border border-hec-warn/40 bg-hec-warn-tint px-3.5 py-2.5 text-hec-small text-hec-ink">
             Connect your free Zalo Bot first in <TextLink to="/admin?tab=fix-it">Admin &gt; Fix it &gt; Zalo Bot</TextLink>.
           </p>
         ) : null}
 
         {/* One-click smart presets */}
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <p className="text-hec-caption font-medium text-hec-ink-soft">Quick filters</p>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
             {BROADCAST_PRESETS.map((preset) => (
-              <Button
+              <button
                 key={preset.id}
                 type="button"
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs"
+                className={cn(
+                  "inline-flex min-h-9 items-center rounded-full border border-hec-line-strong bg-hec-raised px-3.5 py-1.5 text-hec-caption font-medium text-hec-ink transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken",
+                  FOCUS,
+                )}
                 onClick={() => {
                   setPickerSearch("");
                   setFilters(preset.apply(filters.tuition_month));
                 }}
               >
                 {preset.label}
-              </Button>
+              </button>
             ))}
           </div>
         </div>
 
         {/* Base Audience Scope + Multi-select Picker */}
-        <div className="space-y-3 rounded-hec-md border border-hec-line bg-hec-sunken p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Label className="text-hec-small font-medium">People group</Label>
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Audience base scope">
+        <div className="space-y-3 rounded-hec-lg border border-hec-line bg-hec-sunken p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Label className="text-hec-small font-medium text-hec-ink">People group</Label>
+            <div
+              className="inline-flex flex-wrap gap-1 rounded-hec-md border border-hec-line bg-hec-surface p-1"
+              role="group"
+              aria-label="Audience base scope"
+            >
               {(
                 [
                   ["all", "All parents"],
@@ -363,21 +384,29 @@ export function ZaloBroadcastPanel({
                   ["families", "Specific families"],
                   ["students", "Specific students"],
                 ] as Array<[BroadcastBaseScope, string]>
-              ).map(([key, label]) => (
-                <Button
-                  key={key}
-                  type="button"
-                  size="sm"
-                  variant={filters.scope === key ? "default" : "outline"}
-                  className="h-8 text-xs"
-                  onClick={() => setScope(key)}
-                >
-                  {label}
-                  {key === "classes" && filters.class_ids.length > 0 ? ` (${filters.class_ids.length})` : ""}
-                  {key === "families" && filters.family_ids.length > 0 ? ` (${filters.family_ids.length})` : ""}
-                  {key === "students" && filters.student_ids.length > 0 ? ` (${filters.student_ids.length})` : ""}
-                </Button>
-              ))}
+              ).map(([key, label]) => {
+                const selected = filters.scope === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={selected}
+                    className={cn(
+                      "inline-flex min-h-9 items-center justify-center rounded-hec-sm border px-3 text-hec-caption transition-colors duration-hec-1 ease-hec",
+                      FOCUS,
+                      selected
+                        ? "border-hec-action bg-hec-action font-semibold text-hec-on-action shadow-hec-1"
+                        : "border-transparent bg-transparent font-medium text-hec-ink-soft hover:bg-hec-sunken hover:text-hec-ink",
+                    )}
+                    onClick={() => setScope(key)}
+                  >
+                    {label}
+                    {key === "classes" && filters.class_ids.length > 0 ? ` (${filters.class_ids.length})` : ""}
+                    {key === "families" && filters.family_ids.length > 0 ? ` (${filters.family_ids.length})` : ""}
+                    {key === "students" && filters.student_ids.length > 0 ? ` (${filters.student_ids.length})` : ""}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -387,15 +416,14 @@ export function ZaloBroadcastPanel({
                 <Input
                   value={pickerSearch}
                   onChange={(e) => setPickerSearch(e.target.value)}
-                  placeholder="Search class name…"
-                  className="h-9 max-w-xs bg-hec-surface"
+                  placeholder="Search class name..."
+                  className="max-w-xs"
                   aria-label="Search classes for Zalo broadcast"
                 />
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-9 text-xs"
                   onClick={() => updateFilters({ class_ids: classes.map((c) => c.id), exclude_chat_ids: [] })}
                 >
                   Select all ({classes.length})
@@ -405,16 +433,15 @@ export function ZaloBroadcastPanel({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-9 text-xs"
                     onClick={() => updateFilters({ class_ids: [], exclude_chat_ids: [] })}
                   >
                     Clear
                   </Button>
                 ) : null}
               </div>
-              <div className="grid max-h-44 gap-1 overflow-y-auto rounded-hec-md border border-hec-line bg-hec-surface p-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid max-h-48 gap-1 overflow-y-auto rounded-hec-md border border-hec-line bg-hec-surface p-2 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredClasses.map((cls) => (
-                  <label key={cls.id} className="flex min-h-[34px] cursor-pointer items-center gap-2 rounded-hec-sm px-2 py-1 text-hec-small hover:bg-hec-sunken">
+                  <label key={cls.id} className="flex min-h-hec-target cursor-pointer items-center gap-2.5 rounded-hec-sm px-2.5 py-1.5 text-hec-small hover:bg-hec-sunken">
                     <Checkbox
                       checked={filters.class_ids.includes(cls.id)}
                       onCheckedChange={(checked) =>
@@ -426,7 +453,7 @@ export function ZaloBroadcastPanel({
                         })
                       }
                     />
-                    <span className="truncate">{cls.name}</span>
+                    <span className={NAME}>{cls.name}</span>
                   </label>
                 ))}
               </div>
@@ -439,15 +466,14 @@ export function ZaloBroadcastPanel({
                 <Input
                   value={pickerSearch}
                   onChange={(e) => setPickerSearch(e.target.value)}
-                  placeholder="Search family or child name…"
-                  className="h-9 max-w-xs bg-hec-surface"
+                  placeholder="Search family or child name..."
+                  className="max-w-xs"
                   aria-label="Search families for Zalo broadcast"
                 />
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-9 text-xs"
                   onClick={() => updateFilters({ family_ids: families.map((f) => f.id), exclude_chat_ids: [] })}
                 >
                   Select all ({families.length})
@@ -457,23 +483,22 @@ export function ZaloBroadcastPanel({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-9 text-xs"
                     onClick={() => updateFilters({ family_ids: [], exclude_chat_ids: [] })}
                   >
                     Clear
                   </Button>
                 ) : null}
               </div>
-              <div className="grid max-h-48 gap-1 overflow-y-auto rounded-hec-md border border-hec-line bg-hec-surface p-2 sm:grid-cols-2">
+              <div className="grid max-h-52 gap-1 overflow-y-auto rounded-hec-md border border-hec-line bg-hec-surface p-2 sm:grid-cols-2">
                 {filteredFamilies.length === 0 ? (
                   <p className="col-span-full py-3 text-center text-hec-caption text-hec-ink-soft">No matching families found.</p>
                 ) : (
                   filteredFamilies.map((fam) => {
                     const kids = (fam.students ?? []).filter((s) => s.is_active).map((s) => s.full_name);
                     return (
-                      <label key={fam.id} className="flex min-h-[36px] cursor-pointer items-start gap-2 rounded-hec-sm px-2 py-1.5 text-hec-small hover:bg-hec-sunken">
+                      <label key={fam.id} className="flex min-h-hec-target cursor-pointer items-start gap-2.5 rounded-hec-sm px-2.5 py-2 text-hec-small hover:bg-hec-sunken">
                         <Checkbox
-                          className="mt-0.5"
+                          className="mt-1"
                           checked={filters.family_ids.includes(fam.id)}
                           onCheckedChange={(checked) =>
                             updateFilters({
@@ -484,10 +509,10 @@ export function ZaloBroadcastPanel({
                             })
                           }
                         />
-                        <span className="min-w-0">
-                          <span className="block truncate font-medium">{fam.name}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className={cn(NAME, "block font-medium text-hec-ink")}>{fam.name}</span>
                           {kids.length > 0 ? (
-                            <span className="block truncate text-hec-caption text-hec-ink-soft">{kids.join(", ")}</span>
+                            <span className={cn(NAME, "block text-hec-caption text-hec-ink-soft")}>{kids.join(", ")}</span>
                           ) : null}
                         </span>
                       </label>
@@ -504,15 +529,14 @@ export function ZaloBroadcastPanel({
                 <Input
                   value={pickerSearch}
                   onChange={(e) => setPickerSearch(e.target.value)}
-                  placeholder="Search student name…"
-                  className="h-9 max-w-xs bg-hec-surface"
+                  placeholder="Search student name..."
+                  className="max-w-xs"
                   aria-label="Filter students for Zalo broadcast"
                 />
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-9 text-xs"
                   onClick={() => updateFilters({ student_ids: filteredStudents.map((s) => s.id), exclude_chat_ids: [] })}
                 >
                   Select shown ({filteredStudents.length})
@@ -522,16 +546,15 @@ export function ZaloBroadcastPanel({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-9 text-xs"
                     onClick={() => updateFilters({ student_ids: [], exclude_chat_ids: [] })}
                   >
                     Clear
                   </Button>
                 ) : null}
               </div>
-              <div className="grid max-h-48 gap-1 overflow-y-auto rounded-hec-md border border-hec-line bg-hec-surface p-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid max-h-52 gap-1 overflow-y-auto rounded-hec-md border border-hec-line bg-hec-surface p-2 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredStudents.map((st) => (
-                  <label key={st.id} className="flex min-h-[34px] cursor-pointer items-center gap-2 rounded-hec-sm px-2 py-1 text-hec-small hover:bg-hec-sunken">
+                  <label key={st.id} className="flex min-h-hec-target cursor-pointer items-center gap-2.5 rounded-hec-sm px-2.5 py-1.5 text-hec-small hover:bg-hec-sunken">
                     <Checkbox
                       checked={filters.student_ids.includes(st.id)}
                       onCheckedChange={(checked) =>
@@ -543,7 +566,7 @@ export function ZaloBroadcastPanel({
                         })
                       }
                     />
-                    <span className="truncate">{st.full_name}</span>
+                    <span className={NAME}>{st.full_name}</span>
                   </label>
                 ))}
               </div>
@@ -684,9 +707,9 @@ export function ZaloBroadcastPanel({
       {/* Message Composer + Live Preview & Matched Recipients */}
       <div className="grid gap-6 lg:grid-cols-[1.15fr_1fr]">
         {/* Composer */}
-        <Surface tone="raised" className="space-y-4">
+        <Surface tone="plain" className="space-y-4">
           <div>
-            <h2 className="font-display text-hec-h2 font-medium">Write your custom Zalo message</h2>
+            <h2 className="font-display text-hec-h2 font-medium text-hec-ink">Write your custom Zalo message</h2>
             <p className="text-hec-small text-hec-ink-soft">
               Test it on your own Zalo phone first, then send to the filtered parents.
             </p>
@@ -715,14 +738,14 @@ export function ZaloBroadcastPanel({
               rows={7}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="Write your custom message in Vietnamese and/or English…"
+              placeholder="Write your custom message in Vietnamese and/or English..."
             />
           </div>
 
           <div className="space-y-3 rounded-hec-md border border-hec-line bg-hec-sunken p-3.5">
             <p className="text-hec-caption text-hec-ink-soft">
               {preview.isLoading
-                ? "Calculating matching parents…"
+                ? "Calculating matching parents..."
                 : preview.isError
                   ? "Connect Zalo Bot in Fix it to see matched parents."
                   : `Will reach ${recipientCount} parent Zalo chat(s) covering ${matchedStudentCount} matching student(s). Free quota left this month: ${quotaLeft.toLocaleString()}.`}
@@ -736,7 +759,7 @@ export function ZaloBroadcastPanel({
                 onClick={() => void sendTest()}
               >
                 <TestTube2 className="h-4 w-4" aria-hidden />
-                {sendingTest ? "Sending test…" : "Send test to my Zalo"}
+                {sendingTest ? "Sending test..." : "Send test to my Zalo"}
               </Button>
               <Button
                 type="button"
@@ -745,17 +768,17 @@ export function ZaloBroadcastPanel({
                 onClick={() => setConfirmOpen(true)}
               >
                 <Send className="h-4 w-4" aria-hidden />
-                Send to {recipientCount} parent{recipientCount === 1 ? "" : "s"}…
+                Send to {recipientCount} parent{recipientCount === 1 ? "" : "s"}
               </Button>
             </div>
           </div>
         </Surface>
 
         {/* Live preview + Interactive matched recipients list */}
-        <Surface tone="sunken" className="flex flex-col gap-4">
+        <Surface tone="sunken" className="flex flex-col gap-4 border border-hec-line">
           <div className="space-y-2">
-            <div className="flex items-center gap-2 text-hec-small font-semibold">
-              <MessageSquare className="h-4 w-4" aria-hidden />
+            <div className="flex items-center gap-2 text-hec-small font-semibold text-hec-ink">
+              <MessageSquare className="h-4 w-4 text-hec-ink-soft" aria-hidden />
               Live Zalo message preview
             </div>
             <div className="min-h-[120px] whitespace-pre-wrap rounded-hec-md border border-hec-line bg-hec-surface p-3.5 text-hec-small leading-relaxed text-hec-ink">
@@ -766,7 +789,7 @@ export function ZaloBroadcastPanel({
           {/* Interactive matched parent chats */}
           <div className="space-y-2 border-t border-hec-line pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 text-hec-small font-medium">
+              <p className="flex items-center gap-1.5 text-hec-small font-medium text-hec-ink">
                 <Users className="h-4 w-4 text-hec-ink-soft" aria-hidden />
                 Matched parent chats ({recipientCount} of {preview.data?.total_matched_chats ?? 0})
               </p>
@@ -775,7 +798,6 @@ export function ZaloBroadcastPanel({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-7 text-xs"
                   onClick={() => updateFilters({ exclude_chat_ids: [] })}
                 >
                   Restore {preview.data?.excluded_chats} excluded
@@ -787,14 +809,14 @@ export function ZaloBroadcastPanel({
               <Input
                 value={recipientSearch}
                 onChange={(e) => setRecipientSearch(e.target.value)}
-                placeholder="Filter matched parents, kids, or classes…"
-                className="h-8 bg-hec-surface text-xs"
+                placeholder="Filter matched parents, kids, or classes..."
+                className="text-hec-small"
                 aria-label="Filter matched parent chats"
               />
             ) : null}
 
             {preview.isLoading ? (
-              <p className="py-3 text-hec-caption text-hec-ink-soft">Loading matched recipients…</p>
+              <p className="py-3 text-hec-caption text-hec-ink-soft">Loading matched recipients...</p>
             ) : visibleRecipients.length === 0 ? (
               <p className="rounded-hec-md border border-hec-line bg-hec-surface px-3 py-3 text-hec-caption text-hec-ink-soft">
                 No connected parent Zalo chats match your current filter selection.
@@ -804,7 +826,7 @@ export function ZaloBroadcastPanel({
                 {visibleRecipients.map((r) => (
                   <label
                     key={r.id}
-                    className={`flex cursor-pointer items-start gap-2.5 rounded-hec-md border border-hec-line bg-hec-surface px-3 py-2 text-hec-caption transition ${
+                    className={`flex cursor-pointer items-start gap-2.5 rounded-hec-md border border-hec-line bg-hec-surface px-3 py-2.5 text-hec-caption transition-opacity duration-hec-1 ease-hec ${
                       r.excluded ? "opacity-50" : ""
                     }`}
                   >
@@ -815,7 +837,7 @@ export function ZaloBroadcastPanel({
                     />
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center justify-between gap-1">
-                        <span className="font-medium text-hec-ink">
+                        <span className={cn(NAME, "font-medium text-hec-ink")}>
                           {r.name}
                           {r.family_names.length > 0 ? (
                             <span className="font-normal text-hec-ink-soft"> ({r.family_names.join(", ")})</span>
@@ -826,7 +848,7 @@ export function ZaloBroadcastPanel({
                         {r.students.map((st) => {
                           const badge = tuitionStatusBadge(st.tuition_status);
                           return (
-                            <span key={st.id} className="inline-flex flex-wrap items-center gap-1 rounded bg-hec-sunken px-1.5 py-0.5 text-[11px]">
+                            <span key={st.id} className="inline-flex flex-wrap items-center gap-1 rounded-hec-sm bg-hec-sunken px-2 py-0.5 text-hec-caption">
                               <span className="font-medium text-hec-ink">{st.name}</span>
                               {st.classes.length > 0 ? (
                                 <span className="text-hec-ink-soft">· {st.classes.join(", ")}</span>
@@ -848,20 +870,23 @@ export function ZaloBroadcastPanel({
               <div className="rounded-hec-md border border-hec-line bg-hec-surface p-2.5">
                 <button
                   type="button"
-                  className="flex w-full items-center justify-between gap-2 text-left text-hec-caption font-medium text-hec-ink-soft hover:text-hec-ink"
+                  className={cn(
+                    "flex min-h-9 w-full items-center justify-between gap-2 rounded-hec-sm px-1 text-left text-hec-caption font-medium text-hec-ink-soft hover:text-hec-ink",
+                    FOCUS,
+                  )}
                   onClick={() => setShowUnconnected((v) => !v)}
                 >
                   <span className="flex items-center gap-1.5">
-                    <UserX className="h-3.5 w-3.5" aria-hidden />
+                    <UserX className="h-3.5 w-3.5 shrink-0" aria-hidden />
                     {unconnectedCount} matching student{unconnectedCount === 1 ? "" : "s"} not connected to Zalo Bot yet
                   </span>
-                  {showUnconnected ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                  {showUnconnected ? <ChevronUp className="h-3.5 w-3.5 shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 shrink-0" />}
                 </button>
                 {showUnconnected ? (
-                  <ul className="mt-2 max-h-36 space-y-1 overflow-y-auto border-t border-hec-line pt-2 text-[11px] text-hec-ink-soft">
+                  <ul className="mt-2 max-h-36 space-y-1.5 overflow-y-auto border-t border-hec-line pt-2 text-hec-caption text-hec-ink-soft">
                     {(preview.data?.unconnected_students ?? []).map((u: UnconnectedStudent) => (
-                      <li key={u.id} className="flex items-center justify-between gap-2">
-                        <span className="truncate font-medium text-hec-ink">{u.full_name}</span>
+                      <li key={u.id} className="flex items-start justify-between gap-3">
+                        <span className={cn(NAME, "font-medium text-hec-ink")}>{u.full_name}</span>
                         <span className="shrink-0">{u.classes.join(", ") || "No class"}</span>
                       </li>
                     ))}
@@ -875,23 +900,23 @@ export function ZaloBroadcastPanel({
 
       {/* Recent broadcast history */}
       {history.data && history.data.length > 0 ? (
-        <Surface tone="raised" className="space-y-3">
-          <h3 className="font-display text-hec-h3 font-medium">Recent Zalo broadcasts</h3>
-          <div className="overflow-x-auto rounded-hec-md border border-hec-line">
-            <table className="w-full border-collapse text-left text-hec-small">
-              <thead>
-                <tr className="border-b border-hec-line bg-hec-sunken text-hec-caption text-hec-ink-soft">
-                  <th className="px-3.5 py-2 font-medium">When</th>
-                  <th className="px-3.5 py-2 font-medium">Audience filter</th>
-                  <th className="px-3.5 py-2 font-medium">Message</th>
-                  <th className="px-3.5 py-2 font-medium text-right">Delivered</th>
-                  <th className="px-3.5 py-2 font-medium text-right">Status</th>
+        <Surface tone="plain" className="space-y-4">
+          <h3 className="font-display text-hec-h2 font-medium text-hec-ink">Recent Zalo broadcasts</h3>
+          <div className="hidden sm:block">
+            <Table caption="Recent Zalo broadcasts">
+              <Thead sticky={false}>
+                <tr>
+                  <Th>When</Th>
+                  <Th>Audience filter</Th>
+                  <Th>Message</Th>
+                  <Th numeric>Delivered</Th>
+                  <Th className="text-right">Status</Th>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-hec-line">
+              </Thead>
+              <Tbody>
                 {history.data.map((row) => (
-                  <tr key={row.id}>
-                    <td className="px-3.5 py-2.5 whitespace-nowrap text-hec-ink-soft">
+                  <Tr key={row.id}>
+                    <Td className="whitespace-nowrap text-hec-ink-soft">
                       {new Date(row.created_at).toLocaleString("en-GB", {
                         timeZone: "Asia/Ho_Chi_Minh",
                         day: "numeric",
@@ -899,27 +924,65 @@ export function ZaloBroadcastPanel({
                         hour: "2-digit",
                         minute: "2-digit",
                       })}
-                    </td>
-                    <td className="px-3.5 py-2.5 max-w-xs text-hec-caption text-hec-ink-soft">
+                    </Td>
+                    <Td className="max-w-xs text-hec-caption text-hec-ink-soft">
                       {row.filter_summary || row.target_scope}
-                    </td>
-                    <td className="px-3.5 py-2.5 max-w-md">
-                      {row.title ? <p className="font-medium">{row.title}</p> : null}
-                      <p className="line-clamp-2 text-hec-caption text-hec-ink-soft">{row.message_text}</p>
-                    </td>
-                    <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
+                    </Td>
+                    <Td className="max-w-md">
+                      {row.title ? <p className="font-medium text-hec-ink">{row.title}</p> : null}
+                      <p className="whitespace-pre-wrap break-words text-hec-caption text-hec-ink-soft">
+                        {row.message_text}
+                      </p>
+                    </Td>
+                    <TdNum>
                       {row.is_test ? "Test (admin)" : `${row.sent_count}/${row.recipient_chats}`}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                    </TdNum>
+                    <Td className="text-right whitespace-nowrap">
                       <StatusBadge tone={row.status === "sent" ? "success" : row.status === "partial" ? "warn" : "danger"}>
                         {row.is_test ? "Test sent" : row.status}
                       </StatusBadge>
-                    </td>
-                  </tr>
+                    </Td>
+                  </Tr>
                 ))}
-              </tbody>
-            </table>
+              </Tbody>
+            </Table>
           </div>
+          <RowList className="sm:hidden">
+            {history.data.map((row) => (
+              <RowItem
+                key={row.id}
+                title={row.title || "Custom Zalo message"}
+                description={row.message_text}
+                trailing={
+                  <StatusBadge tone={row.status === "sent" ? "success" : row.status === "partial" ? "warn" : "danger"}>
+                    {row.is_test ? "Test sent" : row.status}
+                  </StatusBadge>
+                }
+                fields={[
+                  {
+                    label: "When",
+                    value: new Date(row.created_at).toLocaleString("en-GB", {
+                      timeZone: "Asia/Ho_Chi_Minh",
+                      day: "numeric",
+                      month: "short",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    }),
+                    numeric: true,
+                  },
+                  {
+                    label: "Delivered",
+                    value: row.is_test ? "Test (admin)" : `${row.sent_count}/${row.recipient_chats}`,
+                    numeric: true,
+                  },
+                  {
+                    label: "Audience",
+                    value: row.filter_summary || row.target_scope,
+                  },
+                ]}
+              />
+            ))}
+          </RowList>
         </Surface>
       ) : null}
 

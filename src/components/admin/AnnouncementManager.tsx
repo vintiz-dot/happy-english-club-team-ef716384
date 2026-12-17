@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { toast } from "sonner";
 import { Plus, Upload, Users } from "lucide-react";
 import { format } from "date-fns";
-import { EmptyState, ErrorState, Page, PageHeader, RowActions, RowItem, RowList, SkeletonRows, StatusBadge, Table, Tbody, Td, Th, Thead, Tr } from "@/components/aurelia";
+import { EmptyState, ErrorState, Page, PageHeader, RowActions, RowItem, RowList, SkeletonRows, StatusBadge, Table, Tbody, Td, Th, Thead, Tr, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { ZaloBroadcastPanel } from "@/components/admin/announcements/ZaloBroadcastPanel";
 import { PreClassHomeworkPanel } from "@/components/admin/announcements/PreClassHomeworkPanel";
@@ -289,104 +289,92 @@ export const AnnouncementManager = () => {
         }
       />
 
-      <div className="mb-6 flex flex-wrap gap-2" role="tablist" aria-label="Announcement channels">
-        <Button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "app"}
-          variant={activeTab === "app" ? "default" : "outline"}
-          size="sm"
-          onClick={() => setActiveTab("app")}
-        >
-          App announcements
-        </Button>
-        <Button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "zalo"}
-          variant={activeTab === "zalo" ? "default" : "outline"}
-          size="sm"
-          onClick={() => setActiveTab("zalo")}
-        >
-          Message parents (Zalo Bot)
-        </Button>
-        <Button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "preclass"}
-          variant={activeTab === "preclass" ? "default" : "outline"}
-          size="sm"
-          onClick={() => setActiveTab("preclass")}
-        >
-          Pre-class check &amp; 2h reminders
-        </Button>
-      </div>
-
-      {activeTab === "zalo" ? (
-        <ZaloBroadcastPanel classes={allClasses} students={allStudents} />
-      ) : activeTab === "preclass" ? (
-        <PreClassHomeworkPanel />
-      ) : isLoading ? (
-        <SkeletonRows rows={4} label="Loading announcements" />
-      ) : feedFailed ? (
-        <ErrorState
-          title="The announcements could not be loaded"
-          body="Nothing was changed. Try again."
-          onRetry={() => queryClient.invalidateQueries({ queryKey: ["admin_announcements"] })}
-        />
-      ) : announcements.length === 0 ? (
-        <EmptyState
-          kind="none"
-          title="No announcements yet"
-          body="Create one to show a notice to students, teachers or families."
-          action={<Button onClick={openCreate}>New announcement</Button>}
-        />
-      ) : (
-        <>
-          <div className="hidden sm:block">
-            <Table caption="Announcements">
-              <Thead>
-                <tr>
-                  <Th>Title</Th>
-                  <Th>Audience</Th>
-                  <Th>Schedule</Th>
-                  <Th>State</Th>
-                  <Th>Actions</Th>
-                </tr>
-              </Thead>
-              <Tbody>
+      <UnderlineTabs
+        label="Announcement channels"
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as "app" | "zalo" | "preclass")}
+        items={[
+          {
+            value: "app",
+            label: "App announcements",
+            count: !isLoading && !feedFailed ? announcements.length : undefined,
+          },
+          { value: "zalo", label: "Message parents (Zalo Bot)" },
+          { value: "preclass", label: "Pre-class check & 2h reminders" },
+        ]}
+      >
+        <UnderlineTabsContent value="app">
+          {isLoading ? (
+            <SkeletonRows rows={4} label="Loading announcements" />
+          ) : feedFailed ? (
+            <ErrorState
+              title="The announcements could not be loaded"
+              body="Nothing was changed. Try again."
+              onRetry={() => queryClient.invalidateQueries({ queryKey: ["admin_announcements"] })}
+            />
+          ) : announcements.length === 0 ? (
+            <EmptyState
+              kind="none"
+              title="No announcements yet"
+              body="Create one to show a notice to students, teachers or families."
+              action={<Button onClick={openCreate}>New announcement</Button>}
+            />
+          ) : (
+            <>
+              <div className="hidden sm:block">
+                <Table caption="Announcements">
+                  <Thead>
+                    <tr>
+                      <Th>Title</Th>
+                      <Th>Audience</Th>
+                      <Th>Schedule</Th>
+                      <Th>State</Th>
+                      <Th>Actions</Th>
+                    </tr>
+                  </Thead>
+                  <Tbody>
+                    {announcements.map((a) => (
+                      <Tr key={a.id}>
+                        <Td className="whitespace-normal break-words font-medium">
+                          {a.title}
+                          <span className="block text-hec-caption font-normal text-hec-ink-soft">{typeLabel(a)}</span>
+                        </Td>
+                        <Td className="whitespace-normal">{audienceLabel(a)}</Td>
+                        <Td className="whitespace-normal tabular-nums">{scheduleLabel(a)}</Td>
+                        <Td>{getStatusBadge(a)}</Td>
+                        <Td>{rowActions(a)}</Td>
+                      </Tr>
+                    ))}
+                  </Tbody>
+                </Table>
+              </div>
+              <RowList className="sm:hidden">
                 {announcements.map((a) => (
-                  <Tr key={a.id}>
-                    <Td className="whitespace-normal break-words font-medium">
-                      {a.title}
-                      <span className="block text-hec-caption font-normal text-hec-ink-soft">{typeLabel(a)}</span>
-                    </Td>
-                    <Td className="whitespace-normal">{audienceLabel(a)}</Td>
-                    <Td className="whitespace-normal tabular-nums">{scheduleLabel(a)}</Td>
-                    <Td>{getStatusBadge(a)}</Td>
-                    <Td>{rowActions(a)}</Td>
-                  </Tr>
+                  <RowItem
+                    key={a.id}
+                    title={a.title}
+                    description={typeLabel(a)}
+                    trailing={getStatusBadge(a)}
+                    fields={[
+                      { label: "Audience", value: audienceLabel(a) },
+                      { label: "Schedule", value: scheduleLabel(a), numeric: true },
+                    ]}
+                    actions={rowActions(a)}
+                  />
                 ))}
-              </Tbody>
-            </Table>
-          </div>
-          <RowList className="sm:hidden">
-            {announcements.map((a) => (
-              <RowItem
-                key={a.id}
-                title={a.title}
-                description={typeLabel(a)}
-                trailing={getStatusBadge(a)}
-                fields={[
-                  { label: "Audience", value: audienceLabel(a) },
-                  { label: "Schedule", value: scheduleLabel(a), numeric: true },
-                ]}
-                actions={rowActions(a)}
-              />
-            ))}
-          </RowList>
-        </>
-      )}
+              </RowList>
+            </>
+          )}
+        </UnderlineTabsContent>
+
+        <UnderlineTabsContent value="zalo">
+          <ZaloBroadcastPanel classes={allClasses} students={allStudents} />
+        </UnderlineTabsContent>
+
+        <UnderlineTabsContent value="preclass">
+          <PreClassHomeworkPanel />
+        </UnderlineTabsContent>
+      </UnderlineTabs>
 
       <ConfirmDestructiveDialog
         open={confirmDelete !== null}
