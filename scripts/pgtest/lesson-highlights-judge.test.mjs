@@ -20,10 +20,11 @@ const find = (s) => MIGS.find((f) => f.includes(s));
 const CHAIN = ["20260717090000", "20261111110000", "class_recorder", "lesson_monitor_pilot", "lesson_monitor_cover_earlier",
   "20261121130000_lesson_reports", "20261121150000_curriculum_lessons", "20261129090000_class_highlights",
   "20261130140000_transcribe_stopped_late_recordings", "20261201180000_lesson_highlights",
-  // The fill-in (owner, 7 Dec 2026): the lines the teacher tied to each child.
+  // The fill-in (owner, 7 Dec 2026) and verified-only guard (17 Dec 2026): only verified lines (named voice / tap).
   "20261124120000_lesson_monitor_voiceprints", "20261205140000_speaking_journey", "20261128090000_lesson_mic_seats",
-  "20261207090000_learning_journey", "20261207120000_learning_journey"].map(find);
-if (CHAIN.some((f) => !f)) { console.log("usage: lesson-highlights-judge.test.mjs <its 15 migrations>"); console.log("0 passed, 1 failed"); process.exit(1); }
+  "20261207090000_learning_journey", "20261207120000_learning_journey", "20261207150000_learning_journey",
+  "20261217033000_prevent_teacher_speech_student_attribution"].map(find);
+if (CHAIN.some((f) => !f)) { console.log("usage: lesson-highlights-judge.test.mjs <its 17 migrations>"); console.log("0 passed, 1 failed"); process.exit(1); }
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
 const eq = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want),
@@ -130,6 +131,12 @@ const L = await import("data:text/javascript;base64," + Buffer.from(libJs).toStr
   eq("a span backwards is refused", L.quoteOf(W("I like cats"), [2, 1]), { ok: false, reason: "span_out_of_range" });
   eq("a span of three numbers is refused", L.quoteOf(W("I like cats"), [0, 1, 2]), { ok: false, reason: "span_not_two_numbers" });
   eq("a span over a word the engines did not agree on is refused", L.quoteOf(W("I ~like cats"), [0, 2]), { ok: false, reason: "span_covers_unagreed_word" });
+  eq("a span over a word spoken on the teacher's lapel is refused",
+    L.quoteOf([{ w: "Good", agree: true, teacher: true }, { w: "I", agree: true }, { w: "like", agree: true }, { w: "cats", agree: true }], [0, 3]),
+    { ok: false, reason: "span_covers_teacher_speech" });
+  eq("a child span right after teacher-lapel words is copied cleanly",
+    L.quoteOf([{ w: "Good", agree: true, teacher: true }, { w: "I", agree: true }, { w: "like", agree: true }, { w: "cats", agree: true }], [1, 3]),
+    { ok: true, quote: "I like cats", words: ["I", "like", "cats"] });
   const m = L.measure(["Can", "you", "see", "the", "giraffes?"], ["giraffe", "ice cream"]);
   ok("a question is seen (first word, question mark) and a plural target counts", m.question && m.target_word === "giraffe", JSON.stringify(m));
   ok("a phrase target counts only word for word", L.targetsIn(["i", "like", "ice", "creams"], ["ice cream"]).length === 1
@@ -741,24 +748,28 @@ await db.exec(`CREATE TABLE public.wp4_refuse (student_id uuid PRIMARY KEY);
   eq("a parent cannot ask for the fill-in", (await call(tokParent, fillBody)).status, 403);
   eq("nor a teacher of another class", (await call(tokOther, fillBody)).status, 403);
   eq("a teacher cannot run the live judge", (await call(tokVictor, body(LF, []))).status, 403);
+  let seatErr = null;
+  try {
+    await as(VICTOR, "authenticated", `SELECT public.lesson_highlights_add_line_draft($1,$2,5000,'My brother can swim very fast','Anh trai con bơi rất nhanh.','full_sentence',NULL,'{}'::jsonb)`, [LF, F.SEAT]);
+  } catch (e) { seatErr = e.message; }
+  ok("the database refuses a Reception TV card from an unverified mic-seat line", !!seatErr && /verified line/.test(seatErr), seatErr ?? "");
   const before = claude.calls.length;
   const r1 = await call(tokVictor, fillBody);
-  ok("the lesson's teacher fills in: a draft for the seated and the named child", r1.body?.status === "ready" && r1.body?.cards === 2, JSON.stringify(r1.body));
+  ok("the lesson's teacher fills in: only the verified (tapped) child gets a draft, never the unverified mic-seat line", r1.body?.status === "ready" && r1.body?.cards === 1, JSON.stringify(r1.body));
   eq("one model call", claude.calls.length - before, 1);
   const text = promptOf(claude.calls[claude.calls.length - 1]);
-  ok("only the children with no card, never a starred child, a family that said no, or a line under four words",
-    /swim/.test(text) && /giraffe/.test(text) && !/star/.test(text) && !/home/.test(text) && !/Yes/.test(text), text);
+  ok("only verified lines of children with no card reach the model: never an unverified seat line, a starred child, an opted-out family, or a line under four words",
+    !/swim/.test(text) && /giraffe/.test(text) && !/star/.test(text) && !/home/.test(text) && !/Yes/.test(text), text);
   ok("the prompt names no child", !Object.values(F).some((id) => text.includes(id)) && !/FSEAT|FNAMED/.test(text));
   const cards = await cardsOf(LF);
   const by = Object.fromEntries(cards.map((c) => [c.student_id, c]));
-  eq("the seated child's draft is their own words, from a line", [by[F.SEAT]?.source, by[F.SEAT]?.status, by[F.SEAT]?.quote_en, by[F.SEAT]?.why?.attributed],
-    ["line", "draft", "My brother can swim very fast.", "seat"]);
-  eq("the named child's too", [by[F.NAMED]?.source, by[F.NAMED]?.why?.attributed], ["line", "tapped"]);
+  ok("no card was drafted for the unverified seated child", !by[F.SEAT]);
+  eq("the tapped child's draft is their own words, from a verified line", [by[F.NAMED]?.source, by[F.NAMED]?.why?.attributed], ["line", "tapped"]);
   eq("the starred child's card is untouched", by[F.STAR]?.quote_en, "I like big red stars a lot");
   ok("no card for the child whose family said no, or the child with only a short line", !by[F.NOPE] && !by[F.SHORT]);
   eq("the lesson now has a ready run", (await runOf(LF))?.status, "ready");
   const r2 = await call(tokVictor, fillBody);
-  ok("asking again adds nothing", r2.body?.status === "skipped" && r2.body?.cards === 0 && (await cardsOf(LF)).length === 3, JSON.stringify(r2.body));
+  ok("asking again adds nothing", r2.body?.status === "skipped" && r2.body?.cards === 0 && (await cardsOf(LF)).length === 2, JSON.stringify(r2.body));
 }
 
 // ---------------------------------------------------------------------------------------------- 11. size

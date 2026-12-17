@@ -629,9 +629,10 @@ def composite(tracks: dict[str, np.ndarray], src: np.ndarray, s: dict = SETTINGS
 
 # ------------------------------------------------------------------ after transcription
 def line_sources(lines: list[dict], src: np.ndarray, act: dict, s: dict = SETTINGS) -> None:
-    """Each line gets "src" (the track it was heard on) and "who": "T" when, of the line's speech frames, the teacher
-    alone talks in at least line_teacher_share (a child over the teacher makes it not the teacher's)."""
+    """Each line gets "src" (the track it was heard on) and "who": "T" when the composite source is the worn teacher
+    lapel track and the lapel had speech there (at least 0.3 of the line's frames, or line_teacher_share of speech)."""
     F = segments.FRAME_S
+    tref_ok = bool((act.get("teacher_ref") or {}).get("ok", True))
     for ln in lines:
         a, b = int(ln["t"] / F), max(int(ln["t"] / F) + 1, int(np.ceil(ln["e"] / F)))
         w = src[a:b]
@@ -643,7 +644,9 @@ def line_sources(lines: list[dict], src: np.ndarray, act: dict, s: dict = SETTIN
             kid |= m[a:b]
         speech = int((t | kid).sum())
         share = float((t & ~kid).sum()) / speech if speech else 0.0
-        ln["who"] = "T" if share >= s["line_teacher_share"] and ln.get("src") == "teacher" else None
+        t_mean = float(t.mean()) if len(t) else 0.0
+        ln["who"] = "T" if (tref_ok and ln.get("src") == "teacher"
+                            and (share >= s["line_teacher_share"] or t_mean >= 0.3)) else None
 
 
 def lines_to_groups(lines: list[dict], results: list[dict], groups: list[dict]) -> None:
@@ -653,7 +656,7 @@ def lines_to_groups(lines: list[dict], results: list[dict], groups: list[dict]) 
     starts = [results[i]["a"] for i in idx]
     import bisect
     for li, ln in enumerate(lines):
-        if ln.get("who") == "T":
+        if ln.get("who") == "T" or ln.get("src") == "teacher" or ln.get("adult") or ln.get("enrol"):
             continue
         a, b = float(ln["t"]), float(ln["e"])
         j = bisect.bisect_left(starts, a - 20.0)
@@ -816,6 +819,90 @@ def seats_from_taps(turns: list[tuple[str, float, float]], act: dict) -> attribu
     return attribute.Seats(entries)
 
 
+def adult_voice_veto(act: dict, tracks: dict, teacher_spans: list, results: list[dict], inside: list[bool],
+                     embedders: dict, prints: dict, taps: list, rturns: list) -> dict:
+    """Marks unnamed non-enrolment segments whose voice matches an adult in the room (`r["adult"] = "lapel"|"diffuse"`):
+      1. lapel anchor (`micfirst.teacher_anchor`): the worn lapel speaker as heard on the Lark mics (catches a roaming
+         teacher walking close to a child's desk mic and exceeding static median bleed);
+      2. diffuse multi-mic adult anchor (`micfirst.teacher_from_mics`, tight >= 78): an unmiked adult (TA or unworn
+         teacher) heard across 2+ mics without a single-mic lead, provided the cluster does not match any child's
+         stored voiceprint or same-lesson turn anchor.
+    Returns counts/codes for `mics.settings.adult_veto` (never a child id or vector)."""
+    import micfirst
+    import voice
+    shown = voice.SETTINGS["shown_model"]
+    empty = {"lapel": False, "diffuse": False, "segments": 0, "seconds": 0.0}
+    if shown not in embedders or not results:
+        return empty
+    tref_ok = bool((act.get("teacher_ref") or {}).get("ok"))
+    lapel = (micfirst.teacher_anchor(act, tracks, teacher_spans, results, {shown: embedders[shown]}).get(shown)
+             if tref_ok else None)
+    all_turns = micfirst.lesson_turns(taps, rturns)
+    bound, _, _ = micfirst.bind(act, all_turns) if all_turns else ([], {}, [])
+    anch = micfirst.child_anchors(results, bound, shown, None) if bound else {}
+    child_cents = micfirst.centroids(anch) if anch else {}
+    child_vecs = [p for ps in (prints.get(shown) or {}).values() for p in ps] + list(child_cents.values())
+    rest_ix = [i for i, inc in enumerate(inside) if not inc]
+    diffuse, info = micfirst.teacher_from_mics(results, rest_ix, shown, None)
+    th = max(0.70, float(voice.threshold_for(shown)))
+    if diffuse is not None:
+        if (info.get("tight") or 0) < 78 or any(float(diffuse @ cv) >= th - 0.05 for cv in child_vecs):
+            diffuse = None
+    if lapel is None and diffuse is None:
+        return empty
+    n_veto, s_veto = 0, 0.0
+    for i, r in enumerate(results):
+        if inside[i] or r.get("named") is not None:
+            continue
+        raw = (r.get("vecs") or {}).get(shown)
+        if raw is None:
+            continue
+        v = voice.unit(np.asarray(raw, dtype=np.float64))
+        best_kind, adult_sim = None, -1.0
+        if lapel is not None:
+            sim = float(lapel @ v)
+            if sim > adult_sim:
+                best_kind, adult_sim = "lapel", sim
+        if diffuse is not None:
+            sim = float(diffuse @ v)
+            if sim > adult_sim:
+                best_kind, adult_sim = "diffuse", sim
+        child_sim = max((float(cv @ v) for cv in child_vecs), default=-1.0)
+        min_th = 0.78 if (not child_vecs and best_kind == "diffuse") else th
+        if adult_sim >= min_th and (not child_vecs or adult_sim - child_sim >= 0.08):
+            r["adult"] = best_kind
+            n_veto += 1
+            s_veto += max(0.0, float(r["e"]) - float(r["a"]))
+    return {"lapel": lapel is not None, "diffuse": diffuse is not None,
+            "segments": n_veto, "seconds": round(s_veto, 1)}
+
+
+def mark_adult_and_enrol_lines(lines: list[dict], results: list[dict], rturns: list, tref_ok: bool) -> None:
+    """Propagates adult-vetoed segments and ungrouped roll-call/reading turns onto transcript lines so SQL and draft
+    screens never attribute them to a seated child."""
+    adult_segs = [r for r in results if r.get("adult")]
+    child_segs = [r for r in results if not r.get("adult")]
+    for ln in lines:
+        if ln.get("who") == "T":
+            continue
+        a, b = float(ln["t"]), max(float(ln["t"]) + 0.1, float(ln.get("e") or ln["t"]))
+        dur = b - a
+        if adult_segs:
+            ov_lapel = sum(max(0.0, min(b, r["e"]) - max(a, r["a"])) for r in adult_segs if r.get("adult") == "lapel")
+            ov_diff = sum(max(0.0, min(b, r["e"]) - max(a, r["a"])) for r in adult_segs if r.get("adult") == "diffuse")
+            ov_adult = ov_lapel + ov_diff
+            ov_kid = sum(max(0.0, min(b, r["e"]) - max(a, r["a"])) for r in child_segs)
+            if ov_adult >= 0.5 * dur and ov_adult > 2.0 * ov_kid:
+                ln["adult"] = True
+                if tref_ok and ov_lapel >= ov_diff:
+                    ln["who"] = "T"
+                continue
+        if not ln.get("g") and rturns:
+            mid = (float(ln["t"]) + float(ln.get("e") or ln["t"])) / 2.0
+            if any(float(t[1]) <= mid < float(t[2]) for t in rturns):
+                ln["enrol"] = True
+
+
 def roster(api, row: dict) -> set[str] | None:
     from supa import ApiError
     try:
@@ -889,7 +976,9 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     inside = [i or any(t[0] in roffered and t[1] <= (r["a"] + r["e"]) / 2 < t[2] for t in rturns)
               for r, i in zip(results, inside)]
     egroups = egroups + rgroups
-    rest = [r for r, i in zip(results, inside) if not i]
+    tref = lk.act.get("teacher_ref") or {"ok": True, "reason": None}
+    veto = adult_voice_veto(lk.act, tracks, lk.teacher_spans, results, inside, embedders, prints, turns, rturns)
+    rest = [r for r, i in zip(results, inside) if not i and not r.get("adult")]
     # the enrolment groups count toward the offered maximum, so the voice groups get what is left of it
     budget = dict(attribute.SETTINGS, max_groups=max(0, attribute.SETTINGS["max_groups"] - len(egroups)))
     groups = merge_groups(attribute.make_groups(rest, rid, budget, prints=prints, roster=klass), rest, egroups)
@@ -902,15 +991,16 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     spans = [{"a": r["a"], "e": r["e"], "group": r.get("group")} for r in rest]
     spans += [{"a": t, "e": e, "group": g["key"]} for g in egroups for t, e in g["spans"]]
     lines_to_groups(body["lines"], spans, groups)
+    mark_adult_and_enrol_lines(body["lines"], results, rturns, bool(tref["ok"]))
     recount_targets(body)
-    speaking = attribute.speaking_seconds(results, lk.teacher_spans)
+    child_results = [r for r in results if not r.get("adult")]
+    speaking = attribute.speaking_seconds(child_results, lk.teacher_spans)
     speaking["not_offered"] = {"clips": short_n, "seconds": short_s}   # too short to ask the teacher about
     dup = duplication(body["lines"])
-    sugg = attribute.map_suggestions(results, seats)
+    sugg = attribute.map_suggestions(child_results, seats)
     # is the "teacher" track a reference in this lesson (segments.teacher_reference)? Without one, nothing was taken
     # for the teacher, so a talk-time split would say "teacher 0-5 %" of a lesson the teacher talked through
-    tref = lk.act.get("teacher_ref") or {"ok": True, "reason": None}
-    tt = attribute.talk_time(results, lk.teacher_spans, body["lesson"]["duration_s"])
+    tt = attribute.talk_time(child_results, lk.teacher_spans, body["lesson"]["duration_s"])
     if not tref["ok"]:
         body.pop("talk_time", None)          # the split report.py made from the two recorder tracks is as wrong
     elif tt is not None:
@@ -929,6 +1019,7 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
                     "swaps": {"by_voice": swaps, "by_device": devices, "unnamed_segments": unnamed},
                     "settings": {"segments": dict(segments.SETTINGS, band_hz=list(segments.SETTINGS["band_hz"])),
                                  "vad": lk.act["vad_engine"], "bleed_db": lk.act["bleed"], "teacher_ref": tref,
+                                 "adult_veto": veto,
                                  "lapel_lag": lk.act.get("lapel_lag"),
                                  "timing_s": lk.timing,
                                  "duplication": dup, "short_s": attribute.SETTINGS["short_s"]}}

@@ -871,3 +871,35 @@ def test_a_lesson_waiting_for_its_register_is_forgotten_when_it_leaves_the_queue
     clock.sec = 600
     live.tick()
     assert SESSION not in live.lessons and len(api.judge_calls) == 1
+
+
+def test_teacher_lapel_speech_during_a_room_window_is_flagged_word_by_word(world):
+    api, live, calls, lines, clock = world
+    api.marks = [mark(20, ids=[KID_A]), mark(30, "teacher")]
+    api.add_chunks(50)
+    # Build matching teacher-track chunks for 10..40 s where the teacher speaks loudly on lapel for the first 1.1 s
+    # of the sent slice (src = 19.5 s -> words at 0.6..0.8 s and 0.85..1.05 s fall in teacher speech; words at
+    # 1.1..1.3 s and 1.35..1.55 s are after the lapel falls silent).
+    t = np.arange(CHUNK_S * 16000) / 16000.0
+    loud = (0.7 * np.sin(2 * np.pi * 600 * t)).astype(np.float32)
+    quiet = np.zeros(CHUNK_S * 16000, dtype=np.float32)
+    for k in (1, 2, 3):
+        x = quiet.copy()
+        if k == 1:
+            x[int(9.5 * 16000):] = loud[int(9.5 * 16000):]          # 19.5..20.0 s
+        elif k == 2:
+            x[: int(0.58 * 16000)] = loud[: int(0.58 * 16000)]      # 20.0..20.58 s (1.08 s from src=19.5 s)
+        buf = io.BytesIO()
+        sf.write(buf, x, 16000, format="FLAC", subtype="PCM_16")
+        data = buf.getvalue()
+        path = f"{REC}/teacher/{k:05d}.flac"
+        api.files[path] = data
+        api.chunks.append({"recording_id": REC, "track": "teacher", "seq": k, "t_start_ms": k * CHUNK_S * 1000,
+                           "t_end_ms": (k + 1) * CHUNK_S * 1000, "storage_path": path, "confirmed_at": iso(40),
+                           "byte_size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+    finish(api, clock, 200)
+    live.tick()
+    assert len(api.judge_calls) == 1
+    words = api.judge_calls[0]["candidates"][0]["words"]
+    assert words[0].get("teacher") is True and words[1].get("teacher") is True
+    assert "teacher" not in words[2] and "teacher" not in words[3]

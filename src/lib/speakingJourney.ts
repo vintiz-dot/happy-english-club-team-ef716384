@@ -408,7 +408,7 @@ export function trendSentence(t: Trend | null): string {
 }
 
 export const HOW_COUNTED = [
-  "Only speech the teacher tied to the child counts: a voice group they named, a \"Who's speaking\" tap, or a Lark mic where they seated this child alone.",
+  "Only speech verified to the child counts: a voice group the teacher named or a \"Who's speaking\" tap. Unverified speech at a child's mic is kept apart for staff only.",
   "A mic shared by two children counts for neither of them. Lines the teacher marked as their own or as several voices never count.",
   "The voice engine's own guesses are never added. Staff see them apart, marked as guesses.",
   "Voice-card reading (setting up a voiceprint) and lines that may not be speech are left out.",

@@ -61,7 +61,15 @@ export interface ChildEngineInput {
   children: ChildRecord[];
   /** The lesson's target words and structures. */
   targets: string[];
-  lesson: { class_name: string; date: string; plan: string[] };
+  lesson: {
+    class_name: string;
+    date: string;
+    plan: string[];
+    band?: string;
+    age_range?: string;
+    beginner?: boolean;
+    has_ta?: boolean;
+  };
   /** Voice questions of this lesson still waiting for the teacher. */
   unanswered_voices: number;
 }
@@ -99,10 +107,11 @@ type Kind = "T" | "sure" | "mic" | "kids" | "room";
 interface Line {
   ord: number; t: number; e: number; text: string; src: string; g: string;
   unsure: boolean; faded: boolean; junk: boolean; echo: boolean; chorus: boolean; rough: boolean; repeat: boolean;
+  adultMonologue: boolean;
   who: string | null; how: string | null; kind: Kind;
   /** The children (C1...) this line speaks of, and the ones it speaks TO ("Mai, read number two"). */
   about: string[]; calls: string[];
-  /** Quotable for `who`: "sure" (a named voice or a tap), "mic" (their own mic, screened), or null. */
+  /** Quotable for `who`: "sure" (a named voice or a tap), "mic" (reserved, never auto-set for unverified seats), or null. */
   tier: "sure" | "mic" | null;
   score: number;
 }
@@ -191,13 +200,17 @@ const TEACHER_TALK = new RegExp("\\b(" + [
   "can you (tell|say|think|give|see|find)", "tell me", "what do we call", "what do you think", "why do you think",
   "do you (know|think|remember|understand)", "number (one|two|three|four|five|six|seven|eight|nine|ten)", "next one",
   "the last one", "homework", "classwork", "boys", "girls", "students", "be quiet", "stop that", "stop it", "stop talking",
-  "hurry up", "pay attention", "raise your hand", "hands up", "in your (book|poster|notebook)", "your turn",
+  "hurry up", "pay attention", "raise your hand", "hands up", "in your (book|poster|notebook|bag)", "your turn",
   "one more time", "again please", "say that", "strongly (agree|disagree)", "i'm talking about", "i am talking about",
   "i said", "i told", "i asked", "the question is", "the answer is", "the correct answer", "quickly", "points? (for|to|from)",
-  "page \\w+", "let's", "today we",
+  "page \\w+", "let's", "today we", "teacher will", "don't sing", "do not sing",
+  "(plus|minus) (\\w+ )?(stars?|points?)", "\\d+ (stars?|points?)", "(best|winning) team", "squish(y|ies)",
+  "in class", "one person", "make a (single |straight )?line", "line up", "back to (your|the)",
+  "(move|step|clap|wave) to the (left|right)", "they (will|can|are going to|have to|need to)",
+  "you (have to|need to|can|cannot|can't|must)",
 ].join("|") + ")\\b", "i");
-/** A line that opens with an order ("Write it down", "Choose one"): an instruction, whoever said it. */
-const ORDER = /^\s*(please\s+)?(write|read|say|look|listen|sit|stand|open|close|choose|pick|go|come|stop|put|take|give|tell|show|draw|colou?r|repeat|answer|make|use|try|remember|think|wait|hurry|raise|turn|find|circle|match|check|finish|start|speak|talk|keep|don't|do not|be)\b/i;
+/** A line that opens with an order ("Write it down", "Choose one", "Move to the left"): an instruction, whoever said it. */
+const ORDER = /^\s*(please\s+)?(write|read|say|look|listen|sit|stand|open|close|choose|pick|go|come|stop|put|take|give|tell|show|draw|colou?r|repeat|answer|make|use|try|remember|think|wait|hurry|raise|turn|find|circle|match|check|finish|start|speak|talk|keep|move|step|clap|sing|wave|watch|shake|switch|line|don't|do not|be)\b/i;
 const PUPIL_ASK = /^\s*(teacher\b|can i\b|may i\b|could i\b)/i;
 const SECOND_PERSON = /\b(you|your|yours|you're|you've|you'll|yourself)\b/i;
 /** How a reply to someone opens. In a lesson whose mics cannot be trusted, the teacher's reply follows the child's answer on the same mic. */
@@ -211,20 +224,20 @@ const CUT_OFF = /(\.\.\.|…|\b(and|but|because|the|a|an|to|is|are|of|when|if|so
 /** May a line heard at a child's mic be that child's own words? `strict` in a lesson whose mics cannot be trusted. */
 function micScreen(l: Line, strict: boolean): boolean {
   const text = plain(l.text), n = wordsOf(text).length;
-  if (n < 2 || l.chorus || l.about.length) return false;
+  if (n < 2 || l.chorus || l.about.length || TEACHER_TALK.test(text)) return false;
   const ask = PUPIL_ASK.test(text);
-  if (!ask && (TEACHER_TALK.test(text) || ORDER.test(text) || /\?\s*$/.test(text))) return false;
+  if (!ask && (ORDER.test(text) || /\?\s*$/.test(text))) return false;
   if (!strict) return true;
   return n >= 3 && (ask || (!SECOND_PERSON.test(text) && !REPLY_START.test(text)));
 }
 
-function scoreLine(l: Line, targets: string[]): number {
+function scoreLine(l: Line, targets: string[], beginner = false): number {
   const text = plain(l.text), f = fold(text).split(" ").filter(Boolean), w = f.length;
-  let s = Math.min(w, 12);
-  if (w >= 4 && VERBISH.test(text)) s += 4;
-  if (LINKS.test(text)) s += 3;
+  let s = Math.min(w, beginner ? 6 : 12);
+  if (w >= 4 && VERBISH.test(text)) s += beginner ? 2 : 4;
+  if (LINKS.test(text) && (!beginner || w <= 8)) s += 3;
   const padded = ` ${f.join(" ")} `;
-  if (targets.some((t) => t && padded.includes(` ${t} `))) s += 3;
+  if (targets.some((t) => t && padded.includes(` ${t} `))) s += beginner ? 5 : 3;
   if (PUPIL_ASK.test(text)) s += 2;
   else if (SECOND_PERSON.test(text)) s -= 3;
   let stutter = 0;
@@ -245,9 +258,10 @@ function readLines(input: ChildEngineInput, codes: Map<string, string>, names: {
   const body = obj(input.body);
   const mics = obj(body.mics);
   const worn = mics.teacher_worn === true;
-  // The monitor's own word on whether the teacher's mic worked as a reference (multimic.finish, 11 Dec 2026): only
-  // then is the teacher's voice taken out of the children's mics, and a line at a child's mic believable as theirs.
-  const seatTrusted = obj(obj(mics.settings).teacher_ref).ok === true;
+  // Never auto-trust unverified mic-seat lines (Mars, 16 Dec 2026: a teacher walking close to desks or an unmiked
+  // teaching assistant in the room lands on single-child Lark mics above median bleed). Only verified lines
+  // (named voice groups and teacher taps) may be quoted automatically; screened mic lines wait in staff-only `maybe`.
+  const seatTrusted = false;
 
   // One row of the database's answer names ONE line, and the rows come in the report's own line order. Two tracks can
   // carry the same words at the same moment, each tied to its own child: each line takes its own row (the first not
@@ -271,9 +285,9 @@ function readLines(input: ChildEngineInput, codes: Map<string, string>, names: {
     const row = (ownedBy.get(text) ?? []).find((x) => !x.taken && Math.abs(x.o.t_ms - Math.round(t * 1000)) <= 2);
     if (row) row.taken = true;
     const own = row?.o ?? null;
-    // The teacher: a voice the teacher named as their own, or the teacher's mic. The database never ties a worn
-    // teacher's mic to a child; an unworn one only when a tap or a named voice says so.
-    const teacher = input.groups[g] === "teacher" || (l.who === "T" && (worn || !own));
+    // The teacher: a voice the teacher named as their own, the adult-voice veto, or the worn teacher's mic track.
+    // The database never ties a worn teacher's mic to a child; an unworn one only when a tap or a named voice says so.
+    const teacher = input.groups[g] === "teacher" || l.adult === true || (worn && src === "teacher") || (l.who === "T" && (worn || !own));
     // Only a named voice and a tap are sure. Any other way the database ties a line to a child is screened like a mic.
     const how = !own ? null : own.how === "named" ? "named" : own.how === "tapped" ? "tapped" : "seat";
     const kind: Kind = teacher ? "T" : own ? (how === "seat" ? "mic" : "sure") : g || /^mic\d$/.test(src) ? "kids" : "room";
@@ -285,7 +299,7 @@ function readLines(input: ChildEngineInput, codes: Map<string, string>, names: {
     }
     lines.push({
       ord: i + 1, t, e: typeof l.e === "number" && l.e >= t ? (l.e as number) : t, text, src, g, unsure, faded,
-      junk: isJunk(text), echo: false, chorus: false, rough: ROUGH.test(plain(text)), repeat: false,
+      junk: isJunk(text), echo: false, chorus: false, rough: ROUGH.test(plain(text)), repeat: false, adultMonologue: false,
       who: teacher ? null : own?.student_id ?? null, how: teacher ? null : how, kind, about, calls, tier: null, score: 0,
     });
   });
@@ -331,6 +345,28 @@ function readLines(input: ChildEngineInput, codes: Map<string, string>, names: {
       if (` ${folded[j]} `.includes(` ${folded[i]} `)) { a.repeat = true; break; }
     }
   }
+  // A roaming adult (teacher walking near desks or an unmiked TA) often hops across tracks ("mic4 -> mic3 -> teacher")
+  // in one continuous non-question monologue. Mark unverified mic lines adjacent within 3 s to non-question adult talk
+  // on another track so they are not offered as child lines.
+  const isAdultStatement = (l: Line): boolean => {
+    if (l.junk || l.echo || /\?\s*$/.test(l.text) || l.calls.length > 0) return false;
+    if (l.kind === "T") return true;
+    const text = plain(l.text);
+    return !PUPIL_ASK.test(text) && (TEACHER_TALK.test(text) || ORDER.test(text));
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const a = lines[i];
+    if (a.kind !== "mic" || a.junk || a.echo) continue;
+    for (let j = i - 1; j >= 0 && a.t - lines[j].e <= 3; j--) {
+      const b = lines[j];
+      if (b.src !== a.src && isAdultStatement(b)) { a.adultMonologue = true; break; }
+    }
+    if (a.adultMonologue) continue;
+    for (let j = i + 1; j < lines.length && lines[j].t - a.e <= 3; j++) {
+      const b = lines[j];
+      if (b.src !== a.src && isAdultStatement(b)) { a.adultMonologue = true; break; }
+    }
+  }
   return { lines, seatTrusted };
 }
 
@@ -346,42 +382,23 @@ export function childEvidence(input: ChildEngineInput): Evidence {
   const targets = input.targets.map(fold).filter((t) => t.length >= 3);
   const usable = (l: Line) => !l.junk && !l.unsure && !l.echo && !l.rough;
 
+  const beginner = input.lesson.beginner === true;
   for (const l of lines) {
     if (!l.who || !usable(l)) continue;
     const code = codes.get(l.who)!;
-    if (l.kind === "sure") { if (!l.about.some((n) => n !== code)) l.tier = "sure"; continue; }
-    if (seatTrusted && micScreen(l, false)) l.tier = "mic";
+    if (l.kind === "sure" && !l.about.some((n) => n !== code)) l.tier = "sure";
   }
-  if (!seatTrusted) {
-    // No reference for the teacher's voice: a line at the child's mic counts only where it runs on from (or into) a
-    // line the teacher tied to the child, with no one else in between, or follows the teacher calling them by name.
-    const live = lines.filter((l) => !l.junk && !l.echo);
-    const joins = (s: Line, b: Line) => b.who === s.who && b.kind === "mic" && b.src === s.src && !b.tier && usable(b) && micScreen(b, true);
-    live.forEach((s, i) => {
-      if (s.tier !== "sure") return;
-      for (let j = i + 1, prev = s; j < live.length && joins(s, live[j]) && live[j].t - prev.e <= 2; prev = live[j], j++) live[j].tier = "mic";
-      for (let j = i - 1, next = s; j >= 0 && joins(s, live[j]) && next.t - live[j].e <= 2; next = live[j], j--) live[j].tier = "mic";
-    });
-    live.forEach((l, i) => {
-      if (l.tier || l.kind !== "mic" || !l.who || !usable(l) || !micScreen(l, true)) return;
-      const code = codes.get(l.who)!;
-      for (let j = i - 1, seen = 0; j >= 0 && l.t - live[j].t <= 15 && seen < 3; j--, seen++) {
-        const b = live[j];
-        if (b.calls.length === 1 && b.calls[0] === code && !(b.kind === "sure" && b.who === l.who)) { l.tier = "mic"; break; }
-      }
-    });
-  }
-  for (const l of lines) l.score = scoreLine(l, targets);
+  for (const l of lines) l.score = scoreLine(l, targets, beginner);
 
   const top = (xs: Line[], n: number) => xs.slice().sort((a, b) => b.score - a.score || a.ord - b.ord).slice(0, n).sort((a, b) => a.ord - b.ord);
   const packs: ChildPack[] = input.children.map((rec) => {
     const code = codes.get(rec.student_id)!;
     const mine = lines.filter((l) => l.who === rec.student_id);
     const sure = top(mine.filter((l) => l.tier === "sure"), 24);
-    const mic = top(mine.filter((l) => l.tier === "mic"), 10);
+    const mic: Line[] = [];
     // Lines that name the child and are not a child's own sure words: mostly the teacher, wherever the mic heard it.
     const about = top(lines.filter((l) => l.kind !== "sure" && usable(l) && l.about.includes(code) && wordsOf(l.text).length >= 3), 8);
-    const maybe = top(mine.filter((l) => !l.tier && l.kind === "mic" && usable(l) && micScreen(l, true) && wordsOf(l.text).length >= 4), 5);
+    const maybe = top(mine.filter((l) => !l.tier && l.kind === "mic" && usable(l) && !l.adultMonologue && micScreen(l, true) && wordsOf(l.text).length >= 4), 5);
     const away = /^(absent|excused)$/i.test(rec.attendance);
     const full = new Set(sure.filter((l) => wordsOf(l.text).length >= 4 && !l.repeat).map((l) => fold(l.text))).size;
     const level: Level = away ? "absent" : full >= 3 ? "rich" : sure.length + mic.length >= 1 ? "some"
@@ -561,10 +578,13 @@ export function childPrompt(ev: Evidence, only?: ChildPack[]): string {
     return parts.filter(Boolean).join("\n");
   });
   const L = ev.input.lesson;
+  const levelInfo = [L.age_range ? `ages ${L.age_range}` : "", L.band ? str(L.band, 220) : ""].filter(Boolean).join(" — ");
   const head = [
     `LESSON: ${L.class_name || "class"}, ${L.date}.`,
+    levelInfo ? `Class level: ${levelInfo}.` : "",
     L.plan.length ? `Planned: ${L.plan.join(" | ").slice(0, 600)}` : "",
     ev.input.targets.length ? `Target words and structures: ${ev.input.targets.slice(0, 40).join(", ")}` : "",
+    L.has_ta ? "A teaching assistant without a lapel microphone was also in the room: unverified \"C?\" and \"kids\" lines may be the teaching assistant or the teacher walking near a desk." : "",
     ev.seatTrusted ? "" : "In this recording the teacher's voice is on the children's microphones too: a \"C?\" line is often the teacher.",
   ].filter(Boolean).join("\n");
   let last = -1;

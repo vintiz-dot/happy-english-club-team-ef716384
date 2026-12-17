@@ -20,8 +20,8 @@
 
 export const DRAFT_SCHEMA_ID = "hec-lesson-report-draft/1";
 
-/** m = the child the teacher tapped as speaking (lesson monitor lines only); unsure = the machine doubted the words. */
-export interface TranscriptLine { t: number; text: string; teacher: boolean; m?: string; unsure?: boolean }
+/** m = the child the teacher tapped as speaking (lesson monitor lines only); student = verified student speech; unsure = the machine doubted the words. */
+export interface TranscriptLine { t: number; text: string; teacher: boolean; student?: boolean; m?: string; unsure?: boolean }
 export interface DraftContext {
   enrolled: Set<string>;
   /** student_work id -> the child it belongs to (student_id), lesson window only. */
@@ -172,8 +172,11 @@ export const DRAFT_JSON_SCHEMA = object({
 export const DRAFT_SYSTEM = `You write the first draft of a daily lesson report for an English school for Vietnamese children.
 A teacher checks and edits every word before any family sees it. Write only what the evidence shows.
 
-Evidence you are given (some may be missing): the lesson's transcript (lines "[mm:ss] T: ..." are the teacher,
-"[mm:ss] S: ..." anyone else; names in it may be in-class nicknames), photos staff took of the screen, whiteboard,
+Evidence you are given (some may be missing): the lesson's transcript (lines "[mm:ss t=N] T: ..." are the teacher,
+"[mm:ss t=N] S: ..." are verified student speech, and "[mm:ss t=N] ?: ..." have an unknown speaker — much of the
+teacher's and teaching assistant's talk on the room or nearby desk microphones appears as "?:"; never attribute
+classroom instructions, praise, star/point awards or teacher modelling on "?:" lines to students; names in it may be
+in-class nicknames), photos staff took of the screen, whiteboard,
 worksheets and materials, the children's work uploaded during the lesson (with OCR text), attendance, points given,
 homework, target words, and the list of enrolled children with their ids.
 
@@ -710,7 +713,7 @@ export function cleanDraft(raw: unknown, ctx: DraftContext, workText: Map<string
     const text = str(e.quote, 500);
     if (!text) return null;
     const line = findLine(lines, text, Number(e.t) || 0);
-    if (line) return { t: line.t, quote: text };
+    if (line) return line.teacher ? null : { t: line.t, quote: text };
     // Seen in children's work only: the quote must be in that work's OCR text.
     const f = fold(text);
     for (const w of workText.values()) if (f.length >= 2 && fold(w).includes(f)) return { t: -1, quote: text };
@@ -893,24 +896,33 @@ export function cleanSpeaking(raw: unknown[], ev: SpeakingEvidence | null) {
   return { from_s: ev.from_s, to_s: ev.to_s, complete: ev.complete, incomplete_reason: ev.incomplete_reason, graded, not_graded };
 }
 
-/** "[mm:ss] T: text" lines for the prompt. */
+/** "[mm:ss t=N] T: / S: / ?: text" lines for the prompt. */
 export function transcriptText(lines: TranscriptLine[]): string {
   const mmss = (s: number) => { const r = Math.max(0, Math.round(s)); return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`; };
-  return lines.map((l) => `[${mmss(l.t)} t=${Math.round(l.t)}] ${l.teacher ? "T" : "S"}: ${l.text}`).join("\n");
+  return lines.map((l) => `[${mmss(l.t)} t=${Math.round(l.t)}] ${l.teacher ? "T" : l.student ? "S" : "?"}: ${l.text}`).join("\n");
 }
 
-/** The lesson monitor report's lines, in order. */
-export function readTranscript(body: unknown, maxLines = 2500): TranscriptLine[] {
-  // A line is the teacher's only when the report says the teacher wore the "teacher" microphone
-  // (owner, 28 Nov 2026: until then the lapels sat by the children, so who:"T" meant a child near a lapel).
-  // Mirrors micRolesKnown in src/lib/lessonMonitor.ts.
+/** The lesson monitor report's lines, in order. `groups` maps voice group keys (G1...) to teacher answers. */
+export function readTranscript(body: unknown, maxLines = 2500, groups: Record<string, string> = {}): TranscriptLine[] {
+  // A line is the teacher's when the teacher named its voice group as "teacher", the adult-voice veto marked it, or
+  // the report says the teacher wore the "teacher" microphone and the line came from it (who:"T" or src:"teacher").
+  // A line is verified student speech ("S") only when a child was tapped (`m`) or its voice group was answered as a child/several.
   const micsKnown = obj(obj(body).mics).teacher_worn === true;
   return arr(obj(body).lines).flatMap((x) => {
     const l = obj(x);
     const t = typeof l.t === "number" && Number.isFinite(l.t) ? l.t : null;
     const text = str(l.text, 500);
     const m = str(l.m, 40);
-    return t === null || !text ? [] : [{ t, text, teacher: micsKnown && l.who === "T", ...(m ? { m } : {}), ...(l.u === true || l.f === true ? { unsure: true } : {}) }];
+    const g = /^G\d{1,3}$/.test(str(l.g)) ? str(l.g) : "";
+    const ans = g ? groups[g] : undefined;
+    const teacher = ans === "teacher" || l.adult === true || (micsKnown && (l.who === "T" || str(l.src, 12) === "teacher"));
+    const student = !teacher && (Boolean(m) || ans === "child" || ans === "several");
+    return t === null || !text ? [] : [{
+      t, text, teacher,
+      ...(student ? { student: true } : {}),
+      ...(m ? { m } : {}),
+      ...(l.u === true || l.f === true ? { unsure: true } : {}),
+    }];
   }).sort((a, b) => a.t - b.t).slice(0, maxLines);
 }
 
@@ -988,7 +1000,10 @@ export function readPastedTranscript(raw: unknown, teacherNames: string[] = [], 
   return turns
     .filter((t) => t.text)
     .slice(0, maxLines)
-    .map((t, i) => ({ t: t.t ?? i, text: t.text.slice(0, 500), teacher: t.speaker ? pastedLabelIsTeacher(t.speaker, teacherNames) : false }));
+    .map((t, i) => {
+      const teacher = t.speaker ? pastedLabelIsTeacher(t.speaker, teacherNames) : false;
+      return { t: t.t ?? i, text: t.text.slice(0, 500), teacher, ...(t.speaker && !teacher ? { student: true } : {}) };
+    });
 }
 
 export interface PastedRow { id: string; session_id?: string | null; transcript_date?: string | null; status?: string | null; raw_text?: string | null; analysis?: unknown }

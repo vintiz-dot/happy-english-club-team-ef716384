@@ -486,3 +486,58 @@ def test_board_mic_never_uploaded_is_named():
 
 def test_seated_mics_reads_ints_and_names():
     assert multimic.seated_mics([{"mic": 3}, {"mic": "mic1"}, {"mic": "2"}, {"mic": None}, {"mic": 9}, {"mic": 5}]) == ["mic1", "mic2", "mic3", "mic5"]
+
+
+def test_worn_teacher_track_lines_stay_teacher_and_never_enter_child_groups():
+    import segments
+    F = segments.FRAME_S
+    n = int(20.0 / F)
+    src = np.full(n, multimic.SOURCES.index("teacher"), dtype=np.int8)
+    t_act = np.zeros(n, dtype=bool)
+    t_act[int(2.0 / F): int(6.0 / F)] = True      # 4 s of lapel speech inside a 10 s line (40 % >= 30 %)
+    kid_act = np.zeros(n, dtype=bool)
+    kid_act[int(3.0 / F): int(5.0 / F)] = True    # overlapping child activity drops exclusive share below 60 %
+    act = {"teacher": t_act, "child": {"mic1": kid_act}, "teacher_ref": {"ok": True}}
+    lines = [{"t": 1.0, "e": 11.0, "text": "Only the winning team gets a sticker."}]
+    multimic.line_sources(lines, src, act)
+    assert lines[0]["src"] == "teacher" and lines[0]["who"] == "T"
+    # Even if who were missing on a teacher-track line, lines_to_groups never attaches it to a child group:
+    raw_line = [{"t": 1.0, "e": 11.0, "src": "teacher", "who": None, "text": "Only one person gets it."}]
+    groups = [{"key": "G1", "lines": []}]
+    multimic.lines_to_groups(raw_line, [{"a": 1.0, "e": 11.0, "group": "G1"}], groups)
+    assert "g" not in raw_line[0] and groups[0]["lines"] == []
+
+
+def test_adult_voice_veto_and_roll_call_span_tagging():
+    import segments
+    emb = BandEmbedder()
+    teach_voiceprints()
+    # Synthetic 40 s tracks: teacher speaks on lapel (broadband) at 2..10 s, then walks up to mic3 at 14..20 s.
+    n = 40 * SR
+    t_sig = np.zeros(n, dtype=np.float32)
+    adult_wave = voice(40, SR, 777, f0=165)  # broadband adult voice distinct from KA/KB/KC narrow bands
+    t_sig[2 * SR: 10 * SR] = adult_wave[2 * SR: 10 * SR]
+    m3 = np.zeros(n, dtype=np.float32)
+    m3[2 * SR: 10 * SR] = 0.15 * adult_wave[2 * SR: 10 * SR]   # normal bleed during teacher_spans
+    m3[14 * SR: 20 * SR] = 0.85 * adult_wave[14 * SR: 20 * SR]  # teacher walks right up to mic3
+    m3[24 * SR: 30 * SR] = voice(6, SR, 88, band=BANDS[KB])     # real child KB at mic3
+    tracks = {"mic3": m3}
+    act = {"teacher_ref": {"ok": True}, "db": {"mic3": segments.band_db(m3)},
+           "teacher": np.zeros(len(segments.band_db(m3)), dtype=bool), "child": {"mic3": np.zeros(len(segments.band_db(m3)), dtype=bool)}}
+    results = [
+        {"a": 14.0, "e": 20.0, "mics": ["mic3"], "lead_db": 12.0, "named": None, "vecs": {"ecapa": emb.embed(m3[14 * SR: 20 * SR])}},
+        {"a": 24.0, "e": 30.0, "mics": ["mic3"], "lead_db": 12.0, "named": None, "vecs": {"ecapa": emb.embed(m3[24 * SR: 30 * SR])}},
+    ]
+    prints = multimic.prints_for(["ecapa"], {KA, KB, KC}, 10.0)
+    veto = multimic.adult_voice_veto(act, tracks, [(2.0, 10.0)], results, [False, False], {"ecapa": emb}, prints, [], [])
+    assert veto["lapel"] is True and veto["segments"] == 1
+    assert results[0].get("adult") == "lapel" and not results[1].get("adult")
+    lines = [
+        {"t": 14.2, "e": 19.8, "src": "mic3", "who": None, "text": "Teacher will sing first, do not sing."},
+        {"t": 24.2, "e": 29.8, "src": "mic3", "who": None, "text": "It is a purple cat!"},
+        {"t": 32.0, "e": 38.0, "src": "mic3", "who": None, "text": "My mom can sing a song."},
+    ]
+    multimic.mark_adult_and_enrol_lines(lines, results, [(KB, 31.0, 39.0, "read")], tref_ok=True)
+    assert lines[0].get("adult") is True and lines[0].get("who") == "T"
+    assert not lines[1].get("adult") and not lines[1].get("enrol")
+    assert lines[2].get("enrol") is True

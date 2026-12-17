@@ -79,6 +79,35 @@ eq("a name moment stays only if the transcript has it, at the line's time",
   body.students[0].name_moments.map((m) => [m.t, m.quote]), [[90, "Well done, Bee"]]);
 eq("gaps: an invented quote is dropped; kept quotes carry the line's time (or -1 from work)",
   body.gaps.map((g) => [g.issue, g.evidence.map((e) => e.t)]), [["Plural -s", [61]], ["Has/have", [-1]]]);
+{
+  const withTeacherGap = D.cleanDraft({
+    ...reply,
+    gaps: [{ issue: "Teacher talk misread as child gap", kind: "grammar", who: "class", evidence: [{ t: 90, quote: "Well done, Bee, that is right" }], suggestion: "" }],
+  }, ctx, workText);
+  eq("gaps: a line spoken by the teacher (T:) is refused as evidence of a student gap", withTeacherGap.gaps, []);
+  const tr = D.readTranscript({
+    mics: { teacher_worn: true },
+    lines: [
+      { t: 10, text: "Good evening everyone", who: "T", src: "teacher" },
+      { t: 15, text: "Only the winning team gets a sticker", src: "teacher" },
+      { t: 20, text: "Move one step to the left", src: "mic3", g: "G2" },
+      { t: 25, text: "They will get two points", src: "mic4", adult: true },
+      { t: 30, text: "It is an orange!", src: "mic1", g: "G1" },
+      { t: 35, text: "A zebra", src: "mic2", m: "k1" },
+      { t: 40, text: "Plus five stars for team two", src: "mic4" },
+    ],
+  }, 2500, { G1: "child", G2: "teacher" });
+  eq("readTranscript & transcriptText: T: for lapel/teacher-group/adult-veto, S: only for tapped or child-group, ?: for unverified mic/room lines",
+    D.transcriptText(tr).split("\n"), [
+      "[0:10 t=10] T: Good evening everyone",
+      "[0:15 t=15] T: Only the winning team gets a sticker",
+      "[0:20 t=20] T: Move one step to the left",
+      "[0:25 t=25] T: They will get two points",
+      "[0:30 t=30] S: It is an orange!",
+      "[0:35 t=35] S: A zebra",
+      "[0:40 t=40] ?: Plus five stars for team two",
+    ]);
+}
 eq("photos: only this lesson's, class photos not shared by default",
   body.photos.map((p) => [p.photo_id, p.share, p.caption]), [["p1", true, "The board"], ["p2", false, "staff note"]]);
 eq("quiz: a broken question is dropped, the rest renumbered, objective bounded",

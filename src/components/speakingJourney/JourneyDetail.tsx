@@ -38,7 +38,7 @@ export function JourneyDetail({
     day: shortDay(p.date),
     named: Math.round(p.named),
     tapped: Math.round(p.tapped),
-    seat: Math.round(p.seat),
+    seat: family ? 0 : Math.round(p.seat),
     coverage: p.coverage === null ? null : Math.round(p.coverage * 100),
   }));
   const maxS = Math.max(60, ...data.map((d) => d.named + d.tapped + d.seat));
@@ -91,7 +91,7 @@ export function JourneyDetail({
         legend={[
           { label: "Named by the teacher", series: 1 },
           { label: "Tapped during the lesson", series: 2 },
-          { label: "Seated alone at a mic", series: 3 },
+          ...(!family ? [{ label: "Seated alone at a mic (unverified)", series: 3 as const }] : []),
           { label: "Lesson coverage (%)", series: 5, dashed: true },
         ]}>
         <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -8 }}>
@@ -101,8 +101,8 @@ export function JourneyDetail({
           <YAxis yAxisId="c" orientation="right" {...t.axisProps} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} />
           <Tooltip {...t.tooltipProps} />
           <Bar yAxisId="s" stackId="a" dataKey="named" name="Named (s)" fill={t.series[0]} {...t.animationProps} />
-          <Bar yAxisId="s" stackId="a" dataKey="tapped" name="Tapped (s)" fill={t.series[1]} {...t.animationProps} />
-          <Bar yAxisId="s" stackId="a" dataKey="seat" name="Mic seat (s)" fill={t.series[2]} radius={[4, 4, 0, 0]} {...t.animationProps} />
+          <Bar yAxisId="s" stackId="a" dataKey="tapped" name="Tapped (s)" fill={t.series[1]} radius={family ? [4, 4, 0, 0] : undefined} {...t.animationProps} />
+          {!family ? <Bar yAxisId="s" stackId="a" dataKey="seat" name="Mic seat, unverified (s)" fill={t.series[2]} radius={[4, 4, 0, 0]} {...t.animationProps} /> : null}
           <Line yAxisId="c" dataKey="coverage" name="Coverage (%)" stroke={t.series[4]} strokeDasharray="4 4" dot={false} connectNulls {...t.animationProps} />
         </ComposedChart>
       </ChartFrame>

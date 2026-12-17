@@ -22,7 +22,7 @@
 export type HighlightSource = "tap" | "star" | "award" | "line";
 export type HighlightTag = "target_word" | "full_sentence" | "question" | "own_idea" | "long_answer" | "teacher_star";
 
-export interface HlWord { w: string; agree: boolean }
+export interface HlWord { w: string; agree: boolean; teacher?: boolean }
 export interface HlCandidate {
   key: string;
   student_id: string;
@@ -325,7 +325,7 @@ export function cleanCandidates(raw: unknown): { candidates: HlCandidate[]; drop
       if (!ww || typeof ww.w !== "string") continue;
       const text = ww.w.replace(/\s+/g, " ").trim();
       if (!text || text.length > 60) continue;
-      words.push({ w: text, agree: ww.agree === true });
+      words.push({ w: text, agree: ww.agree === true, ...(ww.teacher === true ? { teacher: true } : {}) });
     }
     let t0 = msOrNull(o.t_start_ms), t1 = msOrNull(o.t_end_ms);
     if (t0 !== null && t1 !== null && t1 < t0) { t0 = null; t1 = null; }
@@ -368,7 +368,7 @@ export function prepare(cands: HlCandidate[], facts: HlFacts, targets: HlTargets
   for (const cand of cands) {
     const no = ineligible(cand.student_id, facts);
     if (no) { drop(no); continue; }
-    const agreed = cand.words.filter((w) => w.agree).map((w) => w.w);
+    const agreed = cand.words.filter((w) => w.agree && !w.teacher).map((w) => w.w);
     const m = measure(agreed, targets.words);
     if (m.words < MIN_AGREED_WORDS) { drop("too_few_agreed_words"); continue; }
     if (m.english_share < MIN_ENGLISH_SHARE) { drop("mostly_not_english"); continue; }
@@ -442,11 +442,11 @@ export const VERDICT_SCHEMA = {
   },
 };
 
-export const SYSTEM_PROMPT = `You help an English school in Hanoi choose highlights from its lessons. The children are about 6 to 12 years old and are learning English. Each MOMENT below is a short stretch of a lesson's transcript around a time the teacher marked one child: a tap saying who was speaking (tap), a star for a great moment (star), points given (award), or a line the teacher said was this child's after the lesson (line). The transcript was made by speech recognition and may be imperfect. Every word has a number. A word shown as (?word) was heard differently by two engines: it must not be inside a span.
+export const SYSTEM_PROMPT = `You help an English school in Hanoi choose highlights from its lessons. The children are about 6 to 12 years old and are learning English. Each MOMENT below is a short stretch of a lesson's transcript around a time the teacher marked one child: a tap saying who was speaking (tap), a star for a great moment (star), points given (award), or a line the teacher said was this child's after the lesson (line). The transcript was made by speech recognition and may be imperfect. Every word has a number. A word shown as (?word) was heard differently by two engines: it must not be inside a span. A word shown as [T:word] was spoken while the teacher's lapel microphone was active: it is the teacher speaking and must never be inside a span.
 
 For each moment, choose the best stretch of English that the marked child said, as span [first, last]: the numbers of its first and last word.
 - You choose and judge. You never rewrite, correct, translate into English or complete what the child said: the words shown are the only words that can appear, exactly as they are.
-- The span is one unbroken stretch and covers only sure words (none shown as (?word)). Prefer one whole sentence or question of 4 to 25 words. Leave out words that are clearly the teacher's or another child's.
+- The span is one unbroken stretch and covers only sure child words (none shown as (?word) or [T:word]). Prefer one whole sentence or question of 4 to 25 words. Leave out words that are clearly the teacher's or another child's.
 - usable: false when no stretch of the moment is a good English line by this child (then give span [0, 0]).
 - own_words: false when the child is repeating the teacher, reading from the book or the board, or the words are someone else's.
 - answers_or_asks: the child answers a question or asks one.
@@ -468,7 +468,7 @@ export function promptFor(prepared: HlPrepared[], targets: HlTargets): string {
   lines.push("");
   lines.push("MOMENTS");
   for (const p of prepared) {
-    const words = p.cand.words.map((w, i) => w.agree ? `${i}:${w.w}` : `${i}:(?${w.w})`).join(" ");
+    const words = p.cand.words.map((w, i) => w.teacher ? `${i}:[T:${w.w}]` : w.agree ? `${i}:${w.w}` : `${i}:(?${w.w})`).join(" ");
     lines.push(`key=${p.mkey} marked by: ${p.cand.source}`);
     lines.push(words);
     lines.push("");
@@ -505,6 +505,7 @@ export function quoteOf(words: HlWord[], span: number[]): { ok: boolean; quote?:
   const [i, j] = span;
   if (!Number.isInteger(i) || !Number.isInteger(j) || i < 0 || j < i || j >= words.length) return { ok: false, reason: "span_out_of_range" };
   const slice = words.slice(i, j + 1);
+  if (slice.some((w) => w.teacher)) return { ok: false, reason: "span_covers_teacher_speech" };
   if (slice.some((w) => !w.agree)) return { ok: false, reason: "span_covers_unagreed_word" };
   const kept = slice.map((w) => w.w).filter((w) => !isFiller(w));
   const quote = kept.join(" ").replace(/\s+/g, " ").trim();
@@ -600,6 +601,7 @@ export function lineCandidates(lines: HlChildLine[], skip: Set<string>): HlCandi
   const out: HlCandidate[] = [];
   const keys = new Set<string>();
   for (const l of lines.slice(0, MAX_CANDIDATES * 2)) {
+    if (l?.how !== "named" && l?.how !== "tapped") continue;
     const id = String(l?.student_id ?? "").toLowerCase();
     if (!isUuid(id) || skip.has(id) || typeof l.text !== "string" || !Number.isFinite(Number(l.t_start_ms))) continue;
     const t0 = Math.max(0, Math.round(Number(l.t_start_ms)));

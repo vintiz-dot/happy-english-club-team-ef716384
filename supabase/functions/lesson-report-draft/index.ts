@@ -157,6 +157,7 @@ async function ownedLines(asCaller: SupabaseClient, sid: string): Promise<OwnedL
  */
 async function childParts(a: {
   asCaller: SupabaseClient; reader: SupabaseClient; sid: string; body: unknown; reportId: string | null;
+  voiceGroups?: { data?: any[] | null; error?: unknown } | null;
   children: ChildRecord[]; targets: string[]; lesson: ChildEngineInput["lesson"]; lastReportId: string | null;
 }, startedAt: number): Promise<ChildOut> {
   const at = new Date().toISOString();
@@ -166,7 +167,7 @@ async function childParts(a: {
     try {
       const [owned, groups, seats, last] = await Promise.all([
         ownedLines(a.asCaller, a.sid),
-        a.reader.from("lesson_monitor_voice_groups").select("group_key, answer").eq("report_id", a.reportId),
+        a.voiceGroups ? Promise.resolve(a.voiceGroups) : a.reader.from("lesson_monitor_voice_groups").select("group_key, answer").eq("report_id", a.reportId),
         a.asCaller.from("lesson_mic_seats").select("student_id, mic, at").eq("session_id", a.sid).order("at"),
         a.lastReportId ? a.asCaller.from("lesson_report_students").select("student_id, part").eq("report_id", a.lastReportId)
           : Promise.resolve({ data: [], error: null }),
@@ -257,7 +258,7 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
   const win = lessonWindow(date, String(session.start_time), String(session.end_time));
   const since = new Date(new Date(`${date}T00:00:00+07:00`).getTime() - 30 * 86400_000).toISOString();
 
-  const [enr, att, pts, photos, works, hws, targets, monitor, plan, earlier] = await Promise.all([
+  const [enr, att, pts, photos, works, hws, targets, monitor, plan, earlier, participants] = await Promise.all([
     asCaller.from("enrollments").select("student_id, start_date, end_date, students!inner(id, full_name)")
       .eq("class_id", cls).lte("start_date", date).or(`end_date.is.null,end_date.gte.${date}`),
     asCaller.from("attendance").select("student_id, status").eq("session_id", sid),
@@ -276,6 +277,8 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     asCaller.from("lesson_reports").select("id, review_homework_id, staff_part, sessions!inner(date)")
       .eq("class_id", cls).not("approved_at", "is", null).lt("sessions.date", date)
       .order("approved_at", { ascending: false }).limit(10),
+    // Optional: whether an unmiked teaching assistant was assigned to this session.
+    asCaller.from("session_participants").select("participant_type").eq("session_id", sid),
   ]);
   for (const [name, r] of Object.entries({ enr, att, pts, photos, works, hws })) {
     if ((r as any).error) throw new Error(`could not read ${name}`);
@@ -359,7 +362,15 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     monitorId = viaService?.[0]?.id ?? null;
     monitorReader = svc;
   }
-  const monitorLines = monitorBody ? readTranscript(monitorBody) : null;
+  let voiceGroups: { data?: any[] | null; error?: unknown } | null = null;
+  const groupAnswers: Record<string, string> = {};
+  if (monitorBody && monitorId) {
+    voiceGroups = await monitorReader.from("lesson_monitor_voice_groups").select("group_key, answer").eq("report_id", monitorId);
+    for (const g of voiceGroups.error ? [] : voiceGroups.data ?? []) {
+      if (g?.answer) groupAnswers[String(g.group_key)] = String(g.answer);
+    }
+  }
+  const monitorLines = monitorBody ? readTranscript(monitorBody, 2500, groupAnswers) : null;
   let lines = monitorLines;
   // Owner, 30 Nov 2026 (Mars): the class recorder started late and the start of the lesson was recorded on a phone
   // and uploaded under Record & transcripts, filed under this lesson: that part goes in front of the recorder's.
@@ -421,10 +432,14 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
   const earlierRows = (earlier.error ? [] : earlier.data ?? [])
     .map((r: any) => ({ id: r.id as string, hw: r.review_homework_id as string | null, date: String(r.sessions?.date ?? ""), gaps: r.staff_part?.gaps }))
     .sort((a, b) => b.date.localeCompare(a.date));
+  const hasTa = !participants.error && (participants.data ?? []).some((p: any) => p?.participant_type === "teaching_assistant");
+  const hasClassMeta = Boolean(session.classes?.curriculum || session.classes?.age_range);
+  const basePlan = quizPlan({ curriculum: session.classes?.curriculum, age_range: session.classes?.age_range }, planned?.[0]?.book ?? null, []);
 
   // Each child's own part: started here, so its model call runs beside the photos and the draft's own call.
   const childJob = childParts({
     asCaller, reader: monitorReader, sid, body: monitorBody && !pasted ? monitorBody : null, reportId: monitorId,
+    voiceGroups: monitorBody && !pasted ? voiceGroups : null,
     children: [...children].map(([id, name]) => ({
       student_id: id, name: officialName(name), nicknames: nicknames.get(id) ?? [], attendance: attendance.get(id) ?? "unknown",
       points: points.get(id) ?? 0,
@@ -439,6 +454,12 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     lesson: {
       class_name: String(session.classes?.name ?? ""), date,
       plan: (planned ?? []).map((l) => [`${l.book}, ${l.unit}, ${l.lesson}`, l.big_question, l.grammar ? `grammar: ${l.grammar}` : "", ...l.objectives.slice(0, 3)].filter(Boolean).join("; ")),
+      ...(hasClassMeta ? {
+        band: basePlan.band,
+        age_range: String(session.classes?.age_range ?? "").trim() || undefined,
+        beginner: basePlan.level <= 1,
+      } : {}),
+      ...(hasTa ? { has_ta: true } : {}),
     },
     lastReportId: earlierRows[0]?.id ?? null,
   }, startedAt).catch((): ChildOut => {

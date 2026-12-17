@@ -235,10 +235,45 @@ def _shown_words(segs: list[dict]) -> list[tuple[str, float, float]]:
     return out
 
 
-def agreed_words(primary: list[dict], other: list[dict] | None, lo_s: float, hi_s: float) -> list[dict]:
-    """The primary engine's words whose middle falls in [lo_s, hi_s), each {w, agree}: agree when every token of the
-    word is matched, in order, by the other engine's tokens (difflib, no junk heuristic, as reconcile.py). No other
-    engine = nothing agreed."""
+TEACHER_LEAD_DB = 6.0
+TEACHER_ACTIVE_DB = -38.0
+FRAME_HOP = 512
+
+
+def teacher_speech_mask(teacher_x, room_x) -> list[bool] | None:
+    """Per-32 ms frame True where the teacher's lapel track is actively speaking and leads the room mic by at least
+    TEACHER_LEAD_DB. None when there is no teacher audio or the lapel track is silent."""
+    import numpy as np
+    import segments
+    if teacher_x is None or room_x is None:
+        return None
+    n = min(len(teacher_x), len(room_x))
+    if n < FRAME_HOP:
+        return None
+    t_db = segments.band_db(np.asarray(teacher_x[:n], dtype=np.float32))
+    if len(t_db) == 0 or float(t_db.max()) < TEACHER_ACTIVE_DB:
+        return None
+    r_db = segments.band_db(np.asarray(room_x[:n], dtype=np.float32))
+    m = min(len(t_db), len(r_db))
+    floor = float(np.percentile(t_db[:m], 20))
+    active = max(TEACHER_ACTIVE_DB, min(-28.0, floor + 8.0))
+    mask = (t_db[:m] >= active) & ((t_db[:m] - r_db[:m]) >= TEACHER_LEAD_DB)
+    return mask.tolist() if bool(mask.any()) else None
+
+
+def _word_is_teacher(s_s: float, e_s: float, mask: list[bool] | None) -> bool:
+    if not mask:
+        return False
+    fa = max(0, int(s_s * SR // FRAME_HOP))
+    fb = min(len(mask), max(fa + 1, int(np.ceil(e_s * SR / FRAME_HOP)) if "np" in globals() else int((e_s * SR + FRAME_HOP - 1) // FRAME_HOP)))
+    return fb > fa and sum(1 for f in mask[fa:fb] if f) >= 0.5 * (fb - fa)
+
+
+def agreed_words(primary: list[dict], other: list[dict] | None, lo_s: float, hi_s: float,
+                 teacher_mask: list[bool] | None = None) -> list[dict]:
+    """The primary engine's words whose middle falls in [lo_s, hi_s), each {w, agree} (plus teacher: True when the
+    teacher's lapel dominated that word's audio frames): agree when every token of the word is matched, in order, by
+    the other engine's tokens (difflib, no junk heuristic, as reconcile.py). No other engine = nothing agreed."""
     shown = [w for w in _shown_words(primary) if tokens(w[0])]
     toks, owner = [], []
     for i, (w, _, _) in enumerate(shown):
@@ -254,8 +289,15 @@ def agreed_words(primary: list[dict], other: list[dict] | None, lo_s: float, hi_
     for k, i in enumerate(owner):
         if k not in matched:
             ok[i] = False
-    return [{"w": w, "agree": bool(other is not None and ok[i])}
-            for i, (w, s, e) in enumerate(shown) if lo_s <= (s + e) / 2 < hi_s]
+    out = []
+    for i, (w, s, e) in enumerate(shown):
+        if not (lo_s <= (s + e) / 2 < hi_s):
+            continue
+        entry = {"w": w, "agree": bool(other is not None and ok[i])}
+        if _word_is_teacher(s, e, teacher_mask):
+            entry["teacher"] = True
+        out.append(entry)
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------- database
@@ -390,10 +432,13 @@ class Live:
             "recording_id": f"in.({ids})", "track": "in.(room,teacher)", "select": CHUNK_FIELDS,
             "order": "recording_id.asc,track.asc,seq.asc"})
         tracks = {}
+        teacher_tracks = {}
         for r in recs:
             mine = [c for c in chunk_rows if c.get("recording_id") == r["recording_id"]]
             room = [c for c in mine if c.get("track") == "room"]
-            tracks[r["recording_id"]] = room or [c for c in mine if c.get("track") == "teacher"]
+            teach = [c for c in mine if c.get("track") == "teacher"]
+            tracks[r["recording_id"]] = room or teach
+            teacher_tracks[r["recording_id"]] = teach if room else []
         confirmed = sum(1 for cs in tracks.values() for c in cs if c.get("confirmed_at"))
         if confirmed > les.pieces:
             if les.pieces >= 0:
@@ -431,7 +476,7 @@ class Live:
                     else:
                         pending = True
                     continue
-            if not self._transcribe(les, w, rec, tracks[rec["id"]], deadline):
+            if not self._transcribe(les, w, rec, tracks[rec["id"]], deadline, teacher_tracks.get(rec["id"]) or []):
                 pending = True
         if finishing and not pending:
             self._judge(les, recs, recordings, windows, main)
@@ -561,7 +606,8 @@ class Live:
         q = getattr(p, "quota", None)
         return q is None or q.wait_for(audio_s) <= getattr(p, "max_wait_s", PROVIDER_MAX_WAIT_S)
 
-    def _transcribe(self, les: Lesson, w: dict, rec: dict, chunks: list[dict], deadline: bool) -> bool:
+    def _transcribe(self, les: Lesson, w: dict, rec: dict, chunks: list[dict], deadline: bool,
+                    teacher_chunks: list[dict] | None = None) -> bool:
         """True when the window is settled (both engines, or at the deadline one engine or none), False when it waits.
         Each engine's answer is kept between looks: a retry goes only to the engine still missing."""
         from providers import AuthFailed, NotAllowed, ProviderError, QuotaExhausted
@@ -590,6 +636,18 @@ class Live:
                 for p in ask:                       # the audio, not an engine: but stop asking after as many tries
                     take["fails"][p.name] = take["fails"].get(p.name, 0) + 1
             if x is not None:
+                if "t_mask" not in take and teacher_chunks and any(
+                        c.get("confirmed_at") and int(c["t_end_ms"]) > src and int(c["t_start_ms"]) < end
+                        for c in teacher_chunks):
+                    try:
+                        tx = self.window_audio(teacher_chunks, src, end)
+                        take["t_mask"] = teacher_speech_mask(tx, x)
+                        del tx
+                    except InterruptedError:
+                        del x
+                        return False
+                    except (ApiError, AudioGone, ValueError):
+                        take["t_mask"] = None
                 send = self._may_send_for(les, rec["id"])
                 try:
                     for p in ask:
@@ -632,7 +690,7 @@ class Live:
         lo_s, hi_s = (take["a"] - take["src"]) / 1000.0, (take["b"] - take["src"]) / 1000.0
         primary = take["engines"][have[0]]
         other = take["engines"][have[1]] if len(have) > 1 else None
-        words = agreed_words(primary, other, lo_s, hi_s)
+        words = agreed_words(primary, other, lo_s, hi_s, teacher_mask=take.get("t_mask"))
         les.words[k] = words
         self.log(f"{les.short} window transcribed ({'+'.join(have)}): {len(words)} words, "
                  f"{sum(1 for x in words if x['agree'])} agreed")
@@ -676,7 +734,8 @@ class Live:
             les.payload_one_sided += int(one)
             cands.append({"key": f"w{len(cands) + 1}", "student_id": w["student_id"], "source": w["source"],
                           "t_start_ms": int(w["start"] - main["origin"]), "t_end_ms": int(w["end"] - main["origin"]),
-                          "words": [{"w": x["w"], "agree": bool(x["agree"])} for x in words]})
+                          "words": [{"w": x["w"], "agree": bool(x["agree"]),
+                                     **({"teacher": True} if x.get("teacher") else {})} for x in words]})
         return {"session_id": les.sid, "recording_id": main["id"], "final": True, "candidates": cands}
 
     def _judge(self, les: Lesson, recs: list[dict], recordings: list[dict], windows: list[dict], main: dict) -> None:
