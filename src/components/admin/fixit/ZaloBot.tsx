@@ -23,6 +23,7 @@ import { Loader2, MessageCircle } from "lucide-react";
 import { Section, StatusBadge, Surface } from "@/components/aurelia";
 import { FoldSection, useFold } from "@/components/admin/fixit/Fold";
 import { botFoldWords } from "@/lib/fixitFolds";
+import { ZaloHomeworkNotices } from "@/components/admin/fixit/ZaloHomeworkNotices";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -174,6 +175,8 @@ export function ZaloBot() {
       </div>
 
       {anyBot ? <MyZalo s={s} people={people} busy={busy} act={act} /> : null}
+
+      {anyBot ? <ZaloHomeworkNotices /> : null}
 
       {anyBot ? (
         <div className="mt-4">

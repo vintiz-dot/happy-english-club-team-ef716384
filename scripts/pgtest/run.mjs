@@ -665,6 +665,9 @@ const SUITES = [
   // Approved lesson reports reach parents on Zalo through the school's free Zalo Bot: connect codes, the queue,
   // test and on (owner, 10 Dec 2026).
   { name: "zalo bot reports", file: "zalo-bot-reports.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql"] },
+  // New homework to parents on Zalo by the same bot (owner, 17 Dec 2026): who is told, the wait, one message per
+  // child, what is not news, test mode, the switches.
+  { name: "zalo homework notices", file: "zalo-homework-notices.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql", "20261217004500_zalo_homework_notices.sql"] },
   // Lesson packs: what a lesson needs on paper and in the teacher's hand, the laptop's print
   // claim and record, the 20:00 message to a teacher's Zalo (owner, 10 Dec 2026).
   { name: "lesson packs", file: "lesson-packs.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql", "20261210200000_lesson_packs.sql"] },

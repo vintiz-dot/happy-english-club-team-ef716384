@@ -21,6 +21,11 @@
 // written at build); when they cannot be read the message still goes, with the link. These go to teachers whatever
 // the parents' mode is: the switch for them is lesson_pack_settings.teacher_zalo.
 //
+// NEW HOMEWORK (owner, 17 Dec 2026, migration 20261217004500_zalo_homework_notices.sql): "run" also sends what waits
+// in zalo_homework_sends: one message per child with every homework set for that child since the last one (title, due
+// date, the instructions when there is one homework, the link where the family hands it in). Words: homeworkMessage.
+// Before that migration is in, zalo_homework_claim is not there: the error is passed over and nothing else changes.
+//
 // NEVER: writes to a chat that did not write to the bot first (Zalo refuses it anyway); hands a token or a secret
 // back to the browser; sends to parents while the mode is not "on".
 
@@ -29,6 +34,7 @@ import { keysMatch, requireRole } from "../_lib/auth.ts";
 import { runnerSecretMatches } from "../_lib/runner-secret.ts";
 import {
   customBroadcastMessage,
+  homeworkMessage,
   preclassReminderMessage,
   reportMessage,
   replyText,
@@ -297,7 +303,62 @@ async function run(sb: SupabaseClient) {
   const preclass = await runPreclass(sb, byId);
   const staff = await runStaff(sb, byId);
   const teacherAlerts = await runTeacherAlerts(sb, byId);
-  return { ...parents, preclass, staff, teacherAlerts };
+  const homework = await runHomework(sb, byId);
+  return { ...parents, preclass, staff, teacherAlerts, homework };
+}
+
+interface HomeworkJobRow {
+  ids: string[];
+  student_name: string;
+  items: { title: string; body: string | null; due_date: string | null; class_name: string | null; kind: string | null }[];
+  link: string;
+  mode: string;
+  chats: Chat[];
+}
+
+/** Sends waiting new-homework notices, one message per child. Before the migration is in there is nothing to do. */
+async function runHomework(sb: SupabaseClient, byId: Map<number, Bot>) {
+  const { data, error } = await sb.rpc("zalo_homework_claim", { p_limit: 20 });
+  if (error) return { claimed: 0, sent: 0, failed: 0 };
+  const jobs = (data ?? []) as HomeworkJobRow[];
+  let sent = 0, failed = 0;
+  for (const j of jobs) {
+    const ok: string[] = [], gone: string[] = [], bad: string[] = [];
+    let retry = false;
+    const why: string[] = [];
+    try {
+      const text = homeworkMessage({
+        studentName: j.student_name,
+        items: (j.items ?? []).map((i) => ({ title: i.title, body: i.body, dueDate: i.due_date, className: i.class_name, kind: i.kind })),
+        link: j.link,
+      });
+      if (!text) why.push("The homework has no title");
+      else {
+        for (const c of j.chats ?? []) {
+          const bot = byId.get(Number(c.bot));
+          if (!bot?.token) { bad.push(c.id); why.push("The bot is not connected"); continue; }
+          const r = await say(sb, bot, String(c.chat_id), text);
+          if (r.outcome === "ok") ok.push(c.id);
+          else if (r.outcome === "gone") { gone.push(c.id); why.push("The parent removed or blocked the bot"); }
+          else {
+            bad.push(c.id);
+            if (r.outcome === "retry" || r.outcome === "quota") retry = true;
+            why.push(r.outcome === "quota" ? "This month's free messages are used up, or too many at once" : r.why);
+          }
+        }
+      }
+    } catch (e) {
+      retry = true;
+      why.push(String((e as Error)?.message ?? e).slice(0, 300));
+    }
+    // Retry only when no chat took it: a retry would write again to the chats that already did.
+    await sb.rpc("zalo_homework_done", {
+      p_ids: j.ids, p_ok: ok, p_gone: gone, p_bad: bad,
+      p_error: [...new Set(why)].join("; ").slice(0, 500) || null, p_retry: ok.length === 0 && retry,
+    });
+    ok.length ? sent++ : failed++;
+  }
+  return { claimed: jobs.length, sent, failed };
 }
 
 /** Sends waiting 2-hour pre-class reminders queued in zalo_preclass_sends. */

@@ -157,6 +157,59 @@ export function preclassReminderMessage(j: PreclassReminderJob): string {
   return lines.join("\n").slice(0, 2000);
 }
 
+export interface HomeworkItem {
+  title: string;
+  body?: string | null;
+  dueDate?: string | null; // YYYY-MM-DD
+  className?: string | null;
+  kind?: string | null; // standard | video | quiz
+}
+
+export interface HomeworkJob {
+  studentName: string;
+  items: HomeworkItem[];
+  link?: string | null; // where the family sees and hands in homework, https://.../student/assignments
+}
+
+const HOMEWORK_LISTED = 5;
+const HOMEWORK_BODY = 280;
+
+/**
+ * New homework for one child (owner, 17 Dec 2026). Everything that waited for the child goes as ONE message: the
+ * class, each homework's title and due date, the teacher's instructions when there is just one, and the link once.
+ * Vietnamese first with one English line; says only what the homework says (no invented praise, no countdowns).
+ * "" when there is nothing to say.
+ */
+export function homeworkMessage(j: HomeworkJob): string {
+  const items = (j.items ?? []).map((i) => ({ ...i, title: clean(i.title, 120) })).filter((i) => i.title);
+  if (!items.length) return "";
+  const name = clean(j.studentName, 60) || "con";
+  const classes = [...new Set(items.map((i) => clean(String(i.className ?? ""), 40)).filter(Boolean))];
+  const where = classes.length === 1 ? ` (lớp ${classes[0]})` : "";
+  const lines = [
+    items.length === 1
+      ? `${SCHOOL}: ${name} có bài tập về nhà mới${where}.`
+      : `${SCHOOL}: ${name} có ${items.length} bài tập về nhà mới${where}.`,
+  ];
+  for (const i of items.slice(0, HOMEWORK_LISTED)) {
+    const due = dayMonth(String(i.dueDate ?? ""));
+    const video = i.kind === "video" ? " (quay video)" : "";
+    const cls = classes.length > 1 && clean(String(i.className ?? ""), 40) ? ` - lớp ${clean(String(i.className), 40)}` : "";
+    lines.push(`• ${i.title}${video}${cls}${due ? ` - hạn nộp ${due}` : ""}`);
+  }
+  if (items.length > HOMEWORK_LISTED) lines.push(`• và ${items.length - HOMEWORK_LISTED} bài khác`);
+  if (items.length === 1) {
+    const raw = clean(String(items[0].body ?? ""), 2000);
+    if (raw) lines.push(raw.length > HOMEWORK_BODY ? `${raw.slice(0, HOMEWORK_BODY - 1).trimEnd()}…` : raw);
+  }
+  const link = j.link && /^https:\/\//i.test(j.link) ? j.link : "";
+  if (link) lines.push(`Xem và nộp bài: ${link}`);
+  const dues = items.map((i) => dayMonth(String(i.dueDate ?? ""))).filter(Boolean);
+  const dueEn = items.length === 1 && dues.length ? `, due ${dues[0]}` : "";
+  lines.push(`(New homework for ${name}${items.length > 1 ? `: ${items.length} pieces` : dueEn}.${link ? " Open the link to see it." : ""})`);
+  return lines.join("\n").slice(0, 2000);
+}
+
 /** Formats a custom admin announcement for Zalo Bot delivery (strictly <= 2000 chars). */
 export function customBroadcastMessage(title: string | null | undefined, body: string): string {
   const cleanTitle = clean(String(title ?? ""), 120);
