@@ -157,20 +157,44 @@ async function buildWav(id: string): Promise<{ file: Blob; ms: number } | null> 
   return { file: new Blob(parts, { type: "audio/wav" }), ms: Math.round((plan.frames * 1000) / rate) };
 }
 
-async function recordingStatus(id: string): Promise<string | null> {
-  const { data, error } = await (supabase as any).from("class_recordings").select("status").eq("id", id).maybeSingle();
-  if (error) throw new Error(String(error.message ?? error));
-  return data?.status ?? null;
+const WITHDRAWN_REASONS = new Set(["switch_off", "session_canceled", "deletion requested"]);
+
+export function studentTargetDecision(r: {
+  status?: string | null;
+  abandon_reason?: string | null;
+  audio_deleted_at?: string | null;
+  deletion_requested_at?: string | null;
+} | null): "ready" | "wait" | "drop" {
+  if (!r || !r.status) return "wait";
+  if (r.audio_deleted_at || r.deletion_requested_at || r.status === "deleted") return "drop";
+  if (r.status === "complete") return "ready";
+  if (r.status === "abandoned") {
+    return WITHDRAWN_REASONS.has(String(r.abandon_reason ?? "").trim().toLowerCase()) ? "drop" : "ready";
+  }
+  if (r.status === "armed" || r.status === "recording" || r.status === "uploading") return "wait";
+  return "wait";
 }
 
-/** The number the students' mic goes up as: 5 to 8 (a lesson captured before 8 Dec 2026 may say 4; it goes as 5). */
+async function recordingTarget(id: string): Promise<"ready" | "wait" | "drop"> {
+  const { data, error } = await (supabase as any)
+    .from("class_recordings")
+    .select("status, abandon_reason, audio_deleted_at, deletion_requested_at")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(String(error.message ?? error));
+  return studentTargetDecision(data);
+}
+
+/** The second BOYA mic is and will always be Mic 5 (owner, 8 Dec & 17 Dec 2026). */
 const studentMicOf = (row: LessonRow) => readSetup(row.setup)?.studentMic ?? DEFAULT_STUDENT_MIC;
 
 async function queueOne(row: LessonRow) {
-  const status = await recordingStatus(row.recordingId);
-  if (status !== "complete") {
-    // Still uploading: wait. Gone, deleted or given up: nothing can be added; keep the pieces until they expire.
-    if (status && status !== "recording" && status !== "uploading" && status !== "armed") await put(LESSONS, { ...row, state: "dropped", note: `recording ${status}`, updatedAt: Date.now() });
+  const target = await recordingTarget(row.recordingId);
+  if (target === "wait") return;
+  if (target === "drop") {
+    if (row.state !== "dropped" || row.note !== "recording withdrawn") {
+      await put(LESSONS, { ...row, state: "dropped", note: "recording withdrawn", updatedAt: Date.now() });
+    }
     return;
   }
   const wav = await buildWav(row.recordingId);
@@ -220,7 +244,9 @@ async function tick() {
       if (row.userId !== me) continue;
       if (Date.now() - row.updatedAt > KEEP_MS && row.state !== "capturing") { await forgetPieces(row.recordingId); continue; }
       try {
-        if (row.state === "ended") { again = true; await queueOne(row); }
+        // 17 Dec 2026: rows an older build parked as "recording abandoned" (Mars, 16 Dec: stopped late, pieces still
+        // intact in IndexedDB) are rescued here too; withdrawn rows say "recording withdrawn" and stay dropped.
+        if (row.state === "ended" || (row.state === "dropped" && row.note === "recording abandoned")) { again = true; await queueOne(row); }
         else if (row.state === "queued") { again = true; await followUp(row); }
         else if (row.state === "capturing" && Date.now() - row.updatedAt > 6 * 3600_000) {
           // The page died while recording and never came back to this lesson: treat it as ended.

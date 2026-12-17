@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { decideSide, sideFromLive, sideName, otherChannel, STUDENT_MICS, type SideVerdict, type SideWindow, type TwoChannelSetup } from "@/lib/recorder";
+import { DEFAULT_STUDENT_MIC, decideSide, sideFromLive, sideName, otherChannel, type SideVerdict, type SideWindow, type TwoChannelSetup } from "@/lib/recorder";
 import type { Probe, SideLevels } from "./engine";
 import { LevelMeter, Notice, Status } from "./pieces";
 
@@ -173,17 +173,9 @@ export function TwoChannelCheck({ probe, draft, onChange, onRetry, onOutcome }: 
       {!draft.confirmed ? <p data-go-on className="text-sm text-hec-ink-soft">{GO_ON_AS_ONE}</p> : null}
 
       <div className="grid gap-3 sm:grid-cols-2 pt-2 border-t border-hec-line">
-        <div className="space-y-1">
-          <Label htmlFor="two-mic" className="text-base font-medium">The students' mic counts as</Label>
-          <select
-            id="two-mic"
-            className="min-h-11 w-full rounded-md border border-hec-line bg-background px-3 text-base"
-            value={draft.studentMic}
-            onChange={(e) => onChange({ ...draft, studentMic: Number(e.target.value) as TwoChannelDraft["studentMic"] })}
-          >
-            {STUDENT_MICS.map((n) => <option key={n} value={n}>Mic {n}</option>)}
-          </select>
-          <p className="text-sm text-hec-ink-soft">It is sent after class like a Lark mic with this number. Lark transmitters are 1 to 4, so it is 5 or more.</p>
+        <div className="space-y-1 rounded-hec-lg border border-hec-line p-3">
+          <p className="text-base font-medium">The students' mic is Mic {DEFAULT_STUDENT_MIC}</p>
+          <p className="text-sm text-hec-ink-soft">The second BOYA mic is always sent after class as Mic {DEFAULT_STUDENT_MIC} (Lark transmitters are 1 to 4).</p>
         </div>
         <Label htmlFor="two-lark" className="flex items-start gap-3 rounded-hec-lg border border-hec-line p-3 min-h-12 cursor-pointer has-[:checked]:border-hec-brass">
           <input id="two-lark" type="checkbox" className="mt-1 h-5 w-5" checked={draft.larkToo} onChange={(e) => onChange({ ...draft, larkToo: e.target.checked })} />

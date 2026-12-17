@@ -19,7 +19,7 @@ const twoSrc = readFileSync(resolve(repo, "src/lib/recorder/twoChannel.ts"), "ut
 ok("twoChannel.ts imports nothing (pure)", !/^\s*import\s(?!type)/m.test(twoSrc));
 
 console.log("=== the saved setup ===");
-eq("a good setup reads back", R.readSetup({ teacherChannel: 1, studentMic: 6, larkToo: true, checkedAt: "x" }), { teacherChannel: 1, studentMic: 6, larkToo: true, checkedAt: "x" });
+eq("a good setup reads back (always as mic 5)", R.readSetup({ teacherChannel: 1, studentMic: 6, larkToo: true, checkedAt: "x" }), { teacherChannel: 1, studentMic: 5, larkToo: true, checkedAt: "x" });
 // 10 Dec 2026: the kit was set up in one browser window and lessons were recorded in another, so the students' mic
 // reached the server in 1 of 4 lessons. The set-up saved for the same receiver in another browser is taken up.
 {
@@ -55,11 +55,13 @@ eq("a good setup reads back", R.readSetup({ teacherChannel: 1, studentMic: 6, la
 {
   const src = readFileSync(resolve(repo, "src/lib/studentChannel.ts"), "utf8").replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, "");
   ok("the students' mic never says 'transcribe now' by itself (the server ends the hold once the mics are in)", !/lesson_monitor_start_now/.test(src));
+  ok("the students' mic sends on non-withdrawn abandoned recordings too, and rescues rows parked as 'recording abandoned' (Mars 16 Dec)",
+    /r\.status === "abandoned"/.test(src) && /row\.note === "recording abandoned"/.test(src) && !/status !== "complete"/.test(src));
 }
-// 8 Dec 2026, Jupiter: the students' mic was saved as mic 4 and took Lark transmitter 4's place. It is 5 now.
-eq("the default is mic 5", R.DEFAULT_STUDENT_MIC, 5);
-eq("a setup saved as mic 4 reads as mic 5", R.readSetup({ teacherChannel: 0, studentMic: 4 }).studentMic, 5);
-eq("a bad mic number falls back to the default", R.readSetup({ teacherChannel: 0, studentMic: 9 }).studentMic, R.DEFAULT_STUDENT_MIC);
+// 8 Dec & 17 Dec 2026: "mic 5 is and will always be the second boya mic".
+eq("the students' mic is always mic 5", [R.DEFAULT_STUDENT_MIC, R.STUDENT_MICS], [5, [5]]);
+eq("a setup saved as mic 4 or mic 6 reads as mic 5", [R.readSetup({ teacherChannel: 0, studentMic: 4 }).studentMic, R.readSetup({ teacherChannel: 0, studentMic: 6 }).studentMic], [5, 5]);
+eq("a bad mic number falls back to mic 5", R.readSetup({ teacherChannel: 0, studentMic: 9 }).studentMic, R.DEFAULT_STUDENT_MIC);
 eq("no side, no setup", [R.readSetup({ studentMic: 2 }), R.readSetup(null), R.readSetup({ teacherChannel: 2 })], [null, null, null]);
 ok("BOYA receiver names look like a kit", ["BOYAMIC RX", "Microphone (BOYA BY-V20)", "USB Audio (BoyaLink)", "Wireless Mic Rx"].every(R.looksLikeTwoChannelKit));
 ok("the S500 and a laptop mic do not", !["Echo Cancelling Speakerphone (Anker PowerConf S500)", "Microphone Array (Realtek(R) Audio)"].some(R.looksLikeTwoChannelKit));

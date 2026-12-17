@@ -13,10 +13,10 @@ export interface TwoChannelSetup {
   /** The receiver's side that carries the teacher's transmitter: 0 = left, 1 = right. */
   teacherChannel: 0 | 1;
   /**
-   * The mic number the students' side is sent as: 5 to 8, never a Lark transmitter's 1-4 (owner, 8 Dec 2026: "it's
-   * student mic 5"; it had defaulted to 4 and took Lark transmitter 4's place in Jupiter's lesson).
+   * The mic number the students' side is sent as: always 5, never a Lark transmitter's 1-4 (owner, 8 Dec & 17 Dec 2026:
+   * "mic 5 is and will always be the second boya mic").
    */
-  studentMic: 5 | 6 | 7 | 8;
+  studentMic: 5;
   /** Lark transmitters are used in this room too: then the report waits for them ("Done, transcribe now"). */
   larkToo: boolean;
   /** When the teacher last confirmed the side (ISO). */
@@ -24,8 +24,8 @@ export interface TwoChannelSetup {
 }
 
 export const DEFAULT_STUDENT_MIC: TwoChannelSetup["studentMic"] = 5;
-/** The numbers the students' mic may take. */
-export const STUDENT_MICS = [5, 6, 7, 8] as const;
+/** The number the students' mic takes (always 5). */
+export const STUDENT_MICS = [5] as const;
 
 export const sideName = (c: 0 | 1) => (c === 0 ? "left" : "right");
 export const otherChannel = (c: 0 | 1): 0 | 1 => (c === 0 ? 1 : 0);
@@ -34,11 +34,10 @@ export const otherChannel = (c: 0 | 1): 0 | 1 => (c === 0 ? 1 : 0);
 export function readSetup(v: unknown): TwoChannelSetup | null {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
-  const tc = o.teacherChannel, sm = o.studentMic;
+  const tc = o.teacherChannel;
   if (tc !== 0 && tc !== 1) return null;
-  // A setup saved before 8 Dec 2026 says 4 (the old default) or another Lark number: it becomes 5.
-  const mic = (STUDENT_MICS as readonly unknown[]).includes(sm) ? (sm as TwoChannelSetup["studentMic"]) : DEFAULT_STUDENT_MIC;
-  return { teacherChannel: tc, studentMic: mic, larkToo: o.larkToo === true, checkedAt: typeof o.checkedAt === "string" ? o.checkedAt : "" };
+  // Whatever mic number an older setup saved (4 before 8 Dec, or 6-8), the second BOYA mic is always mic 5.
+  return { teacherChannel: tc, studentMic: DEFAULT_STUDENT_MIC, larkToo: o.larkToo === true, checkedAt: typeof o.checkedAt === "string" ? o.checkedAt : "" };
 }
 
 /** What recorder_device_profiles holds of one browser's mic check (the caller's own rows). */

@@ -34,12 +34,20 @@ export function LarkImportsBoot() {
 
   useEffect(() => {
     if (loading) return;
-    if (!uid) larkImports.stop();
-    // 10 Dec 2026: uploads before that day left copies of the recordings in this browser's storage; freed once
-    // the saved imports are read (the queue keeps none of them in memory).
-    else if (staff) void larkImports.start(uid).then(() => freeOldLarkCopies());
-    // 7 Dec 2026: a two-channel kit's students' side goes into this same queue after class (src/lib/studentChannel.ts).
-    runStudentChannel(uid && staff ? uid : null);
+    let cancelled = false;
+    if (!uid) {
+      larkImports.stop();
+      runStudentChannel(null);
+    } else if (staff) {
+      // 10 Dec 2026: uploads before that day left copies of the recordings in this browser's storage; freed once
+      // the saved imports are read, BEFORE studentChannel adds a new job to the same IndexedDB store.
+      void larkImports.start(uid).then(() => freeOldLarkCopies()).finally(() => {
+        if (!cancelled) runStudentChannel(uid);
+      });
+    } else {
+      runStudentChannel(null);
+    }
+    return () => { cancelled = true; };
   }, [uid, staff, loading]);
 
   useEffect(() => {
