@@ -157,8 +157,8 @@ async function ownedLines(asCaller: SupabaseClient, sid: string): Promise<OwnedL
  */
 async function childParts(a: {
   asCaller: SupabaseClient; reader: SupabaseClient; sid: string; body: unknown; reportId: string | null;
-  voiceGroups?: { data?: any[] | null; error?: unknown } | null;
   children: ChildRecord[]; targets: string[]; lesson: ChildEngineInput["lesson"]; lastReportId: string | null;
+  onGroups?: (groups: Record<string, string>) => void;
 }, startedAt: number): Promise<ChildOut> {
   const at = new Date().toISOString();
   const input: ChildEngineInput = { body: a.body, owned: [], groups: {}, children: a.children, targets: a.targets, lesson: a.lesson, unanswered_voices: 0 };
@@ -167,14 +167,14 @@ async function childParts(a: {
     try {
       const [owned, groups, seats, last] = await Promise.all([
         ownedLines(a.asCaller, a.sid),
-        a.voiceGroups ? Promise.resolve(a.voiceGroups) : a.reader.from("lesson_monitor_voice_groups").select("group_key, answer").eq("report_id", a.reportId),
+        a.reader.from("lesson_monitor_voice_groups").select("group_key, answer").eq("report_id", a.reportId),
         a.asCaller.from("lesson_mic_seats").select("student_id, mic, at").eq("session_id", a.sid).order("at"),
         a.lastReportId ? a.asCaller.from("lesson_report_students").select("student_id, part").eq("report_id", a.lastReportId)
           : Promise.resolve({ data: [], error: null }),
       ]);
       input.owned = owned;
       // Unanswered or unreadable voice questions only make the engine more careful: nothing is tied to a child by them.
-      for (const g of (groups as any).error ? [] : (groups as any).data ?? []) {
+      for (const g of groups.error ? [] : groups.data ?? []) {
         if (g.answer) input.groups[String(g.group_key)] = String(g.answer); else input.unanswered_voices++;
       }
       const mic = new Map<string, number>();
@@ -187,6 +187,7 @@ async function childParts(a: {
       input.body = null;
     }
   }
+  a.onGroups?.(input.groups);
   const ev = childEvidence(input);
   const mode = childMode();
   const groups = childCallGroups(ev, CHILD_CALL_SIZE);
@@ -362,19 +363,12 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     monitorId = viaService?.[0]?.id ?? null;
     monitorReader = svc;
   }
-  let voiceGroups: { data?: any[] | null; error?: unknown } | null = null;
-  const groupAnswers: Record<string, string> = {};
-  if (monitorBody && monitorId) {
-    voiceGroups = await monitorReader.from("lesson_monitor_voice_groups").select("group_key, answer").eq("report_id", monitorId);
-    for (const g of voiceGroups.error ? [] : voiceGroups.data ?? []) {
-      if (g?.answer) groupAnswers[String(g.group_key)] = String(g.answer);
-    }
-  }
-  const monitorLines = monitorBody ? readTranscript(monitorBody, 2500, groupAnswers) : null;
+  const monitorLines = monitorBody ? readTranscript(monitorBody) : null;
   let lines = monitorLines;
   // Owner, 30 Nov 2026 (Mars): the class recorder started late and the start of the lesson was recorded on a phone
   // and uploaded under Record & transcripts, filed under this lesson: that part goes in front of the recorder's.
   let joined: { before: number; lateBy: number } | null = null;
+  let lateOwn: ReturnType<typeof readPastedTranscript> | null = null;
   if (monitorLines?.length && monitorRecording) {
     try {
       const { data: rec } = await monitorReader.from("class_recordings").select("started_at, pre_start_ms, scheduled_start")
@@ -391,6 +385,7 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
         const hit = pickPastedTranscript([...(byId ?? []), ...(byChoice ?? [])], sid, date, 0);
         const own = hit ? readPastedTranscript(hit.raw_text, [(tch as any)?.full_name ?? ""].filter(Boolean)) : [];
         if (own.length) {
+          lateOwn = own;
           const j = joinLateStart(own, monitorLines);
           lines = j.lines;
           joined = { before: j.before, lateBy };
@@ -437,9 +432,11 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
   const basePlan = quizPlan({ curriculum: session.classes?.curriculum, age_range: session.classes?.age_range }, planned?.[0]?.book ?? null, []);
 
   // Each child's own part: started here, so its model call runs beside the photos and the draft's own call.
+  let resolveGroups!: (g: Record<string, string>) => void;
+  const groupsReady = new Promise<Record<string, string>>((r) => { resolveGroups = r; });
   const childJob = childParts({
     asCaller, reader: monitorReader, sid, body: monitorBody && !pasted ? monitorBody : null, reportId: monitorId,
-    voiceGroups: monitorBody && !pasted ? voiceGroups : null,
+    onGroups: resolveGroups,
     children: [...children].map(([id, name]) => ({
       student_id: id, name: officialName(name), nicknames: nicknames.get(id) ?? [], attendance: attendance.get(id) ?? "unknown",
       points: points.get(id) ?? 0,
@@ -559,8 +556,20 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     photos: [...photoMap].map(([id, p]) => ({ photo_id: id, kind: p.kind, caption: p.caption })),
     speaking_end: speaking && speaking.children.length ? { from_s: speaking.from_s, to_s: speaking.to_s, children: speaking.children } : null,
   };
-  const transcriptForPrompt = !transcript ? `(none - ${transcriptNote})`
-    : joined ? joinedTranscriptText(transcript, joined.before, joined.lateBy) : transcriptText(transcript);
+  const groupAnswers = await groupsReady;
+  if (monitorBody && !pasted && Object.keys(groupAnswers).length) {
+    const labeled = readTranscript(monitorBody, 2500, groupAnswers);
+    if (lateOwn) {
+      const j = joinLateStart(lateOwn, labeled);
+      lines = j.lines;
+      joined = { before: j.before, lateBy: joined!.lateBy };
+    } else {
+      lines = labeled;
+    }
+  }
+  const activeTranscript = lines && lines.length ? lines : null;
+  const transcriptForPrompt = !activeTranscript ? `(none - ${transcriptNote})`
+    : joined ? joinedTranscriptText(activeTranscript, joined.before, joined.lateBy) : transcriptText(activeTranscript);
   const intro = `EVIDENCE (JSON):\n${JSON.stringify(evidence)}\n\nTRANSCRIPT:\n${transcriptForPrompt}`;
 
   const reply = await askClaudeJson<unknown>({
