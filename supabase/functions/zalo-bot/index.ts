@@ -621,21 +621,25 @@ async function resolveBroadcastAudience(sb: SupabaseClient, body: any) {
 async function preclassPreview(sb: SupabaseClient) {
   const hanoiNow = new Date(Date.now() + 7 * 3600 * 1000);
   const today = hanoiNow.toISOString().slice(0, 10);
-  const tomorrow = new Date(hanoiNow.getTime() + 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const weekAhead = new Date(hanoiNow.getTime() + 7 * 24 * 3600 * 1000).toISOString().slice(0, 10);
 
   const [{ data: preSet }, { data: sessions }] = await Promise.all([
     sb.from("zalo_preclass_settings").select("enabled, hours_before, updated_at").eq("id", 1).maybeSingle(),
     sb
       .from("sessions")
-      .select("id, class_id, date, start_time, end_time, status, classes(name)")
-      .in("date", [today, tomorrow])
+      .select("id, class_id, date, start_time, end_time, status, classes(name, is_active)")
+      .gte("date", today)
+      .lte("date", weekAhead)
       .neq("status", "Canceled")
       .order("date", { ascending: true })
       .order("start_time", { ascending: true })
-      .limit(40),
+      .limit(120),
   ]);
 
-  const sessList = (sessions ?? []) as any[];
+  const sessList = ((sessions ?? []) as any[]).filter((s) => {
+    const cls = Array.isArray(s.classes) ? s.classes[0] : s.classes;
+    return cls?.is_active !== false;
+  });
   const classIds = [...new Set(sessList.map((s) => s.class_id))];
   const sessionIds = sessList.map((s) => s.id);
 

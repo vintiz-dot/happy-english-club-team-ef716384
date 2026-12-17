@@ -445,8 +445,8 @@ export function PreClassHomeworkPanel() {
         ) : !activeSession ? (
           <EmptyState
             kind="none"
-            title="No scheduled classes for today or tomorrow"
-            body="Upcoming classes appear here automatically so you can check homework and notify parents before lessons begin."
+            title="No upcoming scheduled classes"
+            body="Scheduled classes over the next 7 days appear here automatically so you can check homework and notify parents before lessons begin."
           />
         ) : (
           <>
