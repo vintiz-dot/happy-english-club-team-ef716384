@@ -844,7 +844,9 @@ def adult_voice_veto(act: dict, tracks: dict, teacher_spans: list, results: list
     child_vecs = [p for ps in (prints.get(shown) or {}).values() for p in ps] + list(child_cents.values())
     rest_ix = [i for i, inc in enumerate(inside) if not inc]
     diffuse, info = micfirst.teacher_from_mics(results, rest_ix, shown, None)
-    th = max(0.70, float(voice.threshold_for(shown)))
+    # Require >= 0.75 cosine similarity (above the permissive 0.66 voice threshold) so an unenrolled child
+    # with no stored print is never falsely vetoed by weak spectral overlap with the teacher's lapel.
+    th = max(0.75, float(voice.threshold_for(shown)))
     if diffuse is not None:
         if (info.get("tight") or 0) < 78 or any(float(diffuse @ cv) >= th - 0.05 for cv in child_vecs):
             diffuse = None
