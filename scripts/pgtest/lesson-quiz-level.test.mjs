@@ -77,20 +77,29 @@ eq("Venus's plan: level 2, 10 questions (3 from memory, at most 1 choice, 3 find
   [venus.level, venus.questions, venus.warm, venus.choice_max, venus.fix, venus.stretch, venus.order_min_words, venus.write_sentences], [2, 10, 3, 1, 3, 3, 6, 3]);
 const venusUp = L.quizPlan(SAMPLES.venus.class, null, [T("2026-12-07", 1)]);
 eq("Venus after 'too easy': level 3, and the teacher sees why", [venusUp.level, venusUp.why], [3, ["level 2 of 8 from Oxford Discover 2nd edition, Level 1", "harder by 1: the teacher said the quiz from 2026-12-07 was too easy"]]);
-eq("Mars after 'too hard' twice: level 0, never below", [L.quizPlan(SAMPLES.mars.class, null, [T("a", -1), T("b", -1)]).level, L.quizPlan(SAMPLES.mars.class, null, [T("a", -1), T("b", -1)]).base], [0, 1]);
+eq("Mars after 'too hard' twice stays on first sentences (Look 1 never drops back to tracing/copying)",
+  [L.quizPlan(SAMPLES.mars.class, null, [T("a", -1), T("b", -1)]).level, L.quizPlan(SAMPLES.mars.class, null, [T("a", -1), T("b", -1)]).base,
+    !!L.quizPlan(SAMPLES.mars.class, null, [T("a", -1), T("b", -1)]).bridge], [1, 1, true]);
 eq("Sun Class after 'too easy' twice: level 8 (the top)", L.quizPlan({ curriculum: "HEC IELTS Speaking & Listening, Year 1" }, null, [T("a", 1), T("b", 1)]).level, 8);
 {
-  // The floor belongs to the class (its book and ages), not to its scores (owner's research review, 11 Dec 2026).
+  // Look 1 (Mars) writes its first sentences (BRIDGE) and steps up to Oxford Discover 1 (level 2) slowly after two "too easy" votes;
+  // Oxford Phonics (Stars) stays on the floor.
+  const marsOnce = L.quizPlan(SAMPLES.mars.class, null, [T("a", 1)]);
+  eq("Mars after 'too easy' once stays on first sentences (needs two before moving to Oxford Discover 1)",
+    [marsOnce.level, marsOnce.step, !!marsOnce.bridge, !!marsOnce.floor, marsOnce.why.at(-1)],
+    [1, 0, true, false, "kept on first sentences: two quizzes must be too easy before the class moves up to Oxford Discover 1's quiz"]);
   const marsUp = L.quizPlan(SAMPLES.mars.class, null, [T("a", 1), T("b", 1)]);
-  eq("Mars after 'too easy' twice stays at level 1: a class that cannot read yet never steps up into a written quiz",
-    [marsUp.level, marsUp.step, !!marsUp.floor, marsUp.why.at(-1)], [1, 0, true, "kept at the level for children who cannot read or write yet: no written quiz until the class's book or ages change"]);
+  eq("Mars after 'too easy' twice moves up to level 2 (Oxford Discover 1's quiz)",
+    [marsUp.level, marsUp.step, !!marsUp.bridge, !!marsUp.floor, marsUp.questions, marsUp.write_words],
+    [2, 1, false, false, 10, 18]);
   const stars = L.quizPlan({ curriculum: "Oxford phonics", age_range: "4-6" }, null, [T("a", 1)]);
   eq("Stars after 'too easy' goes from level 0 to level 1, still with nothing written from memory", [stars.level, stars.step, stars.floor.copy, stars.write_words], [1, 1, 1, 0]);
   const venusDown = L.quizPlan(SAMPLES.venus.class, null, [T("a", -1), T("b", -1)]);
   eq("Venus after 'too hard' twice stays at level 2: a class that reads never steps down into pictures and tracing",
     [venusDown.level, venusDown.step, !!venusDown.floor, venusDown.why.at(-1)], [2, 0, false, "not made easier than level 2: lower levels are for children who cannot read yet"]);
-  eq("the band says who the quiz is for", [L.quizPlan(SAMPLES.mars.class, null, []).band, stars.band === L.quizPlan(SAMPLES.mars.class, null, []).band],
-    ["first words, for children who are starting to read: listen, point, match, trace and copy one word", true]);
+  eq("the band distinguishes Mars (first sentences) from Stars (pre-reader floor)",
+    [L.quizPlan(SAMPLES.mars.class, null, []).band.startsWith("first sentences (Look 1"), stars.band !== L.quizPlan(SAMPLES.mars.class, null, []).band],
+    [true, true]);
 }
 
 // ---------------------------------------------------------------- the real quiz the owner printed
@@ -158,19 +167,54 @@ eq("a find-the-mistake must be one small change; 'Fix the sentence:' in front is
   eq("more warm-up items than the level asks are cut, and the ladder put in order", [r.questions.map((q) => q.kind), r.level.left_out.length], [["gap", "gap", "gap", "fix"], 3]);
 }
 
+// ---------------------------------------------------------------- first sentences (Mars / Look 1 bridge)
+console.log("=== first sentences (Look 1 -> Oxford Discover 1 bridge) ===");
+{
+  const mars = L.quizPlan(SAMPLES.mars.class, null, []);
+  const W = await load("supabase/functions/_lib/picture-words.ts", "pwords.mjs");
+  const cleanB = (qs) => D.cleanQuiz(qs.map((q) => ({ ...base, ...q })), 4, mars, W.PICTURE_WORDS);
+  const whyB = (q) => { const r = cleanB([q]); return r.questions.length ? null : r.level.left_out[0]?.why; };
+
+  eq("bridge listen refuses single words, riddles that name the answer, missing photos, and single-word written options",
+    [whyB({ kind: "listen", prompt: "Listen.", heard: "milk", show: "picture", options: ["milk", "bread", "candy"], answer: "milk" }),
+      whyB({ kind: "listen", prompt: "Listen.", heard: "It is white milk from a cow.", show: "picture", options: ["milk", "bread", "candy"], answer: "milk" }),
+      whyB({ kind: "listen", prompt: "Listen.", heard: "It is cold and sweet in summer.", show: "picture", options: ["milk", "happiness", "candy"], answer: "milk" }),
+      whyB({ kind: "listen", prompt: "Listen.", heard: "May I have a bowl of rice?", show: "word", options: ["rice", "soup", "bread"], answer: "rice" })],
+    ["too easy: at this level the child hears a whole sentence, not one word",
+      "too easy: the sentence says the answer; give clues instead",
+      'there is no real photo for "happiness"',
+      "at this level the child chooses between whole sentences, not single words"]);
+
+  eq("bridge refuses pre-reader match/trace/copy",
+    ["match", "trace", "copy"].map((kind) => whyB({ kind, prompt: "Do it.", options: ["milk", "bread", "candy"], answer: "milk" })),
+    Array(3).fill("children at this level write sentences: no matching, tracing or copying single words"));
+
+  const mixed = cleanB([{ kind: "listen", prompt: "Scene. Listen.", heard: "It is white and cold from a farm.", show: "picture", options: ["milk", "bread", "candy"], answer: "milk" }]);
+  ok("mixOptions moves the right answer off index 0 when the model puts it first",
+    mixed.questions[0].options.length === 3 && mixed.questions[0].options[0] !== "milk" && mixed.questions[0].options.includes("milk"));
+}
+
 // ---------------------------------------------------------------- quizzes written to the new instructions
-console.log("=== quizzes written to the new instructions from three real lessons ===");
+console.log("=== quizzes written to the new instructions from real lessons ===");
 for (const [key, s] of Object.entries(SAMPLES).filter(([k]) => !k.startsWith("$"))) {
-  const plan = L.quizPlan(s.class, null, []);
+  const plan = L.quizPlan(s.class, null, s.signals ?? []);
   const shuffled = [...s.questions].reverse();
   const r = D.cleanQuiz(shuffled, 4, plan);
   eq(`${key}: every question kept (level ${plan.level}, ${plan.questions} asked)`, [r.questions.length, r.level.left_out], [plan.questions, []]);
-  eq(`${key}: in ladder order whatever order they came in`, r.questions.map((q) => D.QUIZ_TIER[q.kind]), [...r.questions.map((q) => D.QUIZ_TIER[q.kind])].sort((a, b) => a - b));
+  const rank = (k) => (plan.bridge ? (k === "listen" ? -0.2 : k === "say" ? -0.1 : D.QUIZ_TIER[k]) : D.QUIZ_TIER[k]);
+  eq(`${key}: in ladder order whatever order they came in`, r.questions.map((q) => rank(q.kind)), [...r.questions.map((q) => rank(q.kind))].sort((a, b) => a - b));
   if (plan.floor) {
     const { listen_words: _w, ...kinds } = plan.floor;
     eq(`${key}: on the floor, the kinds as the level asks and nothing written from memory`, r.level.made, { questions: plan.questions, warm: 0, fix: 0, stretch: 0, write: 0, floor: kinds });
     eq(`${key}: in the floor's order (photos to choose, words to circle, match, trace, copy, say)`, r.questions.map((q) => q.kind + (q.show === "word" ? ":word" : "")),
       ["listen", "listen", "listen:word", "listen:word", "match", "trace", "copy", "say"]);
+    continue;
+  }
+  if (plan.bridge) {
+    eq(`${key}: bridge counts match (3 listen, 1 say, 2 warm, 1 fix, 2 stretch, 1 creative write)`, r.level.made,
+      { questions: plan.questions, warm: plan.warm, fix: plan.fix, stretch: plan.stretch, write: 1, bridge: plan.bridge });
+    eq(`${key}: in bridge order (listen, say, warm, fix, stretch, write)`, D.cleanQuiz(s.questions, 4, plan).questions.map((q) => q.kind),
+      ["listen", "listen", "listen", "say", "choice", "gap", "fix", "order", "transform", "write"]);
     continue;
   }
   eq(`${key}: the rungs as the level asks`, r.level.made, { questions: plan.questions, warm: plan.warm, fix: plan.fix, stretch: plan.stretch, write: 1 });

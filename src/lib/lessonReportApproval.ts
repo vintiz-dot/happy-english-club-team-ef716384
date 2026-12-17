@@ -88,7 +88,9 @@ export interface QuizLevel {
   level: number; base: number; step: number; band: string; why: string[];
   made: { questions: number; warm: number; fix: number; stretch: number; write: number;
     /** A quiz for children who cannot read or write yet: how many of each kind it has. */
-    floor?: { listen: number; match: number; trace: number; copy: number; say: number } };
+    floor?: { listen: number; match: number; trace: number; copy: number; say: number };
+    /** A first-sentences quiz (Look 1): its listen and say items, beside the ladder's. */
+    bridge?: { listen: number; say: number } };
   left_out: { kind: string; prompt: string; why: string }[];
 }
 export interface Draft {
@@ -252,7 +254,8 @@ function readQuizLevel(v: unknown): QuizLevel | null {
     level: num(l.level), base: num(l.base), step: num(l.step), band: str(l.band), why: arr(l.why).map(str).filter(Boolean),
     made: { questions: num(m.questions), warm: num(m.warm), fix: num(m.fix), stretch: num(m.stretch), write: num(m.write),
       ...(Object.keys(obj(m.floor)).length ? { floor: { listen: num(obj(m.floor).listen), match: num(obj(m.floor).match),
-        trace: num(obj(m.floor).trace), copy: num(obj(m.floor).copy), say: num(obj(m.floor).say) } } : {}) },
+        trace: num(obj(m.floor).trace), copy: num(obj(m.floor).copy), say: num(obj(m.floor).say) } } : {}),
+      ...(Object.keys(obj(m.bridge)).length ? { bridge: { listen: num(obj(m.bridge).listen), say: num(obj(m.bridge).say) } } : {}) },
     left_out: arr(l.left_out).map((x) => { const o = obj(x); return { kind: str(o.kind), prompt: str(o.prompt), why: str(o.why) }; }).filter((x) => x.why),
   };
 }
@@ -360,7 +363,9 @@ export function quizBodyText(questions: QuizQuestion[]): string {
     const lines = [`<strong>${i + 1}. ${esc(q.prompt)}</strong>${q.prompt_vi ? `<br>${esc(q.prompt_vi)}` : ""}`];
     if (q.kind === "choice" && q.options?.length) q.options.forEach((o, j) => lines.push(`${String.fromCharCode(65 + j)}. ${esc(o)}`));
     if (q.kind === "order" && q.options?.length) lines.push(`Put in order: ${q.options.map(esc).join(" / ")}`);
-    if (q.kind === "listen") lines.push(q.show === "word" ? "Listen and choose the word." : "Listen and choose the picture.");
+    if (q.kind === "listen") lines.push(q.show === "word"
+      ? (q.options?.some((o) => o.trim().split(/\s+/).length > 1) ? "Listen and choose." : "Listen and choose the word.")
+      : "Listen and choose the picture.");
     if (q.kind === "match" && q.options?.length) lines.push(`Words: ${q.options.map(esc).join(" / ")}`);
     if ((q.kind === "trace" || q.kind === "copy") && q.answer) lines.push(esc(q.answer));
     if (q.kind === "say") lines.push("Answer aloud.");

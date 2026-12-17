@@ -81,7 +81,7 @@ export default function QuizLevelPanel({ sessionId, level, canEdit }: { sessionI
               <span className="font-semibold">Level {level.level} of 8</span>: {level.band}.
               {made && made.questions > 0 && (made.floor
                 ? <> {made.questions} questions: {floorWords(made.floor)}. Nothing is written from memory.</>
-                : <> {made.questions} questions: {made.warm} from memory, {made.fix} find the mistake, {made.stretch} stretch{made.write ? ", 1 paragraph" : ""}.</>
+                : <> {made.questions} questions: {made.bridge ? `${made.bridge.listen} listen to a sentence, ${made.bridge.say} say at home, ` : ""}{made.warm} from memory, {made.fix} find the mistake, {made.stretch} stretch{made.write ? (made.bridge ? ", 1 creative write" : ", 1 paragraph") : ""}.</>
               )}
             </p>
             {level.why.length > 0 && (

@@ -23,6 +23,7 @@ const GUARD_MIG = find("lesson_report_approval_guard"); // 20261202130000: secti
 const CLOSE_MIG = find("lesson_report_approval_closes_the_old_door"); // 20261202160000: section G2, after G
 const GW_MIG = find("review_quiz_grammar_writing"); // 20261209160000: section H, after G2
 const PRE_MIG = find("review_quiz_pre_readers"); // 20261211220000: section I, after H
+const MARS_MIG = find("mars_first_sentences_bridge"); // 20261217020000: section J, after I
 const EXTRA = MIGS.filter((f) => /2026112113\d{4}_lesson_report/.test(f) && f !== LR_MIG).sort(); // stage migrations after the contract
 if (!PIPE_MIG || !TA_MIG || !REC_MIG || !LM_MIG || !COVER_MIG || !LR_MIG) {
   console.log("usage: lesson-reports.test.mjs <the lesson monitor's 5 migrations> <20261121130000_lesson_reports.sql> [stage migrations]");
@@ -627,6 +628,59 @@ if (PRE_MIG && GW_MIG) {
   eq("I: the marking helpers stay closed to signed-in callers",
     (await one(`SELECT has_function_privilege('authenticated','public.lesson_quiz_mark(jsonb, jsonb)','EXECUTE') a,
                        has_function_privilege('authenticated','public.lesson_quiz_public(jsonb)','EXECUTE') b`)), { a: false, b: false });
+}
+
+// ---------------------------------------------------------------- J: Mars first-sentences bridge migration (20261217020000)
+ok("J: the Mars first-sentences bridge migration is among the arguments", !!MARS_MIG, MARS_MIG ? "" : "mars_first_sentences_bridge missing");
+if (MARS_MIG && PRE_MIG && GW_MIG) {
+  await db.exec(readFileSync(MARS_MIG, "utf8")); // safe when those production rows are absent
+
+  const HW_MARS = "ea1049c6-acaf-4cc6-823f-3bed568068cf";
+  const SES_14 = (await one(`INSERT INTO public.sessions (class_id, teacher_id, date, start_time, end_time) VALUES ($1,$2, CURRENT_DATE - 2, '19:30','21:00') RETURNING id`, [VENUS, tVictor])).id;
+  const REP_14 = (await one(`INSERT INTO public.lesson_reports (session_id, class_id, class_part, staff_part, approved_by) VALUES ($1,$2,'{}','{}',$3) RETURNING id`, [SES_14, VENUS, VICTOR])).id;
+  await q(`INSERT INTO public.homeworks (id, class_id, title, body, due_date, submission_type) VALUES ($1,$2,'old','old', CURRENT_DATE + 7, 'quiz')`, [HW_MARS, VENUS]);
+  await q(`INSERT INTO public.lesson_review_quizzes (homework_id, report_id, questions, points) VALUES ($1,$2,'[{"id":"q1"}]'::jsonb, 10)`, [HW_MARS, REP_14]);
+  await q(`UPDATE public.lesson_reports SET review_homework_id = $1 WHERE id = $2`, [HW_MARS, REP_14]);
+
+  const SES_16 = "d705b185-3fd6-44ad-8335-4ba6a5381b19";
+  await q(`INSERT INTO public.sessions (id, class_id, teacher_id, date, start_time, end_time) VALUES ($1,$2,$3, CURRENT_DATE, '19:30','21:00')`, [SES_16, VENUS, tVictor]);
+  await q(`INSERT INTO public.lesson_report_drafts (session_id, class_id, status, body) VALUES ($1,$2,'ready','{"quiz":{"title":"old","level":{"made":{"floor":{"listen":4}}}}}'::jsonb)`, [SES_16, VENUS]);
+
+  await db.exec(readFileSync(MARS_MIG, "utf8"));
+  await db.exec(readFileSync(MARS_MIG, "utf8")); // idempotent
+
+  const hw = await one(`SELECT title, body FROM public.homeworks WHERE id = $1`, [HW_MARS]);
+  const draft = await one(`SELECT body->'quiz' AS quiz FROM public.lesson_report_drafts WHERE session_id = $1`, [SES_16]);
+  ok("J: the 14 Dec homework carries the inquiry title and never leaks the riddle audio or answers",
+    hw.title === "Unit 10 Inquiry: Pip's First School Lunch" && !hw.body.includes("comes from a cow") && !hw.body.includes("In my front"));
+  eq("J: the pending 16 Dec draft moves off the floor onto the 10-question bridge",
+    [draft.quiz.questions.length, draft.quiz.level.made.bridge.listen, draft.quiz.level.made.bridge.say, draft.quiz.level.made.floor ?? null],
+    [10, 3, 1, null]);
+
+  const got = await as(PARENT, async () => (await db.query(`SELECT public.get_lesson_review_quiz($1,$2) r`, [HW_MARS, k1])).rows[0].r);
+  eq("J: the child receives all 10 bridge questions with no answer, accept, explain or check words",
+    [got.questions.length, got.questions.map((x) => x.kind), /"answer"|"accept"|"explain|"any"/.test(JSON.stringify(got.questions))],
+    [10, ["listen", "listen", "listen", "say", "choice", "gap", "fix", "order", "transform", "write"], false]);
+  ok("J: q8 order pieces come back shuffled", got.questions[7].options.join(" ") !== "I can see some rice on the tray.");
+
+  const res = await as(PARENT, async () => (await db.query(`SELECT public.submit_lesson_review($1,$2,$3::jsonb) r`, [HW_MARS, k1, JSON.stringify({
+    q1: "milk", q2: "May I have a bowl of rice, please?", q3: "No, I don't. It's terrible.", q4: "done",
+    q5: "There are two bananas on the tray.", q6: "SLICE", q7: "It is in front of me",
+    q8: ["I", "can", "see", "some", "rice", "on", "the", "tray."], q9: "I do not like lemons",
+    q10: "On my tray, I can see rice and an egg. The milk is next to the egg. I like milk because it is great!"
+  })])).rows[0].r);
+  eq("J: all 10 bridge answers (including contractions and creative 3-sentence writing) mark right",
+    [res.score, res.total, res.points_awarded, res.results.every((r) => r.correct)], [10, 10, 10, true]);
+
+  const dPub = (await one(`SELECT public.lesson_quiz_public($1::jsonb) r`, [JSON.stringify(draft.quiz.questions)])).r;
+  const dMark = (await one(`SELECT public.lesson_quiz_mark($1::jsonb, $2::jsonb) r`, [JSON.stringify(draft.quiz.questions), JSON.stringify({
+    q1: "tiger", q2: "It is an orange egg!", q3: "Yes, it is.", q4: "done",
+    q5: "It is a purple cat.", q6: "behind", q7: "It is an apple",
+    q8: ["The", "teacher", "is", "in", "front", "of", "me."], q9: "They are two cars!",
+    q10: "It is big and blue. It's a robot. The box is under my bed!"
+  })])).r;
+  eq("J: the 16 Dec draft quiz hides answers/checks and marks all 10 right",
+    [dPub.length, /"answer"|"accept"|"explain|"any"/.test(JSON.stringify(dPub)), dMark.every((r) => r.correct)], [10, false, true]);
 }
 
 console.log(`${pass} passed, ${fail} failed`);

@@ -61,6 +61,8 @@ const SENTENCE_KINDS = ["fix", "transform", "combine"];
  * floor gets only these; a class above it gets none of them.
  */
 export const FLOOR_KINDS = ["listen", "match", "trace", "copy", "say"];
+/** The two floor kinds a first-sentences class keeps beside the written ladder (quiz-level.ts BRIDGE): harder. */
+export const BRIDGE_KINDS = ["listen", "say"];
 /** How many questions a quiz may have (the database allows 1 to 15; quiz-level.ts asks for 8 to 12). */
 export const QUIZ_MAX = 12;
 export const SPEAKING_CRITERIA = ["fluency", "accuracy", "vocabulary", "interaction"];
@@ -256,7 +258,48 @@ Rules:
       ("It's a banana.").
     This lesson's words come first, then words from earlier lessons (recycled_from as above). prompt_vi tells a
     parent in Vietnamese what to do; explain is one short sentence an adult can say to the child after the answer.
-    Without evidence.quiz_level.floor, never write one of these five kinds.
+    Without evidence.quiz_level.floor, never write one of these five kinds (FIRST SENTENCES below keeps listen and say).
+  * FIRST SENTENCES (a Look 1 class of about 7, getting ready for Oxford Discover 1). When evidence.quiz_level.bridge
+    is there, the ladder above applies at its gentlest, with quiz_level.bridge.listen "listen" items and
+    quiz_level.bridge.say "say" items added, and these rules win over the ones above:
+    - ONE STORY, ONE BIG QUESTION (context-based inquiry, getting ready for Oxford Discover). Open the title and first
+      prompt with a curious question the child helps investigate (like "What does Pip want for lunch?" or "Where is
+      Pip's gift?"). Every prompt is a step of that real-world story, where the child is the helper or detective who
+      notices clues and decides. Never a list of unrelated drills.
+    - ONE GRAMMAR FOCUS, met in steps: the child HEARS it (listen), CHOOSES it (choice), RECALLS a word (gap), FIXES
+      a mistake (fix), BUILDS and CHANGES it (order / transform), then USES it creatively (write). Take it from this
+      lesson's structures and lean toward Oxford Discover 1's first patterns: is / are, a / an / some, one vs many (-s),
+      this / these, there is / there are, in / on / under / next to / in front of / behind, he's / she's, and matching
+      questions to short answers (Yes, I do / Yes, it is / Yes, they are). Short simple sentences only: 3 to 8 words.
+    - kind "listen", first, quiz_level.bridge.listen items. Never one word: heard is always a whole sentence or a
+      question of 4 to 18 words, said by someone in the story. Use at least two of these three:
+      a) an INQUIRY RIDDLE: heard gives two or three real-world clues and never names the answer ("It is white and cold.
+         It comes from a cow on the farm. What does Pip want?"); show = "picture"; options = 3 words of the same sort
+         from evidence.quiz_pictures; prompt = the scene and "Listen to the clues. Which one is it?"
+      b) WHICH SENTENCE: heard is one sentence; options = that sentence and two that differ from it by ONE grammar
+         detail the class mixes up (is/are, a/an/some, can/can't, do/don't, this/these, a missing -s); show = "word";
+         answer = heard; prompt = the scene and "Listen. Which sentence do you hear?"
+      c) THE RIGHT ANSWER: heard is a question; options = 3 short answers and only one fits the question's grammar
+         ("Do you like soup?" -> "No, I don't. It's terrible." / "Yes, it is." / "Yes, they are."); show = "word";
+         prompt = the scene and "Listen to the question. Choose the right answer."
+      Put the right answer in a different place each time, not always first.
+    - kind "say", next, quiz_level.bridge.say items: a hands-on activity-based learning job at home with a grown-up,
+      inside the story (stand near the table and place two foods on your right and in front of you; hide a toy behind
+      you and ask someone at home "What's behind me?"; ask a family member "Do you like ...?"). prompt = the activity
+      and what to say aloud in 2 or 3 short sentences; picture = a word from evidence.quiz_pictures or "";
+      answer = a model of what the child says.
+    - then the warm up (choice: 3 short sentences testing one grammar contrast; gap: one word from memory that does
+      not appear in any other question), think (quiz_level.fix: the class's real mistake written cleanly after ":", e.g.
+      "Pip got mixed up: It's in my front."), and stretch (quiz_level.stretch: one "order" of quiz_level.order_min_words
+      to 8 single words, and "transform": positive to negative, statement to question, I to he or she, one to many).
+      No "combine" at this level.
+    - kind "write", last, CREATIVE: the child invents something inside the story (a funny or yummy lunch tray for Pip,
+      a mystery gift box, a new animal on the farm), draws or imagines it on paper first, and writes
+      quiz_level.write_sentences short simple sentences about it. frames = 3-4 short tap-ready sentence starters
+      (one starter per item, ending in "...", no "/" alternatives); checks = 2 or 3 open checks that welcome the child's
+      own creative ideas ("Tell what is on the tray" with any = ["I can see", "There is", "There's", "There are"]);
+      answer = a model of 3 short sentences; the prompt ends "Imagine or draw it on paper first. Then write 3 short sentences."
+    - Never "match", "trace" or "copy" at this level: these children write sentences now.
   kind "choice": options are 3-4 choices, answer is one of them exactly. kind "gap": prompt has "___" for the
   missing word(s), options empty, answer the text, accept other correct spellings. kind "order": options are the
   sentence's words shuffled, answer is the words in the right order joined by one space. objective = the index (0-based)
@@ -284,6 +327,8 @@ export interface QuizPlanLike {
   order_min_words: number; write_sentences: number; write_words: number;
   /** Children who cannot read or write yet: how many of each floor kind (quiz-level.ts QuizFloor). */
   floor?: { listen: number; listen_words: number; match: number; trace: number; copy: number; say: number } | null;
+  /** A Look 1 class writing its first sentences: the ladder plus this many listen and say items (quiz-level.ts BRIDGE). */
+  bridge?: { listen: number; say: number } | null;
 }
 export const FALLBACK_PLAN: QuizPlanLike = {
   level: 3, base: 3, step: 0, band: "short sentences", why: [],
@@ -323,6 +368,58 @@ export function pictureKey(word: string): string {
 }
 /** A word a small child can trace or copy: letters only, one or two words, 2 to 12 letters. */
 const TRACEABLE = /^\p{L}[\p{L}' -]{1,11}$/u;
+
+/**
+ * The model tends to list the right answer first, and a child soon learns to tap the first one (owner, 17 Dec 2026:
+ * "the listen and choose is too easy"). When it is first, it moves to a place fixed by the question itself, so the
+ * same question always shows the same order.
+ */
+export function mixOptions(options: string[], answer: string, seed: string): string[] {
+  if (options.length < 2 || options[0] !== answer) return options;
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
+  const k = 1 + ((h >>> 0) % (options.length - 1)), rest = options.slice(1);
+  return [...rest.slice(0, k), answer, ...rest.slice(k)];
+}
+
+/** Words in a sentence or spoken line. */
+const wordCount = (s: string) => (s.match(/[\p{L}\p{N}']+/gu) ?? []).length;
+
+/**
+ * A "listen" for a first-sentences class (quiz-level.ts BRIDGE; owner, 17 Dec 2026: "the listen and choose is too
+ * easy"). The child always hears a whole sentence (4 words or more): a riddle whose answer it never names (photos),
+ * or the sentence or the right short answer among three (written, each of 2 words or more). One word said and its
+ * photo tapped is the floor's question, and is left out here.
+ */
+function cleanBridgeListen(q: Record<string, unknown>, prompt: string, objectives: number, pics: Set<string> | null, left: (why: string) => Clean): Clean {
+  const show = str(q.show, 20) === "word" ? "word" : "picture";
+  const key = show === "picture" ? pictureKey : foldWords;
+  const all = arr(q.options).map((o) => str(o, 80)).filter(Boolean);
+  const options = all.filter((o, i) => all.findIndex((x) => key(x) === key(o)) === i).slice(0, 4);
+  if (options.length < 3) return left("listen and choose needs 3 different things to choose from");
+  const answer = options.find((o) => key(o) === key(str(q.answer, 300)));
+  if (!answer) return left("its answer is not one of the choices");
+  const heard = str(q.heard, 240) || (show === "word" ? answer : "");
+  if (wordCount(heard) < 4) return left("too easy: at this level the child hears a whole sentence, not one word");
+  if (show === "picture") {
+    const none = pics ? options.find((o) => !pics.has(pictureKey(o))) : undefined;
+    if (none) return left(`there is no real photo for "${none}"`);
+    const k = pictureKey(answer);
+    if ([k, `${k}s`, `${k}es`, k.replace(/y$/, "ies")].some((w) => hasWords(heard, w))) return left("too easy: the sentence says the answer; give clues instead");
+  } else if (options.some((o) => wordCount(o) < 2)) {
+    return left("at this level the child chooses between whole sentences, not single words");
+  }
+  if (!prompt) return left("it was missing its question");
+  const objective = Number.isInteger(q.objective) && (q.objective as number) >= 0 && (q.objective as number) < objectives
+    ? (q.objective as number) : 0;
+  const recycled = str(q.recycled_from, 40);
+  return { q: {
+    id: "", kind: "listen", prompt, prompt_vi: str(q.prompt_vi, 600),
+    options: mixOptions(options, answer, `${prompt}|${heard}`), answer, heard, show,
+    explain: str(q.explain, 400), explain_vi: str(q.explain_vi, 400), objective,
+    ...(recycled ? { recycled_from: recycled } : {}),
+  } };
+}
 
 /**
  * One question for children who cannot read or write yet. `pics` is the words that have a real photo (null: not
@@ -365,7 +462,7 @@ function cleanFloorQuestion(q: Record<string, unknown>, kind: string, prompt: st
   const recycled = str(q.recycled_from, 40);
   return { q: {
     id: "", kind, prompt, prompt_vi: str(q.prompt_vi, 600),
-    options: kind === "listen" || kind === "match" ? options : [], answer, ...extra,
+    options: kind === "listen" ? mixOptions(options, answer, `${prompt}|${String(extra.heard ?? "")}`) : kind === "match" ? options : [], answer, ...extra,
     explain: str(q.explain, 400), explain_vi: str(q.explain_vi, 400), objective,
     ...(recycled ? { recycled_from: recycled } : {}),
   } };
@@ -377,6 +474,11 @@ function cleanQuestion(v: unknown, objectives: number, plan: QuizPlanLike, pics:
   const prompt = str(q.prompt, 600), answer = str(q.answer, kind === "write" ? 1200 : 300);
   const left = (why: string): Clean => ({ left: { kind: kind || str(q.kind, 20), prompt: prompt.slice(0, 120), why } });
   if (FLOOR_KINDS.includes(kind)) {
+    if (plan.bridge) {
+      if (kind === "listen") return cleanBridgeListen(q, prompt, objectives, pics, left);
+      if (kind === "say") return cleanFloorQuestion(q, kind, prompt, objectives, pics, left);
+      return left("children at this level write sentences: no matching, tracing or copying single words");
+    }
     if (!plan.floor) return left("this kind is only for children who cannot read or write yet");
     return cleanFloorQuestion(q, kind, prompt, objectives, pics, left);
   }
@@ -415,7 +517,7 @@ function cleanQuestion(v: unknown, objectives: number, plan: QuizPlanLike, pics:
   if (kind === "write" && !write) return left("the paragraph had nothing to mark");
   return { q: {
     id: "", kind, prompt, prompt_vi: str(q.prompt_vi, 600),
-    options: kind === "choice" || kind === "order" ? options : [], answer,
+    options: kind === "choice" ? mixOptions(options, answer, prompt) : kind === "order" ? options : [], answer,
     ...accept,
     ...(start ? { start } : {}),
     ...(write ?? {}),
@@ -443,9 +545,10 @@ export function cleanQuiz(raw: unknown, objectives: number, planIn?: QuizPlanLik
   let qs = kept.flatMap((c) => ("q" in c ? [c.q] : (leftOut.push(c.left), [])));
   if (plan.floor) return floorQuiz(qs, plan, plan.floor, leftOut, pics);
 
-  // A warm-up answer printed anywhere else on the quiz is a free answer.
+  // A warm-up answer printed anywhere else on the quiz is a free answer. (A listen's choices are all in front of the
+  // child anyway, and a say is done with a grown-up.)
   qs = qs.filter((q, i) => {
-    if (QUIZ_TIER[q.kind] !== 0) return true;
+    if (QUIZ_TIER[q.kind] !== 0 || BRIDGE_KINDS.includes(q.kind)) return true;
     const a = foldWords(q.answer);
     if (a.replace(/[^\p{L}]/gu, "").length < 4 || COMMON.has(a)) return true;
     const leak = qs.some((o, j) => j !== i && hasWords(seenByChild(o), a));
@@ -454,13 +557,17 @@ export function cleanQuiz(raw: unknown, objectives: number, planIn?: QuizPlanLik
   });
 
   // The plan's share of each rung (one more fix or stretch item than asked is let through; never more write or choice).
-  const cap: Record<string, number> = { choice: plan.choice_max, warm: plan.warm, fix: plan.fix + 1, order: 1, stretch: plan.stretch + 1, write: 1 };
+  // A first-sentences class's listen and say items have their own share, outside the warm up.
+  const cap: Record<string, number> = { choice: plan.choice_max, warm: plan.warm, fix: plan.fix + 1, order: 1, stretch: plan.stretch + 1, write: 1,
+    listen: plan.bridge?.listen ?? 0, say: plan.bridge?.say ?? 0 };
   const seen: Record<string, number> = {};
   const bump = (k: string) => (seen[k] = (seen[k] ?? 0) + 1);
+  const oral = (k: string) => BRIDGE_KINDS.includes(k);
   qs = qs.filter((q) => {
     const tier = QUIZ_TIER[q.kind];
-    const over = (q.kind === "choice" && bump("choice") > cap.choice)
-      || (tier === 0 && bump("warm") > cap.warm)
+    const over = (oral(q.kind) && bump(q.kind) > cap[q.kind])
+      || (q.kind === "choice" && bump("choice") > cap.choice)
+      || (tier === 0 && !oral(q.kind) && bump("warm") > cap.warm)
       || (q.kind === "fix" && bump("fix") > cap.fix)
       || (q.kind === "order" && bump("order") > cap.order)
       || (tier === 2 && bump("stretch") > cap.stretch)
@@ -470,7 +577,10 @@ export function cleanQuiz(raw: unknown, objectives: number, planIn?: QuizPlanLik
   });
 
   // The ladder, then the length: when there are too many, warm-up items go first, then the last think items.
-  qs = qs.map((q, i) => ({ q, i })).sort((x, y) => QUIZ_TIER[x.q.kind] - QUIZ_TIER[y.q.kind] || x.i - y.i).map((x) => x.q);
+  // First sentences: listen, then say (the oral part, as on the paper), then the ladder (owner, 17 Dec 2026: hear the
+  // pattern, talk, notice it, build it, fix it, then write with it).
+  const rank = (k: string) => (k === "listen" ? -0.2 : k === "say" ? -0.1 : QUIZ_TIER[k]);
+  qs = qs.map((q, i) => ({ q, i })).sort((x, y) => rank(x.q.kind) - rank(y.q.kind) || x.i - y.i).map((x) => x.q);
   const max = Math.min(QUIZ_MAX, plan.questions);
   for (const tier of [0, 1, 2]) {
     while (qs.length > max) {
@@ -481,13 +591,15 @@ export function cleanQuiz(raw: unknown, objectives: number, planIn?: QuizPlanLik
     }
   }
   const questions = qs.slice(0, QUIZ_MAX).map((q, i) => ({ ...q, id: `q${i + 1}` }));
-  const count = (t: number) => questions.filter((q) => QUIZ_TIER[q.kind] === t).length;
+  const count = (t: number) => questions.filter((q) => QUIZ_TIER[q.kind] === t && !oral(q.kind)).length;
+  const n = (k: string) => questions.filter((q) => q.kind === k).length;
   return {
     questions,
     level: {
       level: plan.level, base: plan.base, step: plan.step, band: plan.band, why: plan.why.slice(0, 6),
-      asked: { questions: plan.questions, warm: plan.warm, fix: plan.fix, stretch: plan.stretch },
-      made: { questions: questions.length, warm: count(0), fix: count(1), stretch: count(2), write: count(3) },
+      asked: { questions: plan.questions, warm: plan.warm, fix: plan.fix, stretch: plan.stretch, ...(plan.bridge ? { bridge: plan.bridge } : {}) },
+      made: { questions: questions.length, warm: count(0), fix: count(1), stretch: count(2), write: count(3),
+        ...(plan.bridge ? { bridge: { listen: n("listen"), say: n("say") } } : {}) },
       left_out: leftOut.slice(0, 12),
     },
   };
@@ -566,7 +678,7 @@ function writeParts(q: Record<string, unknown>, plan: QuizPlanLike) {
   const checks = arr(q.checks).map((c) => {
     const o = obj(c);
     return { label: str(o.label, 120), label_vi: str(o.label_vi, 160),
-      any: arr(o.any).map((a) => str(a, 60)).filter((a) => foldWords(a)).slice(0, 12) };
+      any: arr(o.any).map((a) => str(a, 60)).filter((a) => foldWords(a)).slice(0, 24) };
   }).filter((c) => c.label && c.any.length).slice(0, 5);
   return { frames, min_words, min_sentences, checks };
 }
@@ -711,8 +823,6 @@ export interface SpeakingEvidence {
   children: { student_id: string; words: number; lines: { t: number; text: string }[] }[];
   not_graded: { student_id: string; reason: NotGradedReason }[];
 }
-
-const wordCount = (s: string) => (s.match(/[\p{L}\p{N}']+/gu) ?? []).length;
 
 /**
  * Who can be graded, from the lesson monitor report's body (its lines, coverage, flags and duration).

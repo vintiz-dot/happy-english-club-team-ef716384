@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 import { soundManager } from "@/lib/soundManager";
 import { fetchLessonQuiz, submitLessonQuiz } from "@/lib/lessonQuizApi";
 import {
-  FLOOR_KINDS, isAnswered, KIND_HINT, piecesFor, resultHeadline, sentenceCount, SENTENCE_KINDS, shownAnswer, startText, toggleOrderPiece, unansweredCount, wordCount,
+  fixCopyText, FLOOR_KINDS, isAnswered, KIND_HINT, piecesFor, resultHeadline, sentenceCount, SENTENCE_KINDS, shownAnswer, startText, toggleOrderPiece, unansweredCount, wordCount,
   type LessonQuiz, type QuizAnswers, type QuizQuestion, type QuizSubmission,
 } from "@/lib/lessonQuiz";
 import QuizFloorQuestion from "./QuizFloorQuestion";
@@ -165,7 +165,7 @@ export default function LessonQuizPlayer({
               aria-label="Your sentence"
             />
             {q.kind === "fix" && !text(q.id) && (
-              <Button variant="quiet" size="sm" onClick={() => setAnswers((a) => ({ ...a, [q.id]: q.prompt }))}>
+              <Button variant="quiet" size="sm" onClick={() => setAnswers((a) => ({ ...a, [q.id]: fixCopyText(q.prompt) }))}>
                 Copy the sentence, then fix it / Chép câu rồi sửa
               </Button>
             )}

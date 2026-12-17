@@ -1,5 +1,5 @@
 {
- "$comment": "Review quizzes written to the 10 Dec 2026 instructions (quiz-level.ts levels) from three real lessons' own mistakes (Venus 7 Dec, Jupiter 8 Dec, Mars 9 Dec), no children's names. lesson-quiz-level.test.mjs checks cleanQuiz keeps every question, in ladder order; scratch renders print them to check the paper still fits one sheet. Mars (Look 1, ages 5-6) is on the floor since 11 Dec 2026: its sample is a quiz for children who are only starting to read (listen, match, trace, copy, say), from the same lesson's words.",
+ "$comment": "Review quizzes written to the instructions (quiz-level.ts levels) from real lessons' own mistakes (Venus 7 Dec, Jupiter 8 Dec, Mars 14 Dec, plus a floor sample for Stars stepped up to level 1), no children's names. lesson-quiz-level.test.mjs checks cleanQuiz keeps every question, in ladder order. Mars (Look 1) uses the first-sentences bridge (17 Dec 2026): context-based inquiry, sentence listening, home activity, grammar structure, and creative Grade 2 writing.",
  "venus": {
   "class": {
    "name": "Venus",
@@ -362,8 +362,247 @@
    "age_range": "5 - 6"
   },
   "lesson": {
+   "date": "2026-12-14",
+   "title": "Pip's First School Lunch: Right, Left, In Front, Behind & Lunch Tray"
+  },
+  "questions": [
+   {
+    "kind": "listen",
+    "prompt": "Pip is thirsty in the lunch room. Listen to the clues. Which one does Pip want?",
+    "prompt_vi": "Bạn Pip đang khát nước ở nhà ăn. Con nghe gợi ý rồi chọn đúng hình nhé.",
+    "heard": "It is white and cold. It comes from a cow on the farm. Pip wants a cup of it.",
+    "show": "picture",
+    "options": [
+     "bread",
+     "milk",
+     "candy"
+    ],
+    "answer": "milk",
+    "explain": "A cow on the farm gives us white milk. Bread and candy are foods you eat, not drinks.",
+    "explain_vi": "Con bò trên nông trại cho chúng ta sữa trắng (milk). Bread và candy là đồ ăn, không phải đồ uống.",
+    "objective": 1,
+    "recycled_from": "2026-11-30",
+    "accept": []
+   },
+   {
+    "kind": "listen",
+    "prompt": "Pip is at the lunch counter. Listen carefully. Which sentence did Pip say?",
+    "prompt_vi": "Pip đang đứng xếp hàng lấy cơm. Con nghe thật kỹ xem Pip đã nói câu nào nhé.",
+    "heard": "May I have a bowl of rice, please?",
+    "show": "word",
+    "options": [
+     "May I have a cup of rice, please?",
+     "May I have a rice, please?",
+     "May I have a bowl of rice, please?"
+    ],
+    "answer": "May I have a bowl of rice, please?",
+    "explain": "Rice goes in a bowl: we say a bowl of rice, never a rice or a cup of rice.",
+    "explain_vi": "Cơm đựng trong bát nên ta nói a bowl of rice, không nói a rice hay a cup of rice.",
+    "objective": 1,
+    "accept": []
+   },
+   {
+    "kind": "listen",
+    "prompt": "The lunch helper asks Pip a question. Listen and choose Pip's right answer!",
+    "prompt_vi": "Cô phụ bếp hỏi Pip một câu. Con nghe câu hỏi rồi chọn câu trả lời đúng ngữ pháp nhé.",
+    "heard": "Do you like warm soup?",
+    "show": "word",
+    "options": [
+     "Yes, it is. It's great.",
+     "No, I don't. It's terrible.",
+     "Yes, they are. They're great."
+    ],
+    "answer": "No, I don't. It's terrible.",
+    "explain": "A Do you like question is answered with Yes, I do or No, I don't, not it is or they are.",
+    "explain_vi": "Câu hỏi Do you like...? trả lời bằng Yes, I do hoặc No, I don't, không dùng it is hay they are.",
+    "objective": 3,
+    "recycled_from": "2026-12-09",
+    "accept": []
+   },
+   {
+    "kind": "say",
+    "prompt": "Mealtime Explorer! Stand near a table at home. Put one food on your right and one drink in front of you. Tell someone at home: 'The ___ is on my right. The ___ is in front of me.' Then ask them: 'Do you like ___?'",
+    "prompt_vi": "Nhà thám hiểm bữa ăn! Con đứng cạnh bàn ăn ở nhà, đặt 1 món bên phải và 1 đồ uống trước mặt con. Nói to bằng tiếng Anh với người thân rồi hỏi xem họ có thích món đó không nhé!",
+    "options": [],
+    "picture": "",
+    "answer": "The bread is on my right. The milk is in front of me. Do you like milk?",
+    "explain": "Great exploring! Using on my right and in front of me with real things helps your brain remember.",
+    "explain_vi": "Tuyệt lắm! Tự đặt đồ vật thật và nói on my right hay in front of me giúp con nhớ rất lâu.",
+    "objective": 0,
+    "accept": []
+   },
+   {
+    "kind": "choice",
+    "prompt": "Look at Pip's lunch tray: two yellow bananas and one egg. Which sentence is right?",
+    "prompt_vi": "Nhìn khay cơm của Pip có hai quả chuối vàng và một quả trứng. Câu nào viết đúng ngữ pháp?",
+    "options": [
+     "There is two bananas on the tray.",
+     "There are two bananas on the tray.",
+     "There are a banana on the tray."
+    ],
+    "answer": "There are two bananas on the tray.",
+    "explain": "Use There is for one thing, and There are for two or more things!",
+    "explain_vi": "Ta dùng There is cho một vật, còn There are cho hai vật trở lên nhé!",
+    "objective": 2,
+    "accept": []
+   },
+   {
+    "kind": "gap",
+    "prompt": "Pip wants bread with soup. Spell the missing word from memory: May I have a ___ of bread?",
+    "prompt_vi": "Pip muốn xin một lát bánh mì ăn cùng canh. Con tự nhớ và viết từ còn thiếu vào chỗ trống nhé.",
+    "options": [],
+    "answer": "slice",
+    "accept": [
+     "piece"
+    ],
+    "explain": "We spell slice s-l-i-c-e: a slice of bread!",
+    "explain_vi": "Từ slice viết là s-l-i-c-e: a slice of bread (một lát bánh mì).",
+    "objective": 1
+   },
+   {
+    "kind": "fix",
+    "prompt": "Pip got mixed up when pointing at the lunch line: It's in my front.",
+    "prompt_vi": "Pip nói nhầm vị trí rồi! Con hãy sửa lại cả câu cho đúng nhé (gợi ý: in front of me).",
+    "options": [],
+    "answer": "It's in front of me.",
+    "accept": [
+     "It is in front of me."
+    ],
+    "explain": "We say in front of me (three words after in), not in my front.",
+    "explain_vi": "Ta nói in front of me (trước mặt mình), không nói in my front nhé.",
+    "objective": 0
+   },
+   {
+    "kind": "order",
+    "prompt": "Help Pip tell the teacher what is on the tray. Put the words in order.",
+    "prompt_vi": "Giúp Pip kể với cô trên khay có gì nhé. Xếp các từ thành câu đúng.",
+    "options": [
+     "some",
+     "see",
+     "tray.",
+     "can",
+     "on",
+     "I",
+     "the",
+     "rice"
+    ],
+    "answer": "I can see some rice on the tray.",
+    "explain": "Put I can see first, then some rice (never a rice), then on the tray.",
+    "explain_vi": "Xếp I can see trước, rồi đến some rice (không dùng a rice), rồi đến on the tray.",
+    "objective": 2,
+    "recycled_from": "2026-12-09",
+    "accept": []
+   },
+   {
+    "kind": "transform",
+    "prompt": "Pip tried the sour lemon! Change Pip's sentence to NO (negative): I like lemons.",
+    "prompt_vi": "Pip nếm thử chanh chua quá! Con đổi câu sang dạng không thích nhé.",
+    "start": "I don't",
+    "options": [],
+    "answer": "I don't like lemons.",
+    "accept": [
+     "I do not like lemons."
+    ],
+    "explain": "Add don't (do not) before like to say you do not like something.",
+    "explain_vi": "Thêm don't vào trước like để nói mình không thích món gì.",
+    "objective": 3
+   },
+   {
+    "kind": "write",
+    "prompt": "Now you are the Lunch Chef! Imagine or draw a funny, yummy, or crazy lunch tray for Pip on paper first. Then write 3 short sentences about your tray: what is on it, where one thing is, and if you like it!",
+    "prompt_vi": "Bây giờ con là Đầu bếp bữa trưa! Tưởng tượng hoặc vẽ ra giấy một khay cơm thật ngon (hoặc thật ngộ nghĩnh) cho Pip, rồi viết 3 câu ngắn kể về khay cơm đó nhé.",
+    "frames": [
+     "On my tray, I can see ...",
+     "It is next to ...",
+     "I like ...",
+     "I don't like ..."
+    ],
+    "min_sentences": 3,
+    "min_words": 12,
+    "checks": [
+     {
+      "label": "Tell what is on the tray (I can see / There is)",
+      "label_vi": "Kể trên khay có món gì (I can see / There is)",
+      "any": [
+       "I can see",
+       "There is",
+       "There's",
+       "There are",
+       "I have"
+      ]
+     },
+     {
+      "label": "Use a food or drink word",
+      "label_vi": "Dùng tên một món ăn hoặc đồ uống",
+      "any": [
+       "rice",
+       "bread",
+       "soup",
+       "milk",
+       "water",
+       "chicken",
+       "meat",
+       "egg",
+       "eggs",
+       "banana",
+       "bananas",
+       "pizza",
+       "apple",
+       "apples",
+       "candy",
+       "lemon",
+       "lemons",
+       "tomato",
+       "tomatoes",
+       "fish",
+       "cake",
+       "ice cream",
+       "vegetables",
+       "cheese",
+       "noodles"
+      ]
+     },
+     {
+      "label": "Say what you like or how it tastes",
+      "label_vi": "Nói con thích không hoặc vị món ăn",
+      "any": [
+       "like",
+       "great",
+       "okay",
+       "ok",
+       "terrible",
+       "yummy",
+       "good",
+       "bad",
+       "love",
+       "favorite"
+      ]
+     }
+    ],
+    "options": [],
+    "answer": "On my tray, I can see some rice and a banana. The milk is in front of the rice. I like bananas because they're great!",
+    "explain": "You invented your own lunch tray and used complete short sentences!",
+    "explain_vi": "Con đã tự sáng tạo khay cơm của riêng mình và viết bằng các câu ngắn đầy đủ!",
+    "objective": 2
+   }
+  ]
+ },
+ "stars": {
+  "class": {
+   "name": "Stars",
+   "curriculum": "Oxford phonics",
+   "age_range": "4-6"
+  },
+  "signals": [
+   {
+    "date": "2026-12-07",
+    "teacher": 1,
+    "online": null
+   }
+  ],
+  "lesson": {
    "date": "2026-12-09",
-   "title": "School Lunch: Do you like...? Where do you have lunch?"
+   "title": "First Words Review"
   },
   "questions": [
    {

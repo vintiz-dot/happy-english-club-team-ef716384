@@ -1,5 +1,6 @@
 // The review quiz for children who cannot read or write yet (owner's research review, 11 Dec 2026: "a pre-reader
-// floor"; quiz levels 0 and 1 = Stars, Stars 2 and Mars listen, point, match and trace, with no written recall).
+// floor"; quiz levels 0 and 1 for phonics/pre-readers: listen, point, match and trace, with no written recall), plus
+// the first-sentences bridge for Look 1 (Mars, 17 Dec 2026: sentence listening, home activity, grammar & creative write).
 //   - supabase/functions/_lib/quiz-level.ts            which classes are on the floor, and how many of each kind
 //   - supabase/functions/_lib/lesson-report-draft.ts   the checks on what the model writes (cleanQuiz)
 //   - supabase/functions/_lib/picture-words.ts         the words with a real photo, copied for the edge function
@@ -52,7 +53,9 @@ const clean = (qs, plan = stars) => D.cleanQuiz(qs.map((q) => ({ ...base, ...q }
 const whyOut = (q, plan = stars) => { const r = clean([q], plan); return r.questions.length ? null : r.level.left_out[0]?.why; };
 const LISTEN = { kind: "listen", prompt: "Listen and choose the picture.", heard: "It's a cat.", show: "picture", options: ["dog", "cat", "bird"], answer: "cat" };
 
-eq("Stars is level 0 and Mars level 1, both on the floor; Venus is not", [stars.level, !!stars.floor, mars.level, !!mars.floor, venus.level, !!venus.floor], [0, true, 1, true, 2, false]);
+eq("Stars is level 0 on the floor, Mars (Look 1) is level 1 first-sentences bridge, and Venus is level 2",
+  [stars.level, !!stars.floor, !!stars.bridge, mars.level, !!mars.floor, !!mars.bridge, venus.level, !!venus.floor],
+  [0, true, false, 1, false, true, 2, false]);
 eq("anything a child must read alone or write from memory is left out, with the reason",
   ["gap", "choice", "order", "fix", "transform", "combine", "write"].map((kind) => whyOut({ kind, prompt: "I ___ a cat.", options: ["have", "has", "had"], answer: "have" })),
   Array(7).fill("children at this level do not read or write yet: only listen, match, trace, copy and say"));
@@ -96,14 +99,15 @@ eq("trace: one short word; a sentence is refused", [clean([{ kind: "trace", prom
   eq("the teacher sees how many of each kind the quiz has", r.level.made, { questions: 6, warm: 0, fix: 0, stretch: 0, write: 0, floor: { listen: 3, match: 1, trace: 1, copy: 0, say: 1 } });
   eq("ids run q1 to q6", r.questions.map((q) => q.id), ["q1", "q2", "q3", "q4", "q5", "q6"]);
 }
-ok("the instructions tell the model about the floor and where the photo words are",
-  ["evidence.quiz_level.floor", "evidence.quiz_pictures", "CHILDREN WHO CANNOT READ OR WRITE YET", 'kind "listen"', 'kind "match"', 'kind "trace"', 'kind "copy"', 'kind "say"', "never write one of these five kinds"]
+ok("the instructions tell the model about the floor, the first-sentences bridge, and where the photo words are",
+  ["evidence.quiz_level.floor", "evidence.quiz_level.bridge", "evidence.quiz_pictures", "CHILDREN WHO CANNOT READ OR WRITE YET", "FIRST SENTENCES", 'kind "listen"', 'kind "match"', 'kind "trace"', 'kind "copy"', 'kind "say"']
     .every((w) => D.DRAFT_SYSTEM.includes(w)));
 {
   const fn = readFileSync(resolve(repo, "supabase/functions/lesson-report-draft/index.ts"), "utf8");
-  ok("the edge function hands the model the floor and the photo words only for a class on the floor, and the checks the same list",
-    /\.\.\.\(qPlan\.floor \? \{ floor: qPlan\.floor \} : \{\}\)/.test(fn) && /\.\.\.\(qPlan\.floor \? \{ quiz_pictures: PICTURE_WORDS \} : \{\}\)/.test(fn)
-      && /pictureWords: qPlan\.floor \? PICTURE_WORDS : null/.test(fn));
+  ok("the edge function hands the model the floor/bridge and the photo words when needed, and the checks the same list",
+    /\.\.\.\(qPlan\.floor \? \{ floor: qPlan\.floor \} : \{\}\)/.test(fn) && /\.\.\.\(qPlan\.bridge \? \{ bridge: qPlan\.bridge \} : \{\}\)/.test(fn)
+      && /\.\.\.\(qPlan\.floor \|\| qPlan\.bridge \? \{ quiz_pictures: PICTURE_WORDS \} : \{\}\)/.test(fn)
+      && /pictureWords: qPlan\.floor \|\| qPlan\.bridge \? PICTURE_WORDS : null/.test(fn));
 }
 
 // ---------------------------------------------------------------- the child's player
@@ -124,6 +128,9 @@ eq("trace and say are answered once done; listen once one is chosen; copy once s
     Q.isAnswered({ id: "a", kind: "listen", prompt: "", options: ["a", "b"] }, "a"), Q.isAnswered({ id: "a", kind: "copy", prompt: "" }, " ")], [true, false, true, true, false]);
 ok("each of the five kinds tells the adult what to do, in English and Vietnamese", Q.FLOOR_KINDS.every((k) => Q.KIND_HINT[k]?.en && Q.KIND_HINT[k]?.vi));
 eq("the result never shows 'You wrote: done' for a traced or said answer", [Q.shownAnswer("trace", "done"), Q.shownAnswer("say", "done"), Q.shownAnswer("listen", "dog"), Q.shownAnswer("gap", "")], [null, null, "dog", "(nothing)"]);
+eq("fixCopyText copies only the wrong sentence after ':' on story fix prompts",
+  [Q.fixCopyText("Pip says: I can see a rice."), Q.fixCopyText("Fix the sentence: I very like it."), Q.fixCopyText("He go home.")],
+  ["I can see a rice.", "I very like it.", "He go home."]);
 {
   const player = readFileSync(resolve(repo, "src/components/homework/LessonQuizPlayer.tsx"), "utf8");
   const floor = readFileSync(resolve(repo, "src/components/homework/QuizFloorQuestion.tsx"), "utf8");
@@ -201,6 +208,37 @@ console.log("=== the paper sheet and the answer key ===");
       ["/deck-photos/cat.jpg", "q__match", "q__dot", 'class="q__trace">cat<', "q__copy-line", "Said it"].every((w) => html[0].includes(w)));
     ok("...and no answer, no right one marked, no photo label and nothing the teacher says", !/q__ans|is-key|q__pic-label|It&#39;s a|Say: /.test(html[0]));
     ok("the key marks the right photo and word and prints what to say", /q__pic is-key/.test(html[2]) && /q__word is-key">mat</.test(html[2]) && html[2].includes("Say: &quot;It&#39;s a cat.&quot;"));
+  }
+}
+
+console.log("=== bridge quiz on paper (mixed oral + written) ===");
+{
+  const E = await import(pathToFileURL(resolve(repo, "src/lib/hecDocs/engine.generated.js")).href);
+  const SAMPLES = JSON.parse(readFileSync(resolve(repo, "scripts/pgtest/fixtures/quiz-level-samples.json"), "utf8"));
+  const marsQuiz = SAMPLES.mars.questions.map((q, i) => ({ ...q, id: `q${i + 1}` }));
+  const kids = marsQuiz.map(PAPER.studentQuestion);
+  const blocks = PAPER.quizBlocks(kids, false);
+  eq("a bridge quiz prints Listen and do, Remember and write, Write the sentence, and Write",
+    blocks.map((b) => [b.heading, b.chips]),
+    [["Listen and do", ["Listen and speak"]], ["Remember and write", ["Warm up"]], ["Write the sentence", ["Think", "Stretch"]], ["Write", ["Stretch", "3 sentences or more, 12 words or more"]]]);
+  eq("sentence listen items use checkbox options (not 22pt q__words) so long sentences fit neatly",
+    [!!blocks[0].questions.items[1].options?.length, !!blocks[0].questions.items[1].words, !!blocks[0].questions.items[0].pictures?.length],
+    [true, false, true]);
+  const DATA = { session: { class_name: "Mars", date: "2026-12-16" }, prev: { date: "2026-12-14", lesson: SAMPLES.mars.lesson, quiz: marsQuiz }, roster: [{ name: "Student A" }] };
+  const docs = [PAPER.quizSheet(DATA, "Student A"), PAPER.quizSheet(DATA, null), PAPER.answerKey(DATA)];
+  const html = [];
+  let refused = "";
+  for (const d of docs) {
+    try { html.push((await E.prepare("lesson-material", JSON.parse(JSON.stringify(d.material)), { variant: d.variant, sanitiseRich: (x) => x })).html); }
+    catch (e) { refused += `${d.title}: ${String(e.message || e).slice(0, 300)}; `; }
+  }
+  ok("the bridge student sheet, spare and key all pass the document engine", html.length === 3, refused);
+  if (html.length === 3) {
+    ok("the child's bridge sheet prints checkbox sentence listening, picture riddle, writing starters, and never leaks heard/answers",
+      html[0].includes("q__opts") && html[0].includes("/deck-photos/milk.jpg") && html[0].includes("On my tray, I can see ...")
+      && !html[0].includes("comes from a cow") && !/q__ans|is-key/.test(html[0]));
+    ok("the key includes the spoken riddle clues and sentence audio scripts",
+      html[2].includes("comes from a cow") && html[2].includes("May I have a bowl of rice, please?"));
   }
 }
 

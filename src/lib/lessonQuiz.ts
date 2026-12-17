@@ -67,13 +67,13 @@ export const KIND_HINT: Record<QuizKind, { en: string; vi: string } | null> = {
   fix: { en: "Find the mistake. Write the whole sentence again, correctly.", vi: "Tìm lỗi sai. Viết lại cả câu cho đúng." },
   transform: { en: "Rewrite the sentence. Start with the words given.", vi: "Viết lại câu, bắt đầu bằng các từ cho sẵn." },
   combine: { en: "Join the sentences into one sentence.", vi: "Nối các câu thành một câu." },
-  write: { en: "Write your paragraph. Use the sentence starters to help you.", vi: "Viết đoạn văn. Dùng các câu mở đầu để giúp em." },
-  // For the adult beside a small child: these children cannot read the instruction themselves.
-  listen: { en: "Tap the speaker and listen. Then tap the right one.", vi: "Bấm loa để nghe, rồi chọn hình hoặc từ đúng." },
+  write: { en: "Write your sentences. Use the sentence starters to help you.", vi: "Viết các câu của con. Dùng các câu mở đầu để giúp con." },
+  // For the adult beside a small child (or a Grade 2 listening / home-activity step).
+  listen: { en: "Tap the speaker and listen. Then tap the right one.", vi: "Bấm loa để nghe, rồi chọn đáp án đúng." },
   match: { en: "Tap a word to hear it, then tap its picture.", vi: "Bấm vào từ để nghe, rồi bấm vào hình của từ đó." },
   trace: { en: "Trace over the word with a finger.", vi: "Dùng ngón tay tô theo chữ." },
   copy: { en: "Look at the word and copy it.", vi: "Nhìn từ mẫu và chép lại." },
-  say: { en: "Ask the question. Your child answers aloud, then you tap the button.", vi: "Phụ huynh hỏi câu này. Con trả lời thành tiếng, rồi phụ huynh bấm nút." },
+  say: { en: "Ask or do this together. Your child says the answer aloud, then you tap the button.", vi: "Phụ huynh hỏi hoặc cùng con thực hiện. Con nói thành tiếng, rồi phụ huynh bấm nút." },
 };
 
 export interface QuizSubmission {
@@ -136,6 +136,13 @@ export function sentenceCount(text: string | null | undefined): number {
 /** The starting text for a written answer: a transform starts with its given words. */
 export function startText(q: QuizQuestion): string {
   return q.kind === "transform" && q.start ? `${q.start.trim()} ` : "";
+}
+
+/** For "Copy the sentence, then fix it": take only the sentence after ":" when a story prompt precedes it. */
+export function fixCopyText(prompt: string): string {
+  const k = prompt.lastIndexOf(":");
+  const after = k >= 0 ? prompt.slice(k + 1).trim() : "";
+  return after.split(/\s+/).filter(Boolean).length >= 2 ? after : prompt;
 }
 
 /** Move a tapped piece (by its index in the shuffled options) in or out of the sentence being built. */

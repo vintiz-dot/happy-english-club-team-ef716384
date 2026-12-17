@@ -185,6 +185,28 @@ only; nothing is written from memory**. The formats and counts are the table in 
   run `npm run build:app` in `hec-docs`.
 - Tests: `quiz-floor.test.mjs` (photos, every check, the player's rules, approval, the sheet and key through the real
   document engine), section I of `lesson-reports.test.mjs` (marking; the seven older kinds unchanged),
-  `lesson-quiz-level.test.mjs` (the floor's levels and steps; Mars's sample is now a floor quiz).
+  `lesson-quiz-level.test.mjs` (the floor's levels and steps; Stars is on the floor, Mars moves to `BRIDGE`).
 - Not done: no child has used it yet; whether 3 choices is right for age 4 and whether a tracing pad on a phone is
   worth having are for the first classes to show.
+
+### First sentences: Look 1 bridge to Oxford Discover 1 (owner, 17 Dec 2026; `20261217020000_mars_first_sentences_bridge.sql`)
+Mars (Look 1, grade-2 primary, transitioning to Oxford Discover 1) outgrew the pre-reader floor: tracing/copying
+single words and tapping a single heard word were too easy, and the children need short, creative sentences and
+gradual grammar structure built around context-based inquiry and activity-based learning.
+- **The bridge** (`quiz-level.ts` `BRIDGE`, `BRIDGE_LEVEL = 1`, `BRIDGE_UP = 2`): a `Look` class at level 1 gets 10
+  questions: `3 listen` + `1 say` + `2 warm` (`choice`/`gap`, `choice_max = 2`) + `1 fix` + `2 stretch` (`order` 4+
+  words, `transform`, no `combine`) + `1 write` (`write_sentences = 3`, `write_words = 10`). It never drops back
+  down to tracing/copying, and steps up to level 2 (Oxford Discover 1's quiz) only after two "too easy" signals.
+  `Oxford phonics` classes stepped up to level 1 stay on the floor.
+- **Harder listening and inquiry** (`cleanBridgeListen`, `mixOptions`): `listen` always speaks a whole sentence or
+  question (4+ words, never one word): either an inquiry riddle (`show: "picture"`, clues without naming the answer),
+  a grammar-contrast sentence (`show: "word"` with 3 sentences differing by one grammar detail), or a question-answer
+  match (`show: "word"` with 3 short answers). `mixOptions` shifts answers away from position 0 so the child cannot
+  always tap the first choice. `say` is an activity-based home detective task; `write` asks for 3 creative short
+  sentences inside the story.
+- **Player and paper**: `fixCopyText` (`src/lib/lessonQuiz.ts`) copies only the sentence after `:` on `fix` prompts
+  such as `"Pip says: I can see a rice."`; `QuizFloorQuestion.tsx` renders multi-word `listen` options as left-aligned
+  sentences; `paper.ts` renders sentence `listen` items as checkboxes (`options`) rather than 22pt `words`, and chips
+  `"Listen and speak"` when the sheet also has writing.
+- **Live data**: `20261217020000_mars_first_sentences_bridge.sql` upgrades Mars' latest approved report homework
+  (`2026-12-14`, `ea1049c6`) and its pending draft (`2026-12-16`, `d705b185`, when still unapproved and on the floor).

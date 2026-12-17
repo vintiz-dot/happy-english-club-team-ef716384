@@ -53,17 +53,20 @@ export default function QuizFloorQuestion({ q, answer, picked, onAnswer, onPicke
 
   if (q.kind === "listen") {
     const words = q.show === "word";
+    const sentences = words && (q.options ?? []).some((o) => o.trim().includes(" "));
     return (
       <div className="space-y-4" data-testid="quiz-listen">
-        <SayButton text={q.heard ?? ""} label="Listen to the word" />
+        <SayButton text={q.heard ?? ""} label={sentences || (q.heard ?? "").trim().includes(" ") ? "Listen" : "Listen to the word"} />
         <div className={cn("grid gap-3", words ? "grid-cols-1" : "grid-cols-3")}>
           {(q.options ?? []).map((o) => {
             const on = answer === o;
             return (
               <button key={o} type="button" aria-pressed={on} aria-label={words ? o : `Picture: ${o}`} onClick={() => onAnswer(o)}
-                className={cn("flex min-h-14 items-center justify-center rounded-hec-md border-4 p-2 transition-colors",
+                className={cn("flex min-h-14 items-center rounded-hec-md border-4 transition-colors",
+                  sentences ? "justify-start px-4 py-3 text-left" : "justify-center p-2",
                   on ? "border-hec-ink bg-hec-sunken" : "border-hec-line bg-hec-surface hover:border-hec-line-strong")}>
-                {words ? <span className="text-hec-h2 font-medium text-hec-ink">{o}</span> : <Photo word={o} className="h-24 w-full sm:h-32" />}
+                {words ? <span className={cn("font-medium text-hec-ink", sentences ? "text-hec-h3" : "text-hec-h2")}>{o}</span>
+                  : <Photo word={o} className="h-24 w-full sm:h-32" />}
               </button>
             );
           })}

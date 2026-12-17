@@ -91,8 +91,8 @@ function mixed(q: Pick<PackQuizQuestion, "id" | "options">): string[] {
   return out.length > 1 && out.every((o, i) => o === stored[i]) ? [...out.slice(1), out[0]] : out;
 }
 
-/** One question for a child who cannot read or write yet, as the paper shows it. */
-function floorItem(q: PackQuizQuestion, teacher: boolean): DocItem {
+/** One question for a child who cannot read or write yet (or an oral item on a bridge sheet), as the paper shows it. */
+function floorItem(q: PackQuizQuestion, teacher: boolean, hasWritten: boolean): DocItem {
   const options = (q.options ?? []).filter(Boolean);
   const said = (t: string) => `Say: "${t.trim()}"`;
   const why = q.explain ? `  ·  ${q.explain}` : "";
@@ -100,8 +100,19 @@ function floorItem(q: PackQuizQuestion, teacher: boolean): DocItem {
     const photos = q.show === "word" ? [] : options.map(photo);
     // One word without a real photo and the whole question shows words: a row of photos with a gap would mislead.
     const pictures = photos.length && photos.every(Boolean) ? paperOptions(q).map((o) => photo(o)!) : null;
+    // A first-sentences class chooses between whole sentences or short answers (17 Dec 2026): render checkboxes
+    // (`options`), never 22pt `words` (whose schema caps items at 60 chars).
+    const sentences = !pictures && options.some((o) => o.trim().split(/\s+/).length > 1);
+    const story = hasWritten && !/^listen\b/i.test(q.prompt.trim());
+    if (sentences) {
+      return {
+        q: story ? q.prompt.trim() : "Listen. Tick the right one.",
+        options: paperOptions(q),
+        ...(teacher && q.answer ? { answer: `${said(q.heard || q.answer)}  ·  ${q.answer}${why}` } : {}),
+      };
+    }
     return {
-      q: pictures ? "Listen. Circle the picture." : "Listen. Circle the word.", layout: "circle",
+      q: pictures ? (story ? q.prompt.trim() : "Listen. Circle the picture.") : "Listen. Circle the word.", layout: "circle",
       ...(pictures ? { pictures } : { words: paperOptions(q) }),
       ...(teacher && q.answer ? { key: q.answer, answer: `${said(q.heard || q.answer)}  ·  ${q.answer}${why}` } : {}),
     };
@@ -148,14 +159,15 @@ export function quizBlocks(all: PackQuizQuestion[], teacher: boolean): DocBlock[
   const questions = ladder(all);
   const blocks: DocBlock[] = [];
   const young = questions.filter((q) => FLOOR.includes(q.kind));
+  const hasWritten = questions.some((q) => !FLOOR.includes(q.kind));
   if (young.length) {
     blocks.push({
-      heading: "Listen and do", chips: ["No writing from memory"],
+      heading: "Listen and do", chips: [hasWritten ? "Listen and speak" : "No writing from memory"],
       questions: {
         instructions: teacher
           ? "Say each one aloud, twice, and give the children time. Tick \"Said it\" on the child's sheet yourself."
           : "Your teacher says each one. / Cô giáo đọc từng câu.",
-        space: "none", items: young.map((q) => floorItem(q, teacher)),
+        space: "none", items: young.map((q) => floorItem(q, teacher, hasWritten)),
       },
     });
   }

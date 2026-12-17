@@ -39,7 +39,30 @@ export interface QuizProfile {
   write_words: number;
   /** Children who cannot read or write yet (levels 0 and 1): the quiz is only these, and nothing above applies. */
   floor?: QuizFloor;
+  /** A Look 1 class writing its first sentences (BRIDGE): the ladder above, plus this many listen and say items. */
+  bridge?: QuizBridge;
 }
+
+/**
+ * First sentences (owner, 17 Dec 2026, Mars: "the students need to write creative things suitable for grade 2 ESL
+ * students, short simple sentences ... the listen and choose is too easy ... slowly introduce them to grammar
+ * structure ... get them ready" for Oxford Discover 1). A Look 1 class is no longer on the floor: it gets the
+ * written ladder at its gentlest, with listening kept but made harder, around one story the whole quiz follows:
+ *   listen  a whole SENTENCE is said: a riddle whose answer is never named (photos), the sentence heard among three
+ *           that differ by one grammar detail, or a question with the right short answer to choose (written)
+ *   say     a small job at home with a grown-up (find, ask, show) and two or three sentences said about it
+ * then warm up (choose the grammar, a word from memory), think (one real mistake to fix), stretch (build and change
+ * one sentence), and a creative "write" of 3 short sentences with sentence starters.
+ */
+export interface QuizBridge { listen: number; say: number }
+export const BRIDGE_LEVEL = 1;
+/** A first-sentences class moves up to level 2 (Oxford Discover 1's quiz) only when its last quizzes say so twice. */
+export const BRIDGE_UP = 2;
+export const BRIDGE: QuizProfile = {
+  questions: 10, warm: 2, choice_max: 2, fix: 1, stretch: 2, order_min_words: 4, write_sentences: 3, write_words: 10,
+  bridge: { listen: 3, say: 1 },
+};
+const BRIDGE_BAND = "first sentences (Look 1, getting ready for Oxford Discover 1): listen to whole sentences, notice one grammar pattern, build and fix short sentences, and write 3 short sentences of their own";
 
 /**
  * The quiz for children who cannot read or write yet (owner's research review, 11 Dec 2026: "a pre-reader floor";
@@ -52,14 +75,15 @@ export interface QuizProfile {
  *   say     one answer said to the teacher (to a parent at home), ticked by the adult
  */
 export interface QuizFloor { listen: number; listen_words: number; match: number; trace: number; copy: number; say: number }
-/** Levels up to this one are the floor: a class that starts there never gets a written quiz, whatever its scores. */
+/** Levels up to this one are the floor: a class that starts there never gets a written quiz, whatever its scores.
+ * The one exception is a Look 1 class (17 Dec 2026): its level 1 is BRIDGE, first sentences, not the floor. */
 export const FLOOR_TOP = 1;
 export const FLOOR_KINDS = ["listen", "match", "trace", "copy", "say"];
 
 /** Level 0 = first words (age 4-6), 2 = short sentences (Oxford Discover 1), 4 = linked sentences (Oxford Discover 3,
  * Reach Higher 3), 6 = paragraphs (IELTS Year 1), 8 = the top. From level 2: questions = warm + fix + stretch +
  * 1 write. Levels 0 and 1 are the floor: questions = listen + match + trace + copy + say, and nothing is written
- * from memory (the table in "Research: Teaching and games", Piece 3). */
+ * from memory (the table in "Research: Teaching and games", Piece 3). A Look 1 class at level 1 gets BRIDGE instead. */
 export const LEVELS: QuizProfile[] = [
   { questions: 6, warm: 0, choice_max: 0, fix: 0, stretch: 0, order_min_words: 0, write_sentences: 0, write_words: 0,
     floor: { listen: 3, listen_words: 0, match: 1, trace: 1, copy: 0, say: 1 } },
@@ -106,7 +130,7 @@ export function ageRange(v: unknown): [number, number] | null {
  * curriculum text ("Oxford Discover 2nd edition, Level 1", "Reach Higher, Level 3", "Look 1", "Oxford phonics",
  * "HEC IELTS Speaking & Listening, Year 1"); `planned` is the lesson plan's book line when the class has none.
  */
-export function baseLevel(curriculum: unknown, ages: unknown, planned?: unknown): { level: number; why: string } {
+export function baseLevel(curriculum: unknown, ages: unknown, planned?: unknown): { level: number; why: string; bridge?: boolean } {
   const book = str(curriculum) || str(planned);
   const n = Number(book.match(/(?:level|year)\s*(\d)/i)?.[1] ?? book.match(/\b(\d)\s*[AB]?\s*$/)?.[1] ?? NaN);
   const range = ageRange(ages);
@@ -134,7 +158,8 @@ export function baseLevel(curriculum: unknown, ages: unknown, planned?: unknown)
     else if (!why.includes("ages")) why += `, ages ${lo}-${hi}`;
     level = bounded;
   }
-  return { level, why };
+  // A Look class at level 1 writes its first sentences (BRIDGE); phonics classes stepped up to 1 stay on the floor.
+  return /\blook\b/i.test(book) && level === BRIDGE_LEVEL ? { level, why, bridge: true } : { level, why };
 }
 
 /** One earlier quiz of the class: the teacher's feel after marking it (1 too easy, 0 about right, -1 too hard),
@@ -185,6 +210,20 @@ export interface QuizPlan extends QuizProfile {
 export function quizPlan(cls: { curriculum?: unknown; age_range?: unknown }, planned: unknown, signals: QuizSignal[]): QuizPlan {
   const base = baseLevel(cls.curriculum, cls.age_range, planned);
   const s = quizStep(signals);
+  if (base.bridge) {
+    // First sentences belong to the class's book, like the floor: never down into pictures and tracing, and up to
+    // Oxford Discover 1's quiz only after two "too easy" votes (slowly, as the owner asked).
+    const up = s.step >= BRIDGE_UP;
+    const level = up ? BRIDGE_LEVEL + 1 : BRIDGE_LEVEL;
+    const held = s.step > 0 && !up ? ["kept on first sentences: two quizzes must be too easy before the class moves up to Oxford Discover 1's quiz"]
+      : s.step < 0 ? ["kept on first sentences: a Look 1 class keeps writing sentences; make the next quiz's words easier instead"] : [];
+    return {
+      ...(up ? LEVELS[level] : BRIDGE), level, base: base.level, step: level - base.level, band: up ? BANDS[level] : BRIDGE_BAND,
+      why: [`level ${base.level} of ${TOP_LEVEL} from ${base.why}: first sentences`,
+        ...(up ? [`harder by 1: ${s.why.join("; ")}`] : s.why.length ? [`kept: ${s.why.join("; ")}`] : []),
+        ...held],
+    };
+  }
   // The floor is the class's (its book and ages), not its scores': a class that cannot read yet never steps up into
   // a written quiz, and a class that reads never steps down into pictures and tracing.
   const young = base.level <= FLOOR_TOP;
