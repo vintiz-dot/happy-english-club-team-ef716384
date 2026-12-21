@@ -39,6 +39,7 @@
  */
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
 import { askClaudeJson, ClaudeUnavailable } from "../_lib/claude-json.ts";
+import { resolveTaskConfig } from "../_lib/llm-router.ts";
 import { requireSpender, STAFF_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
 import { DEFAULT_FILES_WORKER } from "../_lib/file-store.ts";
 import { cleanNicknames, officialName } from "../_lib/student-name.ts";
@@ -189,7 +190,14 @@ async function childParts(a: {
   }
   a.onGroups?.(input.groups);
   const ev = childEvidence(input);
-  const mode = childMode();
+  const childCfg = await resolveTaskConfig("lesson-report-draft:children", {
+    provider: "anthropic",
+    modelId: Deno.env.get("CLAUDE_CHILD_MODEL") || "claude-opus-5-5",
+    mode: "balanced",
+  });
+  const mode: ChildMode = childCfg.hasOverride && childCfg.mode === "off"
+    ? "off"
+    : childMode();
   const groups = childCallGroups(ev, CHILD_CALL_SIZE);
   let raw: unknown = null;
   const spent = { input_tokens: 0, output_tokens: 0, model: "", calls: 0 };
@@ -210,6 +218,7 @@ async function childParts(a: {
         maxTokens: 16000,
         effort: "medium",
         model,
+        task: "lesson-report-draft:children",
       }).then((r) => ({ r }), (e: unknown) => ({ e })),
       late,
     ])));
@@ -580,6 +589,7 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     strict: false,
     maxTokens: 20000,
     effort: draftEffort(),
+    task: "lesson-report-draft",
   });
   const kids = await childJob;
   return { body: applyChildParts(cleanDraft(reply.data, ctx, workText), kids.parts, kids.meta), model: reply.model, usage: reply.usage, children: kids };

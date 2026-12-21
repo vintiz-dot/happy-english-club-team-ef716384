@@ -12,6 +12,7 @@
  */
 
 import { requireSpender, STAFF_ROLES } from "../_lib/ai-gate.ts";
+import { recordLlmUsage, resolveTaskConfig, runLlmJson } from "../_lib/llm-router.ts";
 import { PINKY_CONFIG } from "../_lib/pinky-config.ts";
 import {
   buildHearPrompt,
@@ -195,12 +196,60 @@ async function askJsonLadder(
   stats: TimingStats,
   opts: { images?: string[]; timeoutMs?: number } = {},
 ): Promise<{ parsed: any; via: string }> {
+  const cfg = await resolveTaskConfig("pinky-assist:helper", {
+    functionName: "pinky-assist",
+    provider: "google",
+    modelId: G_PLAN_MODELS[0],
+    mode: "fast",
+  });
+  if (cfg.hasOverride && cfg.provider !== "google") {
+    const t0 = performance.now();
+    const userContent = opts.images && opts.images.length
+      ? [
+          { type: "text", text: content },
+          ...opts.images.map((data) => ({
+            type: "image",
+            source: { type: "base64", media_type: "image/jpeg", data },
+          })),
+        ]
+      : content;
+    const routed = await runLlmJson<any>({
+      task: "pinky-assist:helper",
+      defaults: {
+        functionName: "pinky-assist",
+        provider: "google",
+        modelId: G_PLAN_MODELS[0],
+        mode: "fast",
+        maxTokens: Math.max(1536, budget),
+      },
+      system: "",
+      userContent,
+      maxTokens: Math.max(1536, budget),
+      timeoutMs: opts.timeoutMs ?? 12_000,
+    });
+    stats.calls += 1;
+    stats.aiMs += performance.now() - t0;
+    stats.model = routed.model;
+    stats.inTok += routed.usage.input_tokens;
+    stats.outTok += routed.usage.output_tokens;
+    stats.thinkTok += routed.usage.reasoning_tokens;
+    return { parsed: routed.data, via: `${routed.provider}:${routed.model}` };
+  }
+
+  const planModels = cfg.hasOverride && cfg.provider === "google"
+    ? [cfg.modelId, ...G_PLAN_MODELS.filter((m) => m !== cfg.modelId)]
+    : [...G_PLAN_MODELS];
+
   let lastErr: unknown = null;
   if (gkey) {
-    for (const model of G_PLAN_MODELS) {
+    for (const model of planModels) {
       let curBudget = Math.max(1536, budget);
       for (let attempt = 1; attempt <= 2; attempt++) {
         try {
+          const prevIn = stats.inTok;
+          const prevOut = stats.outTok;
+          const prevThink = stats.thinkTok;
+          const callT0 = Date.now();
           const { text } = await callGeminiOnce(
             gkey,
             {
@@ -212,6 +261,18 @@ async function askJsonLadder(
             },
             stats,
           );
+          recordLlmUsage({
+            taskKey: "pinky-assist:helper",
+            functionName: "pinky-assist",
+            provider: "google",
+            modelId: model,
+            mode: cfg.mode,
+            inputTokens: stats.inTok - prevIn,
+            outputTokens: stats.outTok - prevOut + (stats.thinkTok - prevThink),
+            reasoningTokens: stats.thinkTok - prevThink,
+            latencyMs: Date.now() - callT0,
+            status: "ok",
+          });
           return { parsed: JSON.parse(stripFences(text)), via: model };
         } catch (err) {
           lastErr = err;
@@ -554,15 +615,38 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const OTHER_SCRIPTS = /[\u0370-\u03ff\u0400-\u04ff\u0590-\u05ff\u0600-\u06ff\u0900-\u097f\u0e00-\u0e7f\u1100-\u11ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
 
     if (gkey && body?.engine !== "whisper") {
+      const hearCfg = await resolveTaskConfig("pinky-assist:hear", {
+        functionName: "pinky-assist",
+        provider: "google",
+        modelId: G_PLAN_MODELS[0],
+        mode: "instant",
+      });
+      const hearModels = hearCfg.hasOverride && hearCfg.provider === "google"
+        ? [hearCfg.modelId, ...G_PLAN_MODELS.filter((m) => m !== hearCfg.modelId)]
+        : [...G_PLAN_MODELS];
       const ask = buildHearPrompt({ lang, names }, PINKY_CONFIG);
       const timeoutMs = Math.min(12_000, 4_500 + Math.round(bytes.length / 32_000) * 260);
-      for (const model of G_PLAN_MODELS) {
+      for (const model of hearModels) {
         try {
+          const prevIn = stats.inTok;
+          const prevOut = stats.outTok;
+          const callT0 = Date.now();
           const { text } = await callGeminiOnce(
             gkey,
             { model, content: ask, budget: 1024, audioBase64: b64, timeoutMs },
             stats,
           );
+          recordLlmUsage({
+            taskKey: "pinky-assist:hear",
+            functionName: "pinky-assist",
+            provider: "google",
+            modelId: model,
+            mode: hearCfg.mode,
+            inputTokens: stats.inTok - prevIn,
+            outputTokens: stats.outTok - prevOut,
+            latencyMs: Date.now() - callT0,
+            status: "ok",
+          });
           const parsed = JSON.parse(stripFences(text));
           const heardText = clipText(parsed?.text, 1000);
           if (!OTHER_SCRIPTS.test(heardText)) {

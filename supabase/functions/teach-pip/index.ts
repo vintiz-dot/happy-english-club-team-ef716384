@@ -96,6 +96,7 @@ async function makeDraft(sb: SupabaseClient, t: Talk): Promise<unknown> {
     schema: DRAFT_SCHEMA,
     maxTokens: 6000,
     effort: "medium",
+    task: "teach-pip:draft",
   });
   const draft = { ...cleanDraft(res.data, topic.ideas.length, turns), model: res.model, made_at: new Date().toISOString() };
   const { error } = await sb.from("pip_talks").update({ draft }).eq("id", t.id);
@@ -229,6 +230,7 @@ Deno.serve(async (req) => {
         schema: TURN_SCHEMA,
         maxTokens: 2000,
         effort: "low",
+        task: "teach-pip:turn",
       }), TURN_WAIT_MS);
       say = cleanSay(res.data?.say, t.level, t.child_turns);
       done = res.data?.done === true;

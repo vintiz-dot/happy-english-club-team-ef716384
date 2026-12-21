@@ -38,6 +38,7 @@ import { safeParseJson, chunkOnLines } from "../_lib/text.ts";
 import { callerHoldsClass, keysMatch, requireRole, type CallerIdentity } from "../_lib/auth.ts";
 import { requireSpender, STAFF_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
 import { sonnetJsonFromChat, SonnetUnavailable } from "../_lib/claude-sonnet-chat.ts";
+import { recordLlmUsage, resolveTaskConfig, runLlmJson } from "../_lib/llm-router.ts";
 import { speakerKey, suggestSpeaker, type SpeakerSuggestion } from "../_lib/speaker-suggestion.ts";
 
 // Each run is up to ~30 OpenAI calls (diarization chunks, report, per-student,
@@ -246,18 +247,64 @@ async function openaiJson(
   label: string,
   timeoutMs: number,
 ): Promise<any> {
+  const taskKey = label === "analysis" ? "analyze-transcript:report" : "analyze-transcript:diarize";
+  const cfg = await resolveTaskConfig(taskKey, {
+    functionName: "analyze-transcript",
+    provider: "anthropic",
+    modelId: "claude-sonnet-5-5",
+    mode: label === "analysis" ? "balanced" : "fast",
+    fallbackProvider: "openai",
+    fallbackModelId: String(body.model || "gpt-4o-mini"),
+  });
+
+  if (cfg.hasOverride) {
+    const msgs: any[] = Array.isArray(body.messages) ? body.messages : [];
+    const sys = msgs.filter((m) => m.role === "system").map((m) => String(m.content ?? "")).join("\n\n");
+    const turns = msgs
+      .filter((m) => m.role !== "system")
+      .map((m) => ({ role: (m.role === "assistant" ? "assistant" : "user") as "user" | "assistant", content: m.content }));
+    const routed = await runLlmJson<any>({
+      task: taskKey,
+      defaults: {
+        functionName: "analyze-transcript",
+        provider: "anthropic",
+        modelId: "claude-sonnet-5-5",
+        mode: label === "analysis" ? "balanced" : "fast",
+        fallbackProvider: "openai",
+        fallbackModelId: String(body.model || "gpt-4o-mini"),
+      },
+      system: sys,
+      messages: turns.length ? turns : [{ role: "user", content: "Go." }],
+      maxTokens: Number(body.max_tokens) > 0 ? Number(body.max_tokens) : 4000,
+      temperature: typeof body.temperature === "number" ? body.temperature : 0.2,
+      timeoutMs,
+    });
+    return routed.data;
+  }
+
   // Owner's ruling, 22 Nov 2026: the text analysis runs through Claude Sonnet first and falls back to
   // OpenAI on any failure (no key, error, timeout, refusal, cut-off, reply not JSON). Sonnet gets 60 % of the
   // call's budget so a slow answer still leaves the OpenAI fallback time inside the same wall-clock cap.
   const started = Date.now();
   try {
-    return await sonnetJsonFromChat(body, label, Math.round(timeoutMs * 0.6));
+    const out = await sonnetJsonFromChat(body, label, Math.round(timeoutMs * 0.6));
+    recordLlmUsage({
+      taskKey,
+      functionName: "analyze-transcript",
+      provider: "anthropic",
+      modelId: Deno.env.get("ANALYSIS_CLAUDE_MODEL") || "claude-sonnet-5-5",
+      mode: label === "analysis" ? "balanced" : "fast",
+      latencyMs: Date.now() - started,
+      status: "ok",
+    });
+    return out;
   } catch (e) {
     if (!(e instanceof SonnetUnavailable)) console.warn(`analyze-transcript ${label}: Claude failed, using OpenAI (${(e as Error).message.slice(0, 120)})`);
   }
   timeoutMs = Math.max(15_000, timeoutMs - (Date.now() - started));
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  const oaiStart = Date.now();
   try {
     const res = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
@@ -269,6 +316,18 @@ async function openaiJson(
       throw new Error(`OpenAI ${label} error (${res.status}): ${(await res.text()).slice(0, 300)}`);
     }
     const data = await res.json();
+    recordLlmUsage({
+      taskKey,
+      functionName: "analyze-transcript",
+      provider: "openai",
+      modelId: String(data.model ?? body.model ?? "gpt-4o-mini"),
+      mode: "fast",
+      inputTokens: Number(data.usage?.prompt_tokens ?? 0),
+      outputTokens: Number(data.usage?.completion_tokens ?? 0),
+      latencyMs: Date.now() - oaiStart,
+      isFallback: true,
+      status: "ok",
+    });
     return safeParseJson(data.choices?.[0]?.message?.content || "{}");
   } catch (e) {
     if ((e as Error)?.name === "AbortError") {

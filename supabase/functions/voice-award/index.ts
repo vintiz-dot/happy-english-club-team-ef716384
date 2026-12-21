@@ -33,18 +33,20 @@ import {
   type RosterEntry,
 } from "../_lib/voice-award-parse.ts";
 import { askWithHedge, readAnswerJson, rungName, thinkingLadder, type AttemptResult, type ThinkingRung } from "../_lib/voice-award-ask.ts";
+import { recordLlmUsage, resolveTaskConfig } from "../_lib/llm-router.ts";
 
 // A teacher or admin; a command is a few seconds long, a lesson has hundreds.
 const GATE: SpendGate = { name: "voice-award", roles: ["teacher", "admin"], limit: 120, windowMs: 10 * 60_000 };
 
-const GEMINI_MODEL = Deno.env.get("VOICE_AWARD_MODEL") || Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash";
+const DEFAULT_VOICE_MODEL = Deno.env.get("VOICE_AWARD_MODEL") || Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash";
+let GEMINI_MODEL = DEFAULT_VOICE_MODEL;
 // Thinking counts toward this cap. 300 left no room for the answer after a long think (10 Dec 2026:
 // a cut-off answer read as "I could not understand that"); the answer itself is under 100 tokens.
 const MAX_OUTPUT_TOKENS = 700;
 const MAX_AUDIO_BYTES = 350_000;
 // The thinking settings this model may take, lightest first; `rung` is the one that last worked
 // (kept while this instance lives, so a refused setting costs one extra request, once).
-const LADDER: ThinkingRung[] = thinkingLadder(GEMINI_MODEL);
+let LADDER: ThinkingRung[] = thinkingLadder(GEMINI_MODEL);
 let rung = 0;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -215,6 +217,18 @@ Deno.serve(async (req) => {
       }
     }
 
+    const vCfg = await resolveTaskConfig("voice-award", {
+      provider: "google",
+      modelId: DEFAULT_VOICE_MODEL,
+      mode: "fast",
+    });
+    const nextVoiceModel = vCfg.hasOverride && vCfg.provider === "google" ? vCfg.modelId : DEFAULT_VOICE_MODEL;
+    if (nextVoiceModel !== GEMINI_MODEL) {
+      GEMINI_MODEL = nextVoiceModel;
+      LADDER = thinkingLadder(GEMINI_MODEL);
+      rung = 0;
+    }
+
     // The talk key or button (10 Dec 2026): the clip may hold no wake word.
     const prompt = buildPrompt(roster, { talkKey: body?.trigger === "key" || body?.trigger === "button" });
     const asked = await askWithHedge<Heard>((_n, signal) => askOnce(key, audio, prompt, signal));
@@ -225,6 +239,19 @@ Deno.serve(async (req) => {
         why: asked.why, tries: asked.tries, ms: Date.now() - t0, model: GEMINI_MODEL,
       });
     }
+
+    recordLlmUsage({
+      taskKey: "voice-award",
+      provider: "google",
+      modelId: GEMINI_MODEL,
+      mode: asked.value.level,
+      inputTokens: 420,
+      outputTokens: 60 + (asked.value.thoughts ?? 0),
+      reasoningTokens: asked.value.thoughts ?? 0,
+      audioSeconds: 4,
+      latencyMs: asked.value.askMs,
+      status: "ok",
+    });
 
     const parse = checkAnswer(asked.value.json, roster);
     return reply({

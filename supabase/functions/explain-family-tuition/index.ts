@@ -3,6 +3,7 @@
 // source of truth); the model words them, it never prices anything.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
+import { getProviderApiKey, recordLlmUsage, resolveTaskConfig, runLlmText } from "../_lib/llm-router.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -27,8 +28,14 @@ Deno.serve(async (req) => {
   if (spender instanceof Response) return spender;
 
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const cfg = await resolveTaskConfig("explain-family-tuition", {
+    provider: "anthropic",
+    modelId: MODEL,
+    mode: "fast",
+    maxTokens: 1500,
+  });
 
-  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+  const apiKey = getProviderApiKey(cfg.provider);
   if (!apiKey) return json(500, { error: "AI is not configured." });
 
   let body: any;
@@ -84,13 +91,32 @@ Deno.serve(async (req) => {
     "Mention the family (sibling) discount where it applies. End with one friendly line inviting questions. Plain text, short paragraphs, no markdown tables.";
   const userContent = `Tuition data (JSON):\n${JSON.stringify(facts)}${notes ? `\n\nNotes from the admin to include:\n${notes}` : ""}`;
 
+  if (cfg.hasOverride && cfg.provider !== "anthropic") {
+    try {
+      const routed = await runLlmText({
+        task: "explain-family-tuition",
+        defaults: { provider: "anthropic", modelId: MODEL, mode: "fast", maxTokens: 1500 },
+        system: instructions,
+        userContent,
+        maxTokens: 1500,
+      });
+      return new Response(routed.text || "[No explanation was returned.]", {
+        headers: { ...corsHeaders, "Content-Type": "text/plain; charset=utf-8" },
+      });
+    } catch (e) {
+      return json(502, { error: e instanceof Error ? e.message.slice(0, 200) : "The explanation could not be written." });
+    }
+  }
+
+  const startedAt = Date.now();
+  const activeModel = cfg.hasOverride ? cfg.modelId : MODEL;
   const upstream = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     signal: req.signal,
     headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({
-      model: MODEL,
-      max_tokens: 1500,
+      model: activeModel,
+      max_tokens: cfg.maxTokens ?? 1500,
       system: instructions,
       messages: [{ role: "user", content: userContent }],
       stream: true,
@@ -115,6 +141,8 @@ Deno.serve(async (req) => {
     async start(controller) {
       let buf = "";
       let wrote = false;
+      let inTok = 0;
+      let outTok = 0;
       try {
         while (true) {
           const { value, done } = await reader.read();
@@ -128,7 +156,11 @@ Deno.serve(async (req) => {
             if (!payload || payload === "[DONE]") continue;
             let ev: any;
             try { ev = JSON.parse(payload); } catch { continue; }
-            if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta" && ev.delta.text) {
+            if (ev.type === "message_start" && ev.message?.usage?.input_tokens) {
+              inTok = Number(ev.message.usage.input_tokens);
+            } else if (ev.type === "message_delta" && ev.usage?.output_tokens) {
+              outTok = Number(ev.usage.output_tokens);
+            } else if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta" && ev.delta.text) {
               wrote = true;
               controller.enqueue(encoder.encode(ev.delta.text));
             } else if (ev.type === "error") {
@@ -140,6 +172,18 @@ Deno.serve(async (req) => {
       } catch {
         // client stopped or connection dropped
       } finally {
+        if (wrote || inTok > 0) {
+          recordLlmUsage({
+            taskKey: "explain-family-tuition",
+            provider: "anthropic",
+            modelId: activeModel,
+            mode: cfg.mode,
+            inputTokens: inTok,
+            outputTokens: outTok,
+            latencyMs: Date.now() - startedAt,
+            status: "ok",
+          });
+        }
         controller.close();
       }
     },

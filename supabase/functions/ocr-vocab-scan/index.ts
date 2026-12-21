@@ -49,6 +49,7 @@ import { fetchWordImages } from "../_lib/word-images.ts";
 import { fireProfileRefresh } from "../_lib/profile.ts";
 import { safeParseJson } from "../_lib/text.ts";
 import { askClaudeJson } from "../_lib/claude-json.ts";
+import { recordLlmUsage } from "../_lib/llm-router.ts";
 import { callerHoldsClass } from "../_lib/auth.ts";
 import { requireSpender, STAFF_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
 
@@ -153,6 +154,7 @@ async function structurePage(ocrText: string, imageB64: string, mediaType: strin
       schema: ENTRY_SCHEMA,
       maxTokens: 8000,
       effort: "medium",
+      task: "ocr-vocab-scan",
     });
     const entries = cleanEntries(Array.isArray(data?.entries) ? data.entries : []);
     if (entries.length > 0) return entries;
@@ -207,6 +209,16 @@ async function structureWithLLM(ocrText: string): Promise<ParsedEntry[]> {
   });
   if (!res.ok) throw new Error(`OpenAI error (${res.status}): ${await res.text()}`);
   const data = await res.json();
+  recordLlmUsage({
+    taskKey: "ocr-vocab-scan",
+    provider: "openai",
+    modelId: "gpt-4o-mini",
+    mode: "fast",
+    inputTokens: Number(data.usage?.prompt_tokens ?? 0),
+    outputTokens: Number(data.usage?.completion_tokens ?? 0),
+    isFallback: true,
+    status: "ok",
+  });
   const content = data.choices?.[0]?.message?.content;
   const parsed = safeParseJson(content || "{}");
   const entries: any[] = Array.isArray(parsed.entries) ? parsed.entries : [];

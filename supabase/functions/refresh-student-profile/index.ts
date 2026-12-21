@@ -22,6 +22,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
 import { callerHoldsStudent } from "../_lib/auth.ts";
 import { requireSpender, STAFF_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
+import { runLlmJson } from "../_lib/llm-router.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -153,48 +154,36 @@ Deno.serve(async (req) => {
       });
     }
 
-    const key = Deno.env.get("OPENAI_API_KEY");
-    if (!key) throw new Error("OPENAI_API_KEY is not configured");
-
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: MODEL,
+    const { data: result } = await runLlmJson<any>({
+      task: "refresh-student-profile",
+      defaults: {
+        provider: "openai",
+        modelId: MODEL,
+        mode: "fast",
         temperature: 0.3,
-        max_tokens: 1400,
-        response_format: { type: "json_object" },
-        messages: [
-          {
-            role: "system",
-            content:
-              "You maintain a LIVING LEARNING PROFILE for a young English learner at a Vietnamese " +
-              "English club. You receive the previous profile (may be empty) and new evidence since " +
-              "the last update. Merge them: keep what is still true, update what changed, drop what " +
-              "was resolved, and never lose durable facts (persistent struggles, long-term growth). " +
-              "Be specific and evidence-grounded; never invent.\n\n" +
-              'Return JSON: {"summary": string (<=400 words: the student\'s language journey — ' +
-              "trajectory, current level, how they learn best, notable moments), " +
-              '"strengths": [{"area": string, "evidence": string}] (3-5), ' +
-              '"struggles": [{"area": string, "evidence": string, "focus": string (what to practice)}] (2-4), ' +
-              '"cefr_estimate": "Pre-A1"|"A1"|"A1+"|"A2"|"A2+"|"B1"|"B1+"|"B2"|null}',
-          },
-          {
-            role: "user",
-            content: JSON.stringify({
-              student: { name: student.full_name, date_of_birth: student.date_of_birth },
-              previous_profile: profile
-                ? { summary: profile.summary, strengths: profile.strengths, struggles: profile.struggles, cefr: profile.cefr_estimate }
-                : null,
-              new_evidence: newEvidence,
-            }),
-          },
-        ],
+        maxTokens: 1400,
+      },
+      system:
+        "You maintain a LIVING LEARNING PROFILE for a young English learner at a Vietnamese " +
+        "English club. You receive the previous profile (may be empty) and new evidence since " +
+        "the last update. Merge them: keep what is still true, update what changed, drop what " +
+        "was resolved, and never lose durable facts (persistent struggles, long-term growth). " +
+        "Be specific and evidence-grounded; never invent.\n\n" +
+        'Return JSON: {"summary": string (<=400 words: the student\'s language journey — ' +
+        "trajectory, current level, how they learn best, notable moments), " +
+        '"strengths": [{"area": string, "evidence": string}] (3-5), ' +
+        '"struggles": [{"area": string, "evidence": string, "focus": string (what to practice)}] (2-4), ' +
+        '"cefr_estimate": "Pre-A1"|"A1"|"A1+"|"A2"|"A2+"|"B1"|"B1+"|"B2"|null}',
+      userContent: JSON.stringify({
+        student: { name: student.full_name, date_of_birth: student.date_of_birth },
+        previous_profile: profile
+          ? { summary: profile.summary, strengths: profile.strengths, struggles: profile.struggles, cefr: profile.cefr_estimate }
+          : null,
+        new_evidence: newEvidence,
       }),
+      temperature: 0.3,
+      maxTokens: 1400,
     });
-    if (!res.ok) throw new Error(`OpenAI error (${res.status}): ${await res.text()}`);
-    const data = await res.json();
-    const result = JSON.parse(data.choices?.[0]?.message?.content || "{}");
 
     const now = new Date().toISOString();
     const { error: upErr } = await sb.from("student_learning_profiles").upsert(

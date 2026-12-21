@@ -374,3 +374,7 @@ verify_jwt = true
 # Read-only by construction; gated inside by requireSpender for STAFF_ROLES.
 [functions.pinky-assist]
 verify_jwt = true
+
+# Admin > LLM API Control Center (21 Dec 2026): live provider /models discovery, secret check & model health test.
+[functions.llm-control]
+verify_jwt = true

@@ -87,8 +87,9 @@ Deno.serve(async (req) => {
   if (!fill && !Array.isArray(body.candidates)) return json({ error: "candidates must be a list." }, 400);
   const recordingAsked = isUuid(body.recording_id) ? String(body.recording_id) : null;
   const dryRun = body.dry_run === true;
-  const model = dryRun && typeof body.model === "string" && DRY_RUN_MODELS.has(body.model)
-    ? body.model
+  const explicitDryModel = dryRun && typeof body.model === "string" && DRY_RUN_MODELS.has(body.model);
+  const model = explicitDryModel
+    ? (body.model as string)
     : (Deno.env.get("HIGHLIGHTS_MODEL") || DEFAULT_MODEL).slice(0, 80);
 
   // Everything is read and written as the caller: an admin may read the register and write runs and drafts; RLS
@@ -196,6 +197,8 @@ Deno.serve(async (req) => {
         maxTokens: MAX_TOKENS,
         effort: "low",
         model,
+        task: "lesson-highlights-judge",
+        lockModel: explicitDryModel,
       });
     } catch (e) {
       const reason = e instanceof ClaudeUnavailable ? "The judge is not set up (no model key)."
@@ -294,6 +297,8 @@ Deno.serve(async (req) => {
         maxTokens: MAX_TOKENS,
         effort: "low",
         model,
+        task: "lesson-highlights-judge",
+        lockModel: explicitDryModel,
       });
     } catch (e) {
       console.error("lesson-highlights-judge: fill model", e instanceof Error ? e.name : "error");

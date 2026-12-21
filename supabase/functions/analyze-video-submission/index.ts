@@ -44,6 +44,7 @@
  */
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
 import { askClaudeJson, CLAUDE_MODEL } from "../_lib/claude-json.ts";
+import { recordLlmUsage, resolveTaskConfig } from "../_lib/llm-router.ts";
 import { geminiVideoMime, speechFileFor } from "../_lib/speech-file.ts";
 import {
   GEMINI_TRANSCRIPT_PROMPT,
@@ -91,15 +92,22 @@ async function transcribe(sb: SupabaseClient, path: string, mime: string | null)
   // "audio.webm" was refused (see _lib/speech-file.ts).
   const file = speechFileFor(mime, blob.type, path);
   if (!file) throw new Error(`This recording's format (${mime || blob.type || "unknown"}) cannot be transcribed`);
+  const sttCfg = await resolveTaskConfig("analyze-video-submission:stt", {
+    provider: "openai",
+    modelId: "whisper-1",
+    mode: "balanced",
+  });
+  const sttModel = sttCfg.hasOverride && sttCfg.provider === "openai" ? sttCfg.modelId : "whisper-1";
   const form = new FormData();
   form.append("file", new File([blob], file.name, { type: file.type }));
-  form.append("model", "whisper-1");
+  form.append("model", sttModel);
   form.append("language", "en");
-  form.append("response_format", "verbose_json");
+  form.append("response_format", sttModel === "whisper-1" ? "verbose_json" : "json");
   // Children's speech: tell the recognizer to keep what was said, errors
   // and all, rather than tidy it into what an adult would say.
   form.append("prompt", "A child learning English talks about their homework. Keep grammar mistakes exactly as spoken.");
 
+  const t0 = Date.now();
   const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}` },
@@ -107,6 +115,16 @@ async function transcribe(sb: SupabaseClient, path: string, mime: string | null)
   });
   if (!res.ok) throw new Error(`Transcription failed (${res.status}): ${(await res.text()).slice(0, 300)}`);
   const out = await res.json();
+  recordLlmUsage({
+    taskKey: "analyze-video-submission:stt",
+    functionName: "analyze-video-submission",
+    provider: "openai",
+    modelId: sttModel,
+    mode: "balanced",
+    audioSeconds: Number(out.duration ?? 60),
+    latencyMs: Date.now() - t0,
+    status: "ok",
+  });
   const segments = (out.segments ?? []).map((s: any) => ({
     start: Math.round(Number(s.start) * 10) / 10,
     end: Math.round(Number(s.end) * 10) / 10,
@@ -169,9 +187,18 @@ async function openGeminiVideo(sb: SupabaseClient, v: any) {
     throw e;
   }
 
+  const watchCfg = await resolveTaskConfig("analyze-video-submission:watch", {
+    provider: "google",
+    modelId: GEMINI_MODEL,
+    mode: "balanced",
+  });
+  if (watchCfg.hasOverride && watchCfg.mode === "off") return null;
+  const activeGeminiModel = watchCfg.hasOverride && watchCfg.provider === "google" ? watchCfg.modelId : GEMINI_MODEL;
+
   /** One question about the video; the answer's text. */
   const ask = async (text: string): Promise<string> => {
-    const gen = await fetch(`${base}/v1beta/models/${GEMINI_MODEL}:generateContent?key=${key}`, {
+    const t0 = Date.now();
+    const gen = await fetch(`${base}/v1beta/models/${activeGeminiModel}:generateContent?key=${key}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -181,11 +208,23 @@ async function openGeminiVideo(sb: SupabaseClient, v: any) {
     });
     if (!gen.ok) throw new Error(`Gemini failed (${gen.status}): ${(await gen.text()).slice(0, 300)}`);
     const out = await gen.json();
+    recordLlmUsage({
+      taskKey: "analyze-video-submission:watch",
+      functionName: "analyze-video-submission",
+      provider: "google",
+      modelId: activeGeminiModel,
+      mode: watchCfg.mode,
+      inputTokens: Number(out?.usageMetadata?.promptTokenCount ?? 0),
+      outputTokens: Number(out?.usageMetadata?.candidatesTokenCount ?? 0) + Number(out?.usageMetadata?.thoughtsTokenCount ?? 0),
+      reasoningTokens: Number(out?.usageMetadata?.thoughtsTokenCount ?? 0),
+      latencyMs: Date.now() - t0,
+      status: "ok",
+    });
     return out?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
   };
-  return { ask, close };
+  return { ask, close, model: activeGeminiModel };
 }
-type GeminiVideo = { ask: (text: string) => Promise<string>; close: () => Promise<void> };
+type GeminiVideo = { ask: (text: string) => Promise<string>; close: () => Promise<void>; model: string };
 
 /** Gemini watches the whole video and says what it sees. Best-effort. */
 async function watch(gem: GeminiVideo, promptText: string) {
@@ -200,9 +239,9 @@ Describe only what you can see and hear, as JSON:
 Homework: ${promptText.slice(0, 1500)}`;
   const text = await gem.ask(ask);
   try {
-    return { ...JSON.parse(text), model: GEMINI_MODEL };
+    return { ...JSON.parse(text), model: gem.model };
   } catch {
-    return { summary: text.slice(0, 1000), model: GEMINI_MODEL };
+    return { summary: text.slice(0, 1000), model: gem.model };
   }
 }
 
@@ -356,6 +395,7 @@ async function judge(ctx: {
     schema: JUDGE_SCHEMA,
     maxTokens: 16000,
     effort: "high",
+    task: "analyze-video-submission:judge",
   });
 }
 

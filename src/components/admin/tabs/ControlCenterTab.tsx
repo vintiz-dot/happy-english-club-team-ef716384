@@ -361,7 +361,7 @@ export default function ControlCenterTab() {
       ) : null}
 
       <p className="mt-8 text-hec-small text-hec-ink-soft">
-        A single lesson's problem (an upload, a report)? <TextLink to="/admin?tab=fix-it">Open Fix it</TextLink>.
+        A single lesson's problem (an upload, a report)? <TextLink to="/admin?tab=fix-it">Open Fix it</TextLink>. Switching LLM APIs, models, or modes? <TextLink to="/admin?tab=llm-models">Open LLM models</TextLink>.
       </p>
 
       <ConfirmDestructiveDialog

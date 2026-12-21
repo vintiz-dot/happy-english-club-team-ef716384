@@ -548,6 +548,7 @@ Deno.serve(async (req) => {
         user: checkPrompt(cleanWord, passedFree.map((p) => p.text)),
         schema: CHECK_SCHEMA as unknown as Record<string, unknown>,
         maxTokens: 400,
+        task: "save-word",
       });
       check = readCheck(res.data, passedFree.length);
       console.log(`save-word: checked "${cleanWord}" (${res.model}, ${res.usage.input_tokens} in / ${res.usage.output_tokens} out)`);

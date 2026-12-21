@@ -4,6 +4,7 @@
  * Returns { imageUrl: string } with OpenAI's temporary URL.
  */
 import { requireSpender, STAFF_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
+import { recordLlmUsage, resolveTaskConfig } from "../_lib/llm-router.ts";
 
 // A signed-in account holding the teacher or admin role, and no more than 10 calls per
 // account in each window: DALL-E 3, the dearest call here; staff only.
@@ -48,6 +49,13 @@ Deno.serve(async (req) => {
       );
     }
 
+    const imgCfg = await resolveTaskConfig("image-generate", {
+      provider: "openai",
+      modelId: "dall-e-3",
+      mode: "balanced",
+    });
+    const imgModel = imgCfg.hasOverride && imgCfg.provider === "openai" ? imgCfg.modelId : "dall-e-3";
+    const t0 = Date.now();
     const r = await fetch("https://api.openai.com/v1/images/generations", {
       method: "POST",
       headers: {
@@ -55,10 +63,11 @@ Deno.serve(async (req) => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "dall-e-3",
+        model: imgModel,
         prompt: buildPrompt(word.trim()),
         n: 1,
         size: "1024x1024",
+        ...(imgModel === "dall-e-3" && imgCfg.mode === "deep" ? { quality: "hd" } : {}),
       }),
     });
 
@@ -77,6 +86,15 @@ Deno.serve(async (req) => {
 
     const data = await r.json();
     const imageUrl = data?.data?.[0]?.url;
+    recordLlmUsage({
+      taskKey: "image-generate",
+      provider: "openai",
+      modelId: imgModel,
+      mode: imgCfg.mode,
+      imagesCount: 1,
+      latencyMs: Date.now() - t0,
+      status: imageUrl ? "ok" : "error",
+    });
     if (!imageUrl) {
       return new Response(
         JSON.stringify({ error: "No image URL returned from OpenAI" }),

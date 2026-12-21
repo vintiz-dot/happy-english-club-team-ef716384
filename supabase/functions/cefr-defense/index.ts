@@ -167,7 +167,37 @@ const BUILT_IN_WRITING: Record<CatLevel, Array<{ prompt: string; words: number }
 
 const OPENAI_TIMEOUT_MS = 90_000;
 
+import { getProviderApiKey, providerSecretName, recordLlmUsage, resolveTaskConfig, runLlmJson } from "../_lib/llm-router.ts";
+
 async function openaiJson(key: string, body: Record<string, unknown>, label: string): Promise<any> {
+  const cfg = await resolveTaskConfig("cefr-defense", {
+    provider: "openai",
+    modelId: String(body.model || "gpt-4o"),
+    mode: "balanced",
+  });
+  if (cfg.hasOverride && (cfg.provider !== "openai" || cfg.modelId !== String(body.model || "gpt-4o"))) {
+    const msgs: any[] = Array.isArray(body.messages) ? body.messages : [];
+    const sys = msgs.filter((m) => m.role === "system").map((m) => String(m.content ?? "")).join("\n\n");
+    const turns = msgs
+      .filter((m) => m.role !== "system")
+      .map((m) => ({ role: (m.role === "assistant" ? "assistant" : "user") as "user" | "assistant", content: m.content }));
+    const routed = await runLlmJson<any>({
+      task: "cefr-defense",
+      defaults: {
+        provider: "openai",
+        modelId: String(body.model || "gpt-4o"),
+        mode: "balanced",
+      },
+      system: sys,
+      messages: turns.length ? turns : [{ role: "user", content: "Proceed." }],
+      maxTokens: Number(body.max_tokens) > 0 ? Number(body.max_tokens) : 3500,
+      temperature: typeof body.temperature === "number" ? body.temperature : 0.3,
+      timeoutMs: OPENAI_TIMEOUT_MS,
+    });
+    return routed.data;
+  }
+
+  const t0 = Date.now();
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), OPENAI_TIMEOUT_MS);
   try {
@@ -179,6 +209,16 @@ async function openaiJson(key: string, body: Record<string, unknown>, label: str
     });
     if (!res.ok) throw new Error(`OpenAI ${label} error (${res.status}): ${(await res.text()).slice(0, 300)}`);
     const data = await res.json();
+    recordLlmUsage({
+      taskKey: "cefr-defense",
+      provider: "openai",
+      modelId: String(data.model ?? body.model ?? "gpt-4o"),
+      mode: cfg.mode,
+      inputTokens: Number(data.usage?.prompt_tokens ?? 0),
+      outputTokens: Number(data.usage?.completion_tokens ?? 0),
+      latencyMs: Date.now() - t0,
+      status: "ok",
+    });
     return safeParseJson(data.choices?.[0]?.message?.content || "{}");
   } catch (e) {
     if ((e as Error)?.name === "AbortError") throw new Error(`OpenAI ${label} timed out`);
@@ -644,8 +684,9 @@ Deno.serve(async (req) => {
       isStaff && !!studentId && (await callerHoldsStudent(sb, caller, studentId));
     const notYours = () => respond({ success: false, error: "That child is not in one of your classes" }, 403);
 
-    const key = Deno.env.get("OPENAI_API_KEY");
-    if (!key) return respond({ success: false, error: "OPENAI_API_KEY is not configured" }, 500);
+    const defenseCfg = await resolveTaskConfig("cefr-defense", { provider: "openai", modelId: "gpt-4o", mode: "balanced" });
+    const key = Deno.env.get("OPENAI_API_KEY") || getProviderApiKey(defenseCfg.provider) || "";
+    if (!key) return respond({ success: false, error: `${providerSecretName(defenseCfg.provider)} is not configured` }, 500);
 
     const body = await req.json().catch(() => ({}));
     const action = String(body.action || "");

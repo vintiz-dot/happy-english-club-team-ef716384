@@ -1829,7 +1829,14 @@ Deno.serve(async (req) => {
       return respond({ success: false, error: "Daily assistant limit reached — try again tomorrow." }, 429);
     }
 
-    if (!Deno.env.get("ANTHROPIC_API_KEY") && !Deno.env.get("OPENAI_API_KEY")) {
+    if (
+      !Deno.env.get("ANTHROPIC_API_KEY") &&
+      !Deno.env.get("OPENAI_API_KEY") &&
+      !Deno.env.get("GEMINI_API_KEY") &&
+      !Deno.env.get("DEEPSEEK_API_KEY") &&
+      !Deno.env.get("XAI_API_KEY") &&
+      !Deno.env.get("OPENROUTER_API_KEY")
+    ) {
       return respond({ success: false, error: "No model key is configured for the assistant" }, 500);
     }
     const deadline = Date.now() + TURN_BUDGET_MS;

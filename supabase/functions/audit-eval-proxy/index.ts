@@ -37,6 +37,7 @@
  *   GOOGLE_CREDENTIALS is NOT used: Google Chirp 3 is a stub (501).
  */
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
+import { recordLlmUsage, resolveTaskConfig } from "../_lib/llm-router.ts";
 import {
   ALLOWED_FIELDS,
   ALLOWED_OPTIONS,
@@ -129,7 +130,12 @@ async function callOpenai(spec: ModeSpec, piece: Blob, path: string, opts: Opts,
 
 async function callGemini(piece: Response, path: string, bytes: number, seconds: number, signal: AbortSignal): Promise<VendorOut> {
   const key = Deno.env.get("GEMINI_API_KEY")!;
-  const model = Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash";
+  const cfg = await resolveTaskConfig("audit-eval-proxy", {
+    provider: "google",
+    modelId: Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash",
+    mode: "balanced",
+  });
+  const model = cfg.hasOverride && cfg.provider === "google" ? cfg.modelId : (Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash");
   const mime = mimeFor(path);
   // The key goes in a header, not the URL, so no URL in an error can carry it.
   const auth = { "x-goog-api-key": key };
@@ -334,6 +340,16 @@ Deno.serve(async (req) => {
 
     outcome = "ok";
     await finish(outcome, httpStatus, cost);
+    if (spec.vendor === "openai" || spec.vendor === "gemini") {
+      recordLlmUsage({
+        taskKey: "audit-eval-proxy",
+        provider: spec.vendor === "gemini" ? "google" : "openai",
+        modelId: spec.vendor === "gemini" ? (Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash") : spec.model,
+        mode: spec.mode,
+        audioSeconds: seconds,
+        status: "ok",
+      });
+    }
     return json({
       schema: "hec-lesson-eval/1",
       call_id: rowId,

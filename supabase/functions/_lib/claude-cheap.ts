@@ -14,6 +14,7 @@
  * Needs ANTHROPIC_API_KEY. CLAUDE_CHEAP_MODEL overrides the model.
  */
 import Anthropic from "npm:@anthropic-ai/sdk@0.136.0";
+import { LlmKeyMissingError, recordLlmUsage, resolveTaskConfig, runLlmJson } from "./llm-router.ts";
 
 export const CLAUDE_CHEAP_MODEL = Deno.env.get("CLAUDE_CHEAP_MODEL") || "claude-haiku-5-5";
 
@@ -30,10 +31,50 @@ export async function askClaudeCheap<T>(opts: {
   user: string;
   schema: Record<string, unknown>;
   maxTokens: number;
+  task?: string;
 }): Promise<CheapResult<T>> {
+  const taskKey = opts.task || "claude-cheap";
+  const cfg = await resolveTaskConfig(taskKey, {
+    provider: "anthropic",
+    modelId: CLAUDE_CHEAP_MODEL,
+    mode: "instant",
+    maxTokens: opts.maxTokens,
+  });
+
+  if (cfg.hasOverride && (cfg.provider !== "anthropic" || cfg.modelId !== CLAUDE_CHEAP_MODEL || cfg.mode !== "instant")) {
+    try {
+      const routed = await runLlmJson<T>({
+        task: taskKey,
+        defaults: {
+          provider: "anthropic",
+          modelId: CLAUDE_CHEAP_MODEL,
+          mode: "instant",
+          maxTokens: opts.maxTokens,
+        },
+        system: opts.system,
+        userContent: opts.user,
+        jsonSchema: opts.schema,
+        maxTokens: opts.maxTokens,
+        timeoutMs: 35_000,
+      });
+      return {
+        data: routed.data,
+        model: routed.model,
+        usage: {
+          input_tokens: routed.usage.input_tokens,
+          output_tokens: routed.usage.output_tokens,
+        },
+      };
+    } catch (e) {
+      if (e instanceof LlmKeyMissingError) throw new ClaudeCheapUnavailable(e.message);
+      throw e;
+    }
+  }
+
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
   if (!apiKey) throw new ClaudeCheapUnavailable("ANTHROPIC_API_KEY is not set");
 
+  const t0 = Date.now();
   const client = new Anthropic({ apiKey, maxRetries: 1, timeout: 30_000 });
   const response: any = await (client.messages as any).create({
     model: CLAUDE_CHEAP_MODEL,
@@ -60,12 +101,25 @@ export async function askClaudeCheap<T>(opts: {
   } catch {
     throw new Error("The model's reply was not valid JSON");
   }
+  const usedModel = String(response.model ?? CLAUDE_CHEAP_MODEL);
+  const inTok = Number(response.usage?.input_tokens ?? 0);
+  const outTok = Number(response.usage?.output_tokens ?? 0);
+  recordLlmUsage({
+    taskKey,
+    provider: "anthropic",
+    modelId: usedModel,
+    mode: "instant",
+    inputTokens: inTok,
+    outputTokens: outTok,
+    latencyMs: Date.now() - t0,
+    status: "ok",
+  });
   return {
     data,
-    model: String(response.model ?? CLAUDE_CHEAP_MODEL),
+    model: usedModel,
     usage: {
-      input_tokens: Number(response.usage?.input_tokens ?? 0),
-      output_tokens: Number(response.usage?.output_tokens ?? 0),
+      input_tokens: inTok,
+      output_tokens: outTok,
     },
   };
 }

@@ -25,6 +25,7 @@ import { downloadFile, fileStoreEnvFromDeno } from "../_lib/file-store.ts";
 import { callerHoldsClass, callerHoldsStudent } from "../_lib/auth.ts";
 import { requireSpender, STAFF_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
 import { NAME_TOKEN, cleanNicknames, officialName as tidyName, withOfficialName } from "../_lib/student-name.ts";
+import { runLlmJson } from "../_lib/llm-router.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -141,9 +142,6 @@ Deno.serve(async (req) => {
       }
     }
 
-    const key = Deno.env.get("OPENAI_API_KEY");
-    if (!key) throw new Error("OPENAI_API_KEY is not configured");
-
     const userContent: any[] = [
       {
         type: "text",
@@ -161,39 +159,33 @@ Deno.serve(async (req) => {
     ];
     if (imageContent) userContent.push(imageContent);
 
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: MODEL,
+    const { data: result } = await runLlmJson<any>({
+      task: "generate-work-feedback",
+      defaults: {
+        provider: "openai",
+        modelId: MODEL,
+        mode: "fast",
         temperature: 0.4,
-        max_tokens: 700,
-        response_format: { type: "json_object" },
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are a warm, encouraging English teacher at a Vietnamese English club, writing " +
-              "feedback ON a student's piece of physical work (photo + OCR text provided). You also " +
-              "receive the student's learning profile — use it: celebrate progress on known struggles, " +
-              "connect this work to their journey. Ground every remark in what is actually on the page. " +
-              "Write in language matched to their CEFR level (short sentences for A1-A2). 2-4 sentences " +
-              "of feedback + concrete focus points.\n\n" +
-              `Naming the student: wherever you address or name them, write exactly ${NAME_TOKEN} and ` +
-              "nothing else for their name (it is replaced by their full official name). Never use a first " +
-              "name, part of the name, or a nickname from also_called_in_class; those are given only so you " +
-              "know a name written on the page may be this student's.\n\n" +
-              'Return JSON: {"feedback": string (the note the student will read — warm, specific, ' +
-              'level-appropriate), "focus_points": [string] (1-2 concrete things to practice next), ' +
-              '"celebrated": string|null (a known struggle this work shows progress on, if any)}',
-          },
-          { role: "user", content: userContent },
-        ],
-      }),
+        maxTokens: 700,
+      },
+      system:
+        "You are a warm, encouraging English teacher at a Vietnamese English club, writing " +
+        "feedback ON a student's piece of physical work (photo + OCR text provided). You also " +
+        "receive the student's learning profile — use it: celebrate progress on known struggles, " +
+        "connect this work to their journey. Ground every remark in what is actually on the page. " +
+        "Write in language matched to their CEFR level (short sentences for A1-A2). 2-4 sentences " +
+        "of feedback + concrete focus points.\n\n" +
+        `Naming the student: wherever you address or name them, write exactly ${NAME_TOKEN} and ` +
+        "nothing else for their name (it is replaced by their full official name). Never use a first " +
+        "name, part of the name, or a nickname from also_called_in_class; those are given only so you " +
+        "know a name written on the page may be this student's.\n\n" +
+        'Return JSON: {"feedback": string (the note the student will read — warm, specific, ' +
+        'level-appropriate), "focus_points": [string] (1-2 concrete things to practice next), ' +
+        '"celebrated": string|null (a known struggle this work shows progress on, if any)}',
+      userContent,
+      temperature: 0.4,
+      maxTokens: 700,
     });
-    if (!res.ok) throw new Error(`OpenAI error (${res.status}): ${await res.text()}`);
-    const data = await res.json();
-    const result = JSON.parse(data.choices?.[0]?.message?.content || "{}");
 
     const feedback = withOfficialName(String(result.feedback || "").trim(), officialName);
     if (!feedback) throw new Error("model returned empty feedback");

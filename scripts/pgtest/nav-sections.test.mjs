@@ -39,7 +39,7 @@ ok('teacher: without the pilot flag everything else is still there', TEACHER_BEF
 
 const a = nav.navGroupsFor('admin');
 ok('admin: every old route is reachable', ADMIN_BEFORE.every((p) => paths(a).includes(p)), ADMIN_BEFORE.filter((p) => !paths(a).includes(p)));
-ok('admin: 41 entries (Aurelia, 29 Nov 2026: the eight features that had no visible entry were added; 7 Dec 2026: Website sign-ups; 8 Dec 2026: Fix it; 9 Dec 2026: Control center; 10 Dec 2026: Lesson packs; 11-12 Dec 2026: Games, with Speaking games inside it), no route listed twice', nav.allMembers(a).length === 41 && dups(paths(a)).length === 0, dups(paths(a)));
+ok('admin: 42 entries (Aurelia, 29 Nov 2026: the eight features that had no visible entry were added; 7 Dec 2026: Website sign-ups; 8 Dec 2026: Fix it; 9 Dec 2026: Control center; 10 Dec 2026: Lesson packs; 11-12 Dec 2026: Games, with Speaking games inside it; 21 Dec 2026: LLM models), no route listed twice', nav.allMembers(a).length === 42 && dups(paths(a)).length === 0, dups(paths(a)));
 // Compact grouped admin menu (owner, 13 Dec 2026: shorten the 41-entry admin sidebar using SectionTabs,
 // matching the teacher menu). Home sits above 5 concise headings (17 sidebar entries total, all 41 destinations kept).
 ok('admin: Home first, without a heading', a[0].label === undefined && a[0].sections.length === 1 && a[0].sections[0].label === 'Home');

@@ -32,6 +32,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
 import { callerHoldsClass } from "../_lib/auth.ts";
 import { requireSpender, STAFF_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
 import { askClaudeJson } from "../_lib/claude-json.ts";
+import { recordLlmUsage } from "../_lib/llm-router.ts";
 import {
   approvedLessonNotes, cleanReport, periodFacts, REPORT_JSON_SCHEMA, REPORT_SYSTEM,
 } from "../_lib/student-report.ts";
@@ -303,6 +304,7 @@ Deno.serve(async (req) => {
         strict: false,
         maxTokens: 12000,
         effort: "medium",
+        task: "generate-student-report",
       });
       raw = reply.data;
       usedModel = reply.model;
@@ -326,6 +328,16 @@ Deno.serve(async (req) => {
       });
       if (!res.ok) throw new Error(`OpenAI error (${res.status}): ${await res.text()}`);
       const data = await res.json();
+      recordLlmUsage({
+        taskKey: "generate-student-report",
+        provider: "openai",
+        modelId: OPENAI_MODEL,
+        mode: "balanced",
+        inputTokens: Number(data.usage?.prompt_tokens ?? 0),
+        outputTokens: Number(data.usage?.completion_tokens ?? 0),
+        isFallback: true,
+        status: "ok",
+      });
       raw = JSON.parse(data.choices?.[0]?.message?.content || "{}");
     }
     const result = cleanReport(raw, facts) as any;

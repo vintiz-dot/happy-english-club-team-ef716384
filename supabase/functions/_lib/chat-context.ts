@@ -284,6 +284,7 @@ const ADMIN_TABS: Record<string, string> = {
   activity: "the Activity log of the admin dashboard",
   data: "the Data tab of the admin dashboard",
   "stars-sync": "the Stars Sync tab of the admin dashboard",
+  "llm-models": "the LLM Models tab of the admin dashboard",
   announcements: "the Announcements tab of the admin dashboard",
   account: "their own account page",
 };

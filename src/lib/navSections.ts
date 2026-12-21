@@ -280,6 +280,7 @@ export const ADMIN_GROUPS: NavGroup[] = [
           { label: "Automation", path: "/admin?tab=automation", icon: "Settings2" },
           { label: "Activity", path: "/admin?tab=activity", icon: "History" },
           { label: "AI actions", path: "/admin?tab=ai-actions", icon: "Bot" },
+          { label: "LLM models", path: "/admin?tab=llm-models", icon: "Sparkles", keywords: "llm ai api control models claude anthropic openai gemini astra opus sonnet haiku cost pricing switch mode" },
         ],
       },
       {

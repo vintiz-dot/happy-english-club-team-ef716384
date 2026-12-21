@@ -24,6 +24,7 @@ import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supa
 
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
 import { askClaudeCheap, ClaudeCheapUnavailable } from "../_lib/claude-cheap.ts";
+import { recordLlmUsage, resolveTaskConfig, runLlmJson } from "../_lib/llm-router.ts";
 
 // A signed-in account holding a role, and no more than 40 calls per
 // account in each window: one Claude Haiku call per uncached word.
@@ -155,10 +156,36 @@ const ENRICHMENT_SCHEMA: Record<string, unknown> = {
   },
 };
 
-/** The previous model, used only when Claude fails. null when it fails too. */
+/** The previous model, used only when the primary call fails. null when it fails too. */
 async function openAiFallback(system: string, user: string): Promise<any | null> {
+  const cfg = await resolveTaskConfig("word-enrichment", {
+    provider: "anthropic",
+    modelId: "claude-haiku-5-5",
+    mode: "instant",
+    fallbackProvider: "openai",
+    fallbackModelId: "gpt-4o-mini",
+  });
+  const fbProv = cfg.fallbackProvider ?? "openai";
+  const fbModel = cfg.fallbackModelId ?? "gpt-4o-mini";
+  if (cfg.hasOverride && (fbProv !== "openai" || fbModel !== "gpt-4o-mini")) {
+    try {
+      const routed = await runLlmJson<any>({
+        task: "word-enrichment",
+        defaults: { provider: fbProv, modelId: fbModel, mode: "instant", maxTokens: 1600, temperature: 0.2 },
+        system,
+        userContent: user,
+        maxTokens: 1600,
+        temperature: 0.2,
+      });
+      return routed.data;
+    } catch (e) {
+      console.error("Configured fallback failed:", e instanceof Error ? e.message : e);
+      return null;
+    }
+  }
   const key = Deno.env.get("OPENAI_API_KEY");
   if (!key) return null;
+  const t0 = Date.now();
   try {
     const r = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
@@ -171,6 +198,17 @@ async function openAiFallback(system: string, user: string): Promise<any | null>
     });
     if (!r.ok) { console.error("OpenAI fallback error:", await r.text()); return null; }
     const d = await r.json();
+    recordLlmUsage({
+      taskKey: "word-enrichment",
+      provider: "openai",
+      modelId: "gpt-4o-mini",
+      mode: "instant",
+      inputTokens: Number(d.usage?.prompt_tokens ?? 0),
+      outputTokens: Number(d.usage?.completion_tokens ?? 0),
+      latencyMs: Date.now() - t0,
+      isFallback: true,
+      status: "ok",
+    });
     return JSON.parse(d.choices?.[0]?.message?.content?.trim() || "null");
   } catch (e) {
     console.error("OpenAI fallback failed:", e instanceof Error ? e.message : e);
@@ -382,6 +420,7 @@ Deno.serve(async (req) => {
         user: userMessage,
         schema: ENRICHMENT_SCHEMA,
         maxTokens: 2500,
+        task: "word-enrichment",
       });
       parsed = res.data;
       console.log(`word-enrichment: "${cleanWord}" (${res.model}, ${res.usage.input_tokens} in / ${res.usage.output_tokens} out)`);

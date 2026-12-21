@@ -27,6 +27,7 @@
  */
 
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
+import { LlmKeyMissingError, runLlmJson } from "../_lib/llm-router.ts";
 
 // A signed-in account holding a role, and no more than 40 calls per
 // account in each window: OpenAI + dictionary lookups per word.
@@ -165,21 +166,6 @@ async function handleV2(body: {
     body.cefr_level || (body.grade ? gradeToCEFR(Number(body.grade)) : "A1");
   const partOfSpeech = (body.part_of_speech || "").trim() || "auto-detect";
 
-  const openAiKey = Deno.env.get("OPENAI_API_KEY");
-  if (!openAiKey) {
-    console.error("OPENAI_API_KEY is not configured in edge function secrets.");
-    return new Response(
-      JSON.stringify({
-        error: "AI service unavailable",
-        fallback: true,
-      }),
-      {
-        status: 503,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      }
-    );
-  }
-
   const constraint = getCEFRPromptConstraint(cefrLevel);
 
   // ── Build the ESL Dictionary system prompt ──
@@ -223,62 +209,35 @@ STRICT RULES:
 7. The JSON must be valid. No trailing commas. No markdown fences. No extra text.
 8. NEVER return null or omit any field. Every field in the schema MUST be present in the response.`;
 
-  const response = await fetch(
-    "https://api.openai.com/v1/chat/completions",
-    {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + openAiKey,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "gpt-4o-mini",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: targetWord },
-        ],
-        temperature: 0.15,
-        max_tokens: 500,
-        response_format: { type: "json_object" },
-      }),
-    }
-  );
-
-  if (!response.ok) {
-    const errText = await response.text();
-    console.error("OpenAI API error:", errText);
-    return new Response(
-      JSON.stringify({ error: "AI service error", details: errText }),
-      {
-        status: 502,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      }
-    );
-  }
-
-  const data = await response.json();
-  const content = data.choices?.[0]?.message?.content?.trim();
-  if (!content) {
-    return new Response(
-      JSON.stringify({ error: "Empty AI response" }),
-      {
-        status: 502,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      }
-    );
-  }
-
   let parsed: ESLDictionaryEntry;
   try {
-    parsed = JSON.parse(content);
+    const res = await runLlmJson<ESLDictionaryEntry>({
+      task: "smart-dictionary",
+      defaults: {
+        provider: "openai",
+        modelId: "gpt-4o-mini",
+        mode: "instant",
+        temperature: 0.15,
+        maxTokens: 500,
+      },
+      system: systemPrompt,
+      userContent: targetWord,
+      temperature: 0.15,
+      maxTokens: 500,
+    });
+    parsed = res.data;
   } catch (e) {
-    console.error("Failed to parse AI JSON:", e, content);
+    if (e instanceof LlmKeyMissingError) {
+      console.error(`${e.message} in edge function secrets.`);
+      return new Response(
+        JSON.stringify({ error: "AI service unavailable", fallback: true }),
+        { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    console.error("smart-dictionary v2 error:", e);
     return new Response(
-      JSON.stringify({ error: "Invalid AI response format", raw: content }),
-      {
-        status: 502,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      }
+      JSON.stringify({ error: "AI service error", details: e instanceof Error ? e.message : String(e) }),
+      { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
 
@@ -419,14 +378,6 @@ async function handleV1Legacy(body: {
   const gradeNum = Number(body.grade) || 3;
   const cefr = getConstraint(gradeNum);
 
-  const openAiKey = Deno.env.get("OPENAI_API_KEY");
-  if (!openAiKey) {
-    console.error(
-      "OPENAI_API_KEY is not configured in edge function secrets."
-    );
-    return await freeDictionaryFallback(word);
-  }
-
   // ── Build the CEFR-calibrated system prompt (legacy format) ──
   const systemPrompt = `You are an expert ESL dictionary designed for Vietnamese public school students.
 The student is in Grade ${gradeNum} (CEFR level: ${cefr.level}, vocabulary ceiling: ~${cefr.vocabCeiling} headwords).
@@ -466,42 +417,30 @@ Rules:
 - Every definition MUST have an example sentence.
 - The JSON must be valid. No markdown, no commentary.`;
 
-  const response = await fetch(
-    "https://api.openai.com/v1/chat/completions",
-    {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + openAiKey,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "gpt-4o-mini",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: word },
-        ],
+  let parsed: any;
+  try {
+    const res = await runLlmJson<any>({
+      task: "smart-dictionary",
+      defaults: {
+        provider: "openai",
+        modelId: "gpt-4o-mini",
+        mode: "instant",
         temperature: 0.2,
-        max_tokens: 600,
-        response_format: { type: "json_object" },
-      }),
-    }
-  );
-
-  if (!response.ok) {
-    const errText = await response.text();
-    console.error("OpenAI API error:", errText);
-    return await freeDictionaryFallback(word);
-  }
-
-  const data = await response.json();
-  const content = data.choices?.[0]?.message?.content?.trim();
-  if (!content) {
+        maxTokens: 600,
+      },
+      system: systemPrompt,
+      userContent: word,
+      temperature: 0.2,
+      maxTokens: 600,
+    });
+    parsed = res.data;
+  } catch (err) {
+    console.error("smart-dictionary v1 error:", err);
     return await freeDictionaryFallback(word);
   }
 
   let result;
   try {
-    const parsed = JSON.parse(content);
     if (Array.isArray(parsed)) {
       result = parsed;
     } else if (parsed?.entries && Array.isArray(parsed.entries)) {
@@ -513,7 +452,7 @@ Rules:
       result = arrayKey ? parsed[arrayKey] : [parsed];
     }
   } catch (e) {
-    console.error("Failed to parse AI JSON:", e, content);
+    console.error("Failed to parse AI JSON:", e, parsed);
     return await freeDictionaryFallback(word);
   }
 

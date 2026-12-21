@@ -21,6 +21,7 @@ import LevelDefenseTab from "@/components/admin/tabs/LevelDefenseTab";
 import VoicesTab from "@/components/admin/tabs/VoicesTab";
 import FixItTab from "@/components/admin/tabs/FixItTab";
 import ControlCenterTab from "@/components/admin/tabs/ControlCenterTab";
+import LlmControlTab from "@/components/admin/tabs/LlmControlTab";
 import { useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import { useIvory } from "@/hooks/useIvory";
@@ -79,6 +80,8 @@ const Admin = ({ defaultTab }: { defaultTab?: string } = {}) => {
         return <FixItTab />;
       case "control-center":
         return <ControlCenterTab />;
+      case "llm-models":
+        return <LlmControlTab />;
       default:
         return <OverviewTab />;
     }

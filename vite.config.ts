@@ -10,6 +10,8 @@ import { migrationCheck } from "./scripts/vite/migration-check.mjs";
 import { buildStamp } from "./scripts/vite/build-stamp.mjs";
 // Lesson packs: each lesson's outline and the books' lesson order as static files, for the 20:00 Zalo run sheet.
 import { lessonPackOutlines } from "./scripts/vite/lesson-pack-outlines.mjs";
+// Admin > LLM API Control Center: auto-discovers every edge function in supabase/functions that calls an LLM API.
+import { llmFunctionsPlugin } from "./scripts/vite/llm-functions.mjs";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -24,6 +26,7 @@ export default defineConfig(({ mode }) => ({
     migrationCheck({ dir: path.resolve(__dirname, "./supabase/migrations") }),
     buildStamp({ repo: __dirname }),
     lessonPackOutlines({ repo: __dirname }),
+    llmFunctionsPlugin({ dir: path.resolve(__dirname, "./supabase/functions") }),
   ].filter(Boolean),
   resolve: {
     alias: {

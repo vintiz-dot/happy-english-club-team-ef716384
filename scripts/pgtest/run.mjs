@@ -869,6 +869,11 @@ const SUITES = [
       "20261221050000_parent_report_flow_state.sql",
     ],
   },
+  {
+    name: "llm api control center",
+    file: "llm-control.test.mjs",
+    migrations: ["20261221163000_llm_api_control_center.sql"],
+  },
 ];
 
 const run = (suite) =>

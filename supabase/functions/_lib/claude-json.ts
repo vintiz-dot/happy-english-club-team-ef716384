@@ -11,6 +11,14 @@
  * Needs ANTHROPIC_API_KEY. CLAUDE_MODEL overrides the model.
  */
 import Anthropic from "npm:@anthropic-ai/sdk@0.136.0";
+import {
+  LlmKeyMissingError,
+  modeToEffort,
+  recordLlmUsage,
+  resolveTaskConfig,
+  runLlmJson,
+  type LlmMode,
+} from "./llm-router.ts";
 
 export const CLAUDE_MODEL = Deno.env.get("CLAUDE_MODEL") || "claude-opus-5-5";
 
@@ -20,6 +28,12 @@ export interface ClaudeJsonResult<T> {
   data: T;
   model: string;
   usage: { input_tokens: number; output_tokens: number };
+}
+
+function effortToMode(effort?: "low" | "medium" | "high"): LlmMode {
+  if (effort === "low") return "fast";
+  if (effort === "medium") return "balanced";
+  return "deep";
 }
 
 export async function askClaudeJson<T>(opts: {
@@ -38,23 +52,78 @@ export async function askClaudeJson<T>(opts: {
   effort?: "low" | "medium" | "high";
   /** A model id for this call only (lesson-highlights-judge). Unset: CLAUDE_MODEL, as for every other caller. */
   model?: string;
+  /** Identifies the logical LLM task for Admin > LLM API Control Center routing and cost telemetry. */
+  task?: string;
+  /** True when the caller explicitly requested an exact dry-run model that must not be overridden by DB config. */
+  lockModel?: boolean;
 }): Promise<ClaudeJsonResult<T>> {
+  const defaultModel = opts.model || CLAUDE_MODEL;
+  const defaultMode = effortToMode(opts.effort);
+  const taskKey = opts.task || "claude-json";
+
+  const cfg = opts.lockModel
+    ? null
+    : await resolveTaskConfig(taskKey, {
+        provider: "anthropic",
+        modelId: defaultModel,
+        mode: defaultMode,
+        maxTokens: opts.maxTokens ?? 16000,
+      });
+
+  if (cfg && cfg.hasOverride && cfg.provider !== "anthropic") {
+    try {
+      const routed = await runLlmJson<T>({
+        task: taskKey,
+        defaults: {
+          provider: "anthropic",
+          modelId: defaultModel,
+          mode: defaultMode,
+          maxTokens: opts.maxTokens ?? 16000,
+        },
+        system: opts.system,
+        userContent: opts.content,
+        jsonSchema: opts.schema,
+        strictJsonSchema: opts.strict,
+        maxTokens: opts.maxTokens ?? 16000,
+        timeoutMs: 115_000,
+      });
+      return {
+        data: routed.data,
+        model: routed.model,
+        usage: {
+          input_tokens: routed.usage.input_tokens,
+          output_tokens: routed.usage.output_tokens,
+        },
+      };
+    } catch (e) {
+      if (e instanceof LlmKeyMissingError) throw new ClaudeUnavailable(e.message);
+      throw e;
+    }
+  }
+
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
   if (!apiKey) throw new ClaudeUnavailable("ANTHROPIC_API_KEY is not set");
 
+  const chosenModel = cfg && cfg.hasOverride ? cfg.modelId : defaultModel;
+  const chosenMode = cfg && cfg.hasOverride ? cfg.mode : defaultMode;
+  const chosenEffort = cfg && cfg.hasOverride ? modeToEffort(chosenMode) : (opts.effort ?? "high");
+  const isHaiku = /haiku/i.test(chosenModel);
+  const disableThinking = isHaiku || (cfg && cfg.hasOverride && chosenMode === "instant");
+
+  const t0 = Date.now();
   const strict = opts.strict !== false;
   const client = new Anthropic({ apiKey });
   const system = strict ? opts.system
     : `${opts.system}\n\nReply with ONE JSON object and nothing else (no prose, no code fences), shaped as this JSON schema:\n${JSON.stringify(opts.schema)}`;
   const response = await client.beta.messages.create({
-    model: opts.model || CLAUDE_MODEL,
-    max_tokens: opts.maxTokens ?? 16000,
+    model: chosenModel,
+    max_tokens: cfg?.maxTokens ?? opts.maxTokens ?? 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    thinking: { type: "adaptive" },
+    thinking: disableThinking ? { type: "disabled" } : { type: "adaptive" },
     output_config: strict
-      ? { effort: opts.effort ?? "high", format: { type: "json_schema", schema: opts.schema } }
-      : { effort: opts.effort ?? "high" },
+      ? { effort: chosenEffort, format: { type: "json_schema", schema: opts.schema } }
+      : { effort: chosenEffort },
     system,
     messages: [{ role: "user", content: opts.content }],
   });
@@ -78,12 +147,25 @@ export async function askClaudeJson<T>(opts: {
   } catch {
     throw new Error("The model's reply was not valid JSON");
   }
+  const usedModel = String(response.model ?? chosenModel);
+  const inTok = Number(response.usage?.input_tokens ?? 0);
+  const outTok = Number(response.usage?.output_tokens ?? 0);
+  recordLlmUsage({
+    taskKey,
+    provider: "anthropic",
+    modelId: usedModel,
+    mode: chosenMode,
+    inputTokens: inTok,
+    outputTokens: outTok,
+    latencyMs: Date.now() - t0,
+    status: "ok",
+  });
   return {
     data,
-    model: String(response.model ?? (opts.model || CLAUDE_MODEL)),
+    model: usedModel,
     usage: {
-      input_tokens: Number(response.usage?.input_tokens ?? 0),
-      output_tokens: Number(response.usage?.output_tokens ?? 0),
+      input_tokens: inTok,
+      output_tokens: outTok,
     },
   };
 }

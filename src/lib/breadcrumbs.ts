@@ -75,7 +75,7 @@ const TAB_LABELS_BY_PAGE: Record<string, Record<string, string>> = {
     "level-defense": "Level defence", finance: "Finance", payroll: "Payroll", reports: "Reports",
     account: "Account & security", automation: "Automation", activity: "Activity", "ai-actions": "AI actions", data: "Data",
     announcements: "Announcements", reception: "Reception TV", "stars-sync": "Stars sync", "audit-clips": "Audit clips",
-    voices: "Voices",
+    voices: "Voices", "llm-models": "LLM models",
   },
   "/students/:id": {
     enrollments: "Enrolments", tuition: "Tuition", attendance: "Attendance", reports: "Reports", journey: "Journey", discounts: "Discounts", account: "Account",

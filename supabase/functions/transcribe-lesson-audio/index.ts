@@ -77,6 +77,8 @@ function formatVttTimestamp(totalSeconds: number): string {
   return `${pad(h)}:${pad(m)}:${pad(s)}.${pad(ms, 3)}`;
 }
 
+import { recordLlmUsage, resolveTaskConfig, runLlmJson } from "../_lib/llm-router.ts";
+
 async function transcribeWithWhisper(
   key: string,
   audioBytes: Uint8Array,
@@ -84,13 +86,23 @@ async function transcribeWithWhisper(
   fileName: string,
   recognitionPrompt: string,
 ): Promise<{ text: string; duration: number; segments: WhisperSegment[] }> {
+  const sttCfg = await resolveTaskConfig("transcribe-lesson-audio:stt", {
+    provider: "openai",
+    modelId: "whisper-1",
+    mode: "balanced",
+  });
+  const sttModel = sttCfg.hasOverride && sttCfg.provider === "openai" ? sttCfg.modelId : "whisper-1";
   const form = new FormData();
   // .buffer, not the view: BlobPart wants ArrayBufferView<ArrayBuffer>, and a
   // Uint8Array<ArrayBufferLike> no longer satisfies it.
   form.append("file", new Blob([audioBytes.buffer as ArrayBuffer], { type: mimeType || "audio/mpeg" }), fileName);
-  form.append("model", "whisper-1");
-  form.append("response_format", "verbose_json");
-  form.append("timestamp_granularities[]", "segment");
+  form.append("model", sttModel);
+  if (sttModel === "whisper-1") {
+    form.append("response_format", "verbose_json");
+    form.append("timestamp_granularities[]", "segment");
+  } else {
+    form.append("response_format", "json");
+  }
   // Whisper's prompt biases recognition toward the vocabulary it lists —
   // priming it with the roster, lesson title and the teacher's own lesson
   // notes makes names and domain terms ("Oxford Discover", target
@@ -98,6 +110,7 @@ async function transcribeWithWhisper(
   // is what downstream diarization and analysis key on.
   if (recognitionPrompt) form.append("prompt", recognitionPrompt);
 
+  const t0 = Date.now();
   const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}` }, // no Content-Type — fetch sets the multipart boundary
@@ -105,6 +118,16 @@ async function transcribeWithWhisper(
   });
   if (!res.ok) throw new Error(`Whisper transcription error (${res.status}): ${await res.text()}`);
   const data = await res.json();
+  recordLlmUsage({
+    taskKey: "transcribe-lesson-audio:stt",
+    functionName: "transcribe-lesson-audio",
+    provider: "openai",
+    modelId: sttModel,
+    mode: "balanced",
+    audioSeconds: Number(data.duration) || 0,
+    latencyMs: Date.now() - t0,
+    status: "ok",
+  });
   const segments: WhisperSegment[] = Array.isArray(data.segments)
     ? data.segments.map((s: any) => ({
         id: Number(s.id),
@@ -152,55 +175,50 @@ async function labelSegmentBatch(
     .join("\n");
 
   const result = new Map<number, string>();
+  const systemContent =
+    "You attribute timestamped segments from a MONO classroom recording (one room " +
+    "microphone, no channel separation) to speakers. It is an English lesson for " +
+    "Vietnamese school students.\n\n" +
+    "STRUCTURE OF SUCH RECORDINGS — use this as your prior:\n" +
+    "- The TEACHER typically produces 50-80% of all segments: giving instructions " +
+    "(\"open your books\", \"repeat after me\", \"listen\"), asking the class questions, " +
+    "praising (\"good job!\", \"five stars!\"), correcting, managing behaviour, and " +
+    "calling students BY NAME. When in doubt between Teacher and Unknown for " +
+    "instruction-giving or praising speech, choose Teacher.\n" +
+    "- STUDENTS give shorter responses, usually right after their name is called " +
+    "(\"Anna, can you read?\" → the next segment is Anna's) or as choral/individual " +
+    "answers to a question. A student keeps the floor until the teacher speaks again.\n" +
+    "- Segments are CONSECUTIVE in time; speaker changes are far rarer than segments. " +
+    "Prefer continuing the current speaker unless the content clearly switches voice " +
+    "(question→answer, name call, register change from instruction to response).\n\n" +
+    `Known students: ${rosterNames.join(", ") || "(unknown)"}.\n` +
+    `Teacher(s): ${teacherNames.join(", ") || "Teacher"}.\n\n` +
+    (prevContext
+      ? `For context, the moments immediately BEFORE this excerpt were:\n${prevContext}\n` +
+        "(context only — do not label those lines)\n\n"
+      : "") +
+    "For EVERY segment index below return the most likely speaker: a student name " +
+    'exactly as listed, "Teacher", or "Unknown" (reserve Unknown for genuinely ' +
+    "unattributable audio like overlapping chatter — NOT for teacher speech).\n\n" +
+    'Return JSON: {"labels": [{"index": number, "speaker": string}]}';
+
   try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "gpt-4o",
+    const routed = await runLlmJson<any>({
+      task: "transcribe-lesson-audio:label",
+      defaults: {
+        functionName: "transcribe-lesson-audio",
+        provider: "openai",
+        modelId: "gpt-4o",
+        mode: "fast",
         temperature: 0.1,
-        max_tokens: 4000,
-        response_format: { type: "json_object" },
-        messages: [
-          {
-            role: "system",
-            content:
-              "You attribute timestamped segments from a MONO classroom recording (one room " +
-              "microphone, no channel separation) to speakers. It is an English lesson for " +
-              "Vietnamese school students.\n\n" +
-              "STRUCTURE OF SUCH RECORDINGS — use this as your prior:\n" +
-              "- The TEACHER typically produces 50-80% of all segments: giving instructions " +
-              "(\"open your books\", \"repeat after me\", \"listen\"), asking the class questions, " +
-              "praising (\"good job!\", \"five stars!\"), correcting, managing behaviour, and " +
-              "calling students BY NAME. When in doubt between Teacher and Unknown for " +
-              "instruction-giving or praising speech, choose Teacher.\n" +
-              "- STUDENTS give shorter responses, usually right after their name is called " +
-              "(\"Anna, can you read?\" → the next segment is Anna's) or as choral/individual " +
-              "answers to a question. A student keeps the floor until the teacher speaks again.\n" +
-              "- Segments are CONSECUTIVE in time; speaker changes are far rarer than segments. " +
-              "Prefer continuing the current speaker unless the content clearly switches voice " +
-              "(question→answer, name call, register change from instruction to response).\n\n" +
-              `Known students: ${rosterNames.join(", ") || "(unknown)"}.\n` +
-              `Teacher(s): ${teacherNames.join(", ") || "Teacher"}.\n\n` +
-              (prevContext
-                ? `For context, the moments immediately BEFORE this excerpt were:\n${prevContext}\n` +
-                  "(context only — do not label those lines)\n\n"
-                : "") +
-              "For EVERY segment index below return the most likely speaker: a student name " +
-              'exactly as listed, "Teacher", or "Unknown" (reserve Unknown for genuinely ' +
-              "unattributable audio like overlapping chatter — NOT for teacher speech).\n\n" +
-              'Return JSON: {"labels": [{"index": number, "speaker": string}]}',
-          },
-          { role: "user", content: listing },
-        ],
-      }),
+        maxTokens: 4000,
+      },
+      system: systemContent,
+      userContent: listing,
+      temperature: 0.1,
+      maxTokens: 4000,
     });
-    if (!res.ok) {
-      console.warn(`segment batch labeling failed (${res.status}), defaulting to Unknown`);
-      return result;
-    }
-    const data = await res.json();
-    const parsed = safeParseJson(data.choices?.[0]?.message?.content || "{}");
+    const parsed = routed.data ?? {};
     const labels: any[] = Array.isArray(parsed.labels) ? parsed.labels : [];
     for (const l of labels) {
       const idx = Number(l.index);

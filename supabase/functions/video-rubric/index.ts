@@ -134,6 +134,7 @@ Deno.serve(async (req) => {
       schema: SCHEMA,
       maxTokens: 4000,
       effort: "medium",
+      task: "video-rubric",
     });
   } catch (e) {
     const status = e instanceof ClaudeUnavailable ? 503 : 502;
