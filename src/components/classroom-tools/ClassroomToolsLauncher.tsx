@@ -40,6 +40,7 @@ import { lazyRetry } from "@/lib/lazyRetry";
 import { useTimer } from "@/contexts/TimerContext";
 import { useNoiseMeter } from "@/contexts/NoiseMeterContext";
 import { OPEN_VOICE_TOOL_EVENT, useVoiceAward } from "@/contexts/VoiceAwardContext";
+import { PINKY_CONFIG } from "@/lib/pinky/brand";
 import { useMotionLevel } from "@/components/fx/motion";
 
 // Each tool is its own chunk: it loads when the panel renders it, not on
@@ -83,7 +84,7 @@ const TOOLS: ToolEntry[] = [
   { id: "voice", label: "Voice level", icon: TrafficCone, render: () => <TrafficLight /> },
   { id: "chime", label: "Chime", icon: Bell, render: () => <FocusChime /> },
   { id: "noise", label: "Noise meter", icon: Volume2, render: () => <NoiseMeter /> },
-  { id: "voiceaward", label: "Voice points", icon: Mic, wide: true, render: () => <VoiceAwardTool /> },
+  { id: "voiceaward", label: PINKY_CONFIG.assistantName, icon: Mic, wide: true, render: () => <VoiceAwardTool /> },
   { id: "teams", label: "Team maker", icon: Users, wide: true, defer: true, render: () => <TeamMaker /> },
   {
     id: "attendance",
@@ -240,9 +241,10 @@ export function ClassroomToolsLauncher() {
   const { allowed: voiceAllowed } = useVoiceAward();
   const tools = voiceAllowed ? TOOLS : TOOLS.filter((t) => t.id !== "voiceaward");
   useEffect(() => {
-    const h = () => {
+    const h = (ev: Event) => {
+      const targetTool = (ev as CustomEvent<{ tool?: string }>)?.detail?.tool || "voiceaward";
       setOpen(true);
-      window.setTimeout(() => jumpTo("voiceaward"), 300);
+      window.setTimeout(() => jumpTo(targetTool), 300);
     };
     window.addEventListener(OPEN_VOICE_TOOL_EVENT, h);
     return () => window.removeEventListener(OPEN_VOICE_TOOL_EVENT, h);

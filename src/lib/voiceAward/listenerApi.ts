@@ -133,7 +133,7 @@ export interface ListenerEvents {
     score?: number,
     threshold?: number,
     closeMic?: CloseMicInfo,
-    info?: { trigger: ClipTrigger; phrase?: string; durationMs?: number },
+    info?: { trigger: ClipTrigger; phrase?: string; durationMs?: number; embedding?: number[] },
   ): void;
   /** A command began: the wake phrase was heard, or the talk key was pressed. */
   onHeard?(info: { trigger: ClipTrigger; phrase?: string; prob?: number }): void;

@@ -28,6 +28,8 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useVoiceAward } from "@/contexts/VoiceAwardContext";
+import { PINKY_CONFIG, pinkyCopy } from "@/lib/pinky/brand";
+import { usePinkyPrefs } from "@/lib/pinky/prefs";
 import {
   VOICEPRINT_MODEL_CREDIT,
   type ContinuousRecording,
@@ -63,6 +65,8 @@ const importListener = async () => (await import("@/lib/voiceAward/listener")) a
 export function VoiceEnrolDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { user } = useAuth();
   const { profileState, refreshProfile, setPref, forgetVoice } = useVoiceAward();
+  const prefs = usePinkyPrefs();
+  const copy = pinkyCopy(prefs.lang, PINKY_CONFIG);
   const [mod, setMod] = useState<ListenerModule | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deviceId, setDeviceId] = useState<string>("");
@@ -300,10 +304,9 @@ export function VoiceEnrolDialog({ open, onOpenChange }: { open: boolean; onOpen
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>Set up your voice</DialogTitle>
+          <DialogTitle>{copy.enrolTitle}</DialogTitle>
           <DialogDescription>
-            Optional: voice points hears HEC without it. With a voiceprint, a command also saves by itself on a microphone that is
-            not your clip-on. It stays on this device and is never uploaded; it only lets the assistant ignore other voices.
+            {copy.enrolDescription}
           </DialogDescription>
         </DialogHeader>
 
@@ -382,12 +385,11 @@ export function VoiceEnrolDialog({ open, onOpenChange }: { open: boolean; onOpen
           {step === "wake" && (
             <div className="space-y-3">
               <p>
-                Step 2 of 2: press the button, then say <strong>&ldquo;HEC&rdquo;</strong> once, clearly. It stops by itself. Do it {WAKE_COUNT} times
-                ({wake.length} of {WAKE_COUNT} done).
+                {copy.enrolWakeStepPrompt(WAKE_COUNT, wake.length)}
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button onClick={recordWake} disabled={!recording || wakeBusy || wake.length >= WAKE_COUNT || busy}>
-                  <Mic className="mr-2 h-4 w-4" aria-hidden /> {wakeBusy ? "Say HEC now…" : `Record HEC ${Math.min(wake.length + 1, WAKE_COUNT)}`}
+                  <Mic className="mr-2 h-4 w-4" aria-hidden /> {wakeBusy ? copy.enrolSayNow : copy.enrolRecordN(Math.min(wake.length + 1, WAKE_COUNT))}
                 </Button>
                 <Button variant="outline" onClick={() => setWake((w) => w.slice(0, -1))} disabled={wakeBusy || wake.length === 0}>
                   Redo the last one
@@ -423,7 +425,7 @@ export function VoiceEnrolDialog({ open, onOpenChange }: { open: boolean; onOpen
               </p>
               {quality.ok && profileState === "ready" && (
                 <p className="text-hec-caption text-hec-ink-soft">
-                  Voice points now listens for HEC whenever the app is open on this device. You can switch it off in your account menu.
+                  {copy.enrolDoneNote}
                 </p>
               )}
               <div className="flex flex-wrap gap-2">

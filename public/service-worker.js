@@ -84,6 +84,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Skip Pinky's offline speech and voiceprint models: cached once in their own "hec-*" CacheStorage.
+  if (url.pathname.startsWith("/models/") || url.pathname.startsWith("/vendor/")) {
+    return;
+  }
+
   // Skip calendar links (11 Dec 2026, /cal/<token> and /cal/<token>.ics): a person's lessons are not app shell, and a
   // kept copy would go on saying a stopped link still works.
   if (url.pathname.startsWith("/cal/")) {

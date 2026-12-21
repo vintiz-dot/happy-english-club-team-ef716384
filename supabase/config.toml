@@ -369,3 +369,8 @@ verify_jwt = true
 # Gated inside by requireSpender (signed-in roles + synthesis rate budget).
 [functions.game-tts]
 verify_jwt = true
+
+# Pinky voice & classroom assistant endpoints (live_token, hear, helper, voice, ai_status).
+# Read-only by construction; gated inside by requireSpender for STAFF_ROLES.
+[functions.pinky-assist]
+verify_jwt = true

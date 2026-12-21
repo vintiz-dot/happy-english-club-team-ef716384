@@ -18,13 +18,17 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { PipImage } from "@/components/fx/PipImage";
 import { ease, reward, useMotionLevel } from "@/components/fx/motion";
+import { PINKY_CONFIG, pinkyCopy } from "@/lib/pinky/brand";
+import { usePinkyPrefs } from "@/lib/pinky/prefs";
 import { onWakeHeard } from "@/lib/voiceAward/wakeHeard";
 
 export const HEC_BURST_MS = 1800;
-const LETTERS = ["H", "E", "C"] as const;
 
 export function HecHeardBurst() {
   const level = useMotionLevel();
+  const prefs = usePinkyPrefs();
+  const copy = pinkyCopy(prefs.lang, PINKY_CONFIG);
+  const letters = Array.from(PINKY_CONFIG.assistantName.toUpperCase());
   const [tick, setTick] = useState(0);
 
   useEffect(() => onWakeHeard(() => setTick((t) => t + 1)), []);
@@ -63,13 +67,13 @@ export function HecHeardBurst() {
             <PipImage pose="excited" size={64} cheer={full} still />
             <div className="flex flex-col items-start">
               <div className="flex gap-1.5">
-                {LETTERS.map((ch, i) => (
+                {letters.map((ch, i) => (
                   <motion.span
-                    key={ch}
+                    key={`${ch}-${i}`}
                     className="grid h-10 w-9 place-items-center rounded-hec-sm bg-hec-brass-fill font-display text-2xl font-bold text-hec-on-brass"
                     initial={full ? { opacity: 0, scale: 0.3, rotate: -12 } : false}
                     animate={{ opacity: 1, scale: 1, rotate: 0 }}
-                    transition={full ? { ...reward, delay: 0.12 + i * 0.09 } : { duration: 0 }}
+                    transition={full ? { ...reward, delay: 0.1 + i * 0.07 } : { duration: 0 }}
                   >
                     {ch}
                   </motion.span>
@@ -81,7 +85,7 @@ export function HecHeardBurst() {
                 animate={{ opacity: 1 }}
                 transition={full ? { duration: 0.24, delay: 0.45, ease } : { duration: 0 }}
               >
-                Listening...
+                {copy.listeningStripWake}
               </motion.span>
             </div>
           </motion.div>

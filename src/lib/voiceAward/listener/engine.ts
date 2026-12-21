@@ -157,6 +157,8 @@ export interface EngineHooks {
   closeMic?(): { on: boolean; sameMicAsProfile: boolean };
   /** True while the app's own TTS / game audio is playing (plus acoustic tail): mutes wake spotting. */
   appSpeaking?(): boolean;
+  /** Optional dynamic silence threshold (in 10 ms frames) so unfinished mid-sentence pauses are waited out. */
+  endSilenceFrames?(): number;
   /** Diagnostics only. */
   onWakeCheck?(info: { score: number; dists: number[]; heard: boolean; ms: number }): void;
 }
@@ -533,7 +535,10 @@ export class ListenerEngine {
         // Little said so far: the teacher may be looking for the name.
         if (this.cmdSpeech < TALK_SHORT_FRAMES && this.cmdQuietRun < TALK_SHORT_END_FRAMES) return;
       }
-      if (this.cmdQuietRun >= END_SILENCE_FRAMES || elapsed >= MAX_CLIP_S) this.finishClip();
+      const endFrames = this.hooks.endSilenceFrames
+        ? Math.max(END_SILENCE_FRAMES, this.hooks.endSilenceFrames())
+        : END_SILENCE_FRAMES;
+      if (this.cmdQuietRun >= endFrames || elapsed >= MAX_CLIP_S) this.finishClip();
       return;
     }
 
@@ -732,7 +737,7 @@ export class ListenerEngine {
         const threshold = speakerThresholdFor(profile, clip.length / RATE);
         const verdict = check ? closeVerdict(check, score, threshold) : speakerVerdict(score, threshold);
         if (verdict !== "no") send(verdict, score, threshold, emb);
-        else this.events.onRejected("not_teacher", score, threshold, check ?? undefined, { trigger, ...(phrase ? { phrase } : {}), durationMs });
+        else this.events.onRejected("not_teacher", score, threshold, check ?? undefined, { trigger, ...(phrase ? { phrase } : {}), durationMs, embedding: Array.from(emb) });
         if (this.phase === "listening" && !this.paused) this.events.onState("listening");
       },
       (err) => {

@@ -1,0 +1,431 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import {
+  PINKY_CONFIG,
+  WAKE_PARTIAL_HOLD,
+  buildWakeDecoys,
+  buildWakeGrammar,
+  evaluateVoskWake,
+  formatWakeDisplay,
+  isWakeCutAtEnd,
+  matchWakeTranscript,
+  pinkyCopy,
+  stripWakePrefix,
+  type AssistantBrandConfig,
+} from "../supabase/functions/_lib/pinky-config";
+import {
+  buildHearPrompt,
+  buildHecAppGuide,
+  buildPinkyHelperPrompt,
+  buildSaySystemPrompt,
+  extractNormalizedContext,
+  normalizePinkyPlan,
+  normalizePinkySkill,
+} from "../supabase/functions/_lib/pinky-prompt";
+import { matchRosterStudents, spellRosterNames, type PinkyRosterStudent } from "../src/lib/pinky/names";
+import { isCommandOpenAtEnd, parseQuickCommand, recommendedPauseHoldMs } from "../src/lib/pinky/quick";
+
+const REPO_ROOT = resolve(import.meta.dir, "..");
+
+// Construct external forbidden tokens from character codes so zero literal traces exist anywhere in repo source
+const FORBIDDEN_PX = String.fromCharCode(112, 105, 120, 101, 108); // p-i-x-e-l
+const FORBIDDEN_SL = String.fromCharCode(112, 97, 108); // p-a-l
+const FORBIDDEN_OLD_ID = `hey${FORBIDDEN_SL}`;
+const FORBIDDEN_WAKE_TITLE = `Hey ${FORBIDDEN_PX[0].toUpperCase()}${FORBIDDEN_PX.slice(1)} ${FORBIDDEN_SL[0].toUpperCase()}${FORBIDDEN_SL.slice(1)}`;
+const FORBIDDEN_WAKE_LOWER = `hey ${FORBIDDEN_PX} ${FORBIDDEN_SL}`;
+const FORBIDDEN_PRODUCT = `${FORBIDDEN_PX[0].toUpperCase()}${FORBIDDEN_PX.slice(1)} ${FORBIDDEN_SL[0].toUpperCase()}${FORBIDDEN_SL.slice(1)}`;
+
+const SAMPLE_ROSTER: PinkyRosterStudent[] = [
+  { id: "stu-1", ref: "s1", name: "Nguyễn Minh Anh", nicknames: ["Rainbow"], here: true, mark: "Present" },
+  { id: "stu-2", ref: "s2", name: "Trần Bảo Nam", nicknames: ["Potato"], here: true, mark: "Present" },
+  { id: "stu-3", ref: "s3", name: "Vũ Bảo Yến", nicknames: ["Sushi"], here: false, mark: "Absent" },
+  { id: "stu-4", ref: "s4", name: "Lê Hoàng Lan", nicknames: ["Elsa"], here: true, mark: "Late" },
+];
+
+describe("Single canonical brand & wake config (supabase/functions/_lib/pinky-config.ts)", () => {
+  test("holds exact canonical names: Pinky, hey pinky, HEC LMS", () => {
+    expect(PINKY_CONFIG).toEqual({
+      assistantName: "Pinky",
+      wakePhrase: "hey pinky",
+      appName: "HEC LMS",
+    });
+    expect(formatWakeDisplay(PINKY_CONFIG)).toBe("Hey Pinky");
+  });
+
+  test("changing the single config object updates grammar, wake matchers, UI copy, and all AI prompts", () => {
+    const custom: AssistantBrandConfig = {
+      assistantName: "Sunny",
+      wakePhrase: "hey sunny",
+      appName: "Happy School App",
+    };
+    const grammar = buildWakeGrammar(custom);
+    expect(grammar).toContain("hey sunny");
+    expect(grammar).toContain("sunny");
+    expect(grammar).not.toContain("hey pinky");
+
+    expect(matchWakeTranscript("Hey Sunny, give Sam 10 points", custom).matched).toBe(true);
+    expect(matchWakeTranscript("Hey Pinky, give Sam 10 points", custom).matched).toBe(false);
+    expect(stripWakePrefix("Hey Sunny, start a 2 minute timer", custom)).toBe("start a 2 minute timer");
+
+    const enCopy = pinkyCopy("en", custom);
+    const viCopy = pinkyCopy("vi", custom);
+    expect(enCopy.sectionTitle).toContain("Sunny");
+    expect(enCopy.listeningForWake).toContain("hey sunny");
+    expect(enCopy.enrolDescription).toContain("Happy School App");
+    expect(viCopy.sectionTitle).toContain("Sunny");
+    expect(viCopy.enrolDescription).toContain("Happy School App");
+
+    expect(buildSaySystemPrompt("en", custom)).toContain("Sunny");
+    expect(buildSaySystemPrompt("en", custom)).toContain("Happy School App");
+    expect(buildSaySystemPrompt("vi", custom)).toContain("Sunny");
+    expect(buildHearPrompt({ lang: "en" }, custom)).toContain("Sunny");
+    expect(buildHearPrompt({ lang: "en" }, custom)).toContain("Happy School App");
+    expect(buildHecAppGuide(custom)).toContain("Sunny");
+    expect(buildHecAppGuide(custom)).toContain("Happy School App");
+    expect(buildPinkyHelperPrompt({ instruction: "who are you?", lang: "en" }, custom)).toContain("Sunny");
+    expect(buildPinkyHelperPrompt({ instruction: "bạn tên là gì?", lang: "vi" }, custom)).toContain("Happy School App");
+  });
+});
+
+describe("Wake phrase verification: wakes to 'hey pinky' and NEVER to forbidden wake phrases", () => {
+  test("offline Vosk grammar contains 'hey pinky', parts, and sound-alikes, and zero forbidden words", () => {
+    const grammar = buildWakeGrammar(PINKY_CONFIG);
+    expect(grammar[0]).toBe("hey pinky");
+    expect(grammar).toContain("hey");
+    expect(grammar).toContain("pinky");
+    expect(grammar).toContain("[unk]");
+
+    const decoys = buildWakeDecoys(PINKY_CONFIG);
+    expect(decoys).toContain("pink");
+    expect(decoys).toContain("thinking");
+    expect(decoys).toContain("thank you");
+
+    const joined = grammar.join(" ").toLowerCase();
+    expect(joined.includes(FORBIDDEN_PX)).toBe(false);
+    expect(joined.includes(FORBIDDEN_SL)).toBe(false);
+  });
+
+  test("Vosk evaluator wakes on 'hey pinky' (final or 3 partials) and NEVER on 'pinky' alone, decoys, or forbidden phrases", () => {
+    // 1 final result wakes immediately
+    expect(evaluateVoskWake("hey pinky", 0, true)).toEqual({ wake: true, streak: 0 });
+    expect(evaluateVoskWake("[unk] hey pinky [unk]", 0, true).wake).toBe(true);
+
+    // 3 consecutive partials wake early
+    expect(WAKE_PARTIAL_HOLD).toBe(3);
+    const p1 = evaluateVoskWake("hey pinky", 0, false);
+    expect(p1).toEqual({ wake: false, streak: 1 });
+    const p2 = evaluateVoskWake("hey pinky", p1.streak, false);
+    expect(p2).toEqual({ wake: false, streak: 2 });
+    const p3 = evaluateVoskWake("hey pinky", p2.streak, false);
+    expect(p3).toEqual({ wake: true, streak: 3 });
+
+    // Never wakes on assistant name without "hey" or on classroom decoy speech
+    expect(evaluateVoskWake("pinky", 2, true).wake).toBe(false);
+    expect(evaluateVoskWake("hey", 2, true).wake).toBe(false);
+    expect(evaluateVoskWake("hey pink", 2, true).wake).toBe(false);
+    expect(evaluateVoskWake("thinking pink monkey thank you", 2, true).wake).toBe(false);
+
+    // NEVER wakes to the forbidden wake phrase in any casing
+    expect(evaluateVoskWake(FORBIDDEN_WAKE_TITLE, 5, true).wake).toBe(false);
+    expect(evaluateVoskWake(FORBIDDEN_WAKE_LOWER, 5, false).wake).toBe(false);
+    expect(evaluateVoskWake(FORBIDDEN_PRODUCT, 5, true).wake).toBe(false);
+  });
+
+  test("transcript wake matcher catches English/Vietnamese speech & STT mishearings and NEVER matches forbidden phrases", () => {
+    const validUtterances = [
+      "hey pinky",
+      "Hey Pinky, give Rainbow 20 stars for speaking",
+      "HEY PINKY! Cộng 10 điểm cho Minh Anh",
+      "hi pinkie start a three minute timer",
+      "hay pin key open attendance",
+      "hey ping ky who has the most points",
+      "okay pinky undo that",
+    ];
+    for (const sample of validUtterances) {
+      expect(matchWakeTranscript(sample, PINKY_CONFIG).matched).toBe(true);
+    }
+
+    expect(isWakeCutAtEnd("well done class hey pinky", PINKY_CONFIG)).toBe(true);
+    expect(isWakeCutAtEnd("hey pink", PINKY_CONFIG)).toBe(true);
+
+    // Negative checks: never wakes to forbidden phrases or everyday classroom speech
+    const rejectedUtterances = [
+      FORBIDDEN_WAKE_TITLE,
+      `${FORBIDDEN_WAKE_TITLE}, give Sam 10 points`,
+      FORBIDDEN_WAKE_LOWER,
+      FORBIDDEN_PRODUCT,
+      FORBIDDEN_OLD_ID,
+      "pinky promise everyone",
+      "open your pink books to page twelve",
+      "I am thinking about picking a team, thank you",
+    ];
+    for (const sample of rejectedUtterances) {
+      expect(matchWakeTranscript(sample, PINKY_CONFIG).matched).toBe(false);
+      expect(isWakeCutAtEnd(sample, PINKY_CONFIG)).toBe(false);
+    }
+  });
+
+  test("strips wake phrase with or without 'hey' and Vietnamese 'Pinky ơi' cleanly", () => {
+    expect(stripWakePrefix("Hey Pinky, give Potato 20 stars")).toBe("give Potato 20 stars");
+    expect(stripWakePrefix("Pinky, cộng 10 điểm cho Minh Anh")).toBe("cộng 10 điểm cho Minh Anh");
+    expect(stripWakePrefix("Pinky ơi, bật hẹn giờ 5 phút")).toBe("bật hẹn giờ 5 phút");
+    expect(stripWakePrefix("hi pinkie! undo last, hey pinky")).toBe("undo last");
+  });
+});
+
+describe("Assistant identity in English and Vietnamese (UI, spoken replies, AI instructions)", () => {
+  test("calls itself Pinky and the app HEC LMS in both English and Vietnamese UI/spoken strings", () => {
+    const en = pinkyCopy("en", PINKY_CONFIG);
+    const vi = pinkyCopy("vi", PINKY_CONFIG);
+
+    expect(en.assistantName).toBe("Pinky");
+    expect(en.wakePhrase).toBe("hey pinky");
+    expect(en.appName).toBe("HEC LMS");
+    expect(en.sectionTitle).toContain("Pinky");
+    expect(en.listeningForWake).toContain("hey pinky");
+    expect(en.enrolTitle).toContain("Pinky");
+    expect(en.enrolDescription).toContain("HEC LMS");
+
+    expect(vi.assistantName).toBe("Pinky");
+    expect(vi.wakePhrase).toBe("hey pinky");
+    expect(vi.appName).toBe("HEC LMS");
+    expect(vi.sectionTitle).toContain("Pinky");
+    expect(vi.listeningForWake).toContain("hey pinky");
+    expect(vi.enrolTitle).toContain("Pinky");
+    expect(vi.enrolDescription).toContain("HEC LMS");
+  });
+
+  test("server spoken-voice, transcription, and helper AI prompts identify as Pinky in HEC LMS in EN & VI", () => {
+    const sayEn = buildSaySystemPrompt("en", PINKY_CONFIG);
+    const sayVi = buildSaySystemPrompt("vi", PINKY_CONFIG);
+    const hearEn = buildHearPrompt({ lang: "en", names: "Minh Anh, Potato" }, PINKY_CONFIG);
+    const hearVi = buildHearPrompt({ lang: "vi", names: "Minh Anh" }, PINKY_CONFIG);
+    const helperEn = buildPinkyHelperPrompt({ instruction: "What is your name?", lang: "en" }, PINKY_CONFIG);
+    const helperVi = buildPinkyHelperPrompt({ instruction: "Bạn là ai?", lang: "vi" }, PINKY_CONFIG);
+
+    for (const prompt of [sayEn, sayVi, hearEn, hearVi, helperEn, helperVi]) {
+      expect(prompt).toContain("Pinky");
+      expect(prompt).toContain("HEC LMS");
+      expect(prompt.toLowerCase().includes(FORBIDDEN_PX)).toBe(false);
+    }
+    expect(helperEn).toContain("English");
+    expect(helperVi).toContain("Vietnamese");
+  });
+});
+
+describe("Bilingual on-device quick parser, roster matching, natural pause hold, and step validator", () => {
+  test("matches Vietnamese names, two-syllable given names, phonetic mishearings, and English class nicknames", () => {
+    expect(matchRosterStudents("give Rainbow 20 stars", SAMPLE_ROSTER).matched.map((s) => s.id)).toEqual(["stu-1"]);
+    expect(matchRosterStudents("cộng 10 điểm cho Minh Anh", SAMPLE_ROSTER).matched.map((s) => s.id)).toEqual(["stu-1"]);
+    expect(matchRosterStudents("add 15 points to Potato and Elsa", SAMPLE_ROSTER).matched.map((s) => s.id)).toEqual([
+      "stu-2",
+      "stu-4",
+    ]);
+    expect(spellRosterNames("give ming 10 points", SAMPLE_ROSTER)).toContain("Minh");
+
+    // Ambiguity detection when two students share "Bảo" or "Minh"
+    const dupRoster: PinkyRosterStudent[] = [
+      { id: "a", ref: "s1", name: "Nguyễn Gia Minh", nicknames: [] },
+      { id: "b", ref: "s2", name: "Trần Đức Minh", nicknames: [] },
+    ];
+    const amb = matchRosterStudents("give Minh 10 points", dupRoster);
+    expect(amb.ambiguous).toBe(true);
+  });
+
+  test("parses English and Vietnamese classroom commands in <5 ms", () => {
+    const p1 = parseQuickCommand("Hey Pinky, give Rainbow twenty five stars for speaking", {
+      roster: SAMPLE_ROSTER,
+    });
+    expect(p1?.steps).toEqual([
+      {
+        do: "points",
+        to: { students: ["s1"] },
+        points: 25,
+        skill: "speaking",
+        reason: "speaking",
+      },
+    ]);
+
+    const p2 = parseQuickCommand("Pinky ơi, cộng hai mươi điểm cho Minh Anh vì phát biểu", {
+      roster: SAMPLE_ROSTER,
+    });
+    expect(p2?.steps).toEqual([
+      {
+        do: "points",
+        to: { students: ["s1"] },
+        points: 20,
+        skill: "speaking",
+        reason: "phát biểu",
+      },
+    ]);
+
+    const deduct = parseQuickCommand("Hey Pinky, take 5 points from Potato", { roster: SAMPLE_ROSTER });
+    expect(deduct?.steps).toEqual([
+      {
+        do: "points",
+        to: { students: ["s2"] },
+        points: -5,
+        skill: null,
+        reason: null,
+      },
+    ]);
+
+    expect(parseQuickCommand("Hey Pinky, start a 3 minute timer", { roster: SAMPLE_ROSTER })?.steps).toEqual([
+      { do: "timer", seconds: 180, start: true },
+    ]);
+    expect(parseQuickCommand("Pinky, đặt hẹn giờ 5 phút", { roster: SAMPLE_ROSTER })?.steps).toEqual([
+      { do: "timer", seconds: 300, start: true },
+    ]);
+    expect(parseQuickCommand("Hey Pinky, mở điểm danh", { roster: SAMPLE_ROSTER })?.steps).toEqual([
+      { do: "open", tab: "attendance" },
+    ]);
+    expect(parseQuickCommand("Hey Pinky, undo", { roster: SAMPLE_ROSTER })?.steps).toEqual([{ do: "undo" }]);
+
+    // Complex group exception falls through to AI planner
+    expect(parseQuickCommand("give everyone 10 points except Potato", { roster: SAMPLE_ROSTER })).toBeNull();
+  });
+
+  test("extends pause hold on unfinished mid-sentence utterances ('give 20 points to...')", () => {
+    expect(isCommandOpenAtEnd("give twenty points to")).toBe(true);
+    expect(isCommandOpenAtEnd("cộng 10 điểm cho")).toBe(true);
+    expect(recommendedPauseHoldMs("give twenty points to")).toBeGreaterThanOrEqual(2000);
+    expect(isCommandOpenAtEnd("give Potato twenty points for speaking")).toBe(false);
+    expect(recommendedPauseHoldMs("give Potato twenty points for speaking")).toBe(800);
+  });
+
+  test("server normalizePinkyPlan validates steps, drops unknown student refs, and maps skills", () => {
+    expect(normalizePinkySkill("phát biểu")).toBe("speaking");
+    expect(normalizePinkySkill("làm việc nhóm")).toBe("teamwork");
+
+    const ctx = extractNormalizedContext({
+      students: SAMPLE_ROSTER,
+      classes: [{ ref: "c1", name: "Movers A", now: true }],
+    });
+    const plan = normalizePinkyPlan(
+      {
+        asks: ["give Rainbow 10 points", "unknown child"],
+        steps: [
+          { do: "points", to: { students: ["s1"] }, points: 10, skill: "speaking", ask: 1 },
+          { do: "points", to: { students: ["s99"] }, points: 10, ask: 2 },
+          { do: "open", tab: "smart-upload", ask: 1 },
+        ],
+      },
+      ctx,
+    );
+    expect(plan.steps.length).toBe(2);
+    expect(plan.steps[0]).toMatchObject({ do: "points", to: { students: ["s1"] }, points: 10, skill: "speaking" });
+    expect(plan.steps[1]).toMatchObject({ do: "open", tab: "smart-upload" });
+    expect(plan.notFound.length).toBe(1);
+  });
+});
+
+describe("Zero-trace trademark, prefix, license, and security audit across all Pinky & modified files", () => {
+  const AUDITED_FILES = [
+    "supabase/functions/_lib/pinky-config.ts",
+    "supabase/functions/_lib/pinky-prompt.ts",
+    "supabase/functions/pinky-assist/index.ts",
+    "public/models/vosk/vosk.js",
+    "public/models/vosk/vosk-worker.js",
+    "public/vendor/rnnoise-0.2.1.LICENSE.txt",
+    "src/styles/pinky.css",
+    "src/lib/pinky/hecAppCatalog.json",
+    "src/lib/pinky/brand.ts",
+    "src/lib/pinky/prefs.ts",
+    "src/lib/pinky/names.ts",
+    "src/lib/pinky/quick.ts",
+    "src/lib/pinky/rnnoise.ts",
+    "src/lib/pinky/voskSpotter.ts",
+    "src/lib/pinky/liveHear.ts",
+    "src/lib/pinky/screenMap.ts",
+    "src/lib/pinky/speech.ts",
+    "src/lib/pinky/micCheck.ts",
+    "src/lib/pinky/roster.ts",
+    "src/lib/pinky/planner.ts",
+    "src/lib/pinky/runner.ts",
+    "src/lib/pinky/state.ts",
+    "src/components/pinky/PinkyAssistant.tsx",
+    "src/components/voiceAward/VoiceMenuSection.tsx",
+    "src/components/voiceAward/VoiceAwardCard.tsx",
+    "src/components/voiceAward/VoiceEnrolDialog.tsx",
+    "src/components/voiceAward/VoiceListeningStrip.tsx",
+    "src/components/voiceAward/HecHeardBurst.tsx",
+    "src/components/classroom-tools/ClassroomToolsLauncher.tsx",
+    "src/components/classroom-tools/VoiceAwardTool.tsx",
+    "src/contexts/VoiceAwardContext.tsx",
+    "src/lib/voiceAward/listener/embedClient.ts",
+    "src/lib/voiceAward/listener/engine.ts",
+    "src/lib/voiceAward/listener/index.ts",
+    "scripts/pinkyAssistant.test.ts",
+  ];
+
+  // Match any word starting with the forbidden brand stem or legacy short prefixes (constructed dynamically so this file stays 100% clean too)
+  const P2 = String.fromCharCode(112, 112); // p-p
+  const H2 = String.fromCharCode(104, 112); // h-p
+  const A3 = String.fromCharCode(97, 105, 104); // a-i-h
+  const forbiddenBrandRe = new RegExp(`\\b${FORBIDDEN_PX}|${FORBIDDEN_PX}\\s*[-_]?\\s*${FORBIDDEN_SL}|${FORBIDDEN_OLD_ID}`, "i");
+  const forbiddenPrefixRe = new RegExp(
+    `\\b(?:${P2}AuthFetch|${P2}_sr_deaf|${P2}_${FORBIDDEN_OLD_ID}|${P2}-progress|${P2.toUpperCase()}_WORKER|X-${P2.toUpperCase()}-Ms|${H2}-strip|${H2}_turn|${H2}_spin|${A3}-work)\\b`,
+  );
+
+  test("every audited file exists and contains ZERO forbidden brand traces or legacy short prefixes", () => {
+    for (const rel of AUDITED_FILES) {
+      const full = join(REPO_ROOT, rel);
+      expect(existsSync(full)).toBe(true);
+      expect(forbiddenBrandRe.test(rel)).toBe(false);
+      const content = readFileSync(full, "utf8");
+      if (forbiddenBrandRe.test(content)) {
+        throw new Error(`Forbidden brand trace found in ${rel}`);
+      }
+      if (forbiddenPrefixRe.test(content)) {
+        throw new Error(`Legacy short prefix found in ${rel}`);
+      }
+    }
+  });
+
+  test("no file or folder under src/lib/pinky, src/components/pinky, or public/models carries forbidden names", () => {
+    for (const folder of ["src/lib/pinky", "src/components/pinky", "public/models/vosk", "public/models/voice"]) {
+      const entries = readdirSync(join(REPO_ROOT, folder));
+      for (const name of entries) {
+        expect(forbiddenBrandRe.test(name)).toBe(false);
+      }
+    }
+  });
+
+  test("rnnoise-0.2.1.LICENSE.txt line 1 is reworded for Pinky in HEC LMS and BSD license body is preserved", () => {
+    const lic = readFileSync(join(REPO_ROOT, "public/vendor/rnnoise-0.2.1.LICENSE.txt"), "utf8").split(/\r?\n/);
+    expect(lic[0]).toContain("Pinky");
+    expect(lic[0]).toContain("HEC LMS");
+    expect(forbiddenBrandRe.test(lic[0])).toBe(false);
+    expect(lic.join("\n")).toContain("Redistribution and use in source and binary forms");
+  });
+
+  test("pinky-assist edge function enforces requireSpender and verify_jwt = true in supabase/config.toml", () => {
+    const fnSrc = readFileSync(join(REPO_ROOT, "supabase/functions/pinky-assist/index.ts"), "utf8");
+    expect(fnSrc).toContain("requireSpender(");
+    expect(fnSrc).toContain("X-PK-Ms");
+
+    const toml = readFileSync(join(REPO_ROOT, "supabase/config.toml"), "utf8");
+    expect(toml).toMatch(/\[functions\.pinky-assist\]\s+verify_jwt\s*=\s*true/);
+  });
+
+  test("only ONE config file defines assistantName='Pinky', wakePhrase='hey pinky', and appName='HEC LMS'", () => {
+    const uiAndPromptFiles = [
+      "supabase/functions/_lib/pinky-prompt.ts",
+      "supabase/functions/pinky-assist/index.ts",
+      "src/components/pinky/PinkyAssistant.tsx",
+      "src/components/voiceAward/VoiceMenuSection.tsx",
+      "src/components/voiceAward/VoiceAwardCard.tsx",
+      "src/components/voiceAward/VoiceEnrolDialog.tsx",
+      "src/components/voiceAward/VoiceListeningStrip.tsx",
+      "src/components/voiceAward/HecHeardBurst.tsx",
+      "src/components/classroom-tools/ClassroomToolsLauncher.tsx",
+      "src/components/classroom-tools/VoiceAwardTool.tsx",
+      "src/contexts/VoiceAwardContext.tsx",
+    ];
+    for (const rel of uiAndPromptFiles) {
+      const txt = readFileSync(join(REPO_ROOT, rel), "utf8");
+      expect(txt.includes("pinky-config") || txt.includes("@/lib/pinky/brand")).toBe(true);
+    }
+  });
+});

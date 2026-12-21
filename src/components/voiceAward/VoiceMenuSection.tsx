@@ -15,7 +15,7 @@
  * unmount it. Renders nothing for anyone who is not a teacher or an admin.
  */
 import { useState } from "react";
-import { AudioLines, Mic, MicOff, Trash2 } from "lucide-react";
+import { AudioLines, Globe, Mic, MicOff, Sparkles, Trash2 } from "lucide-react";
 import {
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -24,10 +24,15 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { useVoiceAward } from "@/contexts/VoiceAwardContext";
+import { PINKY_CONFIG, pinkyCopy } from "@/lib/pinky/brand";
+import { updatePinkyPrefs, usePinkyPrefs } from "@/lib/pinky/prefs";
 import { menuText } from "@/lib/voiceAward/alwaysOn";
 
 export function VoiceMenuSection({ onSetUp }: { onSetUp: () => void }) {
   const { allowed, profileState, pref, setPref, forgetVoice, pill, start } = useVoiceAward();
+  const prefs = usePinkyPrefs();
+  const copy = pinkyCopy(prefs.lang, PINKY_CONFIG);
+  const vi = prefs.lang === "vi";
   const [confirmForget, setConfirmForget] = useState(false);
   if (!allowed) return null;
   const ready = profileState === "ready";
@@ -37,17 +42,17 @@ export function VoiceMenuSection({ onSetUp }: { onSetUp: () => void }) {
   return (
     <>
       <DropdownMenuLabel id="hec-voice" className="px-3 pb-1 pt-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
-        Voice points
+        {copy.sectionTitle}
       </DropdownMenuLabel>
       {(
         <DropdownMenuRadioGroup aria-labelledby="hec-voice" value={pref ? "on" : "off"} onValueChange={(v) => setPref(v === "on")}>
           <DropdownMenuRadioItem value="on" onSelect={(e) => e.preventDefault()}>
             <Mic className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
-            Listening for HEC
+            {copy.listeningForWake}
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="off" onSelect={(e) => e.preventDefault()}>
             <MicOff className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
-            Off
+            {vi ? "Tắt" : "Off"}
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
       )}
@@ -63,9 +68,39 @@ export function VoiceMenuSection({ onSetUp }: { onSetUp: () => void }) {
           ) : null}
         </>
       )}
+      <DropdownMenuItem
+        onSelect={(e) => {
+          e.preventDefault();
+          updatePinkyPrefs({ barOpen: !prefs.barOpen });
+        }}
+      >
+        <Sparkles className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
+        {prefs.barOpen
+          ? copy.closeBar
+          : vi
+            ? `Mở thanh hỏi ${copy.assistantName}`
+            : `Open Ask ${copy.assistantName} bar`}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onSelect={(e) => {
+          e.preventDefault();
+          updatePinkyPrefs({ lang: vi ? "en" : "vi" });
+        }}
+      >
+        <Globe className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
+        {vi
+          ? `Ngôn ngữ ${copy.assistantName}: Tiếng Việt (đổi sang EN)`
+          : `${copy.assistantName} language: English (switch to VI)`}
+      </DropdownMenuItem>
       <DropdownMenuItem onSelect={onSetUp}>
         <AudioLines className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
-        {ready ? "Redo my voice set-up…" : "Set up my voice (optional)…"}
+        {ready
+          ? vi
+            ? "Thu lại mẫu giọng của tôi…"
+            : "Redo my voice set-up…"
+          : vi
+            ? "Cài đặt mẫu giọng (tùy chọn)…"
+            : "Set up my voice (optional)…"}
       </DropdownMenuItem>
       {stored && (
         <DropdownMenuItem
@@ -81,12 +116,20 @@ export function VoiceMenuSection({ onSetUp }: { onSetUp: () => void }) {
           }}
         >
           <Trash2 className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
-          {confirmForget ? "Yes, forget my voice on this device" : "Forget my voice on this device"}
+          {confirmForget
+            ? vi
+              ? "Xác nhận xóa mẫu giọng trên thiết bị này"
+              : "Yes, forget my voice on this device"
+            : vi
+              ? "Xóa mẫu giọng trên thiết bị này"
+              : "Forget my voice on this device"}
         </DropdownMenuItem>
       )}
       {confirmForget && (
         <p className="whitespace-normal px-3 pb-2 text-hec-caption text-hec-ink-soft" aria-live="polite">
-          This deletes your voiceprint from this browser. Choose it again to confirm.
+          {vi
+            ? "Thao tác này xóa mẫu giọng khỏi trình duyệt này. Bấm lại lần nữa để xác nhận."
+            : "This deletes your voiceprint from this browser. Choose it again to confirm."}
         </p>
       )}
       <DropdownMenuSeparator />

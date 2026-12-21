@@ -1,26 +1,24 @@
 /**
- * Voice points: the classroom-tools card of the voice assistant (owner, 27 Nov 2026).
+ * Pinky — the classroom-tools control center of the voice and classroom assistant.
  *
- * Always on since 1 Dec 2026: the switch here is the person's choice for this
- * device (the same one as in the account menu); once it is on, voice points
- * listens from the first tap until the app is closed, between lessons too.
- * No voice set-up is needed since 10 Dec 2026 (the wake phrase is heard in any
- * voice; the set-up is an extra for microphones that are not the clip-on), and
- * the Talk button and the talk key start a command with no wake word. A
- * command is for the lesson running when it is said; with no lesson, nothing
- * happens. When two lessons run at once (an admin), the class is picked here
- * and kept for that lesson. The work itself lives in VoiceAwardContext (mounted
- * at the app root), so it keeps listening when this panel is closed; the voice
- * set-up dialog is the provider's too (openSetup()). A voice command saves
- * points to the children marked Present or Late in that lesson.
+ * Reads the assistant name, wake phrase, and app name exclusively from
+ * `PINKY_CONFIG` (`@/lib/pinky/brand`). Supports English and Vietnamese, always-on
+ * wake listening, Talk button & F9 / wireless clicker push-to-talk, typed/chip
+ * Ask Pinky commands, classroom Mic Check, optional teacher voiceprint setup,
+ * and automatic holding of points for Absent/Excused students until marked Present/Late.
  */
 import { useEffect, useRef, useState } from "react";
-import { Keyboard, Mic, Undo2, X } from "lucide-react";
+import { Activity, Globe, Keyboard, Loader2, Mic, Send, Sparkles, Undo2, Volume2, X } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
+import { useAuth } from "@/hooks/useAuth";
 import { useVoiceAward, useVoiceLevel } from "@/contexts/VoiceAwardContext";
+import { PINKY_CONFIG, pinkyCopy } from "@/lib/pinky/brand";
+import { runPinkyMicCheck, type MicCheckReport } from "@/lib/pinky/micCheck";
+import { updatePinkyPrefs, usePinkyPrefs } from "@/lib/pinky/prefs";
+import { submitPinkyInstruction, usePinkyUiState } from "@/lib/pinky/state";
 import { pillClickStarts } from "@/lib/voiceAward/alwaysOn";
-import { talkKeyLabel, talkKeyOk, talkKeyReachWords } from "@/lib/voiceAward/talkKey";
 import { cardTitle } from "@/lib/voiceAward/flow";
+import { talkKeyLabel, talkKeyOk, talkKeyReachWords } from "@/lib/voiceAward/talkKey";
 import { ActionButton, Hint, QuietButton, ToolCard } from "./studio/StudioKit";
 
 function timeOf(at: number): string {
@@ -30,6 +28,7 @@ function timeOf(at: number): string {
 const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
 
 export function VoiceAwardTool() {
+  const { user } = useAuth();
   const {
     allowed,
     pref,
@@ -64,6 +63,17 @@ export function VoiceAwardTool() {
     dropWaiting,
   } = useVoiceAward();
   const level = useVoiceLevel();
+  const prefs = usePinkyPrefs();
+  const pinkyUi = usePinkyUiState();
+  const copy = pinkyCopy(prefs.lang, PINKY_CONFIG);
+  const vi = prefs.lang === "vi";
+
+  const [askInput, setAskInput] = useState("");
+  const [micCheckBusy, setMicCheckBusy] = useState(false);
+  const [micCheckPrompt, setMicCheckPrompt] = useState<string | null>(null);
+  const [micCheckLevel, setMicCheckLevel] = useState(0);
+  const [micCheckReport, setMicCheckReport] = useState<MicCheckReport | null>(null);
+
   // Picking a new talk key: the next key (or clicker button) pressed becomes it; Escape leaves it as it was.
   const [picking, setPicking] = useState(false);
   const [pickNote, setPickNote] = useState<string | null>(null);
@@ -77,7 +87,11 @@ export function VoiceAwardTool() {
         return;
       }
       if (!talkKeyOk(e.code)) {
-        setPickNote("That key cannot be the talk key. Press another.");
+        setPickNote(
+          vi
+            ? "Phím này không thể dùng làm phím nói. Hãy bấm phím khác."
+            : "That key cannot be the talk key. Press another.",
+        );
         return;
       }
       setTalkKey(e.code);
@@ -86,7 +100,8 @@ export function VoiceAwardTool() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [picking, setTalkKey]);
+  }, [picking, setTalkKey, vi]);
+
   // While a new key is being picked, the laptop's app gives the old one back, so pressing it is seen here.
   useEffect(() => {
     setPickingTalkKey(picking);
@@ -98,28 +113,40 @@ export function VoiceAwardTool() {
     if (allowed && profileState === "unknown") void refreshProfile();
   }, [allowed, profileState, refreshProfile]);
 
+  const classSelectRef = useRef<HTMLSelectElement | null>(null);
+
   if (!allowed) return null;
 
-  const classSelectRef = useRef<HTMLSelectElement | null>(null);
   const problem = phase === "error" || noticeKind === "error";
   const ready = profileState === "ready";
   const listening = pref && pill.state === "listening";
   const canStart = pref && pillClickStarts(pill.state);
   const recordingNow = listening && phase === "recording";
-  const busyNow = phase === "checking" || phase === "asking" || phase === "saving";
+  const busyNow = phase === "checking" || phase === "asking" || phase === "saving" || pinkyUi.askBusy;
   const talkStarting = pref && !listening && pill.state === "starting";
   const talkDisabled = busyNow || talkStarting || (pref && !listening && !canStart);
   const talkLabel = recordingNow
     ? holdingTalk
-      ? "Holding… release to send"
-      : "Listening… tap when done"
+      ? vi
+        ? "Đang giữ… thả để gửi"
+        : "Holding… release to send"
+      : vi
+        ? "Đang nghe… bấm khi xong"
+        : "Listening… tap when done"
     : phase === "saving"
-      ? "Saving…"
-      : phase === "checking" || phase === "asking"
-        ? "Working…"
+      ? vi
+        ? "Đang lưu…"
+        : "Saving…"
+      : phase === "checking" || phase === "asking" || pinkyUi.askBusy
+        ? copy.workingOnIt
         : talkStarting
-          ? "Starting mic…"
-          : "Talk";
+          ? vi
+            ? "Đang bật micro…"
+            : "Starting mic…"
+          : vi
+            ? "Nói ngay"
+            : "Talk";
+
   const talk = () => {
     if (needsClassPick) classSelectRef.current?.focus();
     runTalk();
@@ -132,27 +159,103 @@ export function VoiceAwardTool() {
     }
     beginHoldTalk();
   };
+
+  const onAskSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = askInput.trim();
+    if (!trimmed || pinkyUi.askBusy) return;
+    setAskInput("");
+    await submitPinkyInstruction(trimmed);
+  };
+
+  const startMicCheck = async () => {
+    if (micCheckBusy) return;
+    setMicCheckBusy(true);
+    setMicCheckReport(null);
+    try {
+      const report = await runPinkyMicCheck({
+        userId: user?.id ?? null,
+        lang: prefs.lang,
+        onPhase: (_p, prompt) => setMicCheckPrompt(prompt),
+        onLevel: (lv) => setMicCheckLevel(lv),
+      });
+      setMicCheckReport(report);
+    } catch (err) {
+      setMicCheckReport({
+        verdict: "not_ready",
+        roomDb: -60,
+        voiceDb: -60,
+        snrDb: 0,
+        heardText: "",
+        wakeMatched: false,
+        micLabel: null,
+        summary: err instanceof Error ? err.message : "Microphone check could not run.",
+      });
+    } finally {
+      setMicCheckBusy(false);
+      setMicCheckPrompt(null);
+      setMicCheckLevel(0);
+    }
+  };
+
   const lessonLine = !pref
     ? null
     : needsClassPick
-      ? "More than one lesson is running: pick the class for your commands."
+      ? vi
+        ? "Có nhiều buổi học đang mở: hãy chọn lớp cho lệnh của thầy cô."
+        : "More than one lesson is running: pick the class for your commands."
       : session
-        ? `Commands go to the lesson open now${classes.find((c) => c.id === classId) ? `: ${classes.find((c) => c.id === classId)?.name}` : ""}.`
+        ? vi
+          ? `Lệnh cộng điểm áp dụng cho buổi học đang mở${classes.find((c) => c.id === classId) ? `: ${classes.find((c) => c.id === classId)?.name}` : ""}.`
+          : `Commands go to the lesson open now${classes.find((c) => c.id === classId) ? `: ${classes.find((c) => c.id === classId)?.name}` : ""}.`
         : nextLesson
-          ? `Next lesson today: ${nextLesson.className} at ${nextLesson.startAt} (opens for points at ${nextLesson.opensAt}, 30 minutes before class).`
-          : "No lesson is open for points right now. Commands work from 30 minutes before a lesson until the end of the day.";
+          ? vi
+            ? `Buổi tiếp theo hôm nay: ${nextLesson.className} lúc ${nextLesson.startAt} (mở cộng điểm từ ${nextLesson.opensAt}, trước giờ học 30 phút).`
+            : `Next lesson today: ${nextLesson.className} at ${nextLesson.startAt} (opens for points at ${nextLesson.opensAt}, 30 minutes before class).`
+          : vi
+            ? `Chưa có buổi học nào đang mở để cộng điểm. Tuy nhiên thầy cô vẫn có thể gọi “${copy.wakeDisplay}” để hẹn giờ, bật nhạc, mở trang hoặc đặt câu hỏi trong ${copy.appName}.`
+            : `No lesson is open for points right now. You can still say “${copy.wakeDisplay}” for timers, music, navigation, or questions in ${copy.appName}.`;
+
+  const exampleChips = vi
+    ? [
+        "Hẹn giờ 3 phút",
+        "Chọn ngẫu nhiên một bạn",
+        "Bật nhạc nhẹ",
+        "Bạn nào nhiều điểm nhất tháng này?",
+      ]
+    : [
+        "Start a 3 minute timer",
+        "Pick a student",
+        "Play calm music",
+        "Who are you and what can you do?",
+      ];
 
   return (
     <ToolCard
       icon={Mic}
       tone="lilac"
-      title="Voice points"
-      description="Say HEC add, then how many points and who. Or press the talk key and just say it. Only children marked Present or Late in the lesson running now."
+      title={copy.sectionTitle}
+      description={copy.sayWakeHint}
       action={
-        <label className="flex min-h-hec-target items-center gap-2 text-hec-small font-medium text-hec-ink">
-          <span>{pref ? "On" : "Off"}</span>
-          <Switch checked={pref} onCheckedChange={(on) => setPref(on)} aria-label="Listen for HEC on this device" />
-        </label>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => updatePinkyPrefs({ lang: vi ? "en" : "vi" })}
+            className={`inline-flex min-h-9 items-center gap-1 rounded-full border border-hec-line-strong bg-hec-raised px-3 text-hec-caption font-semibold text-hec-ink hover:bg-hec-sunken ${FOCUS}`}
+            aria-label="Toggle assistant language"
+          >
+            <Globe className="h-3.5 w-3.5" aria-hidden />
+            {prefs.lang.toUpperCase()}
+          </button>
+          <label className="flex min-h-hec-target items-center gap-2 text-hec-small font-medium text-hec-ink">
+            <span>{pref ? (vi ? "Bật" : "On") : vi ? "Tắt" : "Off"}</span>
+            <Switch
+              checked={pref}
+              onCheckedChange={(on) => setPref(on)}
+              aria-label={copy.listeningForWake}
+            />
+          </label>
+        </div>
       }
     >
       <div className="space-y-4">
@@ -169,31 +272,70 @@ export function VoiceAwardTool() {
           {lessonLine && <p className="mt-0.5 text-hec-caption text-hec-ink-soft">{lessonLine}</p>}
           {!pref && (
             <p className="mt-0.5 text-hec-caption text-hec-ink-soft">
-              Switch it on once on each device you use. No voice set-up is needed. Then it listens whenever the app is open.
+              {vi
+                ? `Bật một lần trên thiết bị này. Không cần cài mẫu giọng trước — ${copy.assistantName} sẽ nghe “${copy.wakePhrase}” mỗi khi mở ${copy.appName}.`
+                : `Switch it on once on each device you use. No voice set-up is needed — ${copy.assistantName} listens for “${copy.wakePhrase}” whenever ${copy.appName} is open.`}
             </p>
           )}
           {listening && listenMode === "samples" && (
             <p className="mt-0.5 text-hec-caption text-hec-ink-soft">
-              The listening model could not be loaded, so HEC is matched against your own voice samples for now. The talk key works as usual.
+              {vi
+                ? `Mô hình nghe từ đánh thức chưa tải được, tạm dùng mẫu giọng của thầy cô. Phím nói vẫn hoạt động bình thường.`
+                : `The wake model could not be loaded, so ${copy.assistantName} is matching against your saved voice samples for now. The talk key works as usual.`}
             </p>
           )}
           {listening && !ready && listenMode !== "key" && (
             <p className="mt-0.5 text-hec-caption text-hec-ink-soft">
-              On your clip-on mic a command saves by itself. On any other microphone the card waits for your tap, unless you set up your voice.
+              {vi
+                ? "Với micro cài áo của giáo viên, lệnh tự động lưu. Với micro khác, thẻ xác nhận sẽ chờ thầy cô bấm hoặc cài mẫu giọng."
+                : "On your clip-on mic a command saves by itself. On any other microphone the card waits for your tap, unless you set up your voice."}
             </p>
           )}
         </div>
 
+        {/* Inline Ask Pinky command & question box */}
+        <form onSubmit={(e) => void onAskSubmit(e)} className="space-y-2 rounded-hec-md border border-hec-line bg-hec-raised p-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
+            <input
+              type="text"
+              value={askInput}
+              onChange={(e) => setAskInput(e.target.value)}
+              placeholder={copy.barPlaceholderWide}
+              aria-label={copy.barTitle}
+              disabled={pinkyUi.askBusy}
+              className={`min-w-0 flex-1 rounded-hec-sm border border-hec-line-strong bg-hec-surface px-3 py-1.5 text-hec-small text-hec-ink placeholder:text-hec-ink-soft ${FOCUS}`}
+            />
+            <QuietButton size="sm" type="submit" disabled={!askInput.trim() || pinkyUi.askBusy}>
+              {pinkyUi.askBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
+              {vi ? "Gửi" : "Ask"}
+            </QuietButton>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {exampleChips.map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                disabled={pinkyUi.askBusy}
+                onClick={() => void submitPinkyInstruction(chip)}
+                className={`rounded-full border border-hec-line bg-hec-sunken px-2.5 py-1 text-hec-caption text-hec-ink hover:bg-hec-surface ${FOCUS}`}
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
+        </form>
+
         {pref && classes.length > 1 && (
           <label className="block text-hec-small">
-            <span className="mb-1 block font-medium text-hec-ink">Which class?</span>
+            <span className="mb-1 block font-medium text-hec-ink">{vi ? "Chọn lớp:" : "Which class?"}</span>
             <select
               ref={classSelectRef}
               value={needsClassPick ? "" : (classId ?? "")}
               onChange={(e) => setClassId(e.target.value || null)}
               className={`min-h-hec-target w-full rounded-hec-md border border-hec-line-strong bg-hec-raised px-3 py-2 text-hec-body text-hec-ink ${FOCUS}`}
             >
-              <option value="">Pick the class</option>
+              <option value="">{vi ? "Chọn lớp học" : "Pick the class"}</option>
               {classes.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -203,11 +345,11 @@ export function VoiceAwardTool() {
           </label>
         )}
 
-        {listening && (
+        {(listening || micCheckBusy) && (
           <div className="h-2 w-full overflow-hidden rounded-full bg-hec-sunken" aria-hidden>
             <div
               className="h-full rounded-full bg-hec-leaf transition-[width] duration-75"
-              style={{ width: `${Math.round(level * 100)}%` }}
+              style={{ width: `${Math.round((micCheckBusy ? micCheckLevel : level) * 100)}%` }}
             />
           </div>
         )}
@@ -215,11 +357,18 @@ export function VoiceAwardTool() {
         <div className="flex flex-wrap gap-2">
           {canStart && (
             <QuietButton size="md" onClick={start}>
-              <Mic className="h-4 w-4" aria-hidden /> {pill.state === "other_window" ? "Listen in this window" : "Start listening"}
+              <Mic className="h-4 w-4" aria-hidden />{" "}
+              {pill.state === "other_window"
+                ? vi
+                  ? "Nghe trong cửa sổ này"
+                  : "Listen in this window"
+                : vi
+                  ? "Bắt đầu nghe"
+                  : "Start listening"}
             </QuietButton>
           )}
-          {pref && (
-            recordingNow ? (
+          {pref &&
+            (recordingNow ? (
               <>
                 <ActionButton
                   size="md"
@@ -238,7 +387,7 @@ export function VoiceAwardTool() {
                   aria-label="Cancel Talk recording"
                   data-voice-talk-cancel
                 >
-                  <X className="h-4 w-4" aria-hidden /> Cancel
+                  <X className="h-4 w-4" aria-hidden /> {vi ? "Hủy" : "Cancel"}
                 </QuietButton>
               </>
             ) : (
@@ -248,20 +397,84 @@ export function VoiceAwardTool() {
                 onClick={talk}
                 disabled={talkDisabled}
                 aria-pressed={false}
-                aria-label="Talk: tap or hold to say a command now, without HEC"
+                aria-label={`Talk: tap or hold to speak to ${copy.assistantName} without saying ${copy.wakeDisplay}`}
                 data-voice-talk-button
                 data-talk-phase={phase}
               >
                 <Mic className="h-4 w-4" aria-hidden /> {talkLabel}
               </QuietButton>
-            )
-          )}
+            ))}
           <QuietButton size="md" onClick={openSetup}>
-            <Mic className="h-4 w-4" aria-hidden /> {ready ? "Redo my voice set-up" : "Set up my voice (optional)"}
+            <Mic className="h-4 w-4" aria-hidden />{" "}
+            {ready
+              ? vi
+                ? "Thu lại mẫu giọng"
+                : "Redo my voice set-up"
+              : vi
+                ? "Cài mẫu giọng (tùy chọn)"
+                : "Set up my voice (optional)"}
+          </QuietButton>
+          <QuietButton size="md" onClick={() => void startMicCheck()} disabled={micCheckBusy}>
+            <Activity className="h-4 w-4" aria-hidden />{" "}
+            {micCheckBusy ? (vi ? "Đang kiểm tra micro…" : "Checking mic…") : vi ? "Kiểm tra micro" : "Check mic"}
           </QuietButton>
           <QuietButton size="md" onClick={undo} disabled={!listening}>
-            <Undo2 className="h-4 w-4" aria-hidden /> Undo last
+            <Undo2 className="h-4 w-4" aria-hidden /> {vi ? "Hoàn tác" : "Undo last"}
           </QuietButton>
+        </div>
+
+        {(micCheckPrompt || micCheckReport) && (
+          <div
+            className="rounded-hec-md border border-hec-line bg-hec-sunken px-3 py-2 text-hec-small text-hec-ink"
+            role="status"
+            aria-live="polite"
+          >
+            {micCheckPrompt && <p className="font-medium">{micCheckPrompt}</p>}
+            {micCheckReport && (
+              <p className={micCheckReport.verdict === "not_ready" ? "text-hec-danger" : undefined}>
+                {micCheckReport.summary}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Pinky behavior switches */}
+        <div className="grid grid-cols-1 gap-2 rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-hec-small sm:grid-cols-2">
+          <label className="flex items-center justify-between gap-2">
+            <span>{vi ? "Thực hiện ngay không hỏi lại" : "Do commands straight away"}</span>
+            <Switch
+              checked={prefs.autoDo}
+              onCheckedChange={(v) => updatePinkyPrefs({ autoDo: v })}
+              aria-label="Do commands straight away"
+            />
+          </label>
+          <label className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5">
+              <Volume2 className="h-3.5 w-3.5 text-hec-ink-soft" aria-hidden />
+              {vi ? `${copy.assistantName} đọc to câu trả lời` : `${copy.assistantName} spoken replies`}
+            </span>
+            <Switch
+              checked={prefs.speakReplies}
+              onCheckedChange={(v) => updatePinkyPrefs({ speakReplies: v })}
+              aria-label={`${copy.assistantName} spoken replies`}
+            />
+          </label>
+          <label className="flex items-center justify-between gap-2">
+            <span>{vi ? "Lọc ồn lớp học (RNNoise)" : "Classroom noise cleaning"}</span>
+            <Switch
+              checked={prefs.noiseClean}
+              onCheckedChange={(v) => updatePinkyPrefs({ noiseClean: v })}
+              aria-label="Classroom noise cleaning"
+            />
+          </label>
+          <label className="flex items-center justify-between gap-2">
+            <span>{vi ? `Hiện thanh hỏi ${copy.assistantName}` : `Floating Ask ${copy.assistantName} bar`}</span>
+            <Switch
+              checked={prefs.barOpen}
+              onCheckedChange={(v) => updatePinkyPrefs({ barOpen: v })}
+              aria-label={`Floating Ask ${copy.assistantName} bar`}
+            />
+          </label>
         </div>
 
         {pref && (
@@ -269,27 +482,35 @@ export function VoiceAwardTool() {
             <Keyboard className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
             {picking ? (
               <span role="status" aria-live="polite">
-                {pickNote ?? "Press the key, or the clicker button, you want to use. Esc keeps the old one."}
+                {pickNote ??
+                  (vi
+                    ? "Bấm phím hoặc nút bút trình chiếu thầy cô muốn dùng. Bấm Esc để giữ phím cũ."
+                    : "Press the key, or the clicker button, you want to use. Esc keeps the old one.")}
               </span>
             ) : (
               <span>
-                Talk key: <span className="font-semibold">{talkKey ? talkKeyLabel(talkKey) : "none"}</span>
-                {talkKey ? ". Tap (or hold) it, say the command, let go." : "."}
+                {vi ? "Phím nói:" : "Talk key:"}{" "}
+                <span className="font-semibold">{talkKey ? talkKeyLabel(talkKey) : vi ? "không dùng" : "none"}</span>
+                {talkKey
+                  ? vi
+                    ? ". Bấm (hoặc giữ), nói lệnh cho " + copy.assistantName + ", rồi thả ra."
+                    : ". Tap (or hold) it, say the command, let go."
+                  : "."}
               </span>
             )}
             {!picking && (
               <QuietButton size="sm" onClick={() => { setPickNote(null); setPicking(true); }}>
-                Change
+                {vi ? "Đổi phím" : "Change"}
               </QuietButton>
             )}
             {!picking && talkKey && (
               <QuietButton size="sm" onClick={() => setTalkKey("")}>
-                No talk key
+                {vi ? "Bỏ phím nói" : "No talk key"}
               </QuietButton>
             )}
             {picking && (
               <QuietButton size="sm" onClick={() => setPicking(false)}>
-                Keep the old one
+                {vi ? "Giữ phím cũ" : "Keep the old one"}
               </QuietButton>
             )}
           </div>
@@ -340,10 +561,19 @@ export function VoiceAwardTool() {
       </div>
 
       <Hint>
-        Try: &ldquo;HEC add 20 points to Minh for speaking&rdquo;, &ldquo;HEC take 5 from Lan&rdquo;, &ldquo;HEC yes&rdquo;,
-        &ldquo;HEC cancel&rdquo;, &ldquo;HEC undo&rdquo;. Start with HEC and one of: add, give, take, plus, minus, award, remove, yes, no,
-        undo, cancel. With the talk key or the Talk button, skip HEC. Up to 100 points a command. Switch it off for this device
-        in your account menu or here.
+        {vi ? (
+          <>
+            Thử nói: &ldquo;{copy.wakeDisplay}, cộng 20 điểm nói cho Minh&rdquo;, &ldquo;{copy.wakeDisplay}, trừ 5 điểm của Lan&rdquo;,
+            &ldquo;{copy.wakeDisplay}, hẹn giờ 3 phút&rdquo;, &ldquo;{copy.wakeDisplay}, chọn ngẫu nhiên một bạn&rdquo;, &ldquo;{copy.wakeDisplay}, hoàn tác&rdquo;.
+            Khi bấm phím nói hoặc nút Nói ngay thì không cần nói &ldquo;{copy.wakeDisplay}&rdquo;.
+          </>
+        ) : (
+          <>
+            Try: &ldquo;{copy.wakeDisplay}, give Minh 20 points for speaking&rdquo;, &ldquo;{copy.wakeDisplay}, take 5 from Lan&rdquo;,
+            &ldquo;{copy.wakeDisplay}, start a 3 minute timer&rdquo;, &ldquo;{copy.wakeDisplay}, pick a student&rdquo;, &ldquo;{copy.wakeDisplay}, undo&rdquo;.
+            With the talk key or Talk button, skip &ldquo;{copy.wakeDisplay}&rdquo;.
+          </>
+        )}
       </Hint>
     </ToolCard>
   );

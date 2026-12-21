@@ -17,6 +17,8 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Mic, X } from "lucide-react";
 import { useVoiceAward } from "@/contexts/VoiceAwardContext";
+import { PINKY_CONFIG, pinkyCopy } from "@/lib/pinky/brand";
+import { usePinkyPrefs } from "@/lib/pinky/prefs";
 import { cardTitle, signed, skillLabel } from "@/lib/voiceAward/flow";
 
 // Ivory tokens (the card keeps its layout, timings and wording). The sign and the word say plus or minus; colour only helps.
@@ -42,6 +44,8 @@ function useSecondsLeft(startedAt: number, ms: number, active: boolean): number 
 
 export function VoiceAwardCard() {
   const { card, confirm, cancel } = useVoiceAward();
+  const prefs = usePinkyPrefs();
+  const copy = pinkyCopy(prefs.lang, PINKY_CONFIG);
   const counting = card?.mode === "counting";
   const left = useSecondsLeft(card?.startedAt ?? 0, card?.cancelMs ?? 0, !!card && counting);
   if (!card || typeof document === "undefined") return null;
@@ -98,21 +102,21 @@ export function VoiceAwardCard() {
 
       <div className="min-w-0 flex-1">
         <p className="whitespace-normal break-words text-hec-small text-hec-ink-soft">
-          {a.heard ? <>I heard: &ldquo;{a.heard}&rdquo;</> : "I heard a command"}
+          {a.heard ? <>{copy.assistantName}: &ldquo;{a.heard}&rdquo;</> : `${copy.assistantName} heard a command`}
         </p>
         <p className="whitespace-normal break-words text-3xl font-bold leading-tight sm:text-4xl">
           {a.studentName} <span className={accentClass + " tabular-nums"}>{signed(a.points)}</span>{" "}
           <span className="text-2xl font-semibold text-hec-ink-soft">{skillLabel(a.skill)}</span>
         </p>
         {saved ? (
-          <p className="mt-1 text-hec-small font-semibold text-hec-leaf">Saved. Say &ldquo;HEC undo&rdquo; to remove it.</p>
+          <p className="mt-1 text-hec-small font-semibold text-hec-leaf">{copy.savedUndoHint}</p>
         ) : counting ? (
-          <p className="mt-1 text-hec-small text-hec-ink-soft">Saving in {left} s. Tap Cancel, or say &ldquo;HEC cancel&rdquo;, to stop it.</p>
+          <p className="mt-1 text-hec-small text-hec-ink-soft">{copy.countingCancelHint(left)}</p>
         ) : (
           <p className="mt-1 text-hec-small font-medium text-hec-ink">
             {a.reason ?? "I am not sure I heard that right."}
             {/* The "not quite you" reason already says how to confirm: say it once. */}
-            {a.reason && /confirm/i.test(a.reason) ? null : <> Say &ldquo;HEC yes&rdquo; or tap Confirm.</>}
+            {a.reason && /confirm/i.test(a.reason) ? null : <> {copy.waitingConfirmHint}</>}
           </p>
         )}
       </div>

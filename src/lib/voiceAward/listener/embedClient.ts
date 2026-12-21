@@ -6,13 +6,103 @@
 import { VOICEPRINT_MODEL_URL } from "../listenerApi";
 import type { Embedder } from "./embedding";
 
-export const MODEL_CACHE = "hec-voiceprint-v1";
+export const MODEL_CACHE = "hec-pinky-models-v1";
 export const EMBED_TIMEOUT_MS = 8000;
 const MIN_MODEL_BYTES = 20_000_000; // the real file is 26.5 MB; anything smaller is a broken download
+const LOCAL_WESPEAKER_CACHE_KEY = "/models/voice/wespeaker-r34lm.onnx";
+const LOCAL_WESPEAKER_PARTS = [
+  "/models/voice/wespeaker-r34lm.onnx.part1",
+  "/models/voice/wespeaker-r34lm.onnx.part2",
+] as const;
+const LOCAL_WESPEAKER_BYTES = 26_530_550;
+
+async function loadLocalTwoPartModel(
+  cache: Cache | null,
+  onProgress?: (fraction: number) => void,
+): Promise<ArrayBuffer | null> {
+  if (typeof window === "undefined") return null;
+  const cacheUrl = new URL(LOCAL_WESPEAKER_CACHE_KEY, window.location.origin).href;
+  if (cache) {
+    try {
+      const hit = await cache.match(cacheUrl);
+      if (hit) {
+        const buf = await hit.arrayBuffer();
+        if (buf.byteLength >= MIN_MODEL_BYTES) {
+          onProgress?.(1);
+          return buf;
+        }
+        await cache.delete(cacheUrl);
+      }
+    } catch {
+      /* fetch parts */
+    }
+  }
+  try {
+    const chunks: Uint8Array[] = [];
+    let totalGot = 0;
+    for (const rel of LOCAL_WESPEAKER_PARTS) {
+      const res = await fetch(new URL(rel, window.location.origin).href);
+      if (!res.ok) return null;
+      if (res.body) {
+        const reader = res.body.getReader();
+        const partChunks: Uint8Array[] = [];
+        let partLen = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          partChunks.push(value);
+          partLen += value.byteLength;
+          totalGot += value.byteLength;
+          onProgress?.(Math.min(0.99, totalGot / LOCAL_WESPEAKER_BYTES));
+        }
+        const mergedPart = new Uint8Array(partLen);
+        let pos = 0;
+        for (const c of partChunks) {
+          mergedPart.set(c, pos);
+          pos += c.byteLength;
+        }
+        chunks.push(mergedPart);
+      } else {
+        const ab = new Uint8Array(await res.arrayBuffer());
+        totalGot += ab.byteLength;
+        onProgress?.(Math.min(0.99, totalGot / LOCAL_WESPEAKER_BYTES));
+        chunks.push(ab);
+      }
+    }
+    const totalLen = chunks.reduce((s, c) => s + c.byteLength, 0);
+    if (totalLen < MIN_MODEL_BYTES) return null;
+    const joined = new Uint8Array(totalLen);
+    let offset = 0;
+    for (const c of chunks) {
+      joined.set(c, offset);
+      offset += c.byteLength;
+    }
+    if (cache) {
+      try {
+        await cache.put(
+          cacheUrl,
+          new Response(joined.buffer.slice(0), {
+            headers: { "content-type": "application/octet-stream" },
+          }),
+        );
+      } catch {
+        /* quota */
+      }
+    }
+    onProgress?.(1);
+    return joined.buffer;
+  } catch {
+    return null;
+  }
+}
 
 export async function loadModelBytes(onProgress?: (fraction: number) => void, url = VOICEPRINT_MODEL_URL): Promise<ArrayBuffer> {
   let cache: Cache | null = null;
   try { cache = typeof caches !== "undefined" ? await caches.open(MODEL_CACHE) : null; } catch { cache = null; }
+  if (url === VOICEPRINT_MODEL_URL && typeof window !== "undefined") {
+    const localBuf = await loadLocalTwoPartModel(cache, onProgress);
+    if (localBuf) return localBuf;
+  }
   if (cache) {
     try {
       const hit = await cache.match(url);

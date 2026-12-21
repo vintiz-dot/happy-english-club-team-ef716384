@@ -1,0 +1,296 @@
+{
+  "screens": [
+    {
+      "id": "dashboard",
+      "route": "/teacher/dashboard",
+      "adminRoute": "/dashboard",
+      "titleEn": "Dashboard",
+      "titleVi": "Tổng quan",
+      "aliasesEn": ["dashboard", "home", "overview", "today", "main page"],
+      "aliasesVi": ["tổng quan", "trang chủ", "màn hình chính", "hôm nay"],
+      "parts": [
+        { "role": "section", "en": "Today's sessions", "vi": "Buổi học hôm nay" },
+        { "role": "button", "en": "Take attendance", "vi": "Điểm danh" },
+        { "role": "button", "en": "Open class", "vi": "Mở lớp" },
+        { "role": "button", "en": "Open classroom tools", "vi": "Mở công cụ lớp học" }
+      ]
+    },
+    {
+      "id": "classes",
+      "route": "/teacher/dashboard",
+      "adminRoute": "/classes",
+      "titleEn": "Classes",
+      "titleVi": "Lớp học",
+      "aliasesEn": ["classes", "my classes", "class list", "star board", "live assessment"],
+      "aliasesVi": ["lớp học", "danh sách lớp", "lớp của tôi", "bảng sao"],
+      "parts": [
+        { "role": "tab", "en": "Overview", "vi": "Tổng quan" },
+        { "role": "tab", "en": "Attendance", "vi": "Điểm danh" },
+        { "role": "tab", "en": "Assignments", "vi": "Bài tập" },
+        { "role": "tab", "en": "Students", "vi": "Học sinh" },
+        { "role": "button", "en": "Award points", "vi": "Thưởng điểm" },
+        { "role": "button", "en": "Open display board", "vi": "Mở bảng trình chiếu" }
+      ]
+    },
+    {
+      "id": "attendance",
+      "route": "/teacher/attendance",
+      "titleEn": "Attendance",
+      "titleVi": "Điểm danh",
+      "aliasesEn": ["attendance", "register", "roll call", "mark attendance"],
+      "aliasesVi": ["điểm danh", "sổ điểm danh", "chuyên cần"],
+      "parts": [
+        { "role": "choice", "en": "Select class", "vi": "Chọn lớp" },
+        { "role": "choice", "en": "Select session", "vi": "Chọn buổi học" },
+        { "role": "button", "en": "Mark all present", "vi": "Có mặt tất cả" },
+        { "role": "button", "en": "Save attendance", "vi": "Lưu điểm danh" }
+      ]
+    },
+    {
+      "id": "assignments",
+      "route": "/teacher/assignments",
+      "titleEn": "Homework & Assignments",
+      "titleVi": "Bài tập về nhà",
+      "aliasesEn": ["homework", "assignments", "set homework", "submissions", "grading"],
+      "aliasesVi": ["bài tập", "bài tập về nhà", "giao bài", "chấm bài"],
+      "parts": [
+        { "role": "button", "en": "New assignment", "vi": "Tạo bài tập mới" },
+        { "role": "field", "en": "Assignment title", "vi": "Tiêu đề bài tập" },
+        { "role": "field", "en": "Instructions", "vi": "Hướng dẫn" },
+        { "role": "field", "en": "Due date", "vi": "Hạn nộp" },
+        { "role": "button", "en": "Smart upload", "vi": "Tải lên thông minh" }
+      ]
+    },
+    {
+      "id": "smart-upload",
+      "route": "/teacher/smart-upload",
+      "titleEn": "Smart Upload",
+      "titleVi": "Tải lên thông minh",
+      "aliasesEn": ["smart upload", "scan student work", "upload worksheet", "vocab scan"],
+      "aliasesVi": ["tải lên thông minh", "quét bài học sinh", "tải ảnh bài làm"],
+      "parts": [
+        { "role": "button", "en": "Upload photos", "vi": "Tải ảnh lên" },
+        { "role": "button", "en": "Approve vocabulary", "vi": "Duyệt từ vựng" }
+      ]
+    },
+    {
+      "id": "leaderboards",
+      "route": "/teacher/leaderboards",
+      "titleEn": "Leaderboards",
+      "titleVi": "Bảng xếp hạng",
+      "aliasesEn": ["leaderboard", "leaderboards", "scoreboard", "rankings", "class board", "display board"],
+      "aliasesVi": ["bảng xếp hạng", "bảng điểm", "xếp hạng lớp", "bảng vinh danh"],
+      "parts": [
+        { "role": "tab", "en": "This month", "vi": "Tháng này" },
+        { "role": "tab", "en": "This week", "vi": "Tuần này" },
+        { "role": "tab", "en": "Today", "vi": "Hôm nay" },
+        { "role": "button", "en": "Open projector board", "vi": "Mở màn hình chiếu" }
+      ]
+    },
+    {
+      "id": "schedule",
+      "route": "/schedule",
+      "titleEn": "Schedule",
+      "titleVi": "Lịch học",
+      "aliasesEn": ["schedule", "timetable", "calendar", "sessions", "lessons"],
+      "aliasesVi": ["lịch học", "thời khóa biểu", "lịch", "buổi học"],
+      "parts": [
+        { "role": "tab", "en": "Week", "vi": "Tuần" },
+        { "role": "tab", "en": "Month", "vi": "Tháng" },
+        { "role": "button", "en": "Today", "vi": "Hôm nay" }
+      ]
+    },
+    {
+      "id": "books",
+      "route": "/teacher/books",
+      "titleEn": "Flipbooks & Lesson Decks",
+      "titleVi": "Sách & Bài giảng",
+      "aliasesEn": ["books", "flipbooks", "lesson decks", "slides", "decks", "coursebooks"],
+      "aliasesVi": ["sách", "bài giảng", "slide", "giáo trình"],
+      "parts": [
+        { "role": "tab", "en": "Lesson Decks", "vi": "Bài giảng" },
+        { "role": "tab", "en": "Flipbooks", "vi": "Sách lật" },
+        { "role": "field", "en": "Search units", "vi": "Tìm bài học" }
+      ]
+    },
+    {
+      "id": "lesson-packs",
+      "route": "/lesson-packs",
+      "titleEn": "Lesson Packs",
+      "titleVi": "Học liệu buổi học",
+      "aliasesEn": ["lesson packs", "lesson pack", "worksheets", "print pack", "handouts"],
+      "aliasesVi": ["học liệu", "phiếu bài tập", "in tài liệu"],
+      "parts": [
+        { "role": "button", "en": "Print worksheets", "vi": "In phiếu bài tập" },
+        { "role": "section", "en": "Lesson outline", "vi": "Đề cương buổi học" }
+      ]
+    },
+    {
+      "id": "recorder",
+      "route": "/teacher/recorder",
+      "titleEn": "Class Recorder",
+      "titleVi": "Ghi âm lớp học",
+      "aliasesEn": ["recorder", "class recorder", "recording", "lark mics", "transcripts"],
+      "aliasesVi": ["ghi âm", "máy ghi âm lớp", "micro lark", "bản ghi"],
+      "parts": [
+        { "role": "button", "en": "Start recording", "vi": "Bắt đầu ghi âm" },
+        { "role": "button", "en": "Add Lark mics", "vi": "Thêm micro Lark" },
+        { "role": "tab", "en": "Transcripts", "vi": "Bản chép lời" }
+      ]
+    },
+    {
+      "id": "lesson-reports",
+      "route": "/teacher/lesson-reports",
+      "titleEn": "Lesson Reports",
+      "titleVi": "Báo cáo buổi học",
+      "aliasesEn": ["lesson reports", "class reports", "reports", "parent reports"],
+      "aliasesVi": ["báo cáo buổi học", "báo cáo lớp", "nhận xét buổi học"],
+      "parts": [
+        { "role": "button", "en": "Review report", "vi": "Xem & duyệt báo cáo" },
+        { "role": "button", "en": "Approve and send", "vi": "Duyệt và gửi" }
+      ]
+    },
+    {
+      "id": "arcade",
+      "route": "/teacher/arcade",
+      "titleEn": "Classroom Games",
+      "titleVi": "Trò chơi lớp học",
+      "aliasesEn": ["games", "arcade", "classroom games", "lane dash", "boom shot", "spell vault", "midnight guest", "case files"],
+      "aliasesVi": ["trò chơi", "game lớp học", "trò chơi ôn tập"],
+      "parts": [
+        { "role": "button", "en": "Start game", "vi": "Bắt đầu trò chơi" },
+        { "role": "button", "en": "Assign home mission", "vi": "Giao nhiệm vụ về nhà" }
+      ]
+    },
+    {
+      "id": "speak-games",
+      "route": "/teacher/speak-games",
+      "titleEn": "Speaking Games",
+      "titleVi": "Trò chơi luyện nói",
+      "aliasesEn": ["speaking games", "speak games", "teach pip", "grammar coach"],
+      "aliasesVi": ["trò chơi luyện nói", "luyện phát âm", "dạy pip"],
+      "parts": [
+        { "role": "button", "en": "Preview speaking game", "vi": "Xem thử trò chơi nói" }
+      ]
+    },
+    {
+      "id": "voice-roll-call",
+      "route": "/teacher/voice-roll-call",
+      "titleEn": "Voice Roll Call",
+      "titleVi": "Điểm danh giọng nói",
+      "aliasesEn": ["voice roll call", "daily reading", "student voiceprints"],
+      "aliasesVi": ["điểm danh giọng nói", "đọc hàng ngày", "mẫu giọng học sinh"],
+      "parts": [
+        { "role": "button", "en": "Start voice roll call", "vi": "Bắt đầu điểm danh giọng nói" }
+      ]
+    },
+    {
+      "id": "highlights",
+      "route": "/teacher/highlights",
+      "titleEn": "Class Highlights",
+      "titleVi": "Khoảnh khắc lớp học",
+      "aliasesEn": ["highlights", "class highlights", "video clips", "reception clips"],
+      "aliasesVi": ["khoảnh khắc lớp học", "video nổi bật"],
+      "parts": [
+        { "role": "button", "en": "Upload highlight clip", "vi": "Tải video nổi bật" }
+      ]
+    },
+    {
+      "id": "videos",
+      "route": "/teacher/videos",
+      "titleEn": "Video Homework",
+      "titleVi": "Bài tập video",
+      "aliasesEn": ["videos", "video homework", "student videos"],
+      "aliasesVi": ["video học sinh", "bài tập video"],
+      "parts": [
+        { "role": "button", "en": "Review video", "vi": "Chấm bài video" }
+      ]
+    },
+    {
+      "id": "exam-reports",
+      "route": "/teacher/exam-reports",
+      "titleEn": "Exam & Progress Reports",
+      "titleVi": "Báo cáo kiểm tra",
+      "aliasesEn": ["exam reports", "progress reports", "term reports"],
+      "aliasesVi": ["báo cáo kiểm tra", "phiếu nhận xét định kỳ"],
+      "parts": [
+        { "role": "button", "en": "Generate draft", "vi": "Tạo bản nháp" }
+      ]
+    },
+    {
+      "id": "level-defense",
+      "route": "/teacher/level-defense",
+      "titleEn": "Defend My Level",
+      "titleVi": "Bảo vệ cấp độ",
+      "aliasesEn": ["level defense", "defend my level", "cefr assessment"],
+      "aliasesVi": ["bảo vệ cấp độ", "đánh giá cấp độ"],
+      "parts": [
+        { "role": "button", "en": "Review level evidence", "vi": "Xem minh chứng cấp độ" }
+      ]
+    },
+    {
+      "id": "resources",
+      "route": "/teacher/resources",
+      "titleEn": "Resources",
+      "titleVi": "Tài liệu",
+      "aliasesEn": ["resources", "links", "materials", "teaching resources"],
+      "aliasesVi": ["tài liệu", "nguồn học liệu"],
+      "parts": [
+        { "role": "button", "en": "Add resource", "vi": "Thêm tài liệu" }
+      ]
+    },
+    {
+      "id": "language-support",
+      "route": "/teacher/language-support",
+      "titleEn": "Language Support",
+      "titleVi": "Hỗ trợ ngôn ngữ",
+      "aliasesEn": ["language support", "picture reader", "vocabulary sets"],
+      "aliasesVi": ["hỗ trợ ngôn ngữ", "từ vựng hình ảnh"],
+      "parts": [
+        { "role": "button", "en": "Assign set", "vi": "Giao bộ từ" }
+      ]
+    },
+    {
+      "id": "journal",
+      "route": "/teacher/journal",
+      "titleEn": "Journals",
+      "titleVi": "Nhật ký học tập",
+      "aliasesEn": ["journal", "journals", "writing journal"],
+      "aliasesVi": ["nhật ký", "nhật ký viết"],
+      "parts": [
+        { "role": "button", "en": "New prompt", "vi": "Chủ đề mới" }
+      ]
+    },
+    {
+      "id": "students",
+      "route": "/teacher/dashboard",
+      "adminRoute": "/students",
+      "titleEn": "Students",
+      "titleVi": "Học sinh",
+      "aliasesEn": ["students", "student list", "learners", "pupils"],
+      "aliasesVi": ["học sinh", "danh sách học sinh"],
+      "parts": [
+        { "role": "field", "en": "Search students", "vi": "Tìm học sinh" }
+      ]
+    },
+    {
+      "id": "tools",
+      "route": "#classroom-tools",
+      "titleEn": "Classroom Tools",
+      "titleVi": "Công cụ lớp học",
+      "aliasesEn": ["tools", "classroom tools", "timer", "team maker", "spinner", "dice", "noise meter", "music"],
+      "aliasesVi": ["công cụ", "công cụ lớp học", "đồng hồ", "chia đội", "vòng quay", "xúc xắc", "đo tiếng ồn", "nhạc nền"],
+      "parts": [
+        { "role": "section", "en": "Timer", "vi": "Đồng hồ bấm giờ" },
+        { "role": "section", "en": "Dice", "vi": "Xúc xắc" },
+        { "role": "section", "en": "Pick a number", "vi": "Chọn số ngẫu nhiên" },
+        { "role": "section", "en": "Music", "vi": "Nhạc nền" },
+        { "role": "section", "en": "Spinner", "vi": "Vòng quay tên" },
+        { "role": "section", "en": "Team maker", "vi": "Chia đội" },
+        { "role": "section", "en": "Noise meter", "vi": "Đo tiếng ồn" },
+        { "role": "section", "en": "Attendance", "vi": "Điểm danh nhanh" },
+        { "role": "section", "en": "Board", "vi": "Bảng xếp hạng" }
+      ]
+    }
+  ]
+}

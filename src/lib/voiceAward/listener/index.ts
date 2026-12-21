@@ -19,8 +19,10 @@ import { buildProfileCore } from "./calibrate";
 import { sameMicLabel } from "./closeMic";
 import { ListenerEngine } from "./engine";
 import { getEmbedService } from "./embedClient";
-import { getSpotService, type SpotService } from "../kws/kwsClient";
+import type { SpotService } from "../kws/kwsClient";
 import type { SpotFeed } from "../kws/stream";
+import { getPinkySpotService } from "@/lib/pinky/voskSpotter";
+import { getLiveWordsSnapshot, recommendedPauseHoldMs } from "@/lib/pinky/liveHear";
 import { deleteProfile, loadProfile, loadProfileStatus, saveProfile } from "./profileStore";
 
 const pct = (f: number) => Math.round(f * 100);
@@ -61,7 +63,7 @@ function spotFeed(first: SpotService): SpotFeed {
     async accept(samples, at, fresh) {
       let f = fresh;
       if (!cur.alive()) {
-        cur = await getSpotService();
+        cur = await getPinkySpotService();
         f = true;
       }
       return cur.accept(samples, at, f);
@@ -109,7 +111,7 @@ async function startListener(
     // a teacher with a voiceprint is still heard through their own "HEC" samples, and the talk key works.
     let lastPct = -1;
     const spotter = await Promise.race([
-      getSpotService((f) => {
+      getPinkySpotService((f) => {
         const p = pct(f);
         if (p !== lastPct) { lastPct = p; events.onState("loading", `Downloading the listening model ${p}%`); }
       }).catch(() => null),
@@ -130,6 +132,7 @@ async function startListener(
         return { on: !!opts.isCloseMic?.(label), sameMicAsProfile: !!profile && sameMicLabel(label, profile.micLabel) };
       },
       appSpeaking: () => isAppSpeaking(),
+      endSilenceFrames: () => Math.round(recommendedPauseHoldMs(getLiveWordsSnapshot().text) / 10),
     });
   } catch (e) {
     teardown();
@@ -221,7 +224,7 @@ export { loadProfile, loadProfileStatus, saveProfile, deleteProfile, buildProfil
 export { MicError } from "./capture";
 /** Starts downloading the listening model ahead of time (when voice points is switched on). */
 export function preloadPhraseModel(): Promise<void> {
-  return getSpotService().then(() => undefined);
+  return getPinkySpotService().then(() => undefined);
 }
 /** Starts downloading the model ahead of time (e.g. when the enrolment dialog opens). */
 export function preloadVoiceModel(onProgress?: (fraction: number) => void): Promise<void> {
