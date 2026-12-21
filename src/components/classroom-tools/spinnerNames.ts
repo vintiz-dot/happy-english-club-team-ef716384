@@ -16,6 +16,8 @@ export interface SpinnerStudent {
   name: string;
   /** What the wedge shows. */
   label: string;
+  /** Optional profile picture / chosen preset URL from students.avatar_url. */
+  avatarUrl?: string | null;
 }
 
 /** Where the names came from. */
@@ -33,14 +35,19 @@ export function wedgeLabel(fullName: string, classNicknames: string[] = []): str
 
 /** One entry per child, by official name, ready for the wheel. */
 export function toSpinnerStudents(
-  rows: { id: string; name: string | null | undefined }[],
+  rows: { id: string; name: string | null | undefined; avatarUrl?: string | null }[],
   nicknames: Map<string, string[]> = new Map(),
 ): SpinnerStudent[] {
   const byId = new Map<string, SpinnerStudent>();
   for (const r of rows) {
     const name = (r.name ?? "").replace(/\s+/g, " ").trim();
     if (!r.id || !name || byId.has(r.id)) continue;
-    byId.set(r.id, { id: r.id, name, label: wedgeLabel(name, nicknames.get(r.id) ?? []) });
+    byId.set(r.id, {
+      id: r.id,
+      name,
+      label: wedgeLabel(name, nicknames.get(r.id) ?? []),
+      ...(r.avatarUrl !== undefined ? { avatarUrl: r.avatarUrl } : {}),
+    });
   }
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "vi"));
 }

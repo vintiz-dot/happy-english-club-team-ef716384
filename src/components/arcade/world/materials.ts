@@ -113,30 +113,39 @@ export function windowTextures(style: number, rnd: () => number): { map: THREE.T
   return { map: tex(c, true, 8), emissiveMap: tex(e, true, 8) };
 }
 
-/** The boulevard: dark tarmac, kerbs, lane lights. One tile is 16 units of road. */
+/** The boulevard: warm cobblestone-edged tarmac, stone kerbs, painted tram markings. One tile is 16 units of road. */
 export function roadTextures(rnd: () => number): { map: THREE.Texture; emissiveMap: THREE.Texture } {
   const [c, x] = canvas(1024, 1024);
-  x.fillStyle = "#262a44"; x.fillRect(0, 0, 1024, 1024);
-  for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(255,255,255,${rnd() * 0.05})`; x.fillRect(rnd() * 1024, rnd() * 1024, 2, 2); }
-  x.fillStyle = "#4d5278"; x.fillRect(0, 0, 60, 1024); x.fillRect(964, 0, 60, 1024);
+  x.fillStyle = "#302e33"; x.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 2800; i++) { x.fillStyle = `rgba(255,244,224,${rnd() * 0.06})`; x.fillRect(rnd() * 1024, rnd() * 1024, 2, 2); }
+  x.fillStyle = "#6e655b"; x.fillRect(0, 0, 62, 1024); x.fillRect(962, 0, 62, 1024);
+  x.fillStyle = "#e8c87a"; x.fillRect(72, 0, 8, 1024); x.fillRect(944, 0, 8, 1024);
   const [e, y] = canvas(1024, 1024);
   y.fillStyle = "#000"; y.fillRect(0, 0, 1024, 1024);
-  y.fillStyle = "#39e6ff"; y.fillRect(74, 0, 10, 1024); y.fillRect(940, 0, 10, 1024);
-  y.fillStyle = "#ffd166"; for (let i = 0; i < 4; i++) y.fillRect(507, i * 256 + 40, 10, 150);
-  y.fillStyle = "rgba(255,255,255,0.55)"; for (let i = 0; i < 8; i++) { y.fillRect(292, i * 128 + 30, 6, 60); y.fillRect(726, i * 128 + 30, 6, 60); }
+  y.fillStyle = "rgba(244, 196, 108, 0.45)"; y.fillRect(72, 0, 8, 1024); y.fillRect(944, 0, 8, 1024);
+  y.fillStyle = "#f2c66d"; for (let i = 0; i < 4; i++) y.fillRect(507, i * 256 + 40, 10, 150);
+  y.fillStyle = "rgba(255,246,225,0.5)"; for (let i = 0; i < 8; i++) { y.fillRect(292, i * 128 + 30, 6, 60); y.fillRect(726, i * 128 + 30, 6, 60); }
   return { map: tex(c, true, 16), emissiveMap: tex(e, true, 16) };
 }
 
-/** A word in a neon frame. The font is the game's own (loaded before the world is built). */
+/** A hand-painted vintage Hanoi shophouse signboard (warm cream enamel, double border, brass corner rivets). */
 export function signTexture(word: string, colour: number, font = '"Lilita One", "Arial Black", sans-serif'): THREE.Texture {
   const [c, x] = canvas(512, 256);
-  x.fillStyle = "#000"; x.fillRect(0, 0, 512, 256);
   const col = "#" + new THREE.Color(colour).getHexString();
-  x.strokeStyle = col; x.lineWidth = 12; x.strokeRect(18, 18, 476, 220);
-  x.fillStyle = col; x.textAlign = "center"; x.textBaseline = "middle";
-  let fs = 150; x.font = `${fs}px ${font}`;
-  while (x.measureText(word).width > 420 && fs > 30) { fs -= 6; x.font = `${fs}px ${font}`; }
-  x.fillText(word, 256, 136);
+  x.fillStyle = "#fbf3e0"; x.fillRect(0, 0, 512, 256);
+  x.strokeStyle = "#1f1b16"; x.lineWidth = 14; x.strokeRect(10, 10, 492, 236);
+  x.strokeStyle = col; x.lineWidth = 8; x.strokeRect(26, 26, 460, 204);
+  // Brass corner rivets
+  x.fillStyle = "#c98b2e";
+  for (const [rx, ry] of [[42, 42], [470, 42], [42, 214], [470, 214]]) {
+    x.beginPath(); x.arc(rx, ry, 7, 0, Math.PI * 2); x.fill();
+  }
+  x.fillStyle = "#1f1b16"; x.textAlign = "center"; x.textBaseline = "middle";
+  let fs = 132; x.font = `${fs}px ${font}`;
+  while (x.measureText(word).width > 404 && fs > 30) { fs -= 6; x.font = `${fs}px ${font}`; }
+  x.fillText(word, 258, 137);
+  x.fillStyle = col;
+  x.fillText(word, 254, 133);
   return tex(c, false, 8);
 }
 
@@ -239,6 +248,6 @@ export const GRADE_SHADER = {
       gl_FragColor = vec4(c, 1.0); }`,
 };
 
-export const PALETTE = [0xff6b5e, 0x2ec4b6, 0xffb703, 0x8f5bff, 0xff5fa2, 0x3a86ff, 0x06d6a0, 0xf77f00];
-export const NEON = [0x39e6ff, 0xff4fd8, 0xffd166, 0x7cff6b, 0xff7a45];
-export const SIGN_WORDS = ["HELLO", "SPEAK", "PLAY", "LOUD", "SING", "TALK", "WOW", "YES!", "GO!", "ECHO", "HI!", "SAY IT"];
+export const PALETTE = [0xe69f3e, 0x2f8f78, 0xd96b43, 0x457b9d, 0xf2c572, 0xc85a32, 0x52a68c, 0xe07a5f];
+export const NEON = [0xf4b942, 0xe06d53, 0xfff1c9, 0x64c4a8, 0x7cb7e8];
+export const SIGN_WORDS = ["PHO HOT", "BANH MI", "HEC CLUB", "HO TAY", "BOOKSHOP", "TRA CHANH", "OLD QUARTER", "XIN CHAO", "CAFE SUA", "LANTERN", "BANYAN", "STORY ST"];

@@ -11,12 +11,12 @@ export type SoundMode = "all" | "effects" | "off";
 
 const KEY = "hush-sound";
 const NOTE = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
-// A minor, F, C, G: root notes for the bass and the notes the arpeggio walks
-const BARS: { bass: number; arp: number[] }[] = [
-  { bass: 45, arp: [57, 60, 64, 69, 64, 60, 64, 72] },
-  { bass: 41, arp: [57, 60, 65, 69, 65, 60, 65, 72] },
-  { bass: 48, arp: [55, 60, 64, 67, 64, 60, 64, 72] },
-  { bass: 43, arp: [55, 59, 62, 67, 62, 59, 62, 71] },
+// Warm pentatonic marimba & plucked acoustic bass groove (C6 / A6 / Fmaj7 / G6 — airy, organic, classroom-friendly)
+const BARS: { bass: number; arp: number[]; wood: number[] }[] = [
+  { bass: 48, arp: [60, 64, 67, 69, 72, 69, 67, 64], wood: [1, 0, 0, 1, 0, 0, 1, 0] },
+  { bass: 45, arp: [57, 60, 64, 69, 71, 69, 64, 60], wood: [1, 0, 0, 1, 0, 1, 0, 0] },
+  { bass: 41, arp: [60, 65, 69, 72, 74, 72, 69, 65], wood: [1, 0, 0, 1, 0, 0, 1, 0] },
+  { bass: 43, arp: [59, 62, 67, 71, 74, 71, 67, 62], wood: [1, 0, 1, 0, 0, 1, 0, 1] },
 ];
 
 export class HushAudio {
@@ -90,15 +90,22 @@ export class HushAudio {
   private schedule() {
     const ctx = this.ctx;
     if (!ctx || !this.music || ctx.state !== "running") return;
-    const beat = 60 / 112 / 2; // eighth notes at 112
+    const beat = 60 / 104 / 2; // relaxed 104 BPM eighth notes with subtle swing
     while (this.nextStep < ctx.currentTime + 0.3) {
-      const t = this.nextStep;
-      const bar = BARS[Math.floor(this.step / 8) % BARS.length];
       const s = this.step % 8;
-      this.tone(NOTE(bar.arp[s]), t, beat * 0.9, "triangle", 0.22, this.music);
-      if (s % 2 === 0) this.tone(NOTE(bar.bass), t, beat * 1.7, "sawtooth", 0.2, this.music, 520);
-      if (s % 4 === 0) this.kick(t, 0.5, this.music);
-      if (s % 2 === 1) this.hiss(t, 0.035, 0.05, 7000, this.music);
+      const swing = s % 2 === 1 ? beat * 0.08 : 0;
+      const t = this.nextStep + swing;
+      const bar = BARS[Math.floor(this.step / 8) % BARS.length];
+      // Wooden marimba mallet: warm fundamental + brief 4th-harmonic chime
+      const f = NOTE(bar.arp[s]);
+      this.tone(f, t, beat * 0.72, "sine", 0.2, this.music);
+      this.tone(f * 3.98, t, 0.045, "sine", 0.035, this.music);
+      // Plucked upright acoustic bass (soft filtered triangle, never harsh sawtooth)
+      if (s === 0 || s === 4) this.tone(NOTE(bar.bass), t, beat * 1.65, "triangle", 0.22, this.music, 380);
+      // Soft hand-drum pulse & bamboo woodblock click
+      if (s === 0) this.kick(t, 0.32, this.music);
+      if (bar.wood[s]) this.tone(880, t, 0.028, "sine", 0.055, this.music, undefined, 620);
+      if (s % 2 === 1) this.hiss(t, 0.028, 0.028, 5200, this.music);
       this.nextStep += beat;
       this.step++;
     }
@@ -149,8 +156,8 @@ export class HushAudio {
   }
   /** Not yet: two soft low notes, never a buzzer. */
   notYet() { this.fx((t, out) => { this.tone(NOTE(55), t, 0.16, "triangle", 0.25, out); this.tone(NOTE(52), t + 0.14, 0.26, "triangle", 0.25, out); }); }
-  tap() { this.fx((t, out) => this.tone(NOTE(81), t, 0.06, "sine", 0.18, out)); }
-  tick() { this.fx((t, out) => this.tone(NOTE(88), t, 0.04, "square", 0.08, out)); }
+  tap() { this.fx((t, out) => { this.tone(NOTE(76), t, 0.045, "sine", 0.16, out, undefined, NOTE(79)); }); }
+  tick() { this.fx((t, out) => this.tone(740, t, 0.032, "sine", 0.07, out, undefined, 540)); }
   gem() { this.fx((t, out) => { this.tone(NOTE(88), t, 0.07, "sine", 0.2, out); this.tone(NOTE(93), t + 0.06, 0.12, "sine", 0.2, out); }); }
   crateDrop() { this.fx((t, out) => [0, 0.12, 0.24].forEach((d) => this.tone(120, t + d, 0.18, "sine", 0.4, out, undefined, 48))); }
   crateOpen(good: boolean) {

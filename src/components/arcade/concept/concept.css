@@ -14,8 +14,8 @@
   inset: 0;
   z-index: 60;
   overflow: hidden;
-  background: #070b1a;
-  color: #f8f6ff;
+  background: #1a1f2b;
+  color: #fffbf2;
   font-family: "Hush Nunito", "Nunito", system-ui, sans-serif;
 }
 
@@ -66,11 +66,12 @@
 
 .cg-bloom-pill {
   display: inline-block;
-  padding: 2px 10px;
+  padding: 3px 11px;
   border-radius: 999px;
-  background: rgba(10, 14, 30, 0.78);
-  border: 1px solid color-mix(in srgb, var(--cg-accent, #38f2ff) 65%, transparent);
-  color: var(--cg-sun, #ffd670);
+  background: #232836;
+  border: 2px solid #e8d8b9;
+  box-shadow: 0 3px 0 #10131c;
+  color: #f4b942;
   font-size: clamp(10px, 0.8vw, 12px);
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -83,9 +84,9 @@
   max-width: 360px;
   padding: 7px 13px;
   border-radius: 14px;
-  background: rgba(10, 14, 32, 0.74);
-  backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #232836;
+  border: 2px solid #e8d8b9;
+  box-shadow: 0 4px 0 #10131c;
 }
 
 .cg-res-head {
@@ -204,7 +205,7 @@
   justify-content: center;
 }
 
-/* Floating Glass Action Cards — NEVER uses CSS transform so Framer Motion never clobbers alignment */
+/* Handcrafted Field-Journal Action Cards — NEVER uses CSS transform so Framer Motion never clobbers alignment */
 .cg-panel {
   position: relative;
   pointer-events: auto;
@@ -214,14 +215,44 @@
   overflow-y: auto;
   scrollbar-width: thin;
   padding: clamp(14px, 1.6vw, 24px) clamp(16px, 1.9vw, 26px);
-  border-radius: 22px;
-  background: linear-gradient(155deg, rgba(16, 18, 42, 0.88), rgba(9, 10, 26, 0.94));
-  backdrop-filter: blur(20px);
-  border: 1px solid color-mix(in srgb, var(--cg-accent, #38f2ff) 48%, rgba(255, 255, 255, 0.22));
-  box-shadow: 0 22px 58px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  border-radius: 20px;
+  background: linear-gradient(168deg, #242938 0%, #191d28 100%);
+  border: 3px solid #e8d8b9;
+  box-shadow: 0 8px 0 #10131c, 0 20px 48px rgba(0, 0, 0, 0.52);
   display: flex;
   flex-direction: column;
   gap: clamp(8px, 1.1vh, 13px);
+}
+
+.cg-intro-crews {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.cg-intro-crew {
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(255, 248, 232, 0.07);
+  border: 2px solid color-mix(in srgb, var(--c, #e8a838) 60%, #e8d8b9);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.cg-solo-player {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 8px;
+  border-radius: 999px;
+  background: rgba(255, 248, 232, 0.08);
+  border: 2px solid #e8d8b9;
+  font-size: 14px;
+  font-weight: 800;
 }
 
 .cg-intro {
@@ -321,9 +352,10 @@
   text-align: left;
   padding: clamp(9px, 1.1vh, 13px) 14px !important;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.08) !important;
-  border: 2px solid rgba(255, 255, 255, 0.22) !important;
-  color: #ffffff !important;
+  background: #2b3142 !important;
+  border: 2.5px solid #d6c5a5 !important;
+  box-shadow: 0 4px 0 #10131c;
+  color: #fffbf2 !important;
   font-size: clamp(14px, 1.1vw, 18px) !important;
   line-height: 1.24;
   font-weight: 700;

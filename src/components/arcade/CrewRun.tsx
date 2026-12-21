@@ -16,7 +16,8 @@ import type { GameAnswers, Question } from "@/lib/arcade/types";
 import { spokenWords } from "@/lib/speakGames/hear";
 import type { Ear } from "@/lib/speakGames/listen";
 import { stopVoice } from "@/lib/speakGames/voice";
-import { Gem, Shield, tint } from "./HudBits";
+import { CrewAvatarStack, GameAvatar, lookupPlayerAvatar } from "./GameAvatar";
+import { Gem, JuicyStamp, Shield, tint } from "./HudBits";
 import type { ModeProps } from "./modes/mode";
 import { useGateLog } from "./GateLog";
 import { QuestionPanel, usable } from "./QuestionPanel";
@@ -348,6 +349,7 @@ export function CrewRun(p: CrewRunProps) {
               {run.crews.map((c) => (
                 <div key={c.id} className="hb-glass" style={tint(c.colour)}>
                   <h3 className="hb-d">{c.name.toUpperCase()}</h3>
+                  <CrewAvatarStack members={c.riders} players={p.players} colour={c.colour} />
                   <p>{c.riders.filter((r) => !r.id.startsWith("crew-")).map((r) => r.name).join(" · ") || "Everyone"}</p>
                 </div>
               ))}
@@ -371,6 +373,7 @@ export function CrewRun(p: CrewRunProps) {
               className="hb-ready"
               style={tint(crew.colour)}
             >
+              <GameAvatar name={rider.name} avatarUrl={lookupPlayerAvatar(p.players, rider)} colour={crew.colour} className="hb-face hb-face-lg" />
               <small>{t.boss ? "Hit the Hush" : `Gate ${t.gate}`} · {crew.name}</small>
               <div className="hb-name">{rider.name}</div>
               <small style={{ color: "var(--hb-white)" }}>get ready!</small>
@@ -386,7 +389,7 @@ export function CrewRun(p: CrewRunProps) {
               headline: run.last.ok ? (t.boss ? "A HIT!" : run.last.together ? "TOGETHER!" : "GATE BROKEN!") : t.boss ? "THE HUSH HOLDS" : "THE GATE HELD",
               note: !run.last.ok && !t.boss ? "This one comes back later." : undefined,
             } : null}
-            who={{ name: rider.name, group: crew.name, colour: crew.colour }} label={t.boss ? "Hit the Hush" : `Gate ${t.gate}`}
+            who={{ id: rider.id, name: rider.name, avatarUrl: lookupPlayerAvatar(p.players, rider), group: crew.name, colour: crew.colour }} label={t.boss ? "Hit the Hush" : `Gate ${t.gate}`}
             plan={plan} ear={p.ear} paused={paused} shake={shake} fx={fx}
             onAnswer={submit} onSkip={pass} onNext={goOn}
           />
@@ -403,6 +406,7 @@ export function CrewRun(p: CrewRunProps) {
           >
             {run.last.ok ? (
               <>
+                <JuicyStamp word={t.boss ? "KABOOM!" : "SMASH!"} />
                 <div className="hb-d">+{run.last.gems}</div>
                 <small className="hb-d">{praise}{run.last.fullCrew ? " Every rider has had a turn: +100" : ""}</small>
               </>

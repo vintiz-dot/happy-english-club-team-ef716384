@@ -19,6 +19,7 @@ import { VAULT, keysOf, nextWord, over, showClue, speller, standings, startVault
 import { loadWords } from "@/lib/arcade/words";
 import { sayAloud, stopVoice } from "@/lib/speakGames/voice";
 import { safeHttpUrl } from "@/lib/safeUrl";
+import { GameAvatar, lookupPlayerAvatar } from "./GameAvatar";
 import { Gem, tint } from "./HudBits";
 import { useGateLog } from "./GateLog";
 import type { ModeProps } from "./modes/mode";
@@ -332,7 +333,12 @@ export function SpellVault(p: ModeProps) {
             <div className="sv-who" role="radiogroup" aria-label="Who plays">
               {p.players.map((k) => (
                 <button key={k.id} type="button" role="radio" aria-checked={soloId === k.id} className="sv-pill sv-small" data-on={soloId === k.id ? "true" : undefined}
-                  onClick={() => { setSoloId(k.id); set(build("solo", k.id)); }}>{k.name}</button>
+                  onClick={() => { setSoloId(k.id); set(build("solo", k.id)); }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "calc(var(--u) * 8)" }}>
+                    <GameAvatar name={k.name} avatarUrl={k.avatarUrl} className="hb-face hb-face-xs" />
+                    {k.name}
+                  </span>
+                </button>
               ))}
             </div>
           )}
@@ -341,6 +347,17 @@ export function SpellVault(p: ModeProps) {
               {game.crews.map((c) => (
                 <div key={c.name} className="hb-glass" style={tint(c.colour)}>
                   <h3 className="hb-d">{c.name.toUpperCase()}</h3>
+                  <div className="hb-crew-faces" aria-hidden="true">
+                    {c.members.slice(0, 6).map((mName, idx) => (
+                      <GameAvatar
+                        key={`${mName}-${idx}`}
+                        name={mName}
+                        avatarUrl={lookupPlayerAvatar(p.players, { name: mName })}
+                        colour={c.colour}
+                        className="hb-face hb-face-sm"
+                      />
+                    ))}
+                  </div>
                   <p>{c.members.join(" · ") || "Everyone"}</p>
                 </div>
               ))}
@@ -401,11 +418,24 @@ export function SpellVault(p: ModeProps) {
                 </>
               )}
             </div>
-            {!r.done && crew && (
-              <div key={`${game.at}-${r.rows.length}`} className="sv-turn hb-glass" style={tint(crew.colour)} aria-live="polite">
-                {solo ? <span className="hb-name">{crew.members[0] ? `${crew.members[0]}, your turn` : "Your turn"}</span> : <><small>{crew.name}</small><span className="hb-name">{speller(game)}</span><small>types the next word</small></>}
-              </div>
-            )}
+            {!r.done && crew && (() => {
+              const whoName = solo ? (crew.members[0] || "You") : speller(game);
+              return (
+                <div key={`${game.at}-${r.rows.length}`} className="sv-turn hb-glass" style={tint(crew.colour)} aria-live="polite">
+                  <div style={{ display: "flex", alignItems: "center", gap: "calc(var(--u) * 14)" }}>
+                    <GameAvatar
+                      name={whoName}
+                      avatarUrl={lookupPlayerAvatar(p.players, { name: whoName })}
+                      colour={crew.colour}
+                      className="hb-face hb-face-sm"
+                    />
+                    <div style={{ minWidth: 0 }}>
+                      {solo ? <span className="hb-name">{crew.members[0] ? `${crew.members[0]}, your turn` : "Your turn"}</span> : <><small>{crew.name}</small><span className="hb-name" style={{ display: "block" }}>{whoName}</span><small>types the next word</small></>}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
             {legend}
           </aside>
 

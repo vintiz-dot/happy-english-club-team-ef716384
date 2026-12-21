@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Gamepad2, Mic } from "lucide-react";
+import { Gamepad2, Mic, EyeOff, ShieldCheck } from "lucide-react";
 import Layout from "@/components/Layout";
 import { EmptyState, ErrorState, Page, PageHeader, SkeletonRows } from "@/components/aurelia";
 import { UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia/UnderlineTabs";
@@ -25,6 +25,9 @@ import { planFor, withChoices, type Shift } from "@/lib/arcade/levels";
 import { LOOKS, chooseLook } from "@/lib/arcade/looks";
 import { childRecords, mixIn, reviewPicks, type ItemResult, type Origins, type ReviewPick } from "@/lib/arcade/record";
 import { CREW_LOOKS } from "@/lib/arcade/crews";
+import { CONCEPT_GAMES } from "@/lib/arcade/conceptGames";
+import { fetchClassGameProfiles, readTeacherFacePolicy, writeTeacherFacePolicy } from "@/lib/arcade/gameProfilesApi";
+import { resolveStudentGameFace, type TeacherFacePolicy } from "@/lib/arcade/playerAvatars";
 import {
   SIMULTANEOUS_LIST,
   beatLastWeekGoal,
@@ -191,7 +194,63 @@ export default function TeacherGames() {
   const all = useMemo(() => [...own, ...readyEntries.map((e) => e.set), ...SAMPLE_SETS], [own, readyEntries]);
   const set = all.find((s) => s.id === setId) ?? own[0] ?? classReadyFirst ?? sample;
 
-  const players = useMemo(() => (pool.data?.students ?? []).map((s) => ({ id: s.id, name: s.label })), [pool.data]);
+  // Teacher classroom face & privacy controls (per selected class)
+  const [facePolicy, setFacePolicy] = useState<TeacherFacePolicy>(() => readTeacherFacePolicy(classId));
+  const [maskedIds, setMaskedIds] = useState<Set<string>>(() => new Set());
+  const [showConceptLabs, setShowConceptLabs] = useState(false);
+  useEffect(() => {
+    setFacePolicy(readTeacherFacePolicy(classId));
+    setMaskedIds(new Set());
+  }, [classId]);
+  const changeFacePolicy = (next: TeacherFacePolicy) => {
+    setFacePolicy(next);
+    writeTeacherFacePolicy(classId, next);
+  };
+  const toggleMaskStudent = (id: string) => {
+    setMaskedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const rawStudentIds = useMemo(() => (pool.data?.students ?? []).map((s) => s.id), [pool.data]);
+  const classProfiles = useQuery({
+    queryKey: ["class-game-profiles", classId, rawStudentIds.join(",")],
+    enabled: !!classId && rawStudentIds.length > 0,
+    queryFn: () => fetchClassGameProfiles(rawStudentIds),
+  });
+
+  const resolvedRoster = useMemo(
+    () =>
+      (pool.data?.students ?? []).map((s) => {
+        const prof = classProfiles.data?.get(s.id) ?? null;
+        const face = resolveStudentGameFace({
+          id: s.id,
+          name: s.label,
+          uploadedOrDbAvatarUrl: s.avatarUrl,
+          profile: prof,
+          context: "class_board",
+          teacherPolicy: facePolicy,
+          sessionMaskedIds: maskedIds,
+        });
+        return {
+          id: s.id,
+          name: s.label,
+          fullName: s.name,
+          face,
+          studentOptOut: !!prof?.hidePhotoOnClassScreen,
+          masked: maskedIds.has(s.id),
+        };
+      }),
+    [pool.data, classProfiles.data, facePolicy, maskedIds],
+  );
+
+  const players = useMemo(
+    () => resolvedRoster.map((s) => ({ id: s.id, name: s.name, avatarUrl: s.face.src })),
+    [resolvedRoster],
+  );
   const names = useMemo(() => new Map(players.map((x) => [x.id, x.name])), [players]);
   // a child's answer is kept with their id only when their name is unique in the class today
   const idOfName = useMemo(() => {
@@ -423,9 +482,10 @@ export default function TeacherGames() {
             cooperativeNow: coopNow,
             goal: running.goal,
             onVoiceTurn,
+            players,
           }}
         >
-          <Suspense fallback={<div className="fixed inset-0 grid place-items-center bg-[#0b0a1e] text-white" role="status">Loading the game</div>}>
+          <Suspense fallback={<div className="fixed inset-0 grid place-items-center bg-[#1c2230] text-white" role="status">Loading the game</div>}>
             <Screen title={running.set.title} classId={classId ?? undefined} players={players} questions={running.questions} earlier={earlierReadyQuestions(running.set.id)} custom={running.set.custom} ear={running.ear} onSave={keep} onClose={close} {...running.props} />
             {(running.goal || livePace) && (
               <div className="hb-goal-hud" data-beaten={goalBeaten ? "true" : "false"} data-coop={coopNow ? "true" : "false"} role="status">
@@ -493,15 +553,58 @@ export default function TeacherGames() {
                 <WeatherPill allowOverride className="ml-auto" />
               </div>
 
-              <div role="radiogroup" aria-label="Game" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {MODES.filter((m) => m.places.includes("class")).map((m) => (
-                  <button key={m.id} type="button" role="radio" aria-checked={mode?.id === m.id} onClick={() => setModeId(m.id)} data-arcade-mode={m.id}
-                    className={cn("rounded-hec-md border p-4 text-left transition-colors duration-hec-hover ease-hec", FOCUS, mode?.id === m.id ? "border-hec-action bg-hec-sunken" : "border-hec-line-strong bg-hec-raised hover:bg-hec-sunken")}>
-                    <span className="block text-hec-body font-medium text-hec-ink">{m.name}</span>
-                    <span className="mt-1 block text-hec-small text-hec-ink-soft">{m.about}</span>
-                  </button>
-                ))}
-              </div>
+              {(() => {
+                const classModes = MODES.filter((m) => m.places.includes("class"));
+                const flagshipModes = classModes.filter((m) => !(m.id in CONCEPT_GAMES));
+                const conceptModes = classModes.filter((m) => m.id in CONCEPT_GAMES);
+                const selectedIsConcept = !!mode && mode.id in CONCEPT_GAMES;
+                return (
+                  <div className="space-y-4">
+                    <div role="radiogroup" aria-label="Game" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                      {flagshipModes.map((m) => (
+                        <button key={m.id} type="button" role="radio" aria-checked={mode?.id === m.id} onClick={() => setModeId(m.id)} data-arcade-mode={m.id}
+                          className={cn("rounded-hec-md border p-4 text-left transition-colors duration-hec-hover ease-hec", FOCUS, mode?.id === m.id ? "border-hec-action bg-hec-sunken ring-1 ring-hec-action" : "border-hec-line-strong bg-hec-raised hover:bg-hec-sunken")}>
+                          <span className="block text-hec-body font-semibold text-hec-ink">{m.name.replace(/^Hushbreakers:\s*/i, "")}</span>
+                          <span className="mt-1 block text-hec-small text-hec-ink-soft">{m.about}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {conceptModes.length > 0 && (
+                      <div className="rounded-hec-md border border-hec-line bg-hec-sunken/40 p-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-hec-small font-semibold text-hec-ink">
+                              Thinking &amp; Concept Challenges ({conceptModes.length} topic-deepening modes)
+                            </p>
+                            <p className="text-hec-caption text-hec-ink-soft">
+                              Pairs your question set with cause-and-effect, perspective, evidence, and logic debates.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            className={PILL(showConceptLabs || selectedIsConcept)}
+                            onClick={() => setShowConceptLabs((v) => !v)}
+                          >
+                            {showConceptLabs || selectedIsConcept ? "Hide thinking challenges" : "Browse thinking challenges"}
+                          </button>
+                        </div>
+                        {(showConceptLabs || selectedIsConcept) && (
+                          <div className="mt-3 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+                            {conceptModes.map((m) => (
+                              <button key={m.id} type="button" role="radio" aria-checked={mode?.id === m.id} onClick={() => setModeId(m.id)} data-arcade-mode={m.id}
+                                className={cn("rounded-hec-md border p-3.5 text-left transition-colors duration-hec-hover ease-hec", FOCUS, mode?.id === m.id ? "border-hec-action bg-hec-raised ring-1 ring-hec-action" : "border-hec-line bg-hec-paper hover:bg-hec-raised")}>
+                                <span className="block text-hec-small font-semibold text-hec-ink">{m.name}</span>
+                                <span className="mt-0.5 block text-hec-caption text-hec-ink-soft">{m.about}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="max-w-xl">
                 <label className="block text-hec-small font-medium text-hec-ink" htmlFor="arcade-set">Questions</label>
@@ -549,20 +652,74 @@ export default function TeacherGames() {
                 {answers !== "quiet" && !mode?.noMic && (
                   <Choice<"mic" | "teacher"> label="Spoken answers" value={micOn ? "mic" : "teacher"} onChange={(v) => setMic(v === "mic")} options={[{ value: "teacher", label: "I listen and press the key" }, { value: "mic", label: "The microphone listens too" }]} />
                 )}
+                <Choice<TeacherFacePolicy>
+                  label="Student photos & avatars on class screen"
+                  value={facePolicy}
+                  onChange={changeFacePolicy}
+                  options={[
+                    { value: "student_choice", label: "Student choice (photo or avatar)" },
+                    { value: "avatars_only", label: "Avatars only (hide real photos)" },
+                    { value: "photos_allowed", label: "Real photos (respecting opt-outs)" },
+                    { value: "initials_only", label: "Initials only (privacy mode)" },
+                  ]}
+                />
               </div>
 
               {answers !== "quiet" && !mode?.noMic && micOn && (
                 <ClassMicPicker mic={classMic} id="arcade-class-mic" />
               )}
 
-              <p className="text-hec-small text-hec-ink-soft">
-                {players.length} children{pool.data?.from === "present" ? " marked present" : " enrolled (the register is not marked yet)"}{players.length ? `: ${players.map((x) => x.name).join(", ")}` : ""}.
-                {base.seconds == null && " No countdown at this level: children this age answer better without one."}
-                {spaced && comeBack.length > 0 && ` ${comeBack.length} earlier question${comeBack.length === 1 ? "" : "s"} will come back (${[
-                  comeBack.filter((b) => b.pick.why === "missed").length ? `${comeBack.filter((b) => b.pick.why === "missed").length} missed before` : "",
-                  comeBack.filter((b) => b.pick.why === "week").length ? `${comeBack.filter((b) => b.pick.why === "week").length} from about a week ago` : "",
-                ].filter(Boolean).join(", ")}): remembering again after a gap is what makes it stick.`}
-              </p>
+              {/* Personal Class Squad Strip: displays every student's photo / custom avatar / preset avatar for the selected class */}
+              <div className="space-y-2.5 rounded-hec-md border border-hec-line bg-hec-sunken/50 p-4" data-class-player-photos>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-hec-small font-medium text-hec-ink">
+                    {name} squad ({players.length} {players.length === 1 ? "student" : "students"}
+                    {pool.data?.from === "present" ? " marked present" : " enrolled — register not marked yet"})
+                  </p>
+                  <span className="flex items-center gap-1.5 text-hec-caption text-hec-ink-soft">
+                    <ShieldCheck className="h-3.5 w-3.5 text-hec-leaf" aria-hidden="true" />
+                    Tap any student chip to mask/unmask for this session · students without photos get a preset avatar
+                  </span>
+                </div>
+                {resolvedRoster.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {resolvedRoster.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => toggleMaskStudent(s.id)}
+                        title={s.masked ? "Click to show student's face/avatar again" : "Click to mask to initials for this lesson"}
+                        data-roster-student={s.id}
+                        className={cn(
+                          "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-hec-small transition-colors",
+                          s.masked
+                            ? "border-hec-line bg-hec-paper opacity-75"
+                            : "border-hec-line-strong bg-hec-raised hover:bg-hec-paper",
+                        )}
+                      >
+                        <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full border border-hec-brass/60 bg-hec-sunken text-hec-caption font-bold text-hec-ink">
+                          {s.face.src ? (
+                            <img src={s.face.src} alt="" className="h-full w-full object-cover" />
+                          ) : (
+                            s.face.initials
+                          )}
+                        </span>
+                        <span className="font-medium text-hec-ink">{s.name}</span>
+                        {(s.studentOptOut || s.masked) && (
+                          <EyeOff className="h-3.5 w-3.5 text-hec-ink-soft" aria-label="Photo privacy active" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <p className="text-hec-caption text-hec-ink-soft">
+                  {base.seconds == null && "No countdown at this level: children this age answer better without one. "}
+                  {spaced && comeBack.length > 0 && `${comeBack.length} earlier question${comeBack.length === 1 ? "" : "s"} will come back (${[
+                    comeBack.filter((b) => b.pick.why === "missed").length ? `${comeBack.filter((b) => b.pick.why === "missed").length} missed before` : "",
+                    comeBack.filter((b) => b.pick.why === "week").length ? `${comeBack.filter((b) => b.pick.why === "week").length} from about a week ago` : "",
+                  ].filter(Boolean).join(", ")}): remembering again after a gap is what makes it stick.`}
+                </p>
+              </div>
               <div className="flex flex-wrap items-center gap-3">
                 <button type="button" className={BUTTON_BRASS} disabled={opening || !mode || players.length < 1 || set.questions.length < 1 || tooYoung} onClick={() => void start()} data-arcade-start>
                   {micOn && <Mic className="h-5 w-5" aria-hidden="true" />}Start the game

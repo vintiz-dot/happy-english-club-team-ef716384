@@ -10,13 +10,17 @@
  * typed. What is kept is the game, the questions asked, those right first time and the gems: no ranking, no class
  * points.
  */
-import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ComponentType } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Rocket } from "lucide-react";
+import { ArcadeSessionCtx } from "@/components/arcade/GateLog";
 import { MODES, type Mode, type ModeProps, type ModeSummary } from "@/components/arcade/modes";
 import { BADGE_NEUTRAL, BADGE_SUCCESS, BUTTON_BRASS, CARD } from "@/components/student/nova/ivory";
 import { finishMission, openMission, type Assigned, type Mission } from "@/lib/arcade/api";
+import { fetchStudentGameProfile } from "@/lib/arcade/gameProfilesApi";
 import { chooseLook } from "@/lib/arcade/looks";
 import { missionSetup, missionWantsMic, type MissionSetup } from "@/lib/arcade/mission";
+import { buildHomeMissionPlayers, resolveStudentGameFace } from "@/lib/arcade/playerAvatars";
 import { classLevel } from "@/lib/speakGames/level";
 import { openEar, type Ear } from "@/lib/speakGames/listen";
 import { cn } from "@/lib/utils";
@@ -31,6 +35,7 @@ export function missionsOf(assigned: Assigned[] | null | undefined, classId: str
 
 const WORDS = {
   title: { en: "Missions from your teacher", vi: "Nhiệm vụ thầy cô giao" },
+  solo: { en: "Solo (only you)", vi: "Một mình con" },
   play: { en: "Play", vi: "Chơi" },
   again: { en: "Play again", vi: "Chơi lại" },
   fresh: { en: "New", vi: "Mới" },
@@ -62,6 +67,8 @@ export interface MissionsProps {
   studentId: string;
   /** the name the game calls the child by */
   name: string;
+  /** ONLY this child's own uploaded/saved avatar_url (never any classmate's) */
+  avatarUrl?: string | null;
   cls: { id: string; curriculum: string | null; ageRange?: string | null };
   /** missionsOf(...) for this class */
   missions: Assigned[];
@@ -81,6 +88,32 @@ export function Missions(p: MissionsProps) {
   const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<{ id: string; en: string; vi: string } | null>(null);
   const [running, setRunning] = useState<Running | null>(null);
+  const gameProfile = useQuery({
+    queryKey: ["student-game-profile", p.studentId],
+    enabled: !!p.studentId,
+    queryFn: () => fetchStudentGameProfile(p.studentId),
+  });
+  const soloPlayers = useMemo(
+    () =>
+      buildHomeMissionPlayers({
+        studentId: p.studentId,
+        name: p.name || "You",
+        uploadedOrDbAvatarUrl: p.avatarUrl,
+        profile: gameProfile.data,
+      }),
+    [p.studentId, p.name, p.avatarUrl, gameProfile.data],
+  );
+  const soloFace = useMemo(
+    () =>
+      resolveStudentGameFace({
+        id: p.studentId,
+        name: p.name || "You",
+        uploadedOrDbAvatarUrl: p.avatarUrl,
+        profile: gameProfile.data,
+        context: "home_mission",
+      }),
+    [p.studentId, p.name, p.avatarUrl, gameProfile.data],
+  );
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   // leaving the page with a game open closes its microphone
@@ -148,20 +181,41 @@ export function Missions(p: MissionsProps) {
   if (running) {
     const Screen = screenOf(running.mode);
     return (
-      <Suspense fallback={<div className="fixed inset-0 z-[70] grid place-items-center bg-[#0b0a1e] text-white" role="status">{WORDS.loading.en}</div>}>
-        <Screen
-          title={running.mission.title} classId={p.cls.id} players={[{ id: p.studentId, name: p.name || "You" }]} questions={running.setup.questions}
-          plan={running.setup.plan} look={running.look} crews={1} gates={running.mode.lengths?.[1]?.value ?? running.setup.gates} answers={running.setup.answers} ear={running.ear}
-          onSave={keep} onClose={close} seed={p.seed} quality={p.quality}
-        />
-      </Suspense>
+      <ArcadeSessionCtx.Provider
+        value={{
+          simultaneous: "off",
+          crewNames: [],
+          cooperativeNow: false,
+          goal: null,
+          players: soloPlayers,
+        }}
+      >
+        <Suspense fallback={<div className="fixed inset-0 z-[70] grid place-items-center bg-[#1c2230] text-white" role="status">{WORDS.loading.en}</div>}>
+          <Screen
+            title={running.mission.title} classId={p.cls.id} players={soloPlayers} questions={running.setup.questions}
+            plan={running.setup.plan} look={running.look} crews={1} gates={running.mode.lengths?.[1]?.value ?? running.setup.gates} answers={running.setup.answers} ear={running.ear}
+            onSave={keep} onClose={close} seed={p.seed} quality={p.quality}
+          />
+        </Suspense>
+      </ArcadeSessionCtx.Provider>
     );
   }
 
   if (p.missions.length === 0) return null;
   return (
     <section className="space-y-3" aria-labelledby="arcade-missions-title" data-arcade-missions>
-      <h2 id="arcade-missions-title" className="font-display text-hec-h2 font-medium text-hec-ink">{L(WORDS.title)}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="arcade-missions-title" className="font-display text-hec-h2 font-medium text-hec-ink">{L(WORDS.title)}</h2>
+        <div className="inline-flex items-center gap-2 rounded-full border border-hec-line bg-hec-raised px-3 py-1 text-hec-caption text-hec-ink" data-home-mission-only-child>
+          <span className="grid h-7 w-7 place-items-center overflow-hidden rounded-full border border-hec-brass bg-hec-sunken font-semibold">
+            {soloFace.src ? <img src={soloFace.src} alt="" className="h-full w-full object-cover" /> : soloFace.initials}
+          </span>
+          <span className="font-medium">{soloPlayers[0].name}</span>
+          <span className="text-hec-ink-soft">
+            · {p.viFirst && p.vi ? <span lang="vi">{WORDS.solo.vi}</span> : WORDS.solo.en}
+          </span>
+        </div>
+      </div>
       <ul className="grid gap-3 sm:grid-cols-2">
         {p.missions.map((a) => {
           const mode = HOME_MODES.find((m) => m.id === a.game)!;

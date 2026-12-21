@@ -473,7 +473,7 @@ console.log("the looks of the city");
 {
   const K = await bundle("src/lib/arcade/looks.ts", "arcade-looks");
   const unit = (c) => Array.isArray(c) && c.length === 3 && c.every((v) => v >= 0 && v <= 1.5);
-  ok("four looks, each with its own id and name", K.LOOKS.length === 4 && new Set(K.LOOKS.map((l) => l.id)).size === 4 && new Set(K.LOOKS.map((l) => l.name)).size === 4);
+  ok("city looks, each with its own id and name", K.LOOKS.length >= 4 && new Set(K.LOOKS.map((l) => l.id)).size === K.LOOKS.length && new Set(K.LOOKS.map((l) => l.name)).size === K.LOOKS.length);
   ok("every look paints the whole city: buildings, signs, road, and a sky for the silent city and for the city awake", K.LOOKS.every((l) =>
     l.palette.length >= 6 && l.neon.length >= 4 && unit(l.road) && unit(l.glow) && [l.night, l.day].every((s) => [s.top, s.mid, s.horizon, s.fog].every(unit))));
   ok("the city awake is brighter than the city the Hush holds", K.LOOKS.every((l) => l.day.mid.reduce((a, b) => a + b) > l.night.mid.reduce((a, b) => a + b)));

@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { ProfilePictureUpload } from "./ProfilePictureUpload";
 import { AvatarPicker } from "./AvatarPicker";
+import { CustomAvatarStudio } from "./CustomAvatarStudio";
 import { useCopy } from "@/lib/copy/useCopy";
 
 interface StudentProfileEditProps {
@@ -101,6 +102,13 @@ export function StudentProfileEdit({ studentId }: StudentProfileEditProps) {
 
   return (
     <div className="space-y-6">
+      {/* Custom Avatar Maker & Classroom Privacy (open to all students, with or without uploaded photos) */}
+      <CustomAvatarStudio
+        studentId={studentId}
+        studentName={student?.full_name || "Student"}
+        currentAvatarUrl={student?.avatar_url ?? null}
+      />
+
       {/* Avatar Selection Section */}
       <Card className={cardCls}>
         <CardHeader>

@@ -20,6 +20,7 @@ import { ITEMS, KEEP, answered, begin, buy, leaveShop, memberOf, offers, preview
 import { addToAlbum, readAlbum } from "@/lib/arcade/monsters/album";
 import { RARITY_NAME, loudling } from "@/lib/arcade/monsters/roster";
 import { stopVoice } from "@/lib/speakGames/voice";
+import { CrewAvatarStack, GameAvatar, lookupPlayerAvatar } from "./GameAvatar";
 import { Gem, tint } from "./HudBits";
 import type { ModeProps } from "./modes/mode";
 import { Album, AlbumButton, Stars, thumb, toggleFull, useShout } from "./monsters/Bits";
@@ -462,6 +463,7 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
               {run.crews.map((c) => (
                 <div key={c.id} className="hb-glass" style={tint(c.colour)}>
                   <h3 className="hb-d">{c.name.toUpperCase()}</h3>
+                  <CrewAvatarStack members={c.members} players={p.players} colour={c.colour} />
                   <p>{c.members.filter((m) => !m.id.startsWith("crew-")).map((m) => m.name).join(" · ") || "Everyone"}</p>
                 </div>
               ))}
@@ -487,6 +489,7 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
 
         {run.phase === "ask" && lead?.beat === beat && lead.stage === "who" && t && crew && child && (
           <motion.div initial={still ? false : { opacity: 0, scale: 0.9, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready" style={tint(crew.colour)}>
+            <GameAvatar name={child.name} avatarUrl={lookupPlayerAvatar(p.players, child)} colour={crew.colour} className="hb-face hb-face-lg" />
             <small>{t.boss ? "Sing to the Big Hush" : `Question ${questionNo} of ${roundSize}`} · {crew.name}</small>
             <div className="hb-name">{child.name}</div>
             <small style={{ color: "var(--hb-white)" }}>{t.boss ? "get ready!" : "answer for coins!"}</small>
@@ -497,7 +500,7 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
           <QuestionGate
             key={`${run.gate}:${run.log.length}:${t.q.id}`}
             q={t.q} set={run.questions} plan={plan} answers={p.answers} ear={p.ear}
-            who={{ name: child.name, group: crew.name, colour: crew.colour }}
+            who={{ id: child.id, name: child.name, avatarUrl: lookupPlayerAvatar(p.players, child), group: crew.name, colour: crew.colour }}
             label={t.boss ? "Sing to the Big Hush" : `Round ${roundNo} · question ${questionNo} of ${roundSize}`}
             paused={paused} fx={fx} seed={p.seed === undefined ? undefined : p.seed + run.log.length * 7 + run.gate}
             words={t.boss ? { right: "A BIG SONG!", missed: "STILL SLEEPY", missedNote: "Everyone will wake it together." } : { right: "COINS!", together: "TOGETHER!", missed: "NO COINS THIS TIME", missedNote: "This one comes back later. Your Loudlings sing on!" }}

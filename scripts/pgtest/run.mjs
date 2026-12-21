@@ -779,6 +779,7 @@ const SUITES = [
   // database side: questions handed out only while the teacher's assignment is open, games kept by function only.
   { name: "games arcade missions", file: "arcade-missions.test.mjs", migrations: [] },
   { name: "games arcade missions db", file: "arcade-missions-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211120000_speak_grammar_coach.sql", "20261211130000_arcade_games.sql", "20261211140000_arcade_missions.sql"] },
+  { name: "games avatars & privacy db", file: "arcade-avatars-privacy-db.test.mjs", migrations: ["20261221113000_student_game_avatars_and_privacy.sql"] },
   // Ready-made book sets for Oxford Discover 1-4 and Reach Higher 3 (80 units).
   { name: "games arcade ready sets", file: "arcade-ready.test.mjs", migrations: [] },
   // Each child's part of the lesson report from the child's own lines (owner, 11 Dec 2026: "it must contain real

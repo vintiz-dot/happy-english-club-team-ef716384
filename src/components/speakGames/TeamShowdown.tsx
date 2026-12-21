@@ -26,6 +26,7 @@ import {
   classResults, confirmAnswer, isOver, makeBoard, makeTeams, pickSquare, speaker, speakingTeam, startShowdown, winner,
   type Player, type Showdown, type TeamIndex,
 } from "@/lib/speakGames/showdown";
+import { studentInitials } from "@/lib/arcade/playerAvatars";
 import { sfx } from "@/lib/speakGames/sfx";
 import { Cheer, ScorePop, type CheerLine, type Pop } from "./Juice";
 import { BarFigure, Stage } from "./Stage";
@@ -167,7 +168,14 @@ export function TeamShowdown({
               <section key={t} className={cn("rounded-hec-lg border-2 bg-hec-surface p-5 text-left", TEAM[t].ring)}>
                 <h2 className={cn("font-display text-hec-h2 font-medium", TEAM[t].text)}><T k={TEAM[t].name} /></h2>
                 <ul className="mt-3 flex flex-wrap gap-2">
-                  {teams[t].map((p) => <li key={p.id} className="rounded-full border border-hec-line-strong bg-hec-raised px-3 py-1.5 text-hec-body text-hec-ink">{p.label}</li>)}
+                  {teams[t].map((p) => (
+                    <li key={p.id} className="inline-flex items-center gap-2 rounded-full border border-hec-line-strong bg-hec-raised py-1 pl-1.5 pr-3 text-hec-body text-hec-ink">
+                      <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full border border-hec-line bg-hec-sunken text-hec-caption font-bold text-hec-ink">
+                        {p.avatarUrl ? <img src={p.avatarUrl} alt="" className="h-full w-full object-cover" /> : studentInitials(p.label)}
+                      </span>
+                      <span>{p.label}</span>
+                    </li>
+                  ))}
                 </ul>
               </section>
             ))}
@@ -228,12 +236,17 @@ export function TeamShowdown({
     return (
       <Stage title={en("showdown.name")} onQuit={endNow} bar={bar} overlay={overlay}>
         <div className="mx-auto flex w-full max-w-3xl flex-col items-center gap-4">
-          <p className={cn("rounded-full border-2 px-5 py-2 text-center text-hec-h3 font-medium", TEAM[team].ring, TEAM[team].text)}>
-            {playing.stealing
-              ? <T k="showdown.steal.go" vars={{ team: teamName(team), name: who?.label ?? "" }} noVi />
-              : <T k="showdown.speaks" vars={{ name: who?.label ?? "" }} noVi />}
-            <span className="ml-2 tabular-nums text-hec-ink-soft">{playing.stealing ? Math.round(q.points / 2) : q.points}</span>
-          </p>
+          <div className={cn("inline-flex items-center gap-3 rounded-full border-2 py-1.5 pl-2 pr-5 text-center text-hec-h3 font-medium", TEAM[team].ring, TEAM[team].text)}>
+            <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full border border-hec-line-strong bg-hec-sunken text-hec-small font-bold text-hec-ink">
+              {who?.avatarUrl ? <img src={who.avatarUrl} alt="" className="h-full w-full object-cover" /> : studentInitials(who?.label ?? "")}
+            </span>
+            <p>
+              {playing.stealing
+                ? <T k="showdown.steal.go" vars={{ team: teamName(team), name: who?.label ?? "" }} noVi />
+                : <T k="showdown.speaks" vars={{ name: who?.label ?? "" }} noVi />}
+              <span className="ml-2 tabular-nums text-hec-ink-soft">{playing.stealing ? Math.round(q.points / 2) : q.points}</span>
+            </p>
+          </div>
           <TaskTurn key={`${playing.square}:${playing.stealing}`} item={q.item} ear={ear} readAloud={readAloud} plain onVerdict={(r) => {
             setHeard(r);
             onVoiceTurn?.({

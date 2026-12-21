@@ -48,7 +48,7 @@ export interface QuestionGateProps {
   plan: Plan;
   answers: GameAnswers;
   ear: Ear | null;
-  who: { name: string; group: string; colour: string };
+  who: { id?: string; name: string; group: string; colour: string; avatarUrl?: string | null };
   label: string;
   paused?: boolean;
   fx?: AskFx;

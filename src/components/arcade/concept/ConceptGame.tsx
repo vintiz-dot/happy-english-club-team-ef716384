@@ -29,6 +29,7 @@ import {
   type ConceptState,
 } from "@/lib/arcade/conceptGames";
 import { sayAloud, stopVoice } from "@/lib/speakGames/voice";
+import { CrewAvatarStack, GameAvatar, lookupPlayerAvatar } from "../GameAvatar";
 import { Gem, tint } from "../HudBits";
 import type { ModeProps, ModeSummary } from "../modes/mode";
 import { QuestionGate, type GateResult } from "../QuestionGate";
@@ -354,6 +355,26 @@ export function ConceptGame(p: ConceptScreenProps) {
                   <span><b>Thinking skill:</b> {spec.skillLabel} ({spec.bloomVerb})</span>
                   <span><b>Set:</b> {p.title} ({run.total} turns)</span>
                 </div>
+                {solo ? (
+                  <div className="cg-solo-player">
+                    <GameAvatar
+                      name={named ? me : "You"}
+                      avatarUrl={p.players[0]?.avatarUrl ?? null}
+                      colour={run.crews[0]?.colour}
+                      className="hb-face hb-face-sm"
+                    />
+                    <span>{named ? `${me} · Solo Mission` : "Solo Mission"}</span>
+                  </div>
+                ) : (
+                  <div className="cg-intro-crews">
+                    {run.crews.map((c) => (
+                      <div key={c.id} className="cg-intro-crew" style={tint(c.colour)}>
+                        <span className="hb-d">{c.name}</span>
+                        <CrewAvatarStack members={c.riders} players={p.players} colour={c.colour} max={5} />
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <button type="button" className="hb-d hb-go cg-go" onClick={go} autoFocus>
                   START MISSION
                 </button>
@@ -462,7 +483,9 @@ export function ConceptGame(p: ConceptScreenProps) {
           ear={p.ear}
           paused={paused}
           who={{
+            id: solo ? p.players[0]?.id : rider.id,
             name: solo ? (named ? me : "Player") : rider.name,
+            avatarUrl: solo ? (p.players[0]?.avatarUrl ?? null) : lookupPlayerAvatar(p.players, rider),
             group: solo ? spec.name : crew.name,
             colour: crew.colour,
           }}

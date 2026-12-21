@@ -32,7 +32,8 @@ import type { Ear } from "@/lib/speakGames/listen";
 import { prefetchGameSpeech, sayAloud, stopVoice } from "@/lib/speakGames/voice";
 import { optionPhotoUrl, optionsReadAloudScript, SIMULTANEOUS_MODES } from "@/lib/arcade/phase2";
 import { useArcadeSession, type VoiceTurnReport } from "./GateLog";
-import { Clock, MicDot, Wave, tint } from "./HudBits";
+import { GameAvatar, lookupPlayerAvatar } from "./GameAvatar";
+import { Clock, JuicyStamp, MicDot, Wave, tint } from "./HudBits";
 import { WeatherCardAccent } from "@/components/fx/WeatherAtmosphere";
 import "./hush.css";
 
@@ -60,7 +61,7 @@ export interface QuestionPanelProps {
   askKey: string;
   /** the result shown on the echo card */
   echo?: { ok: boolean; together?: boolean; headline: string; note?: string } | null;
-  who: { name: string; group: string; colour: string };
+  who: { id?: string; name: string; group: string; colour: string; avatarUrl?: string | null };
   /** "Gate 3", "Hit the Hush", "Wave 2" */
   label: string;
   /** the words beside the label for a spoken answer; Crew Run's gate says "say it to break it" */
@@ -387,11 +388,17 @@ export function QuestionPanel(p: QuestionPanelProps) {
   });
 
   const ans = shownAnswer(t.q);
+  const faceUrl = simMode !== "off" ? null : lookupPlayerAvatar(session?.players, p.who);
   return (
     <div className={`hb-glass hb-panel${p.shake ? " hb-shake" : ""}`} style={tint(p.who.colour)} data-ask={p.phase}>
       <WeatherCardAccent variant="arcade" />
       <div className="hb-who">
-        <div className="hb-face hb-d">{simMode !== "off" ? "ALL" : p.who.name.trim().charAt(0).toUpperCase()}</div>
+        <GameAvatar
+          name={p.who.name}
+          avatarUrl={faceUrl}
+          colour={p.who.colour}
+          badgeText={simMode !== "off" ? "ALL" : undefined}
+        />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="hb-name hb-who-name">{simMode !== "off" ? "All crews together" : p.who.name}</div>
           <div className="hb-who-crew">
@@ -528,6 +535,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
           <div style={{ display: "flex", alignItems: "center", gap: "calc(var(--u) * 12)" }}>
             <PipImage pose={p.echo?.ok ? "celebrating" : "encouraging"} size={84} cheer={!!p.echo?.ok} still />
             <div>
+              <JuicyStamp word={p.echo?.ok ? (p.echo?.together ? "CHORUS!" : t.tryNo > 1 ? "GOT IT!" : "SPOT ON!") : "LISTEN IN"} ok={!!p.echo?.ok} />
               <div className="hb-d hb-echo-head" style={{ color: p.echo?.ok ? "var(--hb-right)" : "var(--hb-soft-violet)" }}>{p.echo?.headline}</div>
               {p.echo?.note && <div className="hb-note">{p.echo.note}</div>}
             </div>

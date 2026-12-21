@@ -13,6 +13,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { reward, soft, stagger, useMotionLevel } from "@/components/fx/motion";
 import { answered, begin, dashed, released, riderOf, standings, start, summary, type DashState } from "@/lib/arcade/laneDash";
 import { stopVoice } from "@/lib/speakGames/voice";
+import { CrewAvatarStack, GameAvatar, lookupPlayerAvatar } from "./GameAvatar";
 import { Gem, tint } from "./HudBits";
 import type { ModeProps } from "./modes/mode";
 import { QuestionGate, type GateResult } from "./QuestionGate";
@@ -239,6 +240,7 @@ export function LaneDash(p: ModeProps) {
               {run.crews.map((c) => (
                 <div key={c.id} className="hb-glass" style={tint(c.colour)}>
                   <h3 className="hb-d">{c.name.toUpperCase()}</h3>
+                  <CrewAvatarStack members={c.riders} players={p.players} colour={c.colour} />
                   <p>{c.riders.filter((r) => !r.id.startsWith("crew-")).map((r) => r.name).join(" · ") || "Everyone"}</p>
                 </div>
               ))}
@@ -262,6 +264,7 @@ export function LaneDash(p: ModeProps) {
               className="hb-ready"
               style={tint(crew.colour)}
             >
+              <GameAvatar name={rider.name} avatarUrl={lookupPlayerAvatar(p.players, rider)} colour={crew.colour} className="hb-face hb-face-lg" />
               <small>Wall {run.asked} · {crew.name}</small>
               <div className="hb-name">{rider.name}</div>
               <small style={{ color: "var(--hb-white)" }}>get ready!</small>
@@ -272,7 +275,7 @@ export function LaneDash(p: ModeProps) {
         {run.phase === "ask" && atWall && t && crew && rider && (
           <QuestionGate
             key={`${run.asked}:${t.q.id}`} q={t.q} set={run.questions} plan={plan} answers={run.answers} ear={p.ear} paused={paused} fx={fx} seed={p.seed ? p.seed + run.asked : undefined}
-            who={{ name: rider.name, group: crew.name, colour: crew.colour }} label={`Wall ${run.asked}`}
+            who={{ id: rider.id, name: rider.name, avatarUrl: lookupPlayerAvatar(p.players, rider), group: crew.name, colour: crew.colour }} label={`Wall ${run.asked}`}
             words={{ right: "WALL BROKEN!", missed: "THE WALL HELD", missedNote: "This one comes back later.", say: "say it to break it" }}
             onAnswer={onAnswer} onDone={onDone}
           />

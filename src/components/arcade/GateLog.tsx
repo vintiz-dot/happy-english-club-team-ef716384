@@ -10,6 +10,7 @@
 import { createContext, useContext } from "react";
 import type { ClassGoal, SimultaneousMode } from "@/lib/arcade/phase2";
 import type { SpeakKind } from "@/lib/speakGames/hear";
+import type { ModePlayer } from "./modes/mode";
 import type { GateResult } from "./QuestionGate";
 
 export type GateReport = (r: GateResult, who: { name: string; group: string }) => void;
@@ -38,6 +39,7 @@ export interface ArcadeSessionState {
   cooperativeNow: boolean;
   goal: ClassGoal | null;
   onVoiceTurn?: (turn: VoiceTurnReport) => void;
+  players?: readonly ModePlayer[];
 }
 
 export const ArcadeSessionCtx = createContext<ArcadeSessionState | null>(null);

@@ -92,17 +92,17 @@ export function useSpinnerPool(classId: string | null, sessionId: string | null,
         sessionIds = (sessions ?? []).map((s) => s.id);
       }
 
-      let rows: { id: string; name: string }[] = [];
+      let rows: { id: string; name: string; avatarUrl: string | null }[] = [];
       let from: SpinnerSource = "roster";
       if (sessionIds.length > 0) {
         const { data: marks, error } = await supabase
           .from("attendance")
-          .select("status, students!inner(id, full_name)")
+          .select("status, students!inner(id, full_name, avatar_url)")
           .in("session_id", sessionIds);
         if (error) throw error;
         for (const m of marks ?? []) {
-          const s = one(m.students) as { id?: string; full_name?: string } | null;
-          if (s?.id && inTheRoom(m.status)) rows.push({ id: s.id, name: s.full_name ?? "" });
+          const s = one(m.students) as { id?: string; full_name?: string; avatar_url?: string | null } | null;
+          if (s?.id && inTheRoom(m.status)) rows.push({ id: s.id, name: s.full_name ?? "", avatarUrl: s.avatar_url ?? null });
         }
         if (rows.length > 0) from = "present";
       }
@@ -110,15 +110,15 @@ export function useSpinnerPool(classId: string | null, sessionId: string | null,
       if (from === "roster") {
         const { data: enrolled, error } = await supabase
           .from("enrollments")
-          .select("students!inner(id, full_name, is_active)")
+          .select("students!inner(id, full_name, is_active, avatar_url)")
           .eq("class_id", classId!)
           .lte("start_date", today)
           .or(`end_date.is.null,end_date.gte.${today}`);
         if (error) throw error;
         rows = [];
         for (const e of enrolled ?? []) {
-          const s = one(e.students) as { id?: string; full_name?: string; is_active?: boolean } | null;
-          if (s?.id && s.is_active !== false) rows.push({ id: s.id, name: s.full_name ?? "" });
+          const s = one(e.students) as { id?: string; full_name?: string; is_active?: boolean; avatar_url?: string | null } | null;
+          if (s?.id && s.is_active !== false) rows.push({ id: s.id, name: s.full_name ?? "", avatarUrl: s.avatar_url ?? null });
         }
       }
 

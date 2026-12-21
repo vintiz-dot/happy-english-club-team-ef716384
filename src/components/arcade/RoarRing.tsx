@@ -16,6 +16,7 @@ import { albumOf, answered, begin, memberOf, met, roarDone, shouted, standings, 
 import { addToAlbum, readAlbum } from "@/lib/arcade/monsters/album";
 import { RARITY_NAME, loudling } from "@/lib/arcade/monsters/roster";
 import { stopVoice } from "@/lib/speakGames/voice";
+import { CrewAvatarStack, GameAvatar, lookupPlayerAvatar } from "./GameAvatar";
 import { Gem, tint } from "./HudBits";
 import type { ModeProps } from "./modes/mode";
 import { Album, AlbumButton, Stars, thumb, toggleFull, useShout } from "./monsters/Bits";
@@ -351,6 +352,7 @@ export function RoarRing(p: RoarRingProps) {
               {run.crews.map((c) => (
                 <div key={c.id} className="hb-glass" style={tint(c.colour)}>
                   <h3 className="hb-d">{c.name.toUpperCase()}</h3>
+                  <CrewAvatarStack members={c.members} players={p.players} colour={c.colour} />
                   <p>{c.members.filter((m) => !m.id.startsWith("crew-")).map((m) => m.name).join(" · ") || "Everyone"}</p>
                 </div>
               ))}
@@ -409,6 +411,7 @@ export function RoarRing(p: RoarRingProps) {
 
         {run.phase === "ask" && lead?.beat === beat && lead.stage === "who" && t && crew && child && (
           <motion.div initial={still ? false : { opacity: 0, scale: 0.9, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready" style={tint(crew.colour)}>
+            <GameAvatar name={child.name} avatarUrl={lookupPlayerAvatar(p.players, child)} colour={crew.colour} className="hb-face hb-face-lg" />
             <small>{t.boss ? "Roar at the Big Hush" : `Turn ${t.gate}`} · {crew.name}</small>
             <div className="hb-name">{child.name}</div>
             <small style={{ color: "var(--hb-white)" }}>answer for a roar!</small>

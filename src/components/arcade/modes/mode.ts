@@ -13,7 +13,7 @@ import type { Plan } from "@/lib/arcade/levels";
 import type { GameAnswers, GameInfo, Question } from "@/lib/arcade/types";
 import type { Ear } from "@/lib/speakGames/listen";
 
-export interface ModePlayer { id: string; name: string }
+export interface ModePlayer { id: string; name: string; avatarUrl?: string | null }
 
 /** What is kept of a finished class game (arcade_plays.summary): JSON, under 60 KB, no ranking of children. */
 export interface ModeSummary {

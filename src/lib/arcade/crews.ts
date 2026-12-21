@@ -9,10 +9,10 @@
 import type { Question } from "./types";
 
 export const CREW_LOOKS: { name: string; colour: string }[] = [
-  { name: "Tigers", colour: "#39e6ff" },
-  { name: "Dragons", colour: "#ff4fd8" },
-  { name: "Comets", colour: "#ffd166" },
-  { name: "Foxes", colour: "#7cff6b" },
+  { name: "Tigers", colour: "#3a9ad9" },
+  { name: "Dragons", colour: "#e05a47" },
+  { name: "Comets", colour: "#e8a838" },
+  { name: "Foxes", colour: "#2fa375" },
 ];
 
 export const GEMS = { perLevel: 100, streak: 10, streakCap: 5, retry: 0.5, together: 25, bossHit: 150, fullCrew: 100, small: 30, medium: 50, large: 80, jackpot: 150 };

@@ -4,20 +4,29 @@
  */
 import { forwardRef, type CSSProperties } from "react";
 
-export const Gem = ({ colour = "#5eeaff" }: { colour?: string }) => (
+export const Gem = ({ colour = "#e8a838" }: { colour?: string }) => (
   <svg viewBox="0 0 26 30" aria-hidden="true">
-    <path d="M13 1 25 11 13 29 1 11Z" fill={colour} />
-    <path d="M13 1 25 11H1Z" fill="#fff" opacity=".45" />
-    <path d="M13 11v18L1 11Z" fill="#000" opacity=".15" />
+    <path d="M13 1 25 11 13 29 1 11Z" fill={colour} stroke="#1a1612" strokeWidth="1.4" strokeLinejoin="round" />
+    <path d="M13 1 25 11H1Z" fill="#fffdf5" opacity=".48" />
+    <path d="M13 11v18L1 11Z" fill="#1a1612" opacity=".18" />
   </svg>
 );
 
 export const Shield = () => (
   <svg className="hb-shield" viewBox="0 0 40 40" role="img" aria-label="Shield">
-    <path d="M20 3 35 9v10c0 9-6 15-15 18C11 34 5 28 5 19V9Z" fill="#5eeaff" />
-    <path d="M20 3v34C11 34 5 28 5 19V9Z" fill="#fff" opacity=".3" />
+    <path d="M20 3 35 9v10c0 9-6 15-15 18C11 34 5 28 5 19V9Z" fill="#e8a838" stroke="#1a1612" strokeWidth="2.2" />
+    <path d="M20 3v34C11 34 5 28 5 19V9Z" fill="#fffdf5" opacity=".32" />
   </svg>
 );
+
+/** Comic-book inked onomatopoeia / praise stamp ("Juicy Text" feedback, Fabre et al. 2025). */
+export function JuicyStamp({ word, ok = true }: { word: string; ok?: boolean }) {
+  return (
+    <span className="hb-juicy-stamp hb-d" data-ok={ok ? "true" : "false"} aria-hidden="true">
+      {word}
+    </span>
+  );
+}
 
 /** A ring that empties as the time runs, with the seconds (or a word) in the middle. */
 export function Clock({ left, of, label, colour = "#ffd166" }: { left: number; of: number; label?: string; colour?: string }) {

@@ -32,7 +32,7 @@ export const STEAL_POINTS = 20;
 export type Twist = "double" | "lucky" | "steal";
 export type TeamIndex = 0 | 1;
 
-export interface Player { id: string; name: string; label: string }
+export interface Player { id: string; name: string; label: string; avatarUrl?: string | null }
 export interface Square {
   item: SpeakItem;
   points: number;

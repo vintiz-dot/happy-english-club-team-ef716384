@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import Layout from "@/components/Layout";
 import { Missions, missionsOf } from "@/components/arcade/home/Missions";
+import { CustomAvatarStudio } from "@/components/student/CustomAvatarStudio";
 import { EmptyState, Page, PageHeader, SkeletonRows } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
 import { asksLeftChildren, CHILD_PARAM, normalizeChildId } from "@/components/family/childSelection";
@@ -113,12 +114,19 @@ export default function StudentGames() {
   const allowed = useMemo(() => (set.data === null ? undefined : (set.data ?? []).filter((a) => a.place === "home" && a.classId === cls?.id && HOME_GAMES.some((g) => g.id === a.game)).map((a) => a.game)), [set.data, cls?.id]);
   // Missions: an arcade game on the teacher's question set, set for home for this class.
   const missions = useMemo(() => missionsOf(set.data, cls?.id), [set.data, cls?.id]);
-  // the name the game calls the child by (a child's own login reads its own record)
+  // ONLY this child's own record (name + avatar_url): never reads any classmate.
   const me = useQuery({
-    queryKey: ["arcade-mission-name", child],
-    enabled: !!child && missions.length > 0 && !childName,
-    staleTime: 60 * 60_000,
-    queryFn: async () => givenName((await supabase.from("students").select("full_name").eq("id", child!).maybeSingle()).data?.full_name ?? ""),
+    queryKey: ["arcade-mission-self", child],
+    enabled: !!child,
+    staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const { data } = await supabase.from("students").select("full_name, avatar_url").eq("id", child!).maybeSingle();
+      return {
+        fullName: data?.full_name ?? "",
+        given: givenName(data?.full_name ?? ""),
+        avatarUrl: data?.avatar_url ?? null,
+      };
+    },
   });
 
   if (view === "family") {
@@ -176,8 +184,24 @@ export default function StudentGames() {
             <EmptyState kind="none" title={<T k="noBook" />} body={<T k="noBook.body" />} />
           ) : (
             <>
+              <CustomAvatarStudio
+                compact
+                studentId={child}
+                studentName={childName || me.data?.fullName || me.data?.given || "Student"}
+                currentAvatarUrl={me.data?.avatarUrl ?? null}
+              />
               {missions.length > 0 && (
-                <Missions key={`m:${child}:${cls.id}`} studentId={child} name={childName || me.data || ""} cls={cls} missions={missions} vi={vi} viFirst={family} onChanged={() => { void set.refetch(); }} />
+                <Missions
+                  key={`m:${child}:${cls.id}`}
+                  studentId={child}
+                  name={childName || me.data?.given || ""}
+                  avatarUrl={me.data?.avatarUrl ?? null}
+                  cls={cls}
+                  missions={missions}
+                  vi={vi}
+                  viFirst={family}
+                  onChanged={() => { void set.refetch(); }}
+                />
               )}
               {allowed && allowed.length === 0 ? (
                 missions.length === 0 && <EmptyState kind="none" title={<T k="notSet" />} body={<T k="notSet.body" />} data-games-not-set />

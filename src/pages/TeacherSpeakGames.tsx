@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Mic, Users } from "lucide-react";
+import { EyeOff, Mic, Users } from "lucide-react";
 import Layout from "@/components/Layout";
 import { EmptyState, ErrorState, Page, PageHeader, SkeletonRows } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
@@ -14,6 +14,8 @@ import { SpeakWords, T } from "@/components/speakGames/text";
 import { BUTTON_BRASS, BUTTON_SECONDARY, CARD } from "@/components/student/nova/ivory";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchClassGameProfiles, readTeacherFacePolicy, writeTeacherFacePolicy } from "@/lib/arcade/gameProfilesApi";
+import { resolveStudentGameFace, type TeacherFacePolicy } from "@/lib/arcade/playerAvatars";
 import type { SpeakAnswer } from "@/lib/speakGames/api";
 import { sw } from "@/lib/speakGames/copy";
 import { useGameVoiceLog } from "@/lib/speakGames/gameVoiceClient";
@@ -188,7 +190,35 @@ export function TeacherSpeakContent() {
     });
   }, [classId, lesson, onLesson, voiceLog]);
 
-  const players = useMemo(() => pool.data?.students ?? [], [pool.data]);
+  const [facePolicy, setFacePolicy] = useState<TeacherFacePolicy>(() => readTeacherFacePolicy(classId));
+  useEffect(() => { setFacePolicy(readTeacherFacePolicy(classId)); }, [classId]);
+  const changeFacePolicy = (next: TeacherFacePolicy) => {
+    setFacePolicy(next);
+    writeTeacherFacePolicy(classId, next);
+  };
+  const rawStudentIds = useMemo(() => (pool.data?.students ?? []).map((s) => s.id), [pool.data]);
+  const classProfiles = useQuery({
+    queryKey: ["class-game-profiles", classId, rawStudentIds.join(",")],
+    enabled: !!classId && rawStudentIds.length > 0,
+    queryFn: () => fetchClassGameProfiles(rawStudentIds),
+  });
+  const rosterWithFaces = useMemo(
+    () =>
+      (pool.data?.students ?? []).map((s) => {
+        const prof = classProfiles.data?.get(s.id) ?? null;
+        const face = resolveStudentGameFace({
+          id: s.id,
+          name: s.label,
+          uploadedOrDbAvatarUrl: s.avatarUrl,
+          profile: prof,
+          context: "class_board",
+          teacherPolicy: facePolicy,
+        });
+        return { ...s, avatarUrl: face.src, face, studentOptOut: !!prof?.hidePhotoOnClassScreen };
+      }),
+    [pool.data, classProfiles.data, facePolicy],
+  );
+  const players = useMemo(() => rosterWithFaces.map(({ id, name, label, avatarUrl }) => ({ id, name, label, avatarUrl })), [rosterWithFaces]);
   const names = useMemo(() => new Map(players.map((p) => [p.id, p.label])), [players]);
   const title = sw("showdown.name");
 
@@ -238,9 +268,49 @@ export function TeacherSpeakContent() {
                   </div>
                   <p className="text-hec-body text-hec-ink-soft"><T k="showdown.body" /></p>
                   {book.firstWords && <p className="text-hec-small text-hec-ink-soft" data-first-words-note><T k="firstWords.teacher" /></p>}
-                  <p className="text-hec-small text-hec-ink-soft">
-                    {players.length} children{pool.data?.from === "present" ? " marked present" : " enrolled (the register is not marked yet)"}: {players.map((p) => p.label).join(", ")}
-                  </p>
+                  <div className="space-y-3 rounded-hec-md border border-hec-line bg-hec-sunken/50 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-hec-small font-medium text-hec-ink">
+                        {players.length} children{pool.data?.from === "present" ? " marked present" : " enrolled (the register is not marked yet)"}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Classroom faces">
+                        {([
+                          ["student_choice", "Student choice"],
+                          ["avatars_only", "Avatars only"],
+                          ["photos_allowed", "Real photos"],
+                          ["initials_only", "Initials only"],
+                        ] as const).map(([val, lbl]) => (
+                          <button
+                            key={val}
+                            type="button"
+                            aria-pressed={facePolicy === val}
+                            onClick={() => changeFacePolicy(val)}
+                            className={cn(
+                              "rounded-full border px-3 py-1 text-hec-caption font-medium transition-colors",
+                              facePolicy === val
+                                ? "border-hec-action bg-hec-action text-hec-on-action"
+                                : "border-hec-line-strong bg-hec-raised text-hec-ink hover:bg-hec-paper",
+                            )}
+                          >
+                            {lbl}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {rosterWithFaces.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {rosterWithFaces.map((p) => (
+                          <span key={p.id} className="inline-flex items-center gap-2 rounded-full border border-hec-line-strong bg-hec-raised py-1 pl-1.5 pr-3 text-hec-small text-hec-ink">
+                            <span className="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full border border-hec-brass/60 bg-hec-sunken text-hec-caption font-bold">
+                              {p.face.src ? <img src={p.face.src} alt="" className="h-full w-full object-cover" /> : p.face.initials}
+                            </span>
+                            <span>{p.label}</span>
+                            {p.studentOptOut && <EyeOff className="h-3.5 w-3.5 text-hec-ink-soft" aria-label="Photo privacy active" />}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                   <label className="block text-hec-small font-medium text-hec-ink" htmlFor="showdown-unit"><T k="unit.pick" /></label>
                   <select
                     id="showdown-unit" value={book.focusUnit ?? ""} onChange={(e) => setUnit(Number(e.target.value))}

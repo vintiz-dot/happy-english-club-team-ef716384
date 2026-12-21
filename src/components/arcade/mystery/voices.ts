@@ -36,7 +36,9 @@ export function speak(
     });
   }
 
-  const pace = o.rate != null && o.rate <= 0.84 ? "slow" : o.rate != null && o.rate >= 1.02 ? "brisk" : "normal";
+  // Map character pitch & rate cues onto distinct natural studio paces so suspects and the Inspector have distinct voices.
+  const effectiveRate = (o.rate ?? 1) * (o.pitch != null ? 0.9 + (o.pitch - 0.85) * 0.35 : 1);
+  const pace = effectiveRate <= 0.88 ? "slow" : effectiveRate >= 1.03 ? "brisk" : "normal";
   return playGameSpeech(line, { pace, signal: o.signal });
 }
 
