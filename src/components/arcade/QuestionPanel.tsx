@@ -23,7 +23,17 @@
 import { useEffect, useRef, useState } from "react";
 import { PipImage } from "@/components/fx/PipImage";
 import type { Answer, Ask } from "@/lib/arcade/ask";
-import { arcadeHearPlan, judgeBuilt, judgeSaid, judgeTap, judgeTyped, type ArcadeHearPlan } from "@/lib/arcade/judge";
+import {
+  arcadeHearPlan,
+  arcadeMcqHearPlan,
+  judgeBuilt,
+  judgeSaid,
+  judgeSpokenMcq,
+  judgeTap,
+  judgeTyped,
+  spokenMcqLetterIndex,
+  type ArcadeHearPlan,
+} from "@/lib/arcade/judge";
 import type { Plan } from "@/lib/arcade/levels";
 import { rightOption } from "@/lib/arcade/sheet";
 import type { Question } from "@/lib/arcade/types";
@@ -193,12 +203,20 @@ export function QuestionPanel(p: QuestionPanelProps) {
     fx?.hush?.(true);
     let clock: ReturnType<typeof setInterval> | null = null;
 
-    const listen = async (hp: ArcadeHearPlan, seconds: number, accept: (text: string) => boolean, onMatch: () => void) => {
+    const listen = async (
+      hp: ArcadeHearPlan,
+      seconds: number,
+      accept: (text: string) => boolean,
+      onMatch: () => void,
+      opts?: { tapAlso?: boolean; mcqOptions?: readonly string[] },
+    ) => {
       if (!usable(ear)) return;
       const since = Date.now();
       let tries = 0;
+      const tapAlso = !!opts?.tapAlso;
+      const mcqOpts = opts?.mcqOptions;
       const isSolo = !!live.current.plan.solo && !t.together;
-      const maxTries = isSolo ? 2 : 6;
+      const maxTries = isSolo ? (tapAlso ? 4 : 2) : 6;
       const maxListenMs = isSolo ? 25000 : t.seconds != null ? t.seconds * 1000 : 35000;
       voiceRef.current = {
         hp,
@@ -217,7 +235,17 @@ export function QuestionPanel(p: QuestionPanelProps) {
       while (!signal.aborted) {
         const got = await ear.hear({
           kind: hp.kind, say: hp.say, phrases: hp.phrases, scripted: hp.scripted, seconds,
-          onPartial: (text) => { setHeard(text); const v = judgeSaid(q, { text }, plan); fx?.charge?.(v.marks?.length ? v.marks.filter((m) => m.heard).length / v.marks.length : Math.min(0.8, spokenWords(text).length / 4)); },
+          onPartial: (text) => {
+            setHeard(text);
+            const v = mcqOpts ? judgeSpokenMcq(q, mcqOpts, { text }, plan, t.struck) : judgeSaid(q, { text }, plan);
+            fx?.charge?.(
+              v.ok
+                ? 1
+                : v.marks?.length
+                  ? v.marks.filter((m) => m.heard).length / v.marks.length
+                  : Math.min(0.8, spokenWords(text).length / 4),
+            );
+          },
           enough: accept, signal,
         });
         if (signal.aborted) break;
@@ -230,7 +258,9 @@ export function QuestionPanel(p: QuestionPanelProps) {
         }
         const v = t.together
           ? { ok: spokenWords(got.text).length > 0, why: spokenWords(got.text).length > 0 ? "ok" : "silent" }
-          : judgeSaid(q, got, plan);
+          : mcqOpts
+            ? judgeSpokenMcq(q, mcqOpts, got, plan, t.struck)
+            : judgeSaid(q, got, plan);
         if (vState) vState.lastWhy = got.error ? `error:${got.error}` : v.why;
         if (accept(got.text) || (hp.kind === "talk" && v.ok)) {
           reportVoice("matched");
@@ -241,8 +271,8 @@ export function QuestionPanel(p: QuestionPanelProps) {
         // the microphone never marks a child wrong: after two goes at home (or once a class turn settles) it steps back and the teacher decides
         // (alone at home it says so, and the rules bring the question back in a way the game can check)
         if (tries >= maxTries || hp.kind === "talk" || Date.now() - since > maxListenMs) {
-          if (isSolo) { reportVoice("unheard"); setListening(false); fx?.duck?.(false); submit({ ok: false, by: "say", unheard: true }); return; }
-          if (!live.current.plan.solo) setNote("Teacher decides: SPACE = right, X = not yet");
+          if (isSolo && !tapAlso) { reportVoice("unheard"); setListening(false); fx?.duck?.(false); submit({ ok: false, by: "say", unheard: true }); return; }
+          if (!live.current.plan.solo && !tapAlso) setNote("Teacher decides: SPACE = right, X = not yet");
           break;
         }
       }
@@ -296,7 +326,32 @@ export function QuestionPanel(p: QuestionPanelProps) {
           }
         }, 250);
       }
-      if (t.way.by === "say" && judged) {
+      const activeMcqOptions =
+        t.way.by === "tap" && t.way.options?.length
+          ? t.way.options
+          : t.way.by === "say" && q.type === "choose" && q.options.length
+            ? q.options
+            : null;
+      if (activeMcqOptions && (t.way.by === "tap" || judged)) {
+        let voicePicked: string | undefined;
+        const accept = (text: string) => {
+          const v = judgeSpokenMcq(q, activeMcqOptions, { text }, plan, t.struck);
+          if (v.ok) voicePicked = v.picked;
+          return v.ok;
+        };
+        const hp = arcadeMcqHearPlan(q, plan, activeMcqOptions, t.struck);
+        void listen(
+          hp,
+          Math.min(15, t.seconds ?? 14),
+          accept,
+          () => {
+            fx?.tap?.();
+            fx?.pulse?.();
+            submit({ ok: true, by: "say", ...(voicePicked ? { picked: voicePicked } : {}) });
+          },
+          { tapAlso: t.way.by === "tap", mcqOptions: activeMcqOptions },
+        );
+      } else if (t.way.by === "say" && judged) {
         const accept = (text: string) => judgeSaid(q, { text }, plan).ok;
         const hp = arcadeHearPlan(q, plan, false);
         void listen(hp, q.type === "talk" ? t.seconds ?? plan.talkSeconds : Math.min(15, t.seconds ?? 14), accept, () => submit({ ok: true }));
@@ -389,6 +444,15 @@ export function QuestionPanel(p: QuestionPanelProps) {
 
   const ans = shownAnswer(t.q);
   const faceUrl = simMode !== "off" ? null : lookupPlayerAvatar(session?.players, p.who);
+  const mcqOptions = !t.together
+    ? t.way.by === "tap" && t.way.options?.length
+      ? t.way.options
+      : t.way.by === "say" && t.q.type === "choose" && t.q.options.length
+        ? t.q.options
+        : null
+    : null;
+  const mcqLettersLabel = mcqOptions ? LETTERS.slice(0, mcqOptions.length).join(", ") : "";
+  const heardLetterIdx = mcqOptions && heard ? spokenMcqLetterIndex(mcqOptions, heard) : null;
   return (
     <div className={`hb-glass hb-panel${p.shake ? " hb-shake" : ""}`} style={tint(p.who.colour)} data-ask={p.phase}>
       <WeatherCardAccent variant="arcade" />
@@ -446,19 +510,27 @@ export function QuestionPanel(p: QuestionPanelProps) {
       {p.phase === "ask" ? (
         <>
           <div>
-            <div className="hb-lab">{p.label} · {t.together ? (solo ? "say it aloud" : "say it together") : t.q.type === "fix" ? "fix it" : t.q.type === "read" ? "read it aloud" : t.q.type === "act" ? "act it out" : t.q.type === "talk" ? "talk" : t.way.by === "tap" ? "tap the answer" : t.way.by === "type" ? "type the answer" : t.way.by === "build" ? "build the answer" : p.sayLabel ?? "say it to break it"}</div>
+            <div className="hb-lab">{p.label} · {t.together ? (solo ? "say it aloud" : "say it together") : t.q.type === "fix" && !mcqOptions ? "fix it" : t.q.type === "read" ? "read it aloud" : t.q.type === "act" ? "act it out" : t.q.type === "talk" ? "talk" : t.way.by === "tap" ? (micOn && mcqOptions ? `tap or say ${mcqLettersLabel}` : "tap the answer") : mcqOptions ? `say ${mcqLettersLabel} or the answer` : t.way.by === "type" ? "type the answer" : t.way.by === "build" ? "build the answer" : p.sayLabel ?? "say it to break it"}</div>
             <div className="hb-d hb-q" data-long={t.q.q.length > 70 ? "true" : "false"}>{t.together ? t.q.answer || t.q.q : t.q.q}</div>
             {t.frame && !t.together && <div className="hb-frame">{t.frame}</div>}
           </div>
           <div className="hb-note" role="status">{note}</div>
 
-          {!t.together && t.way.by === "tap" && t.way.options && (
+          {mcqOptions && (
             <div className="hb-opts" role="group" aria-label="Options">
-              {t.way.options.map((o, i) => {
+              {mcqOptions.map((o, i) => {
                 const pic = youngOpts ? optionPhotoUrl(o) : null;
+                const canTap = t.way.by === "tap";
                 return (
                   <div key={o} className="hb-opt-row">
-                    <button type="button" className="hb-opt" disabled={!open || t.struck.includes(o)} data-struck={t.struck.includes(o) ? "true" : "false"} onClick={() => tap(o)}>
+                    <button
+                      type="button"
+                      className="hb-opt"
+                      disabled={!open || !canTap || t.struck.includes(o)}
+                      data-struck={t.struck.includes(o) ? "true" : "false"}
+                      data-voice-picked={heardLetterIdx === i ? "true" : undefined}
+                      onClick={() => { if (canTap) tap(o); }}
+                    >
                       <b className="hb-d">{LETTERS[i]}</b>
                       {pic && <img className="hb-opt-pic" src={pic} alt="" />}
                       <span>{o}</span>
@@ -502,14 +574,42 @@ export function QuestionPanel(p: QuestionPanelProps) {
           )}
 
           <div className="hb-grow">
-            {(t.together || t.way.by === "say") && (
+            {(t.together || t.way.by === "say" || (micOn && !!mcqOptions)) && (
               <>
-                <div className="hb-lab">{solo ? (micOn && listening ? "We hear you" : open ? (t.together ? "Say it aloud, then tap" : "Say it loud and clear") : "Get ready") : micOn && !t.way.teacherOnly ? (listening ? "We hear you" : open ? "The teacher decides" : "Get ready") : "The teacher listens"}</div>
-                <div className="hb-mic" style={{ margin: "calc(var(--u) * 10) 0 calc(var(--u) * 6)" }}>
-                  <MicDot off={!micOn || !!t.way.teacherOnly || !listening} />
+                <div className="hb-lab">
+                  {mcqOptions && t.way.by === "tap"
+                    ? listening
+                      ? `Voice on · say ${mcqLettersLabel} (or tap)`
+                      : open
+                        ? `Tap or say ${mcqLettersLabel}`
+                        : "Get ready"
+                    : solo
+                      ? micOn && listening
+                        ? "We hear you"
+                        : open
+                          ? t.together
+                            ? "Say it aloud, then tap"
+                            : "Say it loud and clear"
+                          : "Get ready"
+                      : micOn && !t.way.teacherOnly
+                        ? listening
+                          ? "We hear you"
+                          : open
+                            ? "The teacher decides"
+                            : "Get ready"
+                        : "The teacher listens"}
+                </div>
+                <div className={mcqOptions ? "hb-mic hb-mic-mcq" : "hb-mic"} style={{ margin: mcqOptions ? "calc(var(--u) * 6) 0 calc(var(--u) * 4)" : "calc(var(--u) * 10) 0 calc(var(--u) * 6)" }}>
+                  <MicDot off={!micOn || (t.way.by === "say" && !!t.way.teacherOnly) || !listening} />
                   <Wave ref={waveRef} />
                 </div>
-                <div className="hb-heard" aria-live="polite">{heard ? `“${heard}”` : ""}</div>
+                <div className="hb-heard" aria-live="polite">
+                  {heard
+                    ? heardLetterIdx != null
+                      ? `“${heard}” → ${LETTERS[heardLetterIdx]}`
+                      : `“${heard}”`
+                    : ""}
+                </div>
               </>
             )}
             {solo ? (

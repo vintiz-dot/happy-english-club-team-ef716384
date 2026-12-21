@@ -53,6 +53,209 @@ function saidExactly(heard: string, phrase: string): boolean {
   return false;
 }
 
+export const MCQ_LETTERS = ["A", "B", "C", "D"] as const;
+
+const LETTER_TOKEN_MAP: Record<string, number> = {
+  a: 0,
+  ay: 0,
+  aye: 0,
+  hey: 0,
+  b: 1,
+  bee: 1,
+  be: 1,
+  bi: 1,
+  c: 2,
+  cee: 2,
+  see: 2,
+  sea: 2,
+  si: 2,
+  d: 3,
+  dee: 3,
+  di: 3,
+};
+
+const EXPLICIT_LETTER_PREFIX = new Set(["letter", "option", "choice", "answer"]);
+
+function collidesWithOtherOption(options: readonly string[], idx: number, tok: string): boolean {
+  return options.some((opt, j) => j !== idx && normalise(opt) === tok);
+}
+
+/**
+ * Resolves a spoken utterance ("B", "Option A", "Letter C", "Answer D", "I choose B", "C, yellow",
+ * including common ASR homophones like "bee", "see"/"sea", "dee", "ay") to an option index (0..3)
+ * against the exact `options` array displayed on screen as A, B, C, D.
+ *
+ * Guards against false positives:
+ *   - "It's a ..." or "a dog" never misfires as Letter A;
+ *   - If a standalone homophone ("a", "be", "see", "sea") is literally the text of another option
+ *     (e.g. article MCQ ["an", "a", "the"]), bare "a" is not treated as Letter A (use "Option A" / "Letter A");
+ *   - Multi-letter guesses ("A or B", "Option A or Option B") return null.
+ */
+export function spokenMcqLetterIndex(options: readonly string[], heardText: string): number | null {
+  const max = Math.min(MCQ_LETTERS.length, options.length);
+  if (max === 0) return null;
+  const raw = spokenWords(heardText);
+  const words = raw.length > 1 && raw[raw.length - 1] === "please" ? raw.slice(0, -1) : raw;
+  if (words.length === 0) return null;
+
+  const validIdx = (tok: string | undefined): number | null => {
+    if (!tok || !(tok in LETTER_TOKEN_MAP)) return null;
+    const idx = LETTER_TOKEN_MAP[tok];
+    return idx < max ? idx : null;
+  };
+
+  // Reject hedged multi-letter guesses such as "A or B" / "Option A or B"
+  for (let i = 0; i < words.length; i++) {
+    if (words[i] === "or" || words[i] === "and") {
+      const left = validIdx(words[i - 1]);
+      const right = validIdx(words[i + 1]) ?? (EXPLICIT_LETTER_PREFIX.has(words[i + 1] ?? "") ? validIdx(words[i + 2]) : null);
+      if (left != null && right != null && left !== right) return null;
+    }
+  }
+
+  // 1. Explicit prefix ("option B", "letter C", "choice A", "my answer is letter D")
+  const explicit = new Set<number>();
+  for (let i = 0; i + 1 < words.length; i++) {
+    if (EXPLICIT_LETTER_PREFIX.has(words[i])) {
+      const idx = validIdx(words[i + 1]);
+      if (idx != null) explicit.add(idx);
+    }
+  }
+  if (explicit.size > 1) return null;
+  if (explicit.size === 1) return [...explicit][0];
+
+  // 2. Single-word spoken letter ("A", "B", "C", "D", "bee", "see", "dee", "ay")
+  if (words.length === 1) {
+    const idx = validIdx(words[0]);
+    if (idx != null && !collidesWithOtherOption(options, idx, words[0])) return idx;
+    return null;
+  }
+
+  // 3. Short selection phrase ("I choose B", "pick A", "I think C", "it's D", "the answer is B")
+  const trimmed = words.length >= 3 && words[0] === "hey" ? words.slice(1) : words;
+  const lastTok = trimmed[trimmed.length - 1];
+  const lastIdx = validIdx(lastTok);
+  if (lastIdx != null && lastTok !== "hey" && !collidesWithOtherOption(options, lastIdx, lastTok)) {
+    const head = trimmed.slice(0, -1).join(" ");
+    if (
+      head === "choose" ||
+      head === "pick" ||
+      head === "select" ||
+      head === "i choose" ||
+      head === "i pick" ||
+      head === "i select" ||
+      head === "i think" ||
+      head === "i say"
+    ) {
+      return lastIdx;
+    }
+    if (
+      (head === "it is" || head === "that is" || head === "answer is" || head === "the answer is") &&
+      !(lastIdx === 0 && lastTok === "a")
+    ) {
+      return lastIdx;
+    }
+  }
+
+  // 4. Leading letter followed by that option's own words ("B, goes", "A, it's a cat")
+  const leadTok = words[0];
+  const leadIdx = leadTok !== "hey" ? validIdx(leadTok) : null;
+  if (leadIdx != null) {
+    const rest = words.slice(1).join(" ");
+    const target = options[leadIdx];
+    if (
+      (saidExactly(rest, target) || normalise(rest) === normalise(target)) &&
+      !options.some((opt, j) => j !== leadIdx && normalise(rest) === normalise(opt))
+    ) {
+      return leadIdx;
+    }
+  }
+
+  return null;
+}
+
+export interface McqVoiceVerdict extends Verdict {
+  picked?: string;
+  letterIndex?: number;
+}
+
+/**
+ * Judges a spoken response to an on-screen A/B/C/D MCQ (`options` in exact screen display order):
+ * accepts EITHER the spoken letter ("A", "Option B", "Letter C", "D") OR the spoken option/sentence.
+ */
+export function judgeSpokenMcq(
+  q: Question,
+  options: readonly string[],
+  heard: Heard,
+  plan: Plan,
+  struck: readonly string[] = [],
+): McqVoiceVerdict {
+  if (spokenWords(heard.text).length === 0) return { ok: false, why: "silent", stars: 0 };
+
+  const letterIndex = spokenMcqLetterIndex(options, heard.text);
+  if (letterIndex != null) {
+    const picked = options[letterIndex];
+    if (struck.includes(picked)) {
+      return { ok: false, why: "other-option", stars: 0, picked, letterIndex };
+    }
+    const v = judgeTap(q, picked);
+    const stars = v.ok ? (heard.clarity != null && heard.clarity >= 80 ? 3 : 2) : 0;
+    return { ok: v.ok, why: v.why, stars, picked, letterIndex };
+  }
+
+  const active = options.filter((o) => !struck.includes(o));
+  const saidOpts = active.filter((o) => saidExactly(heard.text, o));
+  const rightSaid = saidOpts.filter((o) => judgeTap(q, o).ok);
+  const wrongSaid = saidOpts.filter((o) => !judgeTap(q, o).ok);
+  if (rightSaid.length >= 1 && wrongSaid.length === 0) {
+    return {
+      ok: true,
+      why: "ok",
+      stars: heard.clarity != null && heard.clarity >= 80 ? 3 : 2,
+      picked: rightSaid[0],
+    };
+  }
+  if (wrongSaid.length > 0 && rightSaid.length === 0) {
+    return { ok: false, why: "other-option", stars: 0, picked: wrongSaid[0] };
+  }
+
+  const fallback = judgeSaid(q, heard, plan);
+  if (fallback.ok) {
+    const rightOpt = active.find((o) => judgeTap(q, o).ok);
+    if (!rightOpt && options.some((o) => struck.includes(o) && judgeTap(q, o).ok)) {
+      return { ok: false, why: "other-option", stars: 0 };
+    }
+    return { ...fallback, ...(rightOpt ? { picked: rightOpt } : {}) };
+  }
+  return fallback;
+}
+
+/**
+ * Phrase hints for an on-screen A/B/C/D multiple-choice card so Azure PhraseListGrammar
+ * recognizes both single-letter selections ("A", "Option B", "Letter C") and option words.
+ */
+export function arcadeMcqHearPlan(
+  q: Question,
+  plan: Plan,
+  options: readonly string[],
+  struck: readonly string[] = [],
+): ArcadeHearPlan {
+  const max = Math.min(MCQ_LETTERS.length, options.length);
+  const letterCues: string[] = [];
+  const optCues: string[] = [];
+  for (let i = 0; i < max; i++) {
+    const opt = options[i];
+    if (struck.includes(opt)) continue;
+    const L = MCQ_LETTERS[i];
+    letterCues.push(L, `Option ${L}`, `Letter ${L}`, `Answer ${L}`);
+    optCues.push(opt);
+  }
+  const phrases = q.type === "fix" || q.type === "order"
+    ? dedupePhrases(letterCues, 20)
+    : dedupePhrases([...optCues, ...letterCues, ...arcadePhrases(q, plan)], 24);
+  return { kind: "name", say: null, phrases, scripted: false };
+}
+
 export interface ArcadeHearPlan {
   kind: SpeakKind;
   say: string | null;
@@ -141,6 +344,13 @@ export function judgeSaid(q: Question, heard: Heard, plan: Plan): Verdict {
   if (q.type === "choose") {
     const right = rightOption(q);
     if (!right) return NO;
+    const letterIdx = spokenMcqLetterIndex(q.options, heard.text);
+    if (letterIdx != null) {
+      const picked = q.options[letterIdx];
+      return normalise(picked) === normalise(right)
+        ? { ok: true, why: "ok", stars: heard.clarity != null && heard.clarity >= 80 ? 3 : 2 }
+        : { ok: false, why: "other-option", stars: 0 };
+    }
     // the whole sentence said right is right, whatever else is in it
     const whole = wanted(q).filter((a) => spokenWords(a).length >= 3);
     for (const a of whole) {

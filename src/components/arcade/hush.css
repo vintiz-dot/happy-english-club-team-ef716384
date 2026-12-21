@@ -51,7 +51,7 @@
 /* the panel & polaroid/sticker student medallions */
 .hb-panel {
   position: absolute; right: calc(var(--u) * 40); top: calc(var(--u) * 36); bottom: calc(var(--u) * 36); width: calc(var(--u) * 548);
-  padding: calc(var(--u) * 30) calc(var(--u) * 34); box-sizing: border-box; display: flex; flex-direction: column; gap: calc(var(--u) * 20); overflow: hidden;
+  padding: calc(var(--u) * 30) calc(var(--u) * 34); box-sizing: border-box; display: flex; flex-direction: column; gap: calc(var(--u) * 20); overflow-x: hidden; overflow-y: auto; scrollbar-width: thin;
 }
 .hb-who { display: flex; align-items: center; gap: calc(var(--u) * 20); }
 .hb-face {
@@ -106,6 +106,10 @@
 .hb-opt:hover:not(:disabled) { background: #353d52 !important; border-color: #f4b942 !important; transform: translateY(calc(var(--u) * -2)); }
 .hb-opt:disabled { cursor: default; }
 .hb-opt[data-struck="true"] { opacity: 0.32; text-decoration: line-through; }
+.hb-opt[data-voice-picked="true"] { border-color: #f4b942 !important; background: #384158 !important; box-shadow: 0 0 0 calc(var(--u) * 3) rgba(244, 185, 66, 0.45), 0 calc(var(--u) * 4) 0 #11151f; }
+.hb-mic-mcq .hb-mic-dot { width: calc(var(--u) * 50); height: calc(var(--u) * 50); }
+.hb-mic-mcq .hb-mic-dot svg { width: calc(var(--u) * 26); height: calc(var(--u) * 26); }
+.hb-mic-mcq .hb-wave { height: calc(var(--u) * 40); }
 .hb-opt[data-right="true"] { background: rgba(47, 163, 117, 0.28) !important; border-color: #64d9a8 !important; }
 .hb-opt b { width: calc(var(--u) * 42); height: calc(var(--u) * 42); flex: none; border-radius: 50%; background: #f4b942; color: #191612; border: calc(var(--u) * 2) solid #191612; display: flex; align-items: center; justify-content: center; font-size: calc(var(--u) * 24); }
 .hb-type { width: 100%; box-sizing: border-box; font: inherit; font-size: calc(var(--u) * 34); padding: calc(var(--u) * 14) calc(var(--u) * 18); border-radius: calc(var(--u) * 16); border: calc(var(--u) * 3) solid #e8c888; background: #141822; color: #fffbf2; user-select: text; }
