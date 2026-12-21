@@ -98,6 +98,7 @@ export const studentCopy = {
   "class.near": { en: "Near you", vi: "Những bạn gần con", draft: true },
   "class.gain": { en: "You gained {n} points this week.", vi: "Tuần này con được thêm {n} điểm.", draft: true },
   "class.table": { en: "Class table", vi: "Bảng của lớp", draft: true },
+  "class.leaderboard": { en: "Leaderboard", vi: "Bảng xếp hạng", draft: true },
   "class.mine": { en: "My progress", vi: "Tiến trình của tôi", draft: true },
   "path.title": { en: "Lessons and homework this week", vi: "Buổi học và bài tập tuần này", draft: true },
   "path.lesson": { en: "Class", vi: "Buổi học", draft: true },

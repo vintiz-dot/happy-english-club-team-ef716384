@@ -8,8 +8,8 @@
  * thing, so homework is the first thing after it on a phone; the ribbon waits until the level is read (it showed
  * Level 1 while loading).
  * UX audit (owner, 12 Dec 2026: "implement any fixes"): the home is three things, the next thing, the teacher's game
- * and the child's stars (the level ribbon, the week's stickers and the class wallet). The week's path, the badge shelf
- * and the class podium are under Me > Achievements (MeMore.tsx); the home was about 3.4 phone screens long.
+ * and the child's stars (the level ribbon, the week's stickers and the class wallet), plus the full class leaderboard
+ * for each enrolled class (owner, 21 Dec 2026). The week's path and the badge shelf are under Me > Achievements.
  */
 import { useEffect, useState } from "react";
 import { Bi } from "@/components/student/band/Bi";
@@ -19,6 +19,7 @@ import { HomeGameCard, useHomeGames } from "@/components/student/home/HomeGames"
 import { gameWaiting } from "@/lib/arcade/homeGames";
 import { WeekStrip } from "@/components/student/home/WeekStrip";
 import { ClassWallets } from "@/components/student/home/ClassWallets";
+import { HomeLeaderboards } from "@/components/student/home/HomeLeaderboards";
 import { InkRing } from "@/components/fx/InkRing";
 import { SoundToggle } from "@/components/student/home/SoundToggle";
 import { useCopy } from "@/lib/copy/useCopy";
@@ -128,8 +129,8 @@ export function YoungHome({ data }: { data: HomeData }) {
 
       <HomeGameCard lines={games} band="young" />
 
-      {/* The stars: the week's stickers (the level ribbon is in the greeting) and the class wallet. The badge shelf,
-          the week's path and the class podium are under Me > Achievements. */}
+      {/* The stars: the week's stickers (the level ribbon is in the greeting) and the class wallet. The badge shelf
+          and the week's path are under Me > Achievements. */}
       <WeekStrip
         week={data.weekActivity}
         best={data.longestStreak}
@@ -139,6 +140,7 @@ export function YoungHome({ data }: { data: HomeData }) {
         onRetry={data.onRetryStreak}
       />
       <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} pointsFailed={data.classPointsFailed} />
+      <HomeLeaderboards band="young" enrolledClasses={data.enrolledClasses} studentId={data.studentId} />
     </>
   );
 }

@@ -1,8 +1,10 @@
 // Run with node scripts/pgtest/student-home-three.test.mjs.
 //
 // The child's home is three things (the UX check "What the HEC app needs next"; owner, 12 Dec 2026: "implement any
-// fixes"): the next thing, the game the teacher set for home, and the child's stars with the class wallet. The junior
-// home was about nine parts and 3.7 phone screens long. What left it is on Me > Achievements (MeMore.tsx), by band.
+// fixes"): the next thing, the game the teacher set for home, and the child's stars with the class wallet, plus
+// (owner, 21 Dec 2026) the full class leaderboard for each enrolled class on Grades 2+ (young, junior, teen). Early
+// years (pre-school and Grade 1) keep the class stars line. What left the home stays on Me > Achievements (MeMore.tsx),
+// by band, without duplicating the class leaderboards.
 //
 // Part 1 draws the four real homes and the real MeMore with every part replaced by a marker, and reads the ORDER of
 // the markers: what is on each home, what is not, and that every part that left a home is drawn on Me for that band
@@ -186,41 +188,52 @@ const inOrder = (html, names) => {
 const JOURNEY = 'href="/student/journey"';
 const ACHIEVEMENTS = 'href="/student/dashboard?tab=achievements"';
 
-console.log("Grades 4 to 6 (junior): the home is the next thing, the teacher's game and the child's progress");
+console.log("Grades 4 to 6 (junior): the next thing, the teacher's game, progress, wallets, and class leaderboards");
 {
   const page = await draw(homes.JuniorHome, "junior", homeData());
-  eq("the parts, in order: greeting with Pip, the next thing, the level ring, the class wallets", parts(page), ["greeting", "pip", "next-thing", "ring", "wallets"]);
+  eq("the parts, in order: greeting with Pip, the next thing, the level ring, the class wallets, the class boards",
+    parts(page), ["greeting", "pip", "next-thing", "ring", "wallets", "class-board", "class-board"]);
+  ok("the boards are the child's two classes, under one Leaderboard heading",
+    /Leaderboard/.test(page) && /data-class="class-a"/.test(page) && /data-class="class-b"/.test(page));
   ok("My journey and Achievements are the two links under the ring, before the wallets",
-    inOrder(page, ['data-part="ring"', JOURNEY, ACHIEVEMENTS, 'data-part="wallets"']));
-  ok("none of what left: the other work, the coming lessons, the challenges, the level journey, the week, the class",
-    !/Also open|Up next/.test(page) && ["challenges", "level-journey", "week-strip", "class", "class-board", "week-path", "badges"].every((p) => !has(page, p)));
+    inOrder(page, ['data-part="ring"', JOURNEY, ACHIEVEMENTS, 'data-part="wallets"', 'data-part="class-board"']));
+  ok("none of what stayed on Me: the other work, the coming lessons, the challenges, the level journey, the week, the compact class block",
+    !/Also open|Up next/.test(page) && ["challenges", "level-journey", "week-strip", "class", "week-path", "badges"].every((p) => !has(page, p)));
   ok("with no game set the next thing is not told a game waits, and no game card is drawn",
     /data-part="next-thing" data-band="junior" data-game-waiting="false"/.test(page) && !has(page, "game-card"));
   const withGame = await draw(homes.JuniorHome, "junior", homeData(), GAME);
-  eq("a game the teacher set for home follows the next thing", parts(withGame), ["greeting", "pip", "next-thing", "game-card", "ring", "wallets"]);
+  eq("a game the teacher set for home follows the next thing", parts(withGame), ["greeting", "pip", "next-thing", "game-card", "ring", "wallets", "class-board", "class-board"]);
   ok("and the next thing knows it waits (so the home never says all done over it)", /data-game-waiting="true"/.test(withGame));
+  const empty = await draw(homes.JuniorHome, "junior", homeData(7, { enrolledClasses: [] }));
+  ok("a child in no class: no empty Leaderboard heading or board", !/Leaderboard/.test(empty) && !has(empty, "class-board"));
+  const duped = await draw(homes.JuniorHome, "junior", homeData(7, { enrolledClasses: [...CLASSES, { id: "en-3", classes: { id: "class-a", name: "Class A" } }] }));
+  eq("duplicate enrollment rows for one class draw that board once", duped.match(/data-class="class-a"/g)?.length ?? 0, 1);
 }
 
-console.log("Grade 7 and above (teen): the same three things");
+console.log("Grade 7 and above (teen): the same home with the full class leaderboards");
 {
   const page = await draw(homes.TeenHome, "teen", homeData());
-  eq("the parts, in order", parts(page), ["greeting", "pip", "next-thing", "ring", "wallets"]);
-  ok("My journey and Achievements under the ring", inOrder(page, ['data-part="ring"', JOURNEY, ACHIEVEMENTS, 'data-part="wallets"']));
-  ok("the class table and its switch, the week, the level journey and the recent lessons are not on the home",
-    !/aria-pressed/.test(page) && ["class-board", "week-strip", "level-journey", "recent-lessons", "wallet-one"].every((p) => !has(page, p)) && !/Also open|Up next/.test(page));
+  eq("the parts, in order", parts(page), ["greeting", "pip", "next-thing", "ring", "wallets", "class-board", "class-board"]);
+  ok("My journey and Achievements under the ring, before wallets and leaderboards",
+    inOrder(page, ['data-part="ring"', JOURNEY, ACHIEVEMENTS, 'data-part="wallets"', 'data-part="class-board"']));
+  ok("the boards are the child's two classes, under one Leaderboard heading",
+    /Leaderboard/.test(page) && /data-class="class-a"/.test(page) && /data-class="class-b"/.test(page));
+  ok("the week, the level journey and the recent lessons are not on the home",
+    !/aria-pressed/.test(page) && ["week-strip", "level-journey", "recent-lessons", "wallet-one", "class"].every((p) => !has(page, p)) && !/Also open|Up next/.test(page));
   ok("the class wallets are given every enrolled class (the wallet stays on the home in every band)", /data-part="wallets" data-classes="2"/.test(page));
-  eq("with a game from the teacher", parts(await draw(homes.TeenHome, "teen", homeData(), GAME)), ["greeting", "pip", "next-thing", "game-card", "ring", "wallets"]);
+  eq("with a game from the teacher", parts(await draw(homes.TeenHome, "teen", homeData(), GAME)), ["greeting", "pip", "next-thing", "game-card", "ring", "wallets", "class-board", "class-board"]);
 }
 
-console.log("Grades 2 and 3 (young): the next thing, the teacher's game, the stars");
+console.log("Grades 2 and 3 (young): the next thing, the teacher's game, the stars, and class leaderboards");
 {
   const page = await draw(homes.YoungHome, "young", homeData());
-  eq("the parts, in order: greeting with the level ribbon, Pip beside the next thing, the week's stickers, the wallets",
-    parts(page), ["greeting", "level-ring", "sound", "pip", "next-thing", "week-strip", "wallets"]);
+  eq("the parts, in order: greeting with the level ribbon, Pip beside the next thing, the week's stickers, the wallets, the class boards",
+    parts(page), ["greeting", "level-ring", "sound", "pip", "next-thing", "week-strip", "wallets", "class-board", "class-board"]);
   ok("the week's stickers keep the best run as a quiet fact", /data-part="week-strip" data-best="12"/.test(page));
-  ok("the week's path, the badge shelf and the class podium are not on the home", ["week-path", "badges", "class"].every((p) => !has(page, p)));
+  ok("the leaderboards show English and Vietnamese beneath on young", /Leaderboard/.test(page) && /Bảng xếp hạng/.test(page));
+  ok("the week's path, the badge shelf and the compact class block are not on the home", ["week-path", "badges", "class"].every((p) => !has(page, p)));
   eq("with a game from the teacher", parts(await draw(homes.YoungHome, "young", homeData(), GAME)),
-    ["greeting", "level-ring", "sound", "pip", "next-thing", "game-card", "week-strip", "wallets"]);
+    ["greeting", "level-ring", "sound", "pip", "next-thing", "game-card", "week-strip", "wallets", "class-board", "class-board"]);
 }
 
 console.log("Pre-school and Grade 1 (early): three doors, as before");
@@ -235,19 +248,17 @@ console.log("Pre-school and Grade 1 (early): three doors, as before");
   ok("without video homework that door is not drawn", !/href="\/student\/record"/.test(await draw(homes.EarlyHome, "early", homeData(2))));
 }
 
-console.log("Me > Achievements holds what left the home, by band");
+console.log("Me > Achievements holds what left the home, by band (without duplicating the leaderboards)");
 {
   eq("early: nothing (its home kept everything)", await draw(homes.MeMore, "early", homeData()), "");
   const young = await draw(homes.MeMore, "young", homeData());
-  eq("young: the week's path, then the class podium", parts(young), ["week-path", "class"]);
-  ok("the class is drawn in the young form", /data-part="class" data-band="young"/.test(young));
+  eq("young: the week's path only (the leaderboards are on the home)", parts(young), ["week-path"]);
 
   const junior = await draw(homes.MeMore, "junior", homeData());
-  eq("junior: the week, the challenges, the class, the level journey", parts(junior), ["week-strip", "challenges", "class", "level-journey"]);
+  eq("junior: the week, the challenges, the level journey (the leaderboards are on the home)", parts(junior), ["week-strip", "challenges", "level-journey"]);
   ok("the streak is said in the week's card: N days in a row, and the best run", /data-part="week-strip"[^>]*>.*3 days in a row.*Best: 12 days/s.test(junior));
   ok("the week and the challenges are cards here (not the bare forms of the old progress column)",
     /data-part="week-strip" data-best="" data-big="false" data-bare="false"/.test(junior) && /data-part="challenges" data-bare="false"/.test(junior));
-  ok("the class in the junior form (podium and neighbours)", /data-part="class" data-band="junior"/.test(junior));
   ok("no challenge today: that card is not drawn", !has(await draw(homes.MeMore, "junior", homeData(7, { challenges: [] })), "challenges"));
   const noLevel = [await draw(homes.MeMore, "junior", homeData(7, { levelError: true })), await draw(homes.MeMore, "junior", homeData(7, { levelReady: false }))];
   ok("the level could not be read, or is not read yet: no level journey made up", noLevel.every((page) => !has(page, "level-journey")));
@@ -255,16 +266,14 @@ console.log("Me > Achievements holds what left the home, by band");
     /Welcome back\. Your best is 12 days\./.test(await draw(homes.MeMore, "junior", homeData(7, { streak: 0 }))));
 
   const teen = await draw(homes.MeMore, "teen", homeData());
-  eq("teen: the week, the level journey, then a board for every class", parts(teen), ["week-strip", "level-journey", "class-board", "class-board"]);
-  ok("the boards are the child's two classes, under one Class table heading",
-    /Class table/.test(teen) && /data-class="class-a"/.test(teen) && /data-class="class-b"/.test(teen));
-  ok("a teenager gets no daily challenges (as on the old home) and no wallet here (it is on the home)", !has(teen, "challenges") && !has(teen, "wallets") && !has(teen, "wallet-one"));
-  ok("a child in no class: no empty Class table heading", !/Class table/.test(await draw(homes.MeMore, "teen", homeData(7, { enrolledClasses: [] }))));
+  eq("teen: the week and the level journey (the leaderboards are on the home)", parts(teen), ["week-strip", "level-journey"]);
+  ok("a teenager gets no daily challenges, no wallet and no duplicate leaderboard here",
+    !has(teen, "challenges") && !has(teen, "wallets") && !has(teen, "wallet-one") && !has(teen, "class-board"));
 }
 
 console.log("nothing a child could see is lost: every part that left a home is on Me for that band");
 {
-  const moved = { young: ["week-path", "class"], junior: ["week-strip", "challenges", "level-journey", "class"], teen: ["week-strip", "level-journey", "class-board"] };
+  const moved = { young: ["week-path"], junior: ["week-strip", "challenges", "level-journey"], teen: ["week-strip", "level-journey"] };
   const HOME = { young: homes.YoungHome, junior: homes.JuniorHome, teen: homes.TeenHome };
   for (const [band, names] of Object.entries(moved)) {
     const home = parts(await draw(HOME[band], band, homeData()));
@@ -353,6 +362,8 @@ console.log("the greeting's sentence says what is open");
   const keys = ["status.openOne", "status.openMany", "next.moreOne", "next.moreMany"];
   ok("each of the four lines has its Vietnamese, marked as a draft for a Vietnamese reader",
     keys.every((k) => real.studentCopy[k].vi && /bài tập/.test(real.studentCopy[k].vi) && real.studentCopy[k].draft === true));
+  ok("class.leaderboard has Vietnamese marked as a draft",
+    Boolean(real.studentCopy["class.leaderboard"].vi) && real.studentCopy["class.leaderboard"].draft === true);
 }
 
 await React.act(async () => root.unmount());

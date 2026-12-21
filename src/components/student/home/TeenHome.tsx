@@ -7,10 +7,11 @@
  *   Split from lg:  MAIN  the next thing (with "All homework" when there is more), the teacher's game
  *                   ASIDE "My progress": the Living Ring and XP, then "My journey" and "Achievements"
  *   below the split: the class wallets (owner, 22 Nov 2026: the wallet stays on the home in every band; it used to sit
- *   above each class board, behind the "Class table" switch).
- * Phone order: greeting, next thing, the teacher's game, progress, the two links, wallets.
- * What left the home is on the Achievements tab (MeMore.tsx): the week strip and streak, the level journey and the
- * class tables (every class board, as before). The other open homework is on the homework page, the coming lessons in
+ *   above each class board, behind the "Class table" switch), then the full class leaderboard for each enrolled class
+ *   (owner, 21 Dec 2026).
+ * Phone order: greeting, next thing, the teacher's game, progress, the two links, wallets, leaderboards.
+ * What left the home is on the Achievements tab (MeMore.tsx): the week strip and streak and the level journey. The
+ * other open homework is on the homework page, the coming lessons in
  * My classes and the recent lessons in My lessons.
  * No emoji, no confetti: the reward is the Seal on the finish line and a line of text. Sun Class targets are
  * targets: nothing here promises a band. Tuition stays in the menu.
@@ -22,6 +23,7 @@ import { NextThing } from "@/components/student/home/NextThing";
 import { HomeGameCard, useHomeGames } from "@/components/student/home/HomeGames";
 import { gameWaiting } from "@/lib/arcade/homeGames";
 import { ClassWallets } from "@/components/student/home/ClassWallets";
+import { HomeLeaderboards } from "@/components/student/home/HomeLeaderboards";
 import { useCopy } from "@/lib/copy/useCopy";
 import { HomeGreeting } from "./HomeGreeting";
 import { ProgressRing } from "./ProgressPanel";
@@ -66,6 +68,7 @@ export function TeenHome({ data }: { data: HomeData }) {
       />
 
       <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} pointsFailed={data.classPointsFailed} />
+      <HomeLeaderboards band="teen" enrolledClasses={data.enrolledClasses} studentId={data.studentId} />
     </>
   );
 }

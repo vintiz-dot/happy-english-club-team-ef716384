@@ -5,10 +5,11 @@
  *   greeting (Welcome, with Pip small and silent beside it, and one status sentence: how much homework is open)
  *   Split from lg:  MAIN  the next thing (with "All homework" when there is more), the game the teacher set for home
  *                   ASIDE "My progress": the Living Ring around the level and XP, then "My journey" and "Achievements"
- *   below the split, full width: the class wallets (owner, 22 Nov 2026: the wallet stays on the home in every band).
- * Phone order: greeting, next thing, the teacher's game, progress, the two links, wallets.
- * What left the home is under Me > Achievements (MeMore.tsx): the week strip and streak, the daily challenges, the
- * level journey and the class (podium and neighbours). The other open homework is on the homework page and the coming
+ *   below the split, full width: the class wallets (owner, 22 Nov 2026: the wallet stays on the home in every band),
+ *   then the full class leaderboard for each enrolled class (owner, 21 Dec 2026).
+ * Phone order: greeting, next thing, the teacher's game, progress, the two links, wallets, leaderboards.
+ * What left the home is under Me > Achievements (MeMore.tsx): the week strip and streak, the daily challenges and the
+ * level journey. The other open homework is on the homework page and the coming
  * lessons in My classes, one tap away as before. Money is behind Grown-ups.
  */
 import { Section, Split } from "@/components/aurelia";
@@ -18,6 +19,7 @@ import { NextThing } from "@/components/student/home/NextThing";
 import { HomeGameCard, useHomeGames } from "@/components/student/home/HomeGames";
 import { gameWaiting } from "@/lib/arcade/homeGames";
 import { ClassWallets } from "@/components/student/home/ClassWallets";
+import { HomeLeaderboards } from "@/components/student/home/HomeLeaderboards";
 import { HomeGreeting } from "./HomeGreeting";
 import { ProgressRing } from "./ProgressPanel";
 import { AchievementsLink, JourneyLink } from "./HomeSections";
@@ -62,6 +64,7 @@ export function JuniorHome({ data }: { data: HomeData }) {
       />
 
       <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} pointsFailed={data.classPointsFailed} />
+      <HomeLeaderboards band="junior" enrolledClasses={data.enrolledClasses} studentId={data.studentId} />
     </>
   );
 }
