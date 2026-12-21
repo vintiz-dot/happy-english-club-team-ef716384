@@ -78,20 +78,39 @@ export function useClassBoard(
    * wall: the projector / class window: staff-opened, class-read, classmate fields only.
    * category: rank the board on one tab, on the server (the screen never ranks).
    */
-  opts: { wall?: boolean; category?: ServerCategory | null } = {},
+  opts: { wall?: boolean; category?: ServerCategory | null; parentLinkToken?: string } = {},
 ) {
   const wall = !!opts.wall;
   const category = opts.category ?? null;
+  const parentLinkToken = opts.parentLinkToken;
   const queryClient = useQueryClient();
 
   const query = useQuery<ClassBoardResult>({
-    queryKey: ["class-board", classId, audience, wall ? "wall" : "desk", periodKey(choice), category ?? "all"],
+    queryKey: ["class-board", classId, audience, parentLinkToken ? "link" : wall ? "wall" : "desk", periodKey(choice), category ?? "all"],
     enabled: !!classId,
     staleTime: 30_000,
     // Keep the board on screen while another tab or period loads.
     placeholderData: (prev) => prev,
     retry: (n, e) => !(e instanceof NoTermError) && !(e instanceof BeforeJoinedError) && n < 1,
     queryFn: async () => {
+      if (parentLinkToken) {
+        const { data, error } = await supabase.rpc("parent_link_leaderboard" as never, {
+          p_token: parentLinkToken,
+          p_class: classId,
+          p_period: choice.kind,
+          p_anchor: choice.anchor,
+          p_category: category,
+        } as never);
+        if (error) {
+          const code = (error as { code?: string }).code;
+          if (code === "P0002") throw new NoTermError();
+          if (code === "P0003") throw new BeforeJoinedError();
+          throw error;
+        }
+        const d = data as unknown as { board?: ServerBoard; currentStudentId?: string | null };
+        if (!d?.board) throw new Error("Empty leaderboard response");
+        return { board: d.board, currentStudentId: d.currentStudentId ?? null, legacy: false };
+      }
       if (audience === "staff") {
         const { data, error } = await supabase.rpc("leaderboard_board" as never, {
           p_class: classId, p_period: choice.kind, p_anchor: choice.anchor, p_wall: wall,
@@ -110,7 +129,7 @@ export function useClassBoard(
   // When Firebase RTDB is configured, stream live invalidation pulses via Firebase
   // instead of holding a Supabase Postgres Realtime subscription per open screen.
   useEffect(() => {
-    if (!classId) return;
+    if (!classId || parentLinkToken) return;
     if (isFirebaseLiveEnabled()) {
       let lastTs = "";
       return subscribeFirebaseLive<{ updated_at?: string }>(`hec_live/class_boards/${classId}`, (pulse) => {
@@ -129,7 +148,7 @@ export function useClassBoard(
       )
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [classId, audience, queryClient]);
+  }, [classId, audience, parentLinkToken, queryClient]);
 
   return query;
 }

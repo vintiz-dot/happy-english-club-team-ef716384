@@ -809,6 +809,16 @@ const SUITES = [
       "20261215090000_cap_auto_lesson_report_builds.sql",
     ],
   },
+  {
+    name: "parent link leaderboard",
+    file: "parent-link-leaderboard.test.mjs",
+    migrations: [
+      "20261117120000_leaderboard_engine.sql",
+      "20261117130000_leaderboard_review_fixes.sql",
+      "20261117140000_leaderboard_recheck_fixes.sql",
+      "20261221043000_parent_link_leaderboard.sql",
+    ],
+  },
 ];
 
 const run = (suite) =>

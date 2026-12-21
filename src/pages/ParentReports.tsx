@@ -34,6 +34,7 @@ import { ParentBi } from "@/components/parent/ParentBi";
 import { ParentFooter } from "@/components/parent/ParentFooter";
 import { ParentSignup, type SignupRequest } from "@/components/parent/ParentSignup";
 import { ParentWelcome } from "@/components/parent/ParentWelcome";
+import { ParentLinkLeaderboards } from "@/components/parent/ReportLeaderboards";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { useAuth } from "@/hooks/useAuth";
 import { rememberLink, reportsPath, toParentSummary, type ParentSummary } from "@/lib/parentSignup";
@@ -151,6 +152,7 @@ export default function ParentReports() {
               audience="family"
               onLinkSignIn={child.data?.signup !== "off" ? (next) => setRequest((r) => ({ next, n: (r?.n ?? 0) + 1 })) : undefined}
             />
+            <ParentLinkLeaderboards token={token} />
             <ParentZalo token={token} />
             <ParentAlerts token={token} />
             <ParentFooter name={name} />

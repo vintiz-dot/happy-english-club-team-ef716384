@@ -20,7 +20,7 @@ import { BOARD_STYLES, type BoardStyle } from "./types";
 
 export const DEFAULT_BOARD_STYLE: BoardStyle = "podium";
 
-function asStyle(value: unknown): BoardStyle {
+export function asBoardStyle(value: unknown): BoardStyle {
   // An unrecognised value means the database is ahead of this build, or a
   // row predates the CHECK. Fall back rather than render nothing.
   return BOARD_STYLES.includes(value as BoardStyle) ? (value as BoardStyle) : DEFAULT_BOARD_STYLE;
@@ -36,10 +36,10 @@ export interface ClassBoardInfo {
   name: string;
 }
 
-export function useClassBoardStyle(classId: string | undefined) {
+export function useClassBoardStyle(classId: string | undefined, enabled = true) {
   return useQuery<ClassBoardInfo>({
     queryKey: ["class-board-style", classId],
-    enabled: !!classId,
+    enabled: !!classId && enabled,
     // The style changes about once a term. Holding it avoids a query on
     // every board mount, and setStyle invalidates it anyway.
     staleTime: 5 * 60 * 1000,
@@ -50,7 +50,7 @@ export function useClassBoardStyle(classId: string | undefined) {
         .eq("id", classId!)
         .maybeSingle();
       if (error) throw error;
-      return { style: asStyle(data?.leaderboard_style), name: data?.name ?? "" };
+      return { style: asBoardStyle(data?.leaderboard_style), name: data?.name ?? "" };
     },
   });
 }

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
-export function useClassMonitor(classId?: string) {
+export function useClassMonitor(classId?: string, enabled = true) {
   return useQuery({
     queryKey: ["class-monitor", classId],
     queryFn: async () => {
@@ -13,7 +13,7 @@ export function useClassMonitor(classId?: string) {
         .maybeSingle();
       return data?.student_id as string | null;
     },
-    enabled: !!classId,
+    enabled: !!classId && enabled,
   });
 }
 

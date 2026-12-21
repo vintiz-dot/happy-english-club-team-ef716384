@@ -21,7 +21,7 @@ import { PeriodPicker, THIS_MONTH } from "@/components/leaderboard/PeriodPicker"
 import { useClassMonitor } from "@/hooks/useClassMonitor";
 import { BeforeJoinedError, NoTermError, useClassBoard } from "@/hooks/useClassBoard";
 import { hanoiToday, SERVER_KEY_OF, shownPoints, type PeriodChoice } from "@/lib/leaderboard/board";
-import type { BoardCategory } from "@/components/leaderboard/types";
+import type { BoardCategory, BoardStyle } from "@/components/leaderboard/types";
 import { BiText } from "@/components/student/band/BiText";
 import { studentPagesCopy as P } from "@/lib/copy/studentPages";
 import { PageError } from "@/components/student/looking/PageError";
@@ -30,6 +30,12 @@ interface StudentClassLeaderboardProps {
   classId: string;
   className?: string;
   currentStudentId?: string;
+  /** Public parent report link (/r/:token): reads through parent_link_leaderboard without sign-in. */
+  parentLinkToken?: string;
+  /** Style from parent_link_classes when unauthenticated. */
+  boardStyle?: BoardStyle;
+  /** Class monitor from parent_link_classes when unauthenticated. */
+  monitorStudentId?: string | null;
 }
 
 const EMPTY_SELECTION = new Map<
@@ -51,6 +57,9 @@ export function StudentClassLeaderboard({
   classId,
   className,
   currentStudentId,
+  parentLinkToken,
+  boardStyle,
+  monitorStudentId: providedMonitorId,
 }: StudentClassLeaderboardProps) {
   const [period, setPeriod] = useState<PeriodChoice>(THIS_MONTH);
   const [tab, setTab] = useState<BoardCategory["key"] | null>(null);
@@ -68,8 +77,12 @@ export function StudentClassLeaderboard({
     allTime?: number | null;
   } | null>(null);
 
-  const { data: monitorStudentId } = useClassMonitor(classId);
-  const { data, isLoading, error, refetch, isFetching } = useClassBoard(classId, period, "family", { category: tab ? SERVER_KEY_OF[tab] : null });
+  const { data: queriedMonitorId } = useClassMonitor(classId, !parentLinkToken);
+  const monitorStudentId = parentLinkToken ? (providedMonitorId ?? null) : queriedMonitorId;
+  const { data, isLoading, error, refetch, isFetching } = useClassBoard(classId, period, "family", {
+    category: tab ? SERVER_KEY_OF[tab] : null,
+    parentLinkToken,
+  });
   const board = data?.board ?? null;
 
   // The function tells us who the viewer is; the prop is a fallback for
@@ -94,7 +107,7 @@ export function StudentClassLeaderboard({
           </h3>
         </div>
         {/* An older class-leaderboard only knows months: offer nothing else. */}
-        {!data?.legacy && <PeriodPicker value={period} onChange={setPeriod} />}
+        {!data?.legacy && <PeriodPicker value={period} onChange={setPeriod} bilingual={!!parentLinkToken} />}
       </div>
 
       {/* STU-PAGES-R2 (ruling 4): the whole-school position is shown only to a child in the school's top ten;
@@ -148,8 +161,11 @@ export function StudentClassLeaderboard({
           pendingByStudent={EMPTY_PENDING}
           selectedStudents={EMPTY_SELECTION}
           monitorStudentId={monitorStudentId}
+          overrideStyle={parentLinkToken ? (boardStyle ?? "podium") : undefined}
+          overrideName={parentLinkToken ? className : undefined}
           onToggleSelect={() => {}}
-          onOpenAnalytics={(entry) =>
+          onOpenAnalytics={(entry) => {
+            if (parentLinkToken) return;
             setAnalyticsStudent({
               id: entry.student_id,
               name: entry.students?.full_name || "",
@@ -162,19 +178,21 @@ export function StudentClassLeaderboard({
               rank: entry.rank,
               level: entry.level ?? null,
               allTime: entry.all_time ?? null,
-            })
-          }
+            });
+          }}
         />
       )}
 
-      <StudentAnalyticsModal
-        open={!!analyticsStudent}
-        onOpenChange={(open) => !open && setAnalyticsStudent(null)}
-        student={analyticsStudent}
-        classId={classId}
-        selectedMonth={month}
-        childView
-      />
+      {!parentLinkToken && (
+        <StudentAnalyticsModal
+          open={!!analyticsStudent}
+          onOpenChange={(open) => !open && setAnalyticsStudent(null)}
+          student={analyticsStudent}
+          classId={classId}
+          selectedMonth={month}
+          childView
+        />
+      )}
     </div>
   );
 }

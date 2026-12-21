@@ -53,16 +53,19 @@ export function PeriodPicker({
   onChange,
   className,
   monthOnly = false,
+  bilingual = false,
 }: {
   value: PeriodChoice;
   onChange: (next: PeriodChoice) => void;
   className?: string;
   /** The server predates the engine and has month boards only. */
   monthOnly?: boolean;
+  /** Show Vietnamese + English labels even when unauthenticated (e.g. /r/:token parent link). */
+  bilingual?: boolean;
 }) {
   const today = hanoiToday();
   // C4 FAM (R7): a family's picker says each word in Vietnamese too and has 44 px targets; staff keep the compact one.
-  const family = useAuth().role === "family";
+  const family = bilingual || useAuth().role === "family";
   const { data: terms = [] } = useSchoolTerms();
   const termList = useMemo(() => termOptions(terms, today), [terms, today]);
 

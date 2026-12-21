@@ -4,6 +4,7 @@ import Layout from "@/components/Layout";
 import { LessonReports, ReportsSkeleton } from "@/components/student/LessonReports";
 import { MySpeakingJourney } from "@/components/speakingJourney/MySpeakingJourney";
 import { RememberedAlerts } from "@/components/parent/RememberedAlerts";
+import { StudentReportLeaderboards } from "@/components/parent/ReportLeaderboards";
 import { BiText } from "@/components/student/lessons/BiText";
 import { LkText } from "@/components/student/looking/LkText";
 import { LOOK_FIT } from "@/components/student/looking/frame";
@@ -140,6 +141,7 @@ export default function StudentLessonReports() {
         <Page variant="reading" className={LOOK_FIT}>
           <PageHeader title={<BiText k="reports.title" always />} description={<LkText k="lk.reports.sub" always />} />
           {authLoading ? <ReportsSkeleton /> : <LessonReports key={studentId} studentId={studentId} audience={audience} />}
+          {!authLoading && studentId ? <StudentReportLeaderboards key={`lb-${studentId}`} studentId={studentId} /> : null}
           {/* The child's own speaking journey (5 Dec 2026): confirmed figures only, through speaking_journey_for_student. */}
           {!authLoading && studentId ? <MySpeakingJourney key={`sj-${studentId}`} studentId={studentId} /> : null}
           {/* A phone that signed up from the child's report link (10 Dec 2026): the alerts card, offered here too. */}
@@ -183,6 +185,7 @@ export default function StudentLessonReports() {
     content = (
       <>
         <LessonReports key={familyChildId} studentId={familyChildId} audience={audience} />
+        <StudentReportLeaderboards key={`lb-${familyChildId}`} studentId={familyChildId} viFirst />
         <MySpeakingJourney key={`sj-${familyChildId}`} studentId={familyChildId} viFirst />
         <RememberedAlerts key={`al-${familyChildId}`} studentId={familyChildId} />
       </>

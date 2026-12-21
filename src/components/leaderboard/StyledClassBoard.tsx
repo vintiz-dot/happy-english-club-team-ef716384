@@ -77,6 +77,9 @@ export interface StyledClassBoardProps extends Omit<PodiumBoardProps, "entries">
    */
   activeCategory?: BoardCategory["key"] | null;
   onCategoryChange?: (key: BoardCategory["key"] | null) => void;
+  /** Public parent-link pages pass the class's style and name from the RPC instead of querying `classes`. */
+  overrideStyle?: BoardStyle;
+  overrideName?: string;
 }
 
 export function StyledClassBoard({
@@ -87,9 +90,12 @@ export function StyledClassBoard({
   board: serverBoard,
   activeCategory: controlledCategory,
   onCategoryChange: controlledChange,
+  overrideStyle,
+  overrideName,
   ...board
 }: StyledClassBoardProps) {
-  const { data: info } = useClassBoardStyle(board.classId);
+  const { data: queriedInfo } = useClassBoardStyle(board.classId, !overrideStyle);
+  const info = overrideStyle ? { style: overrideStyle, name: overrideName ?? "" } : queriedInfo;
   const isMobile = useIsMobile();
 
   const [ownCategory, setOwnCategory] = useState<BoardCategory["key"] | null>(null);
