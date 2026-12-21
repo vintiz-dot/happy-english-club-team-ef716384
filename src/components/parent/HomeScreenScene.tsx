@@ -70,21 +70,23 @@ function HecIcon({ x, y, size }: { x: number; y: number; size: number }) {
 }
 
 /** The child's report page, as grey bars under the school's name. */
-function ReportPage() {
+function ReportPage({ lang }: { lang: PhoneLang }) {
   return (
     <g>
       <rect x={8} y={8} width={W - 16} height={H - 16} fill={PAGE} />
-      <Txt x={W / 2} y={66} size={8} weight={600} fill={SOFT} anchor="middle">HAPPY ENGLISH CLUB</Txt>
-      <rect x={70} y={78} width={140} height={11} rx={5.5} fill="#cfc8ba" />
-      <rect x={95} y={96} width={90} height={7} rx={3.5} fill="#ddd6c8" />
-      <rect x={24} y={122} width={232} height={96} rx={12} fill="#fffdf8" stroke="#e4ddcf" />
-      <circle cx={46} cy={146} r={10} fill="#ece5d6" />
-      <rect x={64} y={139} width={130} height={8} rx={4} fill="#cfc8ba" />
-      <rect x={64} y={153} width={90} height={6} rx={3} fill="#ddd6c8" />
-      <rect x={38} y={176} width={200} height={6} rx={3} fill="#e4ddcf" />
-      <rect x={38} y={190} width={170} height={6} rx={3} fill="#e4ddcf" />
+      <Txt x={W / 2} y={62} size={8} weight={600} fill={SOFT} anchor="middle">HAPPY ENGLISH CLUB</Txt>
+      <Txt x={W / 2} y={76} size={9.5} weight={600} fill={INK} anchor="middle">
+        {lang === "vi" ? "Báo cáo buổi học" : "Lesson report"}
+      </Txt>
+      <rect x={95} y={88} width={90} height={7} rx={3.5} fill="#ddd6c8" />
+      <rect x={24} y={114} width={232} height={96} rx={12} fill="#fffdf8" stroke="#e4ddcf" />
+      <circle cx={46} cy={138} r={10} fill="#ece5d6" />
+      <rect x={64} y={131} width={130} height={8} rx={4} fill="#cfc8ba" />
+      <rect x={64} y={145} width={90} height={6} rx={3} fill="#ddd6c8" />
+      <rect x={38} y={168} width={200} height={6} rx={3} fill="#e4ddcf" />
+      <rect x={38} y={182} width={170} height={6} rx={3} fill="#e4ddcf" />
       {[0, 1, 2, 3, 4, 5].map((i) => (
-        <rect key={i} x={24} y={240 + i * 18} width={i % 3 === 2 ? 150 : 232} height={7} rx={3.5} fill="#e4ddcf" />
+        <rect key={i} x={24} y={232 + i * 18} width={i % 3 === 2 ? 150 : 232} height={7} rx={3.5} fill="#e4ddcf" />
       ))}
     </g>
   );
@@ -274,11 +276,11 @@ function HomeScreen({ lang, pop, pressed, opened }: { lang: PhoneLang; pop: numb
       </g>
       {opened > 0 ? (
         <g opacity={opened} transform={scaleAbout(mine.x, mine.y, lerp(0.2, 1, opened))}>
-          <ReportPage />
-          <rect x={24} y={122} width={232} height={96} rx={12} fill="#fffdf8" stroke="#e4ddcf" />
-          <rect x={58} y={150} width={164} height={40} rx={20} fill="#1b2340" />
-          <path d="M84 176 a6 6 0 0 1 12 0 M82 176 h16 M88 179.5 a2 2 0 0 0 4 0 M90 162.5 v-1.5 M84 176 v-5.5 a6 6 0 0 1 12 0 v5.5" fill="none" stroke="#f5e6c4" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
-          <Txt x={150} y={174.5} size={12} weight={700} fill="#f5e6c4" anchor="middle">{lang === "vi" ? "Bật thông báo" : "Turn on alerts"}</Txt>
+          <ReportPage lang={lang} />
+          <rect x={24} y={114} width={232} height={96} rx={12} fill="#fffdf8" stroke="#e4ddcf" />
+          <rect x={58} y={142} width={164} height={40} rx={20} fill="#1b2340" />
+          <path d="M84 168 a6 6 0 0 1 12 0 M82 168 h16 M88 171.5 a2 2 0 0 0 4 0 M90 154.5 v-1.5 M84 168 v-5.5 a6 6 0 0 1 12 0 v5.5" fill="none" stroke="#f5e6c4" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+          <Txt x={150} y={166.5} size={12} weight={700} fill="#f5e6c4" anchor="middle">{lang === "vi" ? "Bật thông báo" : "Turn on alerts"}</Txt>
         </g>
       ) : null}
     </g>
@@ -318,7 +320,7 @@ export function HomeScreenScene({ variant, lang, act, t }: SceneProps) {
     const to = act === "page-menu" ? SPOT.pageMenu : SPOT.more;
     body = (
       <>
-        <ReportPage />
+        <ReportPage lang={lang} />
         <SafariBar variant={variant} />
         <Menu variant={variant} lang={lang} show={result} pressed={0} />
         <Halo at={to} t={t} r={act === "page-menu" ? 13 : 21} />
@@ -330,7 +332,7 @@ export function HomeScreenScene({ variant, lang, act, t }: SceneProps) {
     const to = { x: left + 80, y: 343 };
     body = (
       <>
-        <ReportPage />
+        <ReportPage lang={lang} />
         <SafariBar variant={variant} />
         <Menu variant={variant} lang={lang} show={1 - seg(t, TAP + 0.1, TAP + 0.24)} pressed={seg(t, TAP, TAP + 0.08)} />
         <ShareSheet variant={variant} lang={lang} up={seg(t, TAP + 0.16, TAP + 0.4)} scroll={0} pressed={0} />
@@ -340,7 +342,7 @@ export function HomeScreenScene({ variant, lang, act, t }: SceneProps) {
   } else if (act === "share-button") {
     body = (
       <>
-        <ReportPage />
+        <ReportPage lang={lang} />
         <SafariBar variant={variant} />
         <ShareSheet variant={variant} lang={lang} up={result} scroll={0} pressed={0} />
         <Halo at={{ x: SPOT.shareBar.x, y: SPOT.shareBar.y - 1 }} t={t} r={17} />
@@ -357,7 +359,7 @@ export function HomeScreenScene({ variant, lang, act, t }: SceneProps) {
     const at = go > 0 ? between(dragTo, ADD_ROW, go) : between(dragFrom, dragTo, drag);
     body = (
       <>
-        <ReportPage />
+        <ReportPage lang={lang} />
         <SafariBar variant={variant} />
         <ShareSheet variant={variant} lang={lang} up={1} scroll={drag} pressed={seg(t, tap, tap + 0.08)} />
         <Finger {...at} press={(t - tap) / 0.2} />
@@ -367,7 +369,7 @@ export function HomeScreenScene({ variant, lang, act, t }: SceneProps) {
     const to = { x: W - 44, y: 88 };
     body = (
       <>
-        <ReportPage />
+        <ReportPage lang={lang} />
         <SafariBar variant={variant} />
         <AddSheet variant={variant} lang={lang} up={1 - seg(t, TAP + 0.2, TAP + 0.42)} pressed={seg(t, TAP, TAP + 0.08)} />
         <Finger {...between({ x: 150, y: 330 }, to, move)} press={press} />

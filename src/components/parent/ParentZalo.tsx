@@ -23,7 +23,7 @@ import { ParentBi } from "./ParentBi";
 type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string } | null }>;
 const db = supabase as unknown as { rpc: Rpc };
 
-export function ParentZalo({ token }: { token: string }) {
+export function ParentZalo({ token, embedded = false }: { token: string; embedded?: boolean }) {
   const [card, setCard] = useState<ZaloCard | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -57,8 +57,7 @@ export function ParentZalo({ token }: { token: string }) {
   }
 
   const connected = card.connected > 0;
-  return (
-    <Surface as="section" tone="plain" padding="lg" aria-labelledby="parent-zalo-title">
+  const content = (
       <div className="space-y-4">
         <div className="flex items-start gap-3">
           <span aria-hidden="true" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-hec-sunken text-hec-ink">
@@ -90,7 +89,7 @@ export function ParentZalo({ token }: { token: string }) {
                 {card.botLink ? (
                   <>
                     <ParentBi vi={`Mở “${card.botName}” trên Zalo.`} en={`Open “${card.botName}” on Zalo.`} />
-                    <Button asChild>
+                    <Button asChild className="h-auto min-h-11 bg-hec-brass-fill text-hec-on-brass hover:bg-hec-brass-fill/90">
                       <a href={card.botLink} target="_blank" rel="noopener noreferrer">
                         <ExternalLink aria-hidden="true" className="h-4 w-4" />
                         Mở trên Zalo · Open on Zalo
@@ -111,7 +110,7 @@ export function ParentZalo({ token }: { token: string }) {
                   <span className="rounded-md bg-hec-sunken px-3 py-1.5 font-mono text-hec-h3 tracking-widest text-hec-ink" aria-label={`Mã ${card.code.split("").join(" ")}`}>
                     {codeShown(card.code)}
                   </span>
-                  <Button variant="outline" size="sm" onClick={copyCode}>
+                  <Button variant="outline" size="sm" onClick={copyCode} className="min-h-11">
                     {copied ? <Check aria-hidden="true" className="h-4 w-4" /> : <Copy aria-hidden="true" className="h-4 w-4" />}
                     {copied ? "Đã chép · Copied" : "Chép mã · Copy code"}
                   </Button>
@@ -125,6 +124,13 @@ export function ParentZalo({ token }: { token: string }) {
             en="One code covers every child in the family. It is for your family only; please do not pass it on. To stop, send STOP to the bot." />
         </div>
       </div>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <Surface as="section" tone="plain" padding="lg" aria-labelledby="parent-zalo-title">
+      {content}
     </Surface>
   );
 }

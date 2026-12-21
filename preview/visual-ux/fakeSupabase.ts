@@ -49,9 +49,21 @@ const never = <T,>() => new Promise<T>(() => { /* a read that is never answered 
 const realFetch = window.fetch.bind(window);
 window.fetch = ((input: any, init?: any) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input?.url ?? "";
-  if (url.includes("work-gallery-file")) {
+  if (url.includes("work-gallery-file") || url.includes("lesson-report-file")) {
     const svg = decodeURIComponent(stubPicture(String(init?.body ?? "gallery")).replace("data:image/svg+xml;utf8,", ""));
     return Promise.resolve(new Response(svg, { status: 200, headers: { "Content-Type": "image/svg+xml" } }));
+  }
+  if (url.includes("parent-link-signup")) {
+    const fn = buildDb().functions["parent-link-signup"];
+    if (fn) {
+      let body: any = {};
+      try { body = init?.body ? JSON.parse(String(init.body)) : {}; } catch { body = {}; }
+      const out: any = fn(body);
+      if (out && out.httpError) {
+        return Promise.resolve(new Response(JSON.stringify(out.httpError[1]), { status: out.httpError[0], headers: { "Content-Type": "application/json" } }));
+      }
+      return Promise.resolve(new Response(JSON.stringify(out?.data ?? out ?? {}), { status: 200, headers: { "Content-Type": "application/json" } }));
+    }
   }
   let host = "";
   try { host = new URL(url, window.location.href).host; } catch { /* relative */ }
@@ -572,7 +584,9 @@ const session = { access_token: "fake", refresh_token: "fake", expires_in: 3600,
 // (&recovery=0 never sends it, so the "checking the link" state stays).
 // C4 LI: the reset page's own preview screens (screens/c4li.ts) recover like auth-reset.
 const RECOVERY = (SCREEN === "auth-reset" || SCREEN === "c4li-reset-switch" || SCREEN === "c4li-reset-signedout") && param("recovery") !== "0";
-const currentSession = () => (SIGNED_OUT ? (RECOVERY && recovered ? session : null) : session);
+let otpSignedIn = false;
+const authListeners = new Set<(event: string, s: any) => void>();
+const currentSession = () => (SIGNED_OUT ? ((RECOVERY && recovered) || otpSignedIn ? session : null) : session);
 let recovered = false;
 // &login=ok|bad answers every sign-in, sign-up, reset and password change; nothing is stored or sent.
 const LOGIN_OK = param("login") !== "bad";
@@ -648,12 +662,13 @@ export const supabase: any = {
     getSession: () => Promise.resolve({ data: { session: currentSession() }, error: null }),
     getUser: () => Promise.resolve({ data: { user: currentSession()?.user ?? null }, error: null }),
     onAuthStateChange: (cb: any) => {
+      authListeners.add(cb);
       setTimeout(() => cb("INITIAL_SESSION", currentSession()), 0);
       if (RECOVERY) setTimeout(() => { recovered = true; cb("PASSWORD_RECOVERY", session); }, 600);
       // C4 LI: while the reset form is open, &switch=1 another account signs in on this device; &switch=2 it signs out.
       if (RECOVERY && param("switch") === "1") setTimeout(() => cb("SIGNED_IN", { ...session, user: { ...user, id: "user-other", email: "other@example.invalid" } }), 1500);
       if (RECOVERY && param("switch") === "2") setTimeout(() => cb("SIGNED_OUT", null), 1500);
-      return { data: { subscription: { unsubscribe() {} } } };
+      return { data: { subscription: { unsubscribe() { authListeners.delete(cb); } } } };
     },
     signOut: () => Promise.resolve({ error: null }),
     refreshSession: () => Promise.resolve({ data: { session: currentSession() }, error: null }),
@@ -664,7 +679,14 @@ export const supabase: any = {
     signUp: () => authAnswer({ user, session: null }),
     resetPasswordForEmail: () => authAnswer({}),
     updateUser: () => authAnswer({ user }),
-    verifyOtp: () => authAnswer({ user, session }),
+    verifyOtp: async () => {
+      const res = await authAnswer({ user, session });
+      if (!res.error && SCREEN === "parent-report-link") {
+        otpSignedIn = true;
+        authListeners.forEach((cb) => cb("SIGNED_IN", session));
+      }
+      return res;
+    },
     mfa: {
       listFactors: () => Promise.resolve({ data: { all: [], totp: [] }, error: null }),
       getAuthenticatorAssuranceLevel: () => Promise.resolve({ data: { currentLevel: "aal1", nextLevel: "aal1" }, error: null }),

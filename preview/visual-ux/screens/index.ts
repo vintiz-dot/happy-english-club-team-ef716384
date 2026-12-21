@@ -45,6 +45,7 @@ import { C11LI_SCREENS } from "./c11li";
 import { CLASS_HIGHLIGHT_SCREENS } from "./classHighlights";
 import { UXAUDIT_SCREENS } from "./uxaudit";
 import { ZALOFOLD_SCREENS } from "./zalofold";
+import { PARENT_REPORT_FLOW_SCREENS } from "./parentReportFlow";
 import type { ScreenDef } from "./types";
 
 export const SCREENS: Record<string, ScreenDef> = {
@@ -95,4 +96,5 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...CLASS_HIGHLIGHT_SCREENS, // class highlights (1 Dec 2026): clips upload in the background
   ...ZALOFOLD_SCREENS, // Fix it's Zalo parts folded to one line (12 Dec 2026); &problems=1
   ...UXAUDIT_SCREENS, // UX audit (12 Dec 2026): Fix it's parent report pages opened on one class
+  ...PARENT_REPORT_FLOW_SCREENS, // Rebuilt parent lesson report flow (/r/<token>), 21 Dec 2026
 };

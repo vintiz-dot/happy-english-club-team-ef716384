@@ -64,7 +64,20 @@ function device(ua: string): string {
   return "Computer";
 }
 
-export function ParentAlerts({ token }: { token: string }) {
+export function ParentAlerts({
+  token,
+  embedded = false,
+  compactSteps = false,
+  onStatusChange,
+}: {
+  token: string;
+  /** Omit outer card border when rendered inside ParentGuideCard or a sheet. */
+  embedded?: boolean;
+  /** Use compact side-by-side translated Home Screen steps at the top of the report page. */
+  compactSteps?: boolean;
+  /** Reports live setup + push status upward for the dynamic guide flow. */
+  onStatusChange?: (status: { setup: AlertsSetup; on: boolean }) => void;
+}) {
   const [setup, setSetup] = useState<AlertsSetup | null>(null);
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -79,8 +92,10 @@ export function ParentAlerts({ token }: { token: string }) {
     let endpoint: string | null = null;
     try { endpoint = (await currentSubscription())?.endpoint ?? null; } catch { endpoint = null; }
     const { data } = await db.rpc("parent_link_seen", { p_token: token, p_endpoint: endpoint });
-    setOn(Boolean((data as { alerts_on?: boolean } | null)?.alerts_on));
-  }, [token]);
+    const alertsOn = Boolean((data as { alerts_on?: boolean } | null)?.alerts_on);
+    setOn(alertsOn);
+    onStatusChange?.({ setup: s, on: alertsOn });
+  }, [token, onStatusChange]);
 
   useEffect(() => { look().catch(() => {}); }, [look]);
 
@@ -106,6 +121,7 @@ export function ParentAlerts({ token }: { token: string }) {
       });
       if (error) throw new Error(error.message || "Could not save");
       setOn(true);
+      if (setup) onStatusChange?.({ setup, on: true });
     } catch (e) {
       setProblem(String((e as Error)?.message ?? e));
     } finally {
@@ -120,6 +136,7 @@ export function ParentAlerts({ token }: { token: string }) {
       const endpoint = (await currentSubscription())?.endpoint;
       if (endpoint) await db.rpc("parent_push_unsubscribe", { p_token: token, p_endpoint: endpoint });
       setOn(false);
+      if (setup) onStatusChange?.({ setup, on: false });
     } catch (e) {
       setProblem(String((e as Error)?.message ?? e));
     } finally {
@@ -141,12 +158,11 @@ export function ParentAlerts({ token }: { token: string }) {
   const { step, ios } = setup;
   const handover = step === "open-in-browser" ? browserHandover(navigator.userAgent, pageUrl) : null;
 
-  return (
-    <Surface as="section" tone="plain" padding="lg" aria-labelledby="parent-alerts-title">
+  const content = (
       <div className="space-y-4">
         <div className="flex items-start gap-3">
           <span aria-hidden="true" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-hec-sunken text-hec-ink">
-            {on ? <Check className="h-5 w-5" /> : <Bell className="h-5 w-5" />}
+            {on ? <Check className="h-5 w-5 text-hec-leaf" /> : <Bell className="h-5 w-5" />}
           </span>
           <h2 id="parent-alerts-title" className="font-display text-hec-h3 font-medium text-hec-ink">
             {on ? (
@@ -161,7 +177,7 @@ export function ParentAlerts({ token }: { token: string }) {
           <div className="space-y-3 text-hec-body text-hec-ink">
             <Bi vi="Sau mỗi buổi học, khi giáo viên duyệt báo cáo, điện thoại sẽ báo. Bấm vào thông báo để mở trang này."
               en="After each lesson, when the teacher approves the report, this phone will ping. Tap the alert to open this page." />
-            <Button variant="outline" size="sm" onClick={turnOff} disabled={busy}>
+            <Button variant="outline" size="sm" onClick={turnOff} disabled={busy} className="min-h-11">
               {busy ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <BellOff aria-hidden="true" className="h-4 w-4" />}
               Tắt thông báo · Turn off
             </Button>
@@ -177,7 +193,7 @@ export function ParentAlerts({ token }: { token: string }) {
             )}
             {handover ? (
               <>
-                <Button asChild>
+                <Button asChild className="h-auto min-h-12 w-full whitespace-normal bg-hec-brass-fill py-3 text-hec-on-brass hover:bg-hec-brass-fill/90 sm:w-auto">
                   <a href={handover}>
                     <ExternalLink aria-hidden="true" className="h-4 w-4" />
                     {ios ? "Mở bằng Safari · Open in Safari" : "Mở bằng Chrome · Open in Chrome"}
@@ -195,16 +211,16 @@ export function ParentAlerts({ token }: { token: string }) {
             ) : (
               <Bi className="text-hec-small" vi="Hoặc bấm “Chép link” rồi dán vào Safari." en="Or tap “Copy link” and paste it into Safari." />
             )}
-            <Button variant="outline" size="sm" onClick={copyLink}>
+            <Button variant="outline" size="sm" onClick={copyLink} className="min-h-11">
               {copied ? <Check aria-hidden="true" className="h-4 w-4" /> : <Copy aria-hidden="true" className="h-4 w-4" />}
               {copied ? "Đã chép · Copied" : "Chép link · Copy link"}
             </Button>
           </div>
         ) : step === "add-to-home-screen" && setup.apple ? (
           <div className="space-y-3 text-hec-body text-hec-ink">
-            <Bi vi="Trên iPhone, thông báo chỉ hoạt động khi trang được thêm vào màn hình chính. Chỉ cần làm một lần, khoảng một phút:"
-              en="On an iPhone, alerts work only once this page is on the Home Screen. You do it once; it takes about a minute:" />
-            <HomeScreenSteps variant={homeScreenVariant(setup.apple)} lang={phoneLang(navigator.language)} />
+            <Bi vi="Thêm HEC vào màn hình chính để mở nhanh như ứng dụng và nhận thông báo ngay sau mỗi buổi học (chỉ làm một lần):"
+              en="Add HEC to your Home Screen for one-tap access and instant lesson alerts (once only):" />
+            <HomeScreenSteps variant={homeScreenVariant(setup.apple)} lang={phoneLang(navigator.language)} compact={compactSteps} />
           </div>
         ) : step === "blocked" ? (
           <div className="space-y-2 text-hec-body text-hec-ink">
@@ -225,7 +241,7 @@ export function ParentAlerts({ token }: { token: string }) {
           <div className="space-y-3 text-hec-body text-hec-ink">
             <Bi vi="Bấm nút dưới đây, rồi chọn “Cho phép” khi điện thoại hỏi."
               en="Tap the button, then choose “Allow” when the phone asks." />
-            <Button onClick={turnOn} disabled={busy}>
+            <Button onClick={turnOn} disabled={busy} className="h-auto min-h-12 w-full bg-hec-brass-fill py-3 text-hec-on-brass hover:bg-hec-brass-fill/90 sm:w-auto">
               {busy ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Bell aria-hidden="true" className="h-4 w-4" />}
               Bật thông báo · Turn on alerts
             </Button>
@@ -239,6 +255,13 @@ export function ParentAlerts({ token }: { token: string }) {
           </p>
         ) : null}
       </div>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <Surface as="section" tone="plain" padding="lg" aria-labelledby="parent-alerts-title">
+      {content}
     </Surface>
   );
 }

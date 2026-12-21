@@ -114,6 +114,7 @@ const Auth = lazy(() => import("@/pages/Auth"));
 const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
 const ClaimAccess = lazy(() => import("@/pages/ClaimAccess"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
+const ParentReports = lazy(() => import("@/pages/ParentReports"));
 const ParentVideos = lazy(() => import("@/pages/ParentVideos"));
 const ReceptionFeedback = lazy(() => import("@/pages/ReceptionFeedback"));
 const Students = lazy(() => import("@/pages/Students"));
@@ -175,6 +176,7 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="/auth" element={<Auth />} />
                   <Route path="/auth/reset-password" element={<ResetPassword />} />
                   <Route path="/claim" element={<ClaimAccess />} />
+                  <Route path="/r/:token" element={<ParentReports />} />
                   <Route path="/watch/:token" element={<ParentVideos />} />
                   <Route path="/feedback" element={<ReceptionFeedback />} />
                   <Route path="/students" element={<Students />} />

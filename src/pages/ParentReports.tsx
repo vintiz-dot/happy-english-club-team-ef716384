@@ -1,48 +1,48 @@
 /**
  * Public: a parent opens the button of a Zalo message (/r/<token>) and reads their child's lesson reports
- * (owner, 9 Dec 2026). No sign-in: the secret link is the key. The rows are the ones the family reads signed in
- * (lesson_reports_by_parent_link: the class part and THIS child's part, cleaned the same way), drawn by the same
- * LessonReports list. A wrong or renewed link says so; nothing else is shown.
+ * (rebuilt 21 Dec 2026 for a minimalistic, loyalty-first flow shared with /student/lesson-reports):
  *
- * Owner, 10 Dec 2026: from this page a parent who has not signed up gets the child's account in very few taps, and the
- * phone stays signed in. So, top to bottom:
- *   - ParentWelcome: whose page it is and the child's month in plain numbers (parent_link_summary);
- *   - ParentSignup: "Open <child>'s HEC app" (one tap, a 4-digit PIN the first time and on a new phone). The report's
- *     Review quiz button starts the same tap and lands on the quiz;
- *   - the reports, with the lesson's class clips;
- *   - ParentZalo: "Get each report on Zalo" through the school's free Zalo Bot, when the school has it on (owner,
- *     10 Dec 2026);
- *   - ParentAlerts: "Get an alert for each new report" (owner, 9 Dec 2026: free phone alerts);
- *   - ParentFooter: thanks, how to reach the school, an invitation to pass on.
- * A phone already signed in to this child's family (parent_link_me) does not stop here: it goes straight to the
- * child's reports inside the app. Staff signed in on the device stay on this page and see what a parent sees, with a
- * note in place of the sign-up button.
+ *   1. Compact ParentWelcome header (child name, class, quiet monthly numbers, status pill when ready);
+ *   2. Single dynamic ParentGuideCard right at the top:
+ *        - inside Zalo -> open in Safari / Chrome first;
+ *        - iPhone/iPad Safari -> translated Add to Home Screen animation FIRST (prevents double PIN setup
+ *          and puts the HEC icon on the Home Screen, with a quiet skip-to-app option);
+ *        - not logged in before -> Step 1: Open the HEC app (1 tap + 4-digit PIN);
+ *        - logged in, alerts off -> Step 2: Turn on alerts (Web Push / Zalo Bot);
+ *        - both done -> disappears completely;
+ *   3. Shared LessonReports viewer: active lesson header + 1-click Previous lessons drawer, #1 priority
+ *      Homework card (live status + last homework score + open-in-app CTA), and UnderlineTabs section chooser;
+ *   4. Quiet ParentFooter + one-tap "Cài đặt thông báo" sheet when setup is already done.
  *
- * A database without 20261210170000 yet has no summary: the page falls back to the name alone (parent_link_child) and
- * shows no sign-up card, as before.
+ * Gracefully handles databases before 20261210170000 or 20261221050000 are applied.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Link2Off } from "lucide-react";
+import { Bell, Check, Link2Off } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { ErrorState, Page, SkeletonCard, Surface } from "@/components/aurelia";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { LessonReports } from "@/components/student/LessonReports";
 import { ParentAlerts } from "@/components/parent/ParentAlerts";
 import { ParentZalo } from "@/components/parent/ParentZalo";
 import { ParentBi } from "@/components/parent/ParentBi";
 import { ParentFooter } from "@/components/parent/ParentFooter";
-import { ParentSignup, type SignupRequest } from "@/components/parent/ParentSignup";
+import { ParentGuideCard } from "@/components/parent/ParentGuideCard";
+import { type SignupRequest } from "@/components/parent/ParentSignup";
 import { ParentWelcome } from "@/components/parent/ParentWelcome";
 import { ParentLinkLeaderboards } from "@/components/parent/ReportLeaderboards";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { useAuth } from "@/hooks/useAuth";
-import { rememberLink, reportsPath, toParentSummary, type ParentSummary } from "@/lib/parentSignup";
+import { alertsSetup, type AlertsSetup } from "@/lib/parentAlerts";
+import { deviceId, rememberLink, reportsPath, toParentSummary, type ParentSummary } from "@/lib/parentSignup";
+import { EMPTY_FLOW_STATE, parseReportFlowState, resolveGuideStep, sha256Hex } from "@/lib/parentReportFlow";
+import { toZaloCard } from "@/lib/zaloBot";
 
 const TOKEN = /^[0-9a-f]{32}$/;
 
 type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
-// Not in the generated types yet (20261209200000, 20261210170000).
 const rpc: Rpc = (fn, args) => (supabase as unknown as { rpc: Rpc }).rpc.call(supabase, fn, args);
 
 interface LinkChild { name: string; summary: ParentSummary | null; signup: "off" | "link" | "pin" }
@@ -55,11 +55,25 @@ async function readChild(token: string): Promise<LinkChild | null> {
     const mode = (s.data as { signup?: unknown } | null)?.signup;
     return { name: summary.name, summary, signup: mode === "pin" || mode === "link" ? mode : "off" };
   }
-  // A database that has no summary yet, or a read that failed: the name alone, as before.
   const { data, error } = await rpc("parent_link_child", { p_token: token });
   if (error) throw error;
   const name = String((data as { name?: unknown } | null)?.name ?? "").trim();
   return name ? { name, summary: null, signup: "off" } : null;
+}
+
+function readBrowserAlerts(): AlertsSetup | null {
+  if (typeof window === "undefined") return null;
+  const push = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const standalone =
+    (window.matchMedia?.("(display-mode: standalone)").matches ?? false) ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return alertsSetup(navigator.userAgent, {
+    push,
+    standalone,
+    permission: push ? Notification.permission : "default",
+    touchPoints: navigator.maxTouchPoints ?? 0,
+    screenShort: window.screen ? Math.min(window.screen.width, window.screen.height) : null,
+  });
 }
 
 export default function ParentReports() {
@@ -68,6 +82,14 @@ export default function ParentReports() {
   const { user, role, loading: authLoading } = useAuth();
   const { setStudentId } = useStudentProfile();
   const [request, setRequest] = useState<SignupRequest | null>(null);
+  const [signingUp, setSigningUp] = useState(false);
+  const [skippedInstall, setSkippedInstall] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [alertsStatus, setAlertsStatus] = useState<{ setup: AlertsSetup; on: boolean } | null>(() => {
+    const s = readBrowserAlerts();
+    return s ? { setup: s, on: false } : null;
+  });
+
   const wellFormed = TOKEN.test(token);
   const staff = role === "teacher" || role === "admin";
 
@@ -79,8 +101,67 @@ export default function ParentReports() {
     queryFn: () => readChild(token),
   });
 
+  const flow = useQuery({
+    queryKey: ["parent-link-report-state", token],
+    enabled: wellFormed,
+    retry: false,
+    staleTime: 60_000,
+    queryFn: async () => {
+      let devHash: string | null = null;
+      try {
+        const rawDev = deviceId(window.localStorage, (n) => crypto.getRandomValues(new Uint8Array(n)));
+        devHash = await sha256Hex(rawDev);
+      } catch {
+        devHash = null;
+      }
+      const { data, error } = await rpc("parent_link_report_state", { p_token: token, p_device_hash: devHash });
+      if (error) return EMPTY_FLOW_STATE;
+      return parseReportFlowState(data);
+    },
+  });
+
+  const zalo = useQuery({
+    queryKey: ["parent-link-zalo", token],
+    enabled: wellFormed,
+    retry: false,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await rpc("parent_link_zalo", { p_token: token });
+      return error ? null : toZaloCard(data);
+    },
+  });
+
+  // Also check push subscription status on first load even if the alerts card isn't mounted yet.
+  useEffect(() => {
+    if (!wellFormed || typeof window === "undefined") return;
+    let active = true;
+    (async () => {
+      let endpoint: string | null = null;
+      try {
+        if ("serviceWorker" in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration("/");
+          endpoint = (await reg?.pushManager.getSubscription())?.endpoint ?? null;
+        }
+      } catch {
+        endpoint = null;
+      }
+      const { data } = await rpc("parent_link_seen", { p_token: token, p_endpoint: endpoint });
+      if (!active) return;
+      const on = Boolean((data as { alerts_on?: boolean } | null)?.alerts_on);
+      const s = readBrowserAlerts();
+      if (s) setAlertsStatus({ setup: s, on });
+    })().catch(() => {});
+    return () => { active = false; };
+  }, [wellFormed, token]);
+
+  const onAlertsStatus = useCallback((status: { setup: AlertsSetup; on: boolean }) => {
+    setAlertsStatus(status);
+  }, []);
+
   // Signed in on this phone as this child's family: the app, not this page.
-  const mayBeMine = wellFormed && !authLoading && !!user && !staff;
+  // Suppressed while a one-tap sign-up (e.g. from the Homework CTA) is in progress so
+  // useParentSignup owns the exact destination (/student/assignments?homework=...) without racing.
+  const mayBeMine = wellFormed && !authLoading && !!user && !staff && !signingUp && !request;
   const mine = useQuery({
     queryKey: ["parent-link-me", token, user?.id ?? null],
     enabled: mayBeMine,
@@ -103,14 +184,66 @@ export default function ParentReports() {
 
   const badLink = !wellFormed || (child.isSuccess && !child.data);
   const name = child.data?.name ?? null;
-  // Until the phone's own sign-in has been read (and, signed in, asked whose child this is) the page holds its place.
   const deciding = wellFormed && !badLink && (authLoading || (mayBeMine && mine.isLoading) || !!myChild);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.title = name
+      ? `Báo cáo buổi học · ${name} · Happy English Club`
+      : "Báo cáo buổi học · Happy English Club";
+  }, [name]);
+
+  const flowState = flow.data ?? EMPTY_FLOW_STATE;
+  const zaloBotOn = Boolean(zalo.data?.on);
+  const zaloConnected = Math.max(flowState.zaloConnected, zalo.data?.connected ?? 0);
+  const thisPhoneAlertsOn = alertsStatus?.on ?? false;
+
+  const guideStep = name && !deciding
+    ? resolveGuideStep({
+        alertsStep: alertsStatus?.setup.step ?? null,
+        inApp: alertsStatus?.setup.inApp ?? false,
+        signedIn: !!myChild,
+        hasAppLogin: flowState.hasAppLogin || flowState.thisDeviceKnown,
+        signupMode: child.data?.signup ?? "off",
+        thisPhoneAlertsOn,
+        pushPhones: flowState.pushPhones,
+        zaloConnected,
+        zaloBotOn,
+        skippedInstall,
+        isStaff: staff,
+      })
+    : "none";
+
+  const statusPill =
+    !staff && (flowState.hasAppLogin || flowState.thisDeviceKnown) && (thisPhoneAlertsOn || zaloConnected > 0)
+      ? "all"
+      : !staff && (flowState.hasAppLogin || flowState.thisDeviceKnown)
+        ? "app"
+        : null;
 
   return (
     <div className="min-h-screen bg-hec-paper text-hec-ink">
-      <Page as="main" variant="reading">
-        <ParentWelcome summary={child.data?.summary ?? null} name={name} />
+      <a
+        href="#parent-report-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-hec-md focus:bg-hec-raised focus:px-4 focus:py-3 focus:text-hec-small focus:font-medium focus:text-hec-ink focus:shadow-lg focus:outline focus:outline-2 focus:outline-hec-ring"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("parent-report-main")?.focus();
+        }}
+      >
+        <span lang="vi">Bỏ qua tới nội dung chính</span> · Skip to main content
+      </a>
 
+      <div className="mx-auto w-full max-w-3xl px-4 pt-6 sm:px-6 lg:px-8 lg:pt-10">
+        <ParentWelcome
+          summary={child.data?.summary ?? null}
+          name={name}
+          compact
+          statusPill={statusPill}
+        />
+      </div>
+
+      <Page as="main" id="parent-report-main" tabIndex={-1} variant="reading" className="space-y-5 pb-8 pt-4 lg:pt-6">
         {((child.isLoading && wellFormed) || (deciding && !child.isError)) && <SkeletonCard lines={3} label="Loading" />}
 
         {badLink && (
@@ -145,20 +278,98 @@ export default function ParentReports() {
 
         {name && !deciding ? (
           <>
-            {child.data?.signup !== "off" ? <ParentSignup token={token} name={name} request={request} /> : null}
+            {staff ? (
+              <Surface as="section" tone="sunken" padding="sm" aria-label="Staff preview note">
+                <ParentBi
+                  className="text-hec-small text-hec-ink-soft"
+                  vi="Đang xem bằng tài khoản giáo viên. Phụ huynh chưa đăng nhập sẽ thấy hướng dẫn mở app (hoặc thêm vào màn hình chính trên iPhone) ở ngay vị trí này."
+                  en="Viewing as staff. Parents see the app login (or translated iPhone Home Screen animation) right here."
+                />
+              </Surface>
+            ) : (
+              <ParentGuideCard
+                step={guideStep}
+                token={token}
+                name={name}
+                signupRequest={request}
+                signedIn={!!myChild}
+                hasAppLogin={flowState.hasAppLogin || flowState.thisDeviceKnown}
+                thisPhoneAlertsOn={thisPhoneAlertsOn}
+                zaloConnected={zaloConnected}
+                zaloBotOn={zaloBotOn}
+                onSkipInstall={() => setSkippedInstall(true)}
+                onSignupStart={() => setSigningUp(true)}
+                onAlertsStatus={onAlertsStatus}
+              />
+            )}
+
             <LessonReports
               studentId={`link-${token}`}
               parentLinkToken={token}
               audience="family"
-              onLinkSignIn={child.data?.signup !== "off" ? (next) => setRequest((r) => ({ next, n: (r?.n ?? 0) + 1 })) : undefined}
+              homeworkStatuses={flowState.homeworkStatuses}
+              lastHomeworkScore={flowState.lastHomeworkScore}
+              hasPendingGuide={guideStep !== "none"}
+              onLinkSignIn={
+                child.data?.signup !== "off"
+                  ? (next) => {
+                      setSigningUp(true);
+                      setSkippedInstall(true);
+                      setRequest((r) => ({ next, n: (r?.n ?? 0) + 1 }));
+                    }
+                  : undefined
+              }
             />
             <ParentLinkLeaderboards token={token} />
-            <ParentZalo token={token} />
-            <ParentAlerts token={token} />
-            <ParentFooter name={name} />
+
+            {!staff && guideStep === "none" ? (
+              <>
+                <div className="flex justify-center pt-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSettingsOpen(true)}
+                    className="min-h-11 gap-2 text-hec-small text-hec-ink-soft"
+                  >
+                    {thisPhoneAlertsOn || zaloConnected > 0 ? (
+                      <Check className="h-4 w-4 text-hec-leaf" aria-hidden="true" />
+                    ) : (
+                      <Bell className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    <span lang="vi">Cài đặt thông báo · Alerts</span>
+                  </Button>
+                </div>
+                <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
+                  <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-3xl bg-hec-raised text-hec-ink">
+                    <SheetHeader className="pb-4 text-left">
+                      <SheetTitle className="font-display text-hec-h2 font-medium text-hec-ink">
+                        <span lang="vi">Cài đặt thông báo</span> · Alerts
+                      </SheetTitle>
+                      <SheetDescription className="sr-only">
+                        Manage lesson report push alerts and Zalo Bot notifications for this phone.
+                      </SheetDescription>
+                    </SheetHeader>
+                    <div className="space-y-6 pb-4">
+                      <ParentAlerts token={token} embedded onStatusChange={onAlertsStatus} />
+                      {zaloBotOn ? (
+                        <div className="border-t border-hec-line pt-5">
+                          <ParentZalo token={token} embedded />
+                        </div>
+                      ) : null}
+                    </div>
+                  </SheetContent>
+                </Sheet>
+              </>
+            ) : null}
           </>
         ) : null}
       </Page>
+
+      {name && !deciding ? (
+        <div className="mx-auto w-full max-w-3xl px-4 pb-16 sm:px-6 lg:px-8">
+          <ParentFooter name={name} />
+        </div>
+      ) : null}
     </div>
   );
 }

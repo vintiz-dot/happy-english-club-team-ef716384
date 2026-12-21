@@ -12,7 +12,7 @@ import { JSDOM } from "jsdom";
 const require = createRequire(import.meta.url);
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const dom = new JSDOM('<div id="root"></div>', { url: "https://fixture.test" });
-for (const name of ["window", "document", "localStorage", "HTMLElement", "MutationObserver"]) {
+for (const name of ["window", "document", "localStorage", "HTMLElement", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"]) {
   globalThis[name] = dom.window[name];
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -67,9 +67,11 @@ const replacements = new Map(Object.entries({
   "@/components/aurelia": `
     export const Page = ({children}) => <main>{children}</main>, Surface = Page, StatusBadge = Page;
     export const PageHeader = ({title}) => <h1>{title}</h1>, SkeletonRows = () => <span>Loading</span>;
-    export const EmptyState = ({title}) => <p>{title}</p>, ErrorState = ({onRetry}) => <button onClick={onRetry}>Retry</button>;`,
-  // The speaking journey section under the reports has its own suite (speaking-journey*.test.mjs).
+    export const EmptyState = ({title}) => <p>{title}</p>, ErrorState = ({onRetry}) => <button onClick={onRetry}>Retry</button>;
+    export const UnderlineTabs = ({children}) => <div>{children}</div>, UnderlineTabsContent = ({children}) => <div>{children}</div>;`,
+  // The speaking journey and leaderboard sections under the reports have their own suites.
   "@/components/speakingJourney/MySpeakingJourney": "export function MySpeakingJourney() { return null; }",
+  "@/components/parent/ReportLeaderboards": "export function StudentReportLeaderboards() { return null; }",
   "@/components/student/homework/HomeworkView": `
     export function HomeworkView({studentId, isError, refetch, selectedHomework, onSelectHomework, assignments}) {
       return <section data-homework-child={studentId}>{isError && <button onClick={refetch}>Retry homework</button>}

@@ -26,7 +26,24 @@ import { useParentSignup } from "./useParentSignup";
 
 export interface SignupRequest { next: string; n: number }
 
-export function ParentSignup({ token, name, request }: { token: string; name: string; request?: SignupRequest | null }) {
+export function ParentSignup({
+  token,
+  name,
+  request,
+  embedded = false,
+  stepLabel,
+  onSignupStart,
+}: {
+  token: string;
+  name: string;
+  request?: SignupRequest | null;
+  /** When inside ParentGuideCard, omit the extra outer card border. */
+  embedded?: boolean;
+  /** Optional compact progress label ("Bước 1/2 · Mở ứng dụng"). */
+  stepLabel?: string;
+  /** Called before initiating one-tap sign-up so ParentReports does not race with navigation. */
+  onSignupStart?: () => void;
+}) {
   const { user, role, loading } = useAuth();
   const { busy, step, open } = useParentSignup(token);
   const [pin, setPin] = useState("");
@@ -74,12 +91,21 @@ export function ParentSignup({ token, name, request }: { token: string; name: st
   function submitPin(e: React.FormEvent) {
     e.preventDefault();
     if (!/^[0-9]{4}$/.test(pin) || easy || busy) return;
+    onSignupStart?.();
     void open(choosing ? { newPin: pin } : { pin });
   }
 
-  return (
-    <Surface as="section" tone="plain" padding="lg" aria-labelledby="parent-signup-title">
-      <div ref={boxRef} className="space-y-4">
+  const body = (
+      <div ref={boxRef} className="space-y-3.5">
+        {stepLabel ? (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-hec-caption font-semibold text-hec-brass" lang="vi">{stepLabel}</span>
+            <span className="flex gap-1" aria-hidden="true">
+              <span className="h-1.5 w-5 rounded-full bg-hec-brass-fill" />
+              <span className="h-1.5 w-2 rounded-full bg-hec-line" />
+            </span>
+          </div>
+        ) : null}
         <div className="flex items-start gap-3">
           <span aria-hidden="true" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-hec-sunken text-hec-ink">
             {asksPin ? <KeyRound className="h-5 w-5" /> : <Smartphone className="h-5 w-5" />}
@@ -126,7 +152,7 @@ export function ParentSignup({ token, name, request }: { token: string; name: st
                 <ParentBi className="text-hec-danger" enClassName="text-hec-danger" vi={words.vi} en={words.en} />
               ) : null}
             </div>
-            <Button type="submit" size="lg" disabled={busy || pin.length !== 4 || easy} className="h-auto min-h-12 whitespace-normal py-3">
+            <Button type="submit" size="lg" disabled={busy || pin.length !== 4 || easy} className="h-auto min-h-12 w-full whitespace-normal bg-hec-brass-fill py-3 text-hec-on-brass hover:bg-hec-brass-fill/90 sm:w-auto">
               {busy ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <ArrowRight aria-hidden="true" className="h-4 w-4" />}
               {choosing ? "Lưu và mở ứng dụng · Save and open" : "Mở ứng dụng · Open the app"}
             </Button>
@@ -148,7 +174,7 @@ export function ParentSignup({ token, name, request }: { token: string; name: st
               </div>
             ) : null}
             {step?.kind === "locked" || step?.kind === "noLink" || step?.kind === "askSchool" || step?.kind === "full" ? null : (
-              <Button size="lg" onClick={() => void open()} disabled={busy} className="h-auto min-h-12 whitespace-normal py-3">
+              <Button size="lg" onClick={() => { onSignupStart?.(); void open(); }} disabled={busy} className="h-auto min-h-12 w-full whitespace-normal bg-hec-brass-fill py-3 text-hec-on-brass hover:bg-hec-brass-fill/90 sm:w-auto">
                 {busy ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <ArrowRight aria-hidden="true" className="h-4 w-4" />}
                 {stopped ? "Thử lại · Try again" : "Mở ứng dụng · Open the app"}
               </Button>
@@ -168,6 +194,13 @@ export function ParentSignup({ token, name, request }: { token: string; name: st
             en={`This page is for ${name}'s family only. If the link reached you by mistake, please tell the school.`} />
         </p>
       </div>
+  );
+
+  if (embedded) return body;
+
+  return (
+    <Surface as="section" tone="plain" padding="lg" aria-labelledby="parent-signup-title">
+      {body}
     </Surface>
   );
 }

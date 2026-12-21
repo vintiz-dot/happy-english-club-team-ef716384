@@ -857,6 +857,17 @@ const SUITES = [
       "20261221044000_gdrive_backup_admin_ui.sql",
     ],
   },
+  {
+    name: "parent report flow state",
+    file: "parent-report-flow-state.test.mjs",
+    migrations: [
+      "20261209200000_zalo_lesson_reports.sql",
+      "20261209230000_parent_push_alerts.sql",
+      "20261210170000_parent_link_signup.sql",
+      "20261210180000_zalo_bot_reports.sql",
+      "20261221050000_parent_report_flow_state.sql",
+    ],
+  },
 ];
 
 const run = (suite) =>

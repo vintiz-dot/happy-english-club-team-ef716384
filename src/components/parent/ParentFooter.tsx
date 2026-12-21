@@ -7,6 +7,8 @@
 import { useState } from "react";
 import { Check, Heart, MessageCircle, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FOCUS } from "@/components/aurelia/shared";
+import { cn } from "@/lib/utils";
 import { inviteText } from "@/lib/parentSignup";
 import { ParentBi } from "./ParentBi";
 
@@ -47,7 +49,10 @@ export function ParentFooter({ name }: { name: string }) {
           href={`https://zalo.me/${SCHOOL_PHONE}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-hec-target items-center gap-2 rounded-hec-md px-3 text-hec-small font-medium text-hec-ink underline underline-offset-4"
+          className={cn(
+            "inline-flex min-h-hec-target items-center gap-2 rounded-hec-md px-3 text-hec-small font-medium text-hec-ink underline underline-offset-4",
+            FOCUS,
+          )}
         >
           <MessageCircle aria-hidden="true" className="h-4 w-4" />
           Nhắn Zalo cho trường · Message the school on Zalo
@@ -67,7 +72,13 @@ export function ParentFooter({ name }: { name: string }) {
       </div>
 
       <p className="text-hec-caption text-hec-ink-soft">
-        Happy English Club · Số 25, ngõ 242 Láng, Đống Đa, Hà Nội · <a href={`tel:${SCHOOL_PHONE}`} className="underline underline-offset-2">0975 679 889</a>
+        Happy English Club · Số 25, ngõ 242 Láng, Đống Đa, Hà Nội ·{" "}
+        <a
+          href={`tel:${SCHOOL_PHONE}`}
+          className={cn("inline-flex min-h-6 items-center rounded px-1 underline underline-offset-2", FOCUS)}
+        >
+          0975 679 889
+        </a>
       </p>
     </footer>
   );

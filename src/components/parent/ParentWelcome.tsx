@@ -1,13 +1,11 @@
 /**
- * The top of a child's parent page /r/<token>: whose page it is, and the child's month in plain numbers (owner,
- * 10 Dec 2026: the report should build affinity for the school, honestly). The school's mark, the child's name as the
- * heading, one warm line on how a report is made, and up to three figures read from the child's own approved reports
- * (parent_link_summary, 20261210170000): lessons joined this month, points this month, reports so far.
- *
- * Honest by construction: a figure is drawn only when it is above zero, nothing is compared with another child, and
- * nothing counts down or warns of losing anything. The numbers are the teacher-approved reports', not estimates.
+ * Compact editorial header at the top of a child's parent page /r/<token> (rebuilt 21 Dec 2026).
+ * Keeps identity, class, and honest monthly counts crisp and above the fold so the active guide
+ * card and #1 priority Homework card are immediately visible on mobile.
  */
+import { Check } from "lucide-react";
 import { SchoolMark } from "@/components/auth/SchoolMark";
+import { StatusBadge } from "@/components/aurelia";
 import { EYEBROW, NAME } from "@/components/aurelia/shared";
 import { cn } from "@/lib/utils";
 import type { ParentSummary } from "@/lib/parentSignup";
@@ -22,8 +20,58 @@ function Figure({ value, vi, en }: { value: number; vi: string; en: string }) {
   );
 }
 
-export function ParentWelcome({ summary, name }: { summary: ParentSummary | null; name: string | null }) {
+export function ParentWelcome({
+  summary,
+  name,
+  compact = false,
+  statusPill,
+}: {
+  summary: ParentSummary | null;
+  name: string | null;
+  /** Compact mode keeps child identity, class and stats in one tight mobile band. */
+  compact?: boolean;
+  /** Optional quiet status badge ("App & alerts on") once setup is complete. */
+  statusPill?: "all" | "app" | null;
+}) {
   const shown = summary?.name ?? name;
+
+  if (compact) {
+    const statLine = summary
+      ? [
+          summary.monthLessons > 0 ? `${summary.monthLessons} buổi tháng này` : "",
+          summary.monthPoints > 0 ? `${summary.monthPoints} điểm` : "",
+          summary.lessons > 0 ? `${summary.lessons} báo cáo` : "",
+        ].filter(Boolean).join(" · ")
+      : "";
+    return (
+      <header className="space-y-1.5 pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <SchoolMark size="sm" />
+            <p className={cn(EYEBROW, "min-w-0 break-words")}>
+              HEC{summary?.classes.length ? ` · ${summary.classes.join(", ")}` : ""}
+            </p>
+          </div>
+          {statusPill === "all" ? (
+            <StatusBadge tone="success" icon={Check} className="shrink-0">
+              <span lang="vi">App &amp; thông báo</span>
+            </StatusBadge>
+          ) : statusPill === "app" ? (
+            <StatusBadge tone="success" icon={Check} className="shrink-0">
+              <span>App</span>
+            </StatusBadge>
+          ) : null}
+        </div>
+        <h1 className={cn(NAME, "font-display text-hec-h1 font-medium leading-tight text-hec-ink break-words")}>
+          {shown ?? <><span lang="vi">Báo cáo buổi học</span> · Class reports</>}
+        </h1>
+        {statLine ? (
+          <p className="text-hec-caption tabular-nums text-hec-ink-soft" lang="vi">{statLine}</p>
+        ) : null}
+      </header>
+    );
+  }
+
   const figures = summary
     ? [
         summary.monthLessons > 0 ? <Figure key="l" value={summary.monthLessons} vi="buổi học tháng này" en={summary.monthLessons === 1 ? "lesson this month" : "lessons this month"} /> : null,

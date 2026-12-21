@@ -190,7 +190,74 @@ const report = (n: number, child: string, back: number, title: string, titleVi: 
   part: { highlight, highlight_vi: null, focus_next: null, focus_next_vi: null, attendance, points: 6, work_ids: [], teacher_comment: null, teacher_comment_vi: null },
 });
 
-const QUIZ = { [FAMILY_CHILD_ID]: "hw-quiz-khoi", [SECOND_CHILD_ID]: "hw-quiz-chau" } as const;
+const QUIZ = {
+  [FAMILY_CHILD_ID]: "11111111-1111-4111-8111-000000000001",
+  [SECOND_CHILD_ID]: "11111111-1111-4111-8111-000000000002",
+} as const;
+const PREV_HW = {
+  [FAMILY_CHILD_ID]: "11111111-1111-4111-8111-000000000003",
+  [SECOND_CHILD_ID]: "11111111-1111-4111-8111-000000000004",
+} as const;
+
+const familyReportsRpcs = () => ({
+  get_lesson_reports_for_student: (args: any) => {
+    if (args?.p_before) return [];
+    const child = args?.p_student;
+    if (child === FAMILY_CHILD_ID) {
+      return [
+        report(1, child, 1, "Weather words", "Từ vựng thời tiết", QUIZ[FAMILY_CHILD_ID], "Present", "Khôi described today's weather in two sentences."),
+        report(2, child, 3, "Telling the time", "Nói giờ", null, "Late", "Khôi read the clock times aloud for his group."),
+      ];
+    }
+    if (child === SECOND_CHILD_ID) {
+      return [
+        report(1, child, 2, "Animals on the farm", "Các con vật ở nông trại", QUIZ[SECOND_CHILD_ID], "Present", "Spoke clearly and helped a partner with spelling."),
+      ];
+    }
+    return [];
+  },
+  lesson_report_clips: () => [],
+  speaking_journey_for_student: () => [],
+  get_video_homework_for_student: () => [],
+  get_lesson_review_quiz: () => null,
+  get_student_report_homework_state: (args: any) => {
+    const child = args?.p_student;
+    if (child === SECOND_CHILD_ID) {
+      return {
+        last_homework_score: {
+          homework_id: PREV_HW[SECOND_CHILD_ID],
+          title: "Farm animal flashcards",
+          grade: "10/10",
+          graded_at: `${hanoiDay(-5)}T10:00:00Z`,
+          due_date: hanoiDay(-5),
+        },
+        homework_statuses: {
+          [QUIZ[SECOND_CHILD_ID]]: { status: "pending", grade: null, submitted_at: null, graded_at: null, due_date: hanoiDay(4), title: "Review quiz: farm animals" },
+        },
+      };
+    }
+    return {
+      last_homework_score: {
+        homework_id: PREV_HW[FAMILY_CHILD_ID],
+        title: "Telling the time worksheet",
+        grade: "9/10",
+        graded_at: `${hanoiDay(-4)}T10:00:00Z`,
+        due_date: hanoiDay(-4),
+      },
+      homework_statuses: {
+        [QUIZ[FAMILY_CHILD_ID]]: { status: "pending", grade: null, submitted_at: null, graded_at: null, due_date: hanoiDay(3), title: "Review quiz: weather words" },
+      },
+    };
+  },
+});
+
+const familyHomeworkRpc = () => ({
+  homeworks: [
+    { id: QUIZ[FAMILY_CHILD_ID], title: "Review quiz: weather words", due_date: hanoiDay(3), body: "Ten questions on this week's words.", class_id: "cls-f2", classes: { name: "Movers Comets (Tue/Thu)" }, homework_files: [] },
+    { id: QUIZ[SECOND_CHILD_ID], title: "Review quiz: farm animals", due_date: hanoiDay(4), body: "Match each animal to its sound.", class_id: "cls-f1", classes: { name: "Starters Stars (Mon/Wed)" }, homework_files: [] },
+  ],
+  submissions: [],
+});
 
 export const FAMILY_SCREENS: Record<string, ScreenDef> = {
   "family-tuition": {
@@ -253,36 +320,23 @@ export const FAMILY_SCREENS: Record<string, ScreenDef> = {
     // the note says so and the names above are offered)
     fixQuery: (q) => fixLink(q, true),
     build: () => ({
-      tables: { ...familyShell({ otherFamily: param("link") === "other" }) },
-      keep: ["families", "students"],
-      ...rosterTrouble(),
-      rpcs: {
-        // each child its own approved reports (p_before: the next page, none here)
-        get_lesson_reports_for_student: (args: any) => {
-          if (args?.p_before) return [];
-          const child = args?.p_student;
-          if (child === FAMILY_CHILD_ID) {
-            return [
-              report(1, child, 1, "Weather words", "Từ vựng thời tiết", QUIZ[FAMILY_CHILD_ID], "Present", "Khôi described today's weather in two sentences."),
-              report(2, child, 3, "Telling the time", "Nói giờ", null, "Late", "Khôi read the clock times aloud for his group."),
-            ];
-          }
-          if (child === SECOND_CHILD_ID) {
-            return [
-              report(1, child, 2, "Animals on the farm", "Các con vật ở nông trại", QUIZ[SECOND_CHILD_ID], "Present", "Spoke clearly and helped a partner with spelling."),
-            ];
-          }
-          return [];
-        },
-      },
-      // the review quiz each report links to (StudentAssignments opens ?homework=<id> once the list is in)
-      homeworkRpc: {
-        homeworks: [
-          { id: QUIZ[FAMILY_CHILD_ID], title: "Review quiz: weather words", due_date: hanoiDay(3), body: "Ten questions on this week's words.", class_id: "cls-f2", classes: { name: "Movers Comets (Tue/Thu)" }, homework_files: [] },
-          { id: QUIZ[SECOND_CHILD_ID], title: "Review quiz: farm animals", due_date: hanoiDay(4), body: "Match each animal to its sound.", class_id: "cls-f1", classes: { name: "Starters Stars (Mon/Wed)" }, homework_files: [] },
+      tables: {
+        ...familyShell({ otherFamily: param("link") === "other" }),
+        profiles: [],
+        teachers: [],
+        notifications: [],
+        classes: [
+          { id: "cls-f2", name: "Movers Comets (Tue/Thu)" },
+          { id: "cls-f1", name: "Starters Stars (Mon/Wed)" },
         ],
-        submissions: [],
+        student_login_streaks: [],
+        daily_login_rewards: [],
       },
+      keep: ["families", "students", "profiles", "teachers", "notifications", "classes", "student_login_streaks", "daily_login_rewards"],
+      ...rosterTrouble(),
+      rpcs: familyReportsRpcs(),
+      // the review quiz each report links to (StudentAssignments opens ?homework=<id> once the list is in)
+      homeworkRpc: familyHomeworkRpc(),
     }),
   },
 
@@ -332,10 +386,20 @@ export const FAMILY_SCREENS: Record<string, ScreenDef> = {
           student_points: [],
           cefr_assessments: [{ student_id: FAMILY_CHILD_ID, level: "A1", assessed_at: hanoiDay(-20), created_at: hanoiDay(-20) }],
           notifications: [],
+          profiles: [],
+          teachers: [],
+          classes: [
+            { id: "cls-f2", name: "Movers Comets (Tue/Thu)" },
+            { id: "cls-f1", name: "Starters Stars (Mon/Wed)" },
+          ],
+          student_login_streaks: [],
+          daily_login_rewards: [],
         },
-        keep: ["families"],
+        keep: ["families", "profiles", "teachers", "classes", "student_login_streaks", "daily_login_rewards"],
         errorOn: ["students"],
         emptyOn: ["students"],
+        rpcs: familyReportsRpcs(),
+        homeworkRpc: familyHomeworkRpc(),
         points: Object.fromEntries(
           kids.map((k, i) => [k.id, { all_time: i === 0 ? 380 : 95, level: { level: i === 0 ? 4 : 2, from: 0, next: 600, progress: 40, to_next: 180 }, classes: [], month: i === 0 ? 40 : 12 }]),
         ),
