@@ -1,12 +1,8 @@
 /**
- * Hushbreakers, Lane Dash: the three-lane runner for the class screen (owner, 11 Dec 2026). The rules are
- * laneDash.ts, the city is world/HushWorld.ts (the same street as Crew Run, seen from behind the rider), and the
- * question is QuestionGate, as in every mode.
- *
- * A turn: the crew's rider rides up to a wall of silence; the question opens; a right answer breaks the wall and
- * the rider dashes down three lanes, steering to pick up sparks and slip past lumps of the Hush. The child whose
- * turn it is steers: the arrow keys or A and D, or a tap on the left, middle or right of the picture. The dash is
- * a fixed few seconds, so nothing is won by being fast.
+ * Hushbreakers, Lane Dash: Hanoi Street Sprint & Spark Tachometer (owner, 11 Dec 2026).
+ * Rules live in laneDash.ts, 3D street in world/HushWorld.ts, and every question opens through QuestionGate.
+ * Styled as a vintage Hanoi Street-Racer / Cyclo Sprint with a checkered starting-arch banner, painted road-lane
+ * chevrons & tactile LEFT / CENTRE / RIGHT lane guides, active sprinter <GameAvatar> pill, and analog spark dial.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -21,6 +17,78 @@ import { usable } from "./QuestionPanel";
 import { HushAudio, type SoundMode } from "./world/audio";
 import { HushWorld } from "./world/HushWorld";
 import "./hush.css";
+import "./cityModes.css";
+
+const LANE_NAMES = ["LEFT", "CENTRE", "RIGHT"] as const;
+const LANE_ARIA = ["Left lane", "Middle lane", "Right lane"] as const;
+const LANE_HINTS = ["← / A", "CENTRE", "→ / D"] as const;
+
+function LaneChevronSvg({ lane }: { lane: number }) {
+  return (
+    <svg viewBox="0 0 64 28" aria-hidden="true">
+      {lane === 0 ? (
+        <path d="M28 5L14 14l14 9M44 5L30 14l14 9" fill="none" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" />
+      ) : lane === 2 ? (
+        <path d="M20 5l14 9-14 9M36 5l14 9-14 9" fill="none" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" />
+      ) : (
+        <path d="M18 19L32 7l14 12M22 25l10-8 10 8" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+      )}
+    </svg>
+  );
+}
+
+function SparkTachometerSvg({ ratio }: { ratio: number }) {
+  const clamped = Math.max(0, Math.min(1, ratio));
+  const arcLen = 284.8;
+  const needleDeg = -120 + clamped * 240;
+  return (
+    <svg viewBox="0 0 180 180" aria-hidden="true">
+      {/* Background 240-degree sweep track */}
+      <circle
+        cx="90"
+        cy="94"
+        r="68"
+        fill="none"
+        stroke="rgba(250, 243, 225, 0.16)"
+        strokeWidth="10"
+        strokeLinecap="round"
+        strokeDasharray={`${arcLen} 430`}
+        transform="rotate(150 90 94)"
+      />
+      {/* Lit spark arc */}
+      <circle
+        cx="90"
+        cy="94"
+        r="68"
+        fill="none"
+        stroke="var(--cm-saffron)"
+        strokeWidth="10"
+        strokeLinecap="round"
+        strokeDasharray={`${Math.max(4, arcLen * clamped)} 430`}
+        transform="rotate(150 90 94)"
+      />
+      {/* Major dial ticks */}
+      {[-120, -80, -40, 0, 40, 80, 120].map((deg) => (
+        <line
+          key={deg}
+          x1="90"
+          y1="18"
+          x2="90"
+          y2={deg % 80 === 0 ? "30" : "26"}
+          stroke={deg >= 80 ? "var(--cm-vermilion)" : "var(--cm-kerb-ivory)"}
+          strokeWidth={deg % 80 === 0 ? "3" : "2"}
+          strokeLinecap="round"
+          transform={`rotate(${deg} 90 94)`}
+        />
+      ))}
+      {/* Pivoting analog needle */}
+      <g transform={`rotate(${needleDeg} 90 94)`}>
+        <polygon points="90,32 94,94 86,94" fill="var(--cm-vermilion)" />
+        <circle cx="90" cy="94" r="8" fill="var(--cm-kerb-ivory)" stroke="var(--cm-kerb-dark)" strokeWidth="2.5" />
+      </g>
+    </svg>
+  );
+}
 
 export function LaneDash(p: ModeProps) {
   const still = useMotionLevel() !== "full";
@@ -41,13 +109,16 @@ export function LaneDash(p: ModeProps) {
   const [sound, setSound] = useState<SoundMode>("all");
   const [sparks, setSparks] = useState(0);
   const [left, setLeft] = useState(0);
+  const [activeLane, setActiveLane] = useState(1);
   const [saved, setSaved] = useState<"" | "saving" | "saved" | string>("");
   const [podiumShown, setPodiumShown] = useState(false);
 
   const t = run.current;
   const plan = run.plan;
+  const solo = !!plan.solo;
   const crew = t ? run.crews[t.crew] : null;
   const rider = t ? riderOf(run, t.rider) : null;
+  const soloChild = p.players[0] ?? run.crews[0]?.riders[0] ?? { id: "solo", name: "Sprinter" };
   const colours = useMemo(() => run.crews.map((c) => c.colour), [run.crews]);
 
   // ------------------------------------------------------------------ the world and the sound
@@ -61,7 +132,10 @@ export function LaneDash(p: ModeProps) {
     const audio = new HushAudio();
     audioRef.current = audio;
     setSound(audio.mode);
-    (window as unknown as { __hush?: unknown }).__hush = { stats: () => world.stats(), state: () => runRef.current, world };
+    const hook = { stats: () => world.stats(), state: () => runRef.current, dash: () => world.dashState(), world };
+    const win = window as unknown as { __hush?: unknown; __dash?: unknown };
+    win.__hush = hook;
+    win.__dash = hook;
     const fit = () => world.setSideHud(window.innerWidth / window.innerHeight >= 1);
     fit();
     window.addEventListener("resize", fit);
@@ -71,7 +145,8 @@ export function LaneDash(p: ModeProps) {
       world.dispose();
       audio.dispose();
       worldRef.current = null; audioRef.current = null;
-      delete (window as unknown as { __hush?: unknown }).__hush;
+      delete win.__hush;
+      delete win.__dash;
     };
     // the world is built once for the game's crews
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -88,7 +163,6 @@ export function LaneDash(p: ModeProps) {
     set(begin(runRef.current));
   }, [set]);
 
-  // the ride up to the wall
   useEffect(() => {
     if (run.phase !== "ask" || !run.current) return;
     setAtWall(false);
@@ -98,11 +172,10 @@ export function LaneDash(p: ModeProps) {
     let done = false;
     const arrive = () => { if (!done) { done = true; setAtWall(true); } };
     world?.ride(arrive);
-    const guard = setTimeout(arrive, 12000); // only for a tab that was hidden the whole way
+    const guard = setTimeout(arrive, 12000);
     return () => clearTimeout(guard);
   }, [run.phase, run.asked]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // the wall answers at once, before the answer card: it shatters or it holds
   const onAnswer = useCallback((a: { ok: boolean }, ask: { together: boolean; tryNo: number }) => {
     const world = worldRef.current, audio = audioRef.current;
     if (a.ok || ask.together) { world?.smash(); audio?.smash(); audio?.hush(false); }
@@ -123,31 +196,33 @@ export function LaneDash(p: ModeProps) {
     set(dashed(before, n));
   }, [set]);
 
-  // the dash itself
   useEffect(() => {
     if (run.phase !== "dash" || !run.dash) return;
     const world = worldRef.current;
     setSparks(0);
+    setActiveLane(1);
     setLeft(run.dash.seconds);
     let got = 0;
     world?.dash(run.dash, {
       spark: (n) => { got = n; setSparks(n); audioRef.current?.gem(); },
-      bump: () => audioRef.current?.thud(0.5), // a knock, not the sound of a wrong answer
+      bump: () => audioRef.current?.thud(0.5),
       done: (n) => endDash(n),
     });
-    const tick = setInterval(() => setLeft(Math.ceil(world?.dashState().left ?? 0)), 250);
-    const guard = setTimeout(() => endDash(got), (run.dash.seconds + 6) * 1000); // a hidden tab never runs the world
+    const tick = setInterval(() => {
+      const ds = world?.dashState();
+      setLeft(Math.ceil(ds?.left ?? 0));
+      if (ds) setActiveLane(ds.lane);
+    }, 180);
+    const guard = setTimeout(() => endDash(got), (run.dash.seconds + 6) * 1000);
     return () => { clearInterval(tick); clearTimeout(guard); };
   }, [run.phase, run.asked]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // a wall that held: a breath, then the next crew
   useEffect(() => {
     if (run.phase !== "held" || paused) return;
     const id = setTimeout(() => { if (runRef.current.phase === "held") set(released(runRef.current)); }, 1800);
     return () => clearTimeout(id);
   }, [run.phase, run.asked, paused, set]);
 
-  // the podium, and keeping the game
   useEffect(() => {
     if (run.phase !== "podium") return;
     const order = standings(run).map((s) => s.crew.id);
@@ -182,8 +257,15 @@ export function LaneDash(p: ModeProps) {
       if (k === "f") { void toggleFull(rootRef.current); return; }
       if (paused) return;
       if (s.phase === "dash") {
-        if (k === "arrowleft" || k === "a") { e.preventDefault(); worldRef.current?.steer(-1); }
-        else if (k === "arrowright" || k === "d") { e.preventDefault(); worldRef.current?.steer(1); }
+        if (k === "arrowleft" || k === "a") {
+          e.preventDefault();
+          worldRef.current?.steer(-1);
+          setActiveLane((cur) => Math.max(0, cur - 1));
+        } else if (k === "arrowright" || k === "d") {
+          e.preventDefault();
+          worldRef.current?.steer(1);
+          setActiveLane((cur) => Math.min(2, cur + 1));
+        }
         return;
       }
       const space = k === " " || k === "enter";
@@ -195,61 +277,116 @@ export function LaneDash(p: ModeProps) {
   });
 
   const nextUp = useMemo(() => {
-    if (!t || run.crews.length < 2) return null;
+    if (solo || !t || run.crews.length < 2) return null;
     const c = run.crews[(t.crew + 1) % run.crews.length];
-    return { name: c.riders[c.next]?.name ?? c.name, colour: c.colour };
-  }, [t, run.crews]);
+    const r = c.riders[c.next];
+    return { id: r?.id, name: r?.name ?? c.name, colour: c.colour };
+  }, [solo, t, run.crews]);
   const soundLabel = sound === "all" ? "Sound: on" : sound === "effects" ? "Sound: effects" : "Sound: off";
   const done = run.phase === "ask" ? run.asked - 1 : run.asked;
 
   return (
-    <div className="hb-root" ref={rootRef} role="application" aria-label="Hushbreakers, Lane Dash">
+    <div className="hb-root cm-dash" ref={rootRef} role="application" aria-label="Hushbreakers, Lane Dash">
       <canvas className="hb-canvas" ref={canvasRef} />
       <div className="hb-hud">
         {run.phase !== "ready" && (
           <>
-            <div className="hb-crews" aria-label="Crews">
-              {run.crews.map((c) => (
-                <div key={c.id} className="hb-glass hb-chip" style={{ ...tint(c.colour), borderColor: c.colour }} data-on={crew?.id === c.id && run.phase !== "podium" ? "true" : "false"}>
-                  <span className="hb-d">{c.name.toUpperCase()}</span><Gem colour={c.colour} /><span className="hb-d">{c.gems.toLocaleString("en")}</span>
+            <div className="cm-dash-boards" aria-label={solo ? "Sprinter" : "Crews"}>
+              {solo ? (
+                <div className="cm-dash-pit" style={tint(run.crews[0]?.colour ?? "var(--cm-saffron)")} data-on={run.phase !== "podium" ? "true" : "false"}>
+                  <GameAvatar
+                    name={soloChild.name}
+                    avatarUrl={lookupPlayerAvatar(p.players, soloChild)}
+                    colour={run.crews[0]?.colour}
+                    className="hb-face hb-face-xs"
+                  />
+                  <span className="hb-name cm-dash-pit-name">{soloChild.name}</span>
+                  <Gem colour={run.crews[0]?.colour} />
+                  <span className="hb-d cm-dash-pit-gems">{(run.crews[0]?.gems ?? 0).toLocaleString("en")}</span>
                 </div>
-              ))}
+              ) : (
+                run.crews.map((c) => (
+                  <div
+                    key={c.id}
+                    className="cm-dash-pit"
+                    style={tint(c.colour)}
+                    data-on={crew?.id === c.id && run.phase !== "podium" ? "true" : "false"}
+                  >
+                    <span className="cm-dash-pit-led" aria-hidden="true" />
+                    <span className="hb-d cm-dash-pit-name">{c.name.toUpperCase()}</span>
+                    <Gem colour={c.colour} />
+                    <span className="hb-d cm-dash-pit-gems">{c.gems.toLocaleString("en")}</span>
+                  </div>
+                ))
+              )}
             </div>
+
             {run.phase !== "podium" && (
-              <div className="hb-track">
-                <div className="hb-track-top"><span>Lantern Mile</span><span>Wall {run.asked} of {run.total}</span></div>
-                <div className="hb-track-bar">
-                  <div className="hb-track-fill" style={{ width: `${(done / run.total) * 100}%` }} />
-                  {Array.from({ length: run.total }, (_, i) => <i key={i} style={{ left: `${((i + 1) / run.total) * 100}%` }} data-done={i + 1 <= done ? "true" : "false"} />)}
+              <div className="cm-dash-sector">
+                <div className="cm-dash-sector-top">
+                  <span>Hanoi Lantern Mile</span>
+                  <span>Barrier {run.asked} of {run.total}</span>
+                </div>
+                <div className="cm-dash-roadbar">
+                  <div className="cm-dash-roadbar-fill" style={{ width: `${(done / Math.max(1, run.total)) * 100}%` }} />
+                  <div className="cm-dash-roadbar-flag" aria-hidden="true" />
                 </div>
               </div>
             )}
-            <div className="hb-tools">
-              <button type="button" className="hb-tool" onClick={() => setPaused(true)}>Pause (Esc)</button>
-              <button type="button" className="hb-tool" onClick={() => { const m = audioRef.current?.cycle(); if (m) setSound(m); }}>{soundLabel} (M)</button>
-              <button type="button" className="hb-tool" onClick={() => void toggleFull(rootRef.current)}>Full screen (F)</button>
+
+            <div className="cm-dash-tools">
+              <button type="button" className="cm-dash-tool" onClick={() => setPaused(true)}>Pause (Esc)</button>
+              <button type="button" className="cm-dash-tool" onClick={() => { const m = audioRef.current?.cycle(); if (m) setSound(m); }}>{soundLabel} (M)</button>
+              <button type="button" className="cm-dash-tool" onClick={() => void toggleFull(rootRef.current)}>Full screen (F)</button>
             </div>
           </>
         )}
 
         {run.phase === "ready" && (
           <div className="hb-center">
-            <div className="hb-d hb-title">HUSHBREAKERS</div>
-            <div className="hb-sub">Lane Dash · {p.title}</div>
-            <div className="hb-roster">
-              {run.crews.map((c) => (
-                <div key={c.id} className="hb-glass" style={tint(c.colour)}>
-                  <h3 className="hb-d">{c.name.toUpperCase()}</h3>
-                  <CrewAvatarStack members={c.riders} players={p.players} colour={c.colour} />
-                  <p>{c.riders.filter((r) => !r.id.startsWith("crew-")).map((r) => r.name).join(" · ") || "Everyone"}</p>
+            <div className="cm-dash-gantry">
+              <div className="cm-dash-checkers" aria-hidden="true" />
+              <div className="cm-dash-gantry-body">
+                <div className="cm-dash-lights" aria-hidden="true">
+                  <i className="cm-dash-bulb" data-c="red" />
+                  <i className="cm-dash-bulb" data-c="amber" />
+                  <i className="cm-dash-bulb" data-c="green" />
+                  <span>Starting Gantry · {run.total} Barriers</span>
                 </div>
-              ))}
+                <div className="hb-d cm-dash-title">LANE DASH</div>
+                <div className="cm-dash-sub">Hanoi Street Sprint · {p.title}</div>
+
+                <div className="cm-dash-grid">
+                  {solo ? (
+                    <div className="cm-dash-team" style={tint(run.crews[0]?.colour ?? "var(--cm-saffron)")}>
+                      <span className="hb-d cm-dash-team-bib">Solo Sprinter #01</span>
+                      <GameAvatar
+                        name={soloChild.name}
+                        avatarUrl={lookupPlayerAvatar(p.players, soloChild)}
+                        colour={run.crews[0]?.colour}
+                        className="hb-face hb-face-lg"
+                      />
+                      <h3 className="hb-name">{soloChild.name}</h3>
+                    </div>
+                  ) : (
+                    run.crews.map((c, idx) => (
+                      <div key={c.id} className="cm-dash-team" style={tint(c.colour)}>
+                        <span className="hb-d cm-dash-team-bib">Lane Pit 0{idx + 1}</span>
+                        <h3 className="hb-d">{c.name.toUpperCase()}</h3>
+                        <CrewAvatarStack members={c.riders} players={p.players} colour={c.colour} />
+                        <p>{c.riders.filter((r) => !r.id.startsWith("crew-")).map((r) => r.name).join(" · ") || "Everyone"}</p>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <button type="button" className="hb-d cm-dash-cta" onClick={go} autoFocus>START</button>
+                <div className="cm-dash-notes">
+                  {run.total} barriers · {plan.name} · answer right to earn a street sprint · steer with <kbd>←</kbd> <kbd>→</kbd> or tap LEFT / CENTRE / RIGHT · {micOn && plan.mic ? "microphone on" : solo ? "no microphone: tap, build or type" : "no microphone: spoken answers are confirmed in class"}
+                </div>
+                <button type="button" className="cm-dash-back" onClick={p.onClose}>Back</button>
+              </div>
             </div>
-            <button type="button" className="hb-d hb-cta" onClick={go} autoFocus>START</button>
-            <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 22)" }}>
-              {run.total} walls · {plan.name} · answer right to earn a dash · steer with <kbd>←</kbd> <kbd>→</kbd> or tap a lane · {micOn && plan.mic ? "microphone on" : plan.solo ? "no microphone: tap, build or type" : "no microphone: the teacher confirms spoken answers"}
-            </div>
-            <button type="button" className="hb-ghost" style={{ marginTop: "calc(var(--u) * 18)" }} onClick={p.onClose}>Back</button>
           </div>
         )}
 
@@ -261,13 +398,15 @@ export function LaneDash(p: ModeProps) {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={still ? undefined : { opacity: 0, scale: 0.95 }}
               transition={soft}
-              className="hb-ready"
+              className="cm-dash-callout"
               style={tint(crew.colour)}
             >
+              <div className="hb-d cm-dash-callout-tag">
+                Barrier {run.asked}{solo ? "" : ` · ${crew.name}`}
+              </div>
               <GameAvatar name={rider.name} avatarUrl={lookupPlayerAvatar(p.players, rider)} colour={crew.colour} className="hb-face hb-face-lg" />
-              <small>Wall {run.asked} · {crew.name}</small>
-              <div className="hb-name">{rider.name}</div>
-              <small style={{ color: "var(--hb-white)" }}>get ready!</small>
+              <div className="hb-name cm-dash-callout-name">{rider.name}</div>
+              <small style={{ color: "var(--cm-saffron-hi)", letterSpacing: "0.16em", textTransform: "uppercase" }}>On the starting line!</small>
             </motion.div>
           )}
         </AnimatePresence>
@@ -275,25 +414,60 @@ export function LaneDash(p: ModeProps) {
         {run.phase === "ask" && atWall && t && crew && rider && (
           <QuestionGate
             key={`${run.asked}:${t.q.id}`} q={t.q} set={run.questions} plan={plan} answers={run.answers} ear={p.ear} paused={paused} fx={fx} seed={p.seed ? p.seed + run.asked : undefined}
-            who={{ id: rider.id, name: rider.name, avatarUrl: lookupPlayerAvatar(p.players, rider), group: crew.name, colour: crew.colour }} label={`Wall ${run.asked}`}
-            words={{ right: "WALL BROKEN!", missed: "THE WALL HELD", missedNote: "This one comes back later.", say: "say it to break it" }}
+            who={{ id: rider.id, name: rider.name, avatarUrl: lookupPlayerAvatar(p.players, rider), group: solo ? "Solo Sprinter" : crew.name, colour: crew.colour }} label={`Barrier ${run.asked}`}
+            words={{ right: "BARRIER CLEAR!", missed: "BARRIER HELD", missedNote: "This one comes back later.", say: "say it to clear the road" }}
             onAnswer={onAnswer} onDone={onDone}
           />
         )}
 
         {run.phase === "dash" && run.dash && crew && rider && (
           <>
-            <div className="hb-crate-top" style={tint(crew.colour)} key={run.asked}>
-              <div className="hb-d">{rider.name.toUpperCase()}, DASH!</div>
-              <small>Steer with ← → or tap a lane</small>
+            <div className="cm-dash-sprinter-pill" style={tint(crew.colour)} key={run.asked}>
+              <GameAvatar
+                name={rider.name}
+                avatarUrl={lookupPlayerAvatar(p.players, rider)}
+                colour={crew.colour}
+                className="hb-face hb-face-sm"
+              />
+              <div className="cm-dash-sprinter-info">
+                <div className="hb-d cm-dash-sprinter-title">{rider.name.toUpperCase()}, SPRINT!</div>
+                <span className="cm-dash-sprinter-sub">Tap a painted lane guide or steer with ← →</span>
+              </div>
             </div>
-            <div className="hb-lanes" aria-label="Lanes">
-              {[0, 1, 2].map((i) => <button key={i} type="button" className="hb-lane" aria-label={["Left lane", "Middle lane", "Right lane"][i]} onPointerDown={() => worldRef.current?.steerTo(i)} />)}
+
+            <div className="cm-dash-lanes" aria-label="Lanes">
+              {[0, 1, 2].map((i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className="cm-dash-lane"
+                  data-active={activeLane === i ? "true" : "false"}
+                  aria-label={LANE_ARIA[i]}
+                  onPointerDown={() => {
+                    worldRef.current?.steerTo(i);
+                    setActiveLane(i);
+                  }}
+                >
+                  <span className="cm-dash-lane-guide">
+                    <LaneChevronSvg lane={i} />
+                    <span className="hb-d cm-dash-lane-label">{LANE_NAMES[i]}</span>
+                    <span className="cm-dash-lane-hint">{LANE_HINTS[i]}</span>
+                  </span>
+                </button>
+              ))}
             </div>
-            <div className="hb-dash-time" style={tint(crew.colour)} aria-hidden="true"><b style={{ animationDuration: `${run.dash.seconds}s`, animationPlayState: paused ? "paused" : "running" }} /></div>
-            <div className="hb-dash-count" style={tint(crew.colour)} role="status" aria-label={`${sparks} sparks, ${left} seconds left`}>
-              <div className="hb-d">{sparks}</div>
-              <small>sparks</small>
+
+            <div className="cm-dash-timer-strip" style={tint(crew.colour)} aria-hidden="true">
+              <b style={{ animationDuration: `${run.dash.seconds}s`, animationPlayState: paused ? "paused" : "running" }} />
+            </div>
+
+            <div className="cm-dash-tacho" style={tint(crew.colour)} role="status" aria-label={`${sparks} sparks, ${left} seconds left`}>
+              <SparkTachometerSvg ratio={sparks / Math.max(1, run.dash.sparks)} />
+              <div className="cm-dash-tacho-readout">
+                <div className="hb-d cm-dash-tacho-num">{sparks}</div>
+                <span className="hb-d cm-dash-tacho-unit">Sparks</span>
+                <span className="hb-d cm-dash-tacho-sec">{left}s left</span>
+              </div>
             </div>
           </>
         )}
@@ -303,52 +477,100 @@ export function LaneDash(p: ModeProps) {
             initial={still ? false : { opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={soft}
-            className="hb-banner hb-wide"
+            className="hb-d cm-dash-held"
             style={tint(crew.colour)}
             key={`held-${run.asked}`}
           >
-            <small className="hb-d" style={{ color: "var(--hb-soft-violet)" }}>The wall held. It comes back later.</small>
+            The barrier held. It comes back on a later lap.
           </motion.div>
         )}
 
         {run.phase === "podium" && podiumShown && (
-          <div className="hb-center" style={{ justifyContent: "flex-start", paddingTop: "calc(var(--u) * 120)" }}>
-            <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 96)" }}>THE MILE IS AWAKE!</div>
-            <div className="hb-sub">{run.log.filter((l) => l.ok && l.tryNo === 1 && !l.together).length} of {run.log.length} right first time · well played, {plan.solo ? p.players[0]?.name || "you" : "everyone"}</div>
-            <div className="hb-podium">
-              {standings(run).map((s, idx) => (
-                <motion.div
-                  key={s.crew.id}
-                  initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
-                  className="hb-glass"
-                  style={tint(s.crew.colour)}
-                >
-                  <small>{plan.solo ? "your gems" : ["1st", "2nd", "3rd", "4th"][s.place - 1]}</small>
-                  <h3 className="hb-d">{s.crew.name.toUpperCase()}</h3>
-                  <div className="hb-d hb-gems">{s.crew.gems.toLocaleString("en")}</div>
-                </motion.div>
-              ))}
+          <div className="hb-center" style={{ justifyContent: "flex-start", paddingTop: "calc(var(--u) * 84)" }}>
+            <div className="cm-dash-gantry">
+              <div className="cm-dash-checkers" aria-hidden="true" />
+              <div className="cm-dash-gantry-body">
+                <div className="hb-d cm-dash-title" style={{ fontSize: "calc(var(--u) * 84)" }}>THE MILE IS AWAKE!</div>
+                <div className="cm-dash-sub">
+                  {run.log.filter((l) => l.ok && l.tryNo === 1 && !l.together).length} of {run.log.length} right first time · well sprinted, {solo ? soloChild.name : "everyone"}
+                </div>
+
+                <div className="cm-dash-podium-steps">
+                  {solo ? (
+                    <motion.div
+                      initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={reward}
+                      className="cm-dash-step"
+                      style={tint(run.crews[0]?.colour ?? "var(--cm-saffron)")}
+                    >
+                      <span className="hb-d cm-dash-step-place">Your gems</span>
+                      <div style={{ marginTop: "calc(var(--u) * 10)" }}>
+                        <GameAvatar
+                          name={soloChild.name}
+                          avatarUrl={lookupPlayerAvatar(p.players, soloChild)}
+                          colour={run.crews[0]?.colour}
+                          className="hb-face hb-face-lg"
+                        />
+                      </div>
+                      <h3 className="hb-name">{soloChild.name}</h3>
+                      <div className="hb-d cm-dash-step-gems">{(run.crews[0]?.gems ?? 0).toLocaleString("en")}</div>
+                    </motion.div>
+                  ) : (
+                    standings(run).map((s, idx) => (
+                      <motion.div
+                        key={s.crew.id}
+                        initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
+                        className="cm-dash-step"
+                        style={tint(s.crew.colour)}
+                      >
+                        <span className="hb-d cm-dash-step-place">{["1st", "2nd", "3rd", "4th"][s.place - 1]}</span>
+                        <h3 className="hb-d">{s.crew.name.toUpperCase()}</h3>
+                        <CrewAvatarStack members={s.crew.riders} players={p.players} colour={s.crew.colour} />
+                        <div className="hb-d cm-dash-step-gems">{s.crew.gems.toLocaleString("en")}</div>
+                      </motion.div>
+                    ))
+                  )}
+                </div>
+
+                <div className="cm-dash-notes" role="status">
+                  {saved === "saving" ? "Saving the game..." : saved === "saved" ? (solo ? "Saved. Your teacher can see that you played." : "This game is saved for the class.") : saved ? `Not saved: ${saved}` : ""}
+                </div>
+                <button type="button" className="hb-d cm-dash-cta" onClick={p.onClose}>DONE</button>
+              </div>
             </div>
-            <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 20)" }} role="status">
-              {saved === "saving" ? "Saving the game..." : saved === "saved" ? (plan.solo ? "Saved. Your teacher can see that you played." : "This game is saved for the class.") : saved ? `Not saved: ${saved}` : ""}
-            </div>
-            <button type="button" className="hb-d hb-cta" onClick={p.onClose}>DONE</button>
           </div>
         )}
 
         {run.phase !== "ready" && run.phase !== "podium" && (
-          <div className="hb-foot">
-            {crew && crew.streak >= 2 && <div className="hb-glass hb-streak"><div className="hb-d">x{crew.streak}</div><small>STREAK</small></div>}
-            {nextUp && run.phase !== "dash" && <div className="hb-glass hb-chip hb-next"><span style={{ opacity: 0.7 }}>NEXT RIDER</span><span className="hb-name" style={{ color: nextUp.colour }}>{nextUp.name}</span></div>}
+          <div className="cm-dash-foot">
+            {crew && crew.streak >= 2 && (
+              <div className="cm-dash-streak">
+                <div className="hb-d">x{crew.streak}</div>
+                <small>STREAK</small>
+              </div>
+            )}
+            {nextUp && run.phase !== "dash" && (
+              <div className="cm-dash-next">
+                <GameAvatar
+                  name={nextUp.name}
+                  avatarUrl={lookupPlayerAvatar(p.players, nextUp)}
+                  colour={nextUp.colour}
+                  className="hb-face hb-face-xs"
+                />
+                <span style={{ opacity: 0.72, letterSpacing: "0.1em", textTransform: "uppercase", fontSize: "calc(var(--u) * 15)" }}>On deck</span>
+                <span className="hb-name" style={{ color: nextUp.colour }}>{nextUp.name}</span>
+              </div>
+            )}
           </div>
         )}
 
         {paused && (
           <div className="hb-paused" role="dialog" aria-label="Paused">
             <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 90)" }}>PAUSED</div>
-            <button type="button" className="hb-d hb-cta" onClick={() => setPaused(false)} autoFocus>GO ON</button>
+            <button type="button" className="hb-d cm-dash-cta" onClick={() => setPaused(false)} autoFocus>GO ON</button>
             <button type="button" className="hb-ghost" onClick={p.onClose}>Leave the game</button>
           </div>
         )}

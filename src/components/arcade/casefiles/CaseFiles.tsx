@@ -49,6 +49,7 @@ import {
 } from "@/lib/arcade/mysteryStudio";
 import type { ModeProps, ModeSummary } from "../modes/mode";
 import { QuestionGate } from "../QuestionGate";
+import { CrewAvatarStack, GameAvatar, lookupPlayerAvatar } from "../GameAvatar";
 import { Gem, tint } from "../HudBits";
 import { Portrait, PortraitDefs, type Mood } from "../mystery/Portrait";
 import { MysteryAudio, type SoundMode } from "../mystery/sound";
@@ -83,17 +84,37 @@ interface Pin { statement: string | null; evidence: string | null }
 
 const LINE_NAME: Record<ReportLine, string> = { culprit: "Who did it", motive: "Why", evidence: "The evidence", alibi: "The alibi", timeline: "The order of the night", say: "The accusation" };
 
-const Lantern = () => (
+const InspectorShield = () => (
   <svg viewBox="0 0 40 40" aria-hidden="true">
-    <path d="M20 4v5M14 9h12l3 5H11Z" stroke="#3a2710" strokeWidth="2.500" fill="#3a2710" strokeLinejoin="round" />
-    <rect x="12" y="14" width="16" height="18" rx="3" fill="#fff3c4" stroke="#3a2710" strokeWidth="2.500" />
-    <path d="M20 29c-4-2-3-7 0-10 3 3 4 8 0 10Z" fill="#ff8a2a" />
-    <rect x="10" y="31" width="20" height="5" rx="2" fill="#3a2710" />
+    <path d="M20 3 33 8v11c0 9.400-5.600 15.600-13 18.500C12.600 34.600 7 28.400 7 19V8l13-5Z" fill="#d9ad52" stroke="#2d2112" strokeWidth="2.400" strokeLinejoin="round" />
+    <path d="M20 6.500 29.800 10.200V19c0 7.100-4.200 12.100-9.800 14.600-5.600-2.500-9.800-7.500-9.800-14.600v-8.800L20 6.500Z" fill="#f7e3a8" stroke="#6e4e1c" strokeWidth="1.200" />
+    <circle cx="18.500" cy="18.500" r="5.200" fill="none" stroke="#2d2112" strokeWidth="2.300" />
+    <path d="M22.400 22.400 27 27" stroke="#2d2112" strokeWidth="2.600" strokeLinecap="round" />
   </svg>
 );
+
+const BrassPaperclip = () => (
+  <svg className="cf-paperclip" viewBox="0 0 32 68" aria-hidden="true">
+    <path d="M10 16v34a8 8 0 0 0 16 0V13a10 10 0 0 0-20 0v35" fill="none" stroke="#3a2810" strokeWidth="4.400" strokeLinecap="round" opacity="0.28" transform="translate(1.5 2)" />
+    <path d="M10 16v34a8 8 0 0 0 16 0V13a10 10 0 0 0-20 0v35" fill="none" stroke="#c9973c" strokeWidth="3.400" strokeLinecap="round" />
+    <path d="M10 16v34a8 8 0 0 0 16 0V13" fill="none" stroke="#fbe4a6" strokeWidth="1.100" strokeLinecap="round" />
+  </svg>
+);
+
+function ManilaFolderTabs({ phase, hasPin }: { phase: FileState["phase"]; hasPin: boolean }) {
+  const active = hasPin || phase === "caught" ? 2 : phase === "brief" || phase === "scene" || phase === "lineup" ? 0 : phase === "report" || phase === "say" || phase === "reveal" || phase === "handover" ? 3 : 1;
+  const tabs = ["01 · Dossier", "02 · Leads", "03 · Pin Lie", "04 · Verdict"];
+  return (
+    <div className="cf-folder-tabs" aria-hidden="true">
+      {tabs.map((label, idx) => (
+        <span key={label} className="cf-folder-tab" data-on={active === idx ? "true" : "false"}>{label}</span>
+      ))}
+    </div>
+  );
+}
 const Star = ({ on, i }: { on: boolean; i: number }) => (
   <svg viewBox="0 0 40 40" style={{ animationDelay: `${0.3 + i * 0.25}s` }} aria-hidden="true">
-    <path d="M20 3l5.300 10.700 11.800 1.700-8.500 8.300 2 11.700L20 29.900 9.400 35.400l2-11.700-8.500-8.300 11.800-1.700Z" fill={on ? "#ffcf7a" : "rgba(255,255,255,.14)"} stroke={on ? "#fff3c4" : "rgba(255,255,255,.25)"} strokeWidth="1.500" />
+    <path d="M20 3l5.300 10.700 11.800 1.700-8.500 8.300 2 11.700L20 29.900 9.400 35.400l2-11.700-8.500-8.300 11.800-1.700Z" fill={on ? "#e2a434" : "rgba(92,68,34,.16)"} stroke={on ? "#6b4310" : "rgba(92,68,34,.42)"} strokeWidth="1.800" />
   </svg>
 );
 function ClockFace({ left, strike }: { left: number; strike: boolean }) {
@@ -242,6 +263,10 @@ export function CaseFiles(p: ModeProps) {
   const t = cs.current;
   const crew = t ? cs.crews[t.crew] : null;
   const rider = t ? detectiveOf(cs, t.rider) : null;
+  const soloPlayer = p.players[0];
+  const soloAvatar = soloPlayer ? lookupPlayerAvatar(p.players, soloPlayer) : null;
+  const riderAvatar = rider ? lookupPlayerAvatar(p.players, solo && soloPlayer ? soloPlayer : rider) : soloAvatar;
+  const activeDetectiveName = solo ? (named ? me : "Detective") : (rider && !rider.id.startsWith("crew-") ? rider.name : (crew?.name ?? "Detective"));
   const left = minutesLeft(cs);
 
   /** the suspects as the hotel's portraits draw them */
@@ -850,6 +875,14 @@ export function CaseFiles(p: ModeProps) {
     const both = !!pinSt && !!pinEv;
     head = (
       <>
+        <div className="cf-id-strip" style={crew ? tint(crew.colour) : undefined}>
+          <GameAvatar name={activeDetectiveName} avatarUrl={riderAvatar} colour={crew?.colour} className="hb-face hb-face-sm cf-id-photo" />
+          <div className="cf-id-copy">
+            <b className="hb-name">{activeDetectiveName}</b>
+            <small>{solo ? "Detective · Contradiction Pin" : `${crew?.name ?? "Squad"} · Contradiction Pin`}</small>
+          </div>
+          <span className="cf-ink-stamp" data-tone="red">EXHIBIT PIN</span>
+        </div>
         <div className="hb-lab">{W.pinLab}</div>
         <h2 className="mg-t">{both ? "Are you sure?" : !pinSt ? W.pinWords : W.pinCard}</h2>
         <div className="hb-rule" />
@@ -875,9 +908,30 @@ export function CaseFiles(p: ModeProps) {
   } else if (cs.phase === "brief") {
     head = (
       <>
-        <div className="hb-lab">{customBlueprint ? `${customBlueprint.setting} · ${customBlueprint.topic}` : `Hotel Midnight · ${p.title}`}</div>
+        <div className="cf-stamp-row">
+          <div className="hb-lab">{customBlueprint ? `${customBlueprint.setting} · ${customBlueprint.topic}` : `Inspector's Desk · ${p.title}`}</div>
+          <span className="cf-ink-stamp">CASE FILE</span>
+        </div>
         <h2 className="mg-t" data-big="true">{customCfg?.setup.gameTitle || customBlueprint?.title || "Case Files"}</h2>
         <h2 className="mg-t">{finding ? "Opening the case file..." : f.title}</h2>
+        {solo ? (
+          <div className="cf-id-strip" style={tint(cs.crews[0]?.colour ?? "#c9973c")}>
+            <GameAvatar name={named ? me : "Detective"} avatarUrl={soloAvatar} colour={cs.crews[0]?.colour} className="hb-face hb-face-sm cf-id-photo" />
+            <div className="cf-id-copy">
+              <b className="hb-name">{named ? me : "Detective"}</b>
+              <small>Assigned Detective · Desk Investigation</small>
+            </div>
+          </div>
+        ) : (
+          <div className="cf-brief-squads">
+            {cs.crews.map((c) => (
+              <div key={c.id} className="cf-brief-squad" style={tint(c.colour)}>
+                <small>{c.name}</small>
+                <CrewAvatarStack members={c.riders} players={p.players} colour={c.colour} max={4} />
+              </div>
+            ))}
+          </div>
+        )}
         <div className="hb-rule" />
         {!finding && customBlueprint && (
           <div className="cf-cer-badge">
@@ -885,8 +939,8 @@ export function CaseFiles(p: ModeProps) {
             <span>{customBlueprint.languageFocus}</span>
           </div>
         )}
-        {!finding && f.brief.slice(0, briefAt).map((b) => <p key={b}>{b}</p>)}
-        {!finding && briefAt >= 9 && <p data-soft="true">{f.mission} {band === 0 ? "" : "Every right answer earns a lead. Then write your report."}</p>}
+        {!finding && f.brief.slice(0, briefAt).map((b) => <p key={b}>{own(b)}</p>)}
+        {!finding && briefAt >= 9 && <p data-soft="true">{own(f.mission)} {band === 0 ? "" : "Every right answer earns a lead. Then write your report."}</p>}
         {!finding && (
           <ClueVideoPlayer
             clip={{
@@ -965,12 +1019,13 @@ export function CaseFiles(p: ModeProps) {
           <span className="cf-step"><StepIcon kind="compare" size={18} /> 2. Check Truth</span>
           <span className="cf-step"><StepIcon kind="accuse" size={18} /> 3. Catch a Lie</span>
         </div>
-        <div className="hb-who" style={crew ? tint(crew.colour) : undefined}>
-          <div className="hb-face hb-d">{(solo && !named ? "D" : (solo ? me : crew?.name ?? "D").trim().charAt(0)).toUpperCase()}</div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="hb-name hb-who-name">{solo ? (named ? me : "Detective") : crew?.name}</div>
-            <div className="hb-who-crew">a lead to spend</div>
+        <div className="cf-id-strip" style={crew ? tint(crew.colour) : undefined}>
+          <GameAvatar name={activeDetectiveName} avatarUrl={riderAvatar} colour={crew?.colour} className="hb-face hb-face-sm cf-id-photo" />
+          <div className="cf-id-copy">
+            <b className="hb-name">{activeDetectiveName}</b>
+            <small>{solo ? "Detective · 1 lead to spend" : `${crew?.name ?? "Squad"} · 1 lead to spend`}</small>
           </div>
+          <span className="cf-ink-stamp">LEAD OPEN</span>
         </div>
         <div className="hb-rule" />
         <div className="cf-tip"><StepIcon kind="clue" size={20} /> <span>Tap a glowing envelope for proof, or tap a guest to ask where they were.</span></div>
@@ -1005,6 +1060,16 @@ export function CaseFiles(p: ModeProps) {
           <span className="cf-step" data-on="true"><StepIcon kind="compare" size={18} /> 2. Check Truth</span>
           <span className="cf-step"><StepIcon kind="accuse" size={18} /> 3. Catch a Lie</span>
         </div>
+        {crew && (
+          <div className="cf-id-strip" style={tint(crew.colour)}>
+            <GameAvatar name={activeDetectiveName} avatarUrl={riderAvatar} colour={crew.colour} className="hb-face hb-face-xs cf-id-photo" />
+            <div className="cf-id-copy">
+              <b className="hb-name">{activeDetectiveName}</b>
+              <small>{solo ? "Inspecting record" : `${crew.name} · Inspecting record`}</small>
+            </div>
+            <span className="cf-ink-stamp">{readEv ? "EVIDENCE" : "STATEMENT"}</span>
+          </div>
+        )}
         <div className="hb-lab">{readEv ? "New evidence" : `${nameOf(readSt?.by ?? "")} answers`}</div>
         {readEv && <EvidenceDoc key={readEv.id} e={readEv} gist={ready} still={!!cs.lastCatch} />}
         {readSt && (
@@ -1039,7 +1104,7 @@ export function CaseFiles(p: ModeProps) {
           <span className="cf-step"><StepIcon kind="compare" size={18} /> 2. Check Truth</span>
           <span className="cf-step" data-on="true"><StepIcon kind="accuse" size={18} /> 3. Catch a Lie</span>
         </div>
-        <div className="hb-d hb-echo-head" style={{ color: "#b9ffb0" }}>{band === 0 ? "YOU SAW IT!" : band === 1 ? "A LIE!" : "CAUGHT OUT!"}</div>
+        <div className="hb-d hb-echo-head cf-caught-stamp">{band === 0 ? "YOU SAW IT!" : band === 1 ? "A LIE!" : "CAUGHT OUT!"}</div>
         <ClueVideoPlayer clip={{ kind: "casefiles-proof", props: { who: nameOf(st.by), said: st.text, evidenceTitle: e.title, why: c.why } }} label="Why this proves a lie" />
         <div><div className="hb-lab">{nameOf(st.by)} said</div><div className="mg-why cf-struck">“{st.text}”</div></div>
         <div><div className="hb-lab">{e.title} shows</div><div className="mg-why">{c.why}</div></div>
@@ -1343,26 +1408,36 @@ export function CaseFiles(p: ModeProps) {
 
       {/* crews, the turns left, the clock */}
       <div className="mg-top">
-        {cs.crews.map((c) => (
-          <div key={c.id} className="mg-crew" style={tint(c.colour)} data-on={crew?.id === c.id && investigating ? "true" : "false"}>
-            <i /><b>{solo ? (named ? me : "Your gems") : c.name}</b><span className="hb-d">{c.gems}</span>
-            {plus[c.id] && <em key={plus[c.id].k}>+{plus[c.id].n}</em>}
-          </div>
-        ))}
+        {cs.crews.map((c) => {
+          const isActive = crew?.id === c.id && investigating;
+          return (
+            <div key={c.id} className="mg-crew cf-crew-tag" style={tint(c.colour)} data-on={isActive ? "true" : "false"}>
+              {solo ? (
+                <GameAvatar name={named ? me : "Detective"} avatarUrl={soloAvatar} colour={c.colour} className="hb-face hb-face-xs cf-id-photo" />
+              ) : isActive && rider && !rider.id.startsWith("crew-") ? (
+                <GameAvatar name={rider.name} avatarUrl={riderAvatar} colour={c.colour} className="hb-face hb-face-xs cf-id-photo" />
+              ) : (
+                <i />
+              )}
+              <b>{solo ? (named ? me : "Your gems") : c.name}</b><span className="hb-d">{c.gems}</span>
+              {plus[c.id] && <em key={plus[c.id].k}>+{plus[c.id].n}</em>}
+            </div>
+          );
+        })}
         {investigating && (
-          <div className="mg-count" aria-live="polite">
-            <span className="mg-t">{Math.max(0, cs.turns - cs.done)}</span>
+          <div className="mg-count cf-leads-left" aria-live="polite">
+            <span className="mg-type">{Math.max(0, cs.turns - cs.done)}</span>
             <small>{cs.turns - cs.done === 1 ? "turn left" : "turns left"}</small>
           </div>
         )}
-        {!investigating && <div className="mg-count" />}
+        {!investigating && <div className="mg-count cf-leads-empty" />}
         <ClockFace left={left} strike={striking} />
       </div>
 
       {/* the Inspector's line, the tools */}
       <div className="mg-foot">
-        <div className="mg-badge" aria-hidden="true"><Lantern /></div>
-        <div className="mg-line" role="status"><b>Inspector Wick</b><span key={line}>{line}</span></div>
+        <div className="mg-badge cf-shield-badge" aria-hidden="true"><InspectorShield /></div>
+        <div className="mg-line" role="status"><b>Inspector Wick · Desk Dispatch</b><span key={line}>{line}</span></div>
         <div className="mg-tools">
           {cs.phase !== "brief" && cs.phase !== "podium" && <button type="button" className="hb-tool" data-act="notebook" onClick={() => setPeek(peek?.kind === "notebook" ? null : { kind: "notebook" })} aria-label="Notebook (N)">Notebook</button>}
           <button type="button" className="hb-tool" onClick={() => setPaused(true)} aria-label="Pause (P)">Pause</button>
@@ -1387,6 +1462,8 @@ export function CaseFiles(p: ModeProps) {
 
       {panel && (
         <div className="hb-glass hb-panel mg-card cf-card" data-scare={cs.phase === "scare" ? "true" : "false"} style={cs.phase === "pick" && crew ? tint(crew.colour) : undefined} aria-hidden={cs.phase === "scare" ? true : undefined}>
+          <BrassPaperclip />
+          <ManilaFolderTabs phase={cs.phase} hasPin={!!pin} />
           {head}
           {body && stage.tall && <div className="cf-scroll">{body}</div>}
           {foot && <div className="hb-grow">{foot}</div>}
@@ -1395,7 +1472,7 @@ export function CaseFiles(p: ModeProps) {
 
       {gateOpen && t?.q && crew && rider && (
         <QuestionGate key={`${t.q.id}-${cs.asked}`} q={t.q} set={cs.questions} plan={cs.plan} answers={p.answers} ear={p.ear} paused={paused}
-          who={{ name: solo && !named ? "Detective" : rider.name, group: solo ? "Detective" : crew.name, colour: crew.colour }}
+          who={{ id: solo ? (soloPlayer?.id ?? rider.id) : rider.id, name: solo && !named ? "Detective" : rider.name, group: solo ? "Detective" : crew.name, colour: crew.colour, avatarUrl: riderAvatar }}
           label={`For a lead · turn ${cs.done + 1} of ${cs.turns}`}
           words={{ right: "A LEAD!", together: "TOGETHER!", missed: "NO LEAD", missedNote: "Listen to the answer. The clock moves.", say: "say it to earn a lead" }}
           fx={{ duck: (on) => audioRef.current?.duck(on), hush: (on) => audioRef.current?.duck(on), tick: () => audioRef.current?.tick(), tap: () => audioRef.current?.tap() }}
@@ -1404,7 +1481,7 @@ export function CaseFiles(p: ModeProps) {
 
       {sayGate && (
         <QuestionGate key="report-say" q={sayQuestion(f, cs.report.culprit)} set={cs.questions} plan={cs.plan} answers={p.answers} ear={null} paused={paused}
-          who={{ name: named ? me : "Detective", group: "Your report", colour: cs.crews[0]?.colour ?? "#ffcf7a" }}
+          who={{ id: soloPlayer?.id, name: named ? me : "Detective", group: "Your report", colour: cs.crews[0]?.colour ?? "#ffcf7a", avatarUrl: soloAvatar }}
           label="The last line of your report"
           words={{ right: "WELL SAID!", together: "TOGETHER!", missed: "NOT QUITE", missedNote: "This is the sentence.", say: "say it" }}
           fx={{ duck: (on) => audioRef.current?.duck(on), hush: (on) => audioRef.current?.duck(on), tick: () => audioRef.current?.tick(), tap: () => audioRef.current?.tap() }}
@@ -1446,6 +1523,11 @@ export function CaseFiles(p: ModeProps) {
                   data-place={place}
                 >
                   <small>{solo ? "your gems" : place === 1 ? "Top detectives" : `Place ${place}`}</small>
+                  {solo ? (
+                    <GameAvatar name={named ? me : "Detective"} avatarUrl={soloAvatar} colour={c.colour} className="hb-face hb-face-lg cf-id-photo" />
+                  ) : (
+                    <CrewAvatarStack members={c.riders} players={p.players} colour={c.colour} max={6} />
+                  )}
                   <h3 className="hb-d">{solo ? (named ? me : "Detective") : c.name}</h3>
                   <div className="hb-d hb-gems"><span style={{ display: "inline-block", width: u(34), height: u(40), verticalAlign: "middle", marginRight: u(8) }}><Gem colour={c.colour} /></span>{c.gems}</div>
                   {prizes.filter((a) => a.crew === c.id).map((a, _i, mine) => <div key={a.title} className="cf-award" data-many={mine.length > 2 ? "true" : "false"}><b>{a.title}</b>{mine.length <= 2 && <small>{a.why}</small>}</div>)}

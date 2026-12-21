@@ -1,7 +1,7 @@
 /**
- * Speak Sprint (the quiz-show race, with the voice as the buzzer): 90 seconds, short tasks, and a run of right
- * answers multiplies the score. The clock runs only while the child can act (the microphone is open, or a phrase
- * is being remembered): never while the screen reads a task aloud or shows what was missed.
+ * Speak Sprint (Athletic Stopwatch Relay Track, with the voice as the baton): 90 seconds, short tasks, and a run of
+ * right answers multiplies the score. The clock runs only while the child can act (the microphone is open, or a
+ * phrase is being remembered): never while the screen reads a task aloud or shows what was missed.
  *
  * Tasks are picked a dozen at a time near the child's level, and the level moves with every answer, so a child on
  * a roll meets harder tasks before the minute and a half is over.
@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Flame, Timer, Trophy } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { reward, soft, useMotionLevel } from "@/components/fx/motion";
 import { BUTTON_QUIET } from "@/components/student/nova/ivory";
 import type { SpeakItem } from "@/lib/speakGames/bank";
@@ -39,7 +40,52 @@ function cheerKey(run: number): { k: SpeakCopyKey; vars?: Record<string, number>
   return { k: "cheer.more", vars: { n: run } };
 }
 
-export function SpeakSprint({ bank, skill, mastery, focusUnit, readAloud, ear, best = 0, onEnd }: GameProps) {
+function TrackLaneGlyph() {
+  return (
+    <svg viewBox="0 0 36 24" className="h-5 w-7 shrink-0 text-hec-brass" fill="none" aria-hidden="true">
+      <path d="M2 20 C12 20 20 15 28 4" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M2 14 C10 14 17 10 23 4" stroke="currentColor" strokeWidth="1.6" strokeDasharray="3 2.5" strokeLinecap="round" />
+      <path d="M2 8 C8 8 13 6 17 4" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function FinishFlagGlyph({ lit }: { lit: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 28 28"
+      className={cn("h-6 w-6 shrink-0 transition-colors duration-hec-1 ease-hec", lit ? "text-hec-leaf" : "text-hec-brass")}
+      fill="none"
+      aria-hidden="true"
+    >
+      <path d="M6 4v20" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M6 5h16v11H6Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <rect x="6" y="5" width="4" height="5.5" fill="currentColor" />
+      <rect x="14" y="5" width="4" height="5.5" fill="currentColor" />
+      <rect x="10" y="10.5" width="4" height="5.5" fill="currentColor" />
+      <rect x="18" y="10.5" width="4" height="5.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+function MedalGlyph({ won }: { won: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={cn("h-4 w-4 shrink-0", won ? "text-hec-leaf" : "text-hec-brass")}
+      fill="none"
+      aria-hidden="true"
+    >
+      <path d="M8 3l2.5 5.5M16 3l-2.5 5.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="12" cy="14.5" r="6" stroke="currentColor" strokeWidth="2" />
+      <circle cx="12" cy="14.5" r="2.2" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function SpeakSprint({
+  bank, skill, mastery, focusUnit, readAloud, ear, best = 0, playerBadge, onEnd,
+}: GameProps & { playerBadge?: ReactNode }) {
   const level = useMotionLevel();
   const [count, setCount] = useState(3); // 3, 2, 1, then the first task
   const [queue, setQueue] = useState<SpeakItem[]>([]);
@@ -165,12 +211,17 @@ export function SpeakSprint({ bank, skill, mastery, focusUnit, readAloud, ear, b
   const shownLeft = Math.ceil(left);
   const still = level !== "full";
   const hurry = shownLeft <= 10 && !timeUp;
-  const toBonus = SPRINT_BONUS_EVERY - (log.run % SPRINT_BONUS_EVERY);
+  const lapFilled = log.run % SPRINT_BONUS_EVERY;
+  const toBonus = SPRINT_BONUS_EVERY - lapFilled;
+  const timeShare = Math.max(0, Math.min(1, left / SPRINT_SECONDS));
+  const beatBestNow = best > 0 && (passedBest || log.score > best);
 
   return (
     <Stage
+      theme="sprint"
       title={en("sprint.name")}
       onQuit={end}
+      playerBadge={playerBadge}
       overlay={<><ScorePop pop={pop} /><Cheer cheer={cheer} onDone={() => setCheer(null)} /></>}
       bar={
         <>
@@ -187,34 +238,112 @@ export function SpeakSprint({ bank, skill, mastery, focusUnit, readAloud, ear, b
         </>
       }
     >
-      <div className="absolute inset-x-0 top-[3.75rem] h-1 bg-hec-line" aria-hidden="true">
-        <div className="h-full origin-left bg-hec-brass-fill transition-transform duration-100 ease-linear" style={{ transform: `scaleX(${left / SPRINT_SECONDS})` }} />
-      </div>
       {count > 0 ? (
-        <AnimatePresence mode="wait">
-          <motion.p
-            key={count}
-            initial={still ? false : { scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={still ? undefined : { scale: 1.4, opacity: 0 }}
-            transition={{ type: "spring", stiffness: 380, damping: 30 }}
-            className="font-display text-[7rem] font-semibold leading-none text-hec-brass tabular-nums" aria-live="assertive"
-          >
-            {count}
-          </motion.p>
-        </AnimatePresence>
-      ) : item ? (
-        <>
-        {/* what to chase: the child's own best, and the seconds a run wins back */}
-        <div className="mb-4 flex w-full max-w-2xl flex-wrap items-center justify-between gap-2 text-hec-small tabular-nums text-hec-ink-soft" data-speak-chase>
-          <span>{best > 0 ? (passedBest || log.score > best ? <span className="font-medium text-hec-leaf"><T k="best.passed" noVi /></span> : <T k="best.beat" vars={{ n: best }} noVi />) : null}</span>
-          {!timeUp && <span><T k="bonus.next" vars={{ n: toBonus }} noVi /></span>}
+        /* Starting-Blocks Stopwatch Dial */
+        <div className="flex flex-col items-center gap-5" data-speak-sprint-start>
+          <div className="relative flex h-52 w-52 items-center justify-center">
+            <svg viewBox="0 0 180 180" className="absolute inset-0 h-full w-full text-hec-brass" fill="none" aria-hidden="true">
+              <rect x="78" y="4" width="24" height="10" rx="3" fill="currentColor" />
+              <path d="M90 14v8M136 28l9-9" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
+              <circle cx="90" cy="98" r="74" className="fill-hec-surface" stroke="currentColor" strokeWidth="4" />
+              <circle cx="90" cy="98" r="63" stroke="currentColor" strokeWidth="2" strokeDasharray="3 6" />
+            </svg>
+            <AnimatePresence mode="wait">
+              <motion.p
+                key={count}
+                initial={still ? false : { scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={still ? undefined : { scale: 1.4, opacity: 0 }}
+                transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                className="relative top-2 font-display text-[5.5rem] font-semibold leading-none tabular-nums text-hec-brass" aria-live="assertive"
+              >
+                {count}
+              </motion.p>
+            </AnimatePresence>
+          </div>
+          <div aria-hidden="true" className="flex items-center gap-2.5">
+            {[3, 2, 1].map((light) => (
+              <span
+                key={light}
+                className={cn(
+                  "h-3.5 w-10 rounded-full border transition-colors duration-hec-1 ease-hec",
+                  count <= light ? "border-hec-brass bg-hec-brass-fill" : "border-hec-line-strong bg-hec-sunken",
+                )}
+              />
+            ))}
+          </div>
         </div>
-        <TaskTurn
-          key={item.id} item={item} ear={ear} readAloud={readAloud} timeUp={timeUp}
-          onPhase={(p) => { live.current.phase = p; }} onVerdict={onVerdict}
-        >
-          {judged && !timeUp && <button type="button" className={BUTTON_QUIET} onClick={advance}><T k="next" /></button>}
-        </TaskTurn>
-        </>
+      ) : item ? (
+        <div className="flex w-full max-w-2xl flex-col items-center gap-4">
+          {/* Segmented Athletic Lap-Track Progress Ribbon & Split-Timer Header */}
+          <div
+            data-speak-sprint-track
+            className="w-full rounded-hec-lg border-2 border-hec-brass/45 bg-hec-surface p-3.5 shadow-hec-1 sm:p-4"
+          >
+            {/* Stadium clock lane bar */}
+            <div className="flex items-center gap-3">
+              <TrackLaneGlyph />
+              <div className="relative h-3 flex-1 overflow-hidden rounded-full border border-hec-line-strong bg-hec-sunken" aria-hidden="true">
+                <div
+                  className={cn(
+                    "h-full origin-left rounded-full transition-transform duration-100 ease-linear",
+                    hurry ? "bg-hec-warn" : "bg-hec-brass-fill",
+                  )}
+                  style={{ transform: `scaleX(${timeShare})` }}
+                />
+              </div>
+              <FinishFlagGlyph lit={beatBestNow} />
+            </div>
+
+            {/* 5-segment relay baton bonus track + split-timer chase strip */}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-hec-line pt-2.5 text-hec-small tabular-nums text-hec-ink-soft" data-speak-chase>
+              <div className="inline-flex items-center gap-2">
+                {best > 0 ? (
+                  <>
+                    <MedalGlyph won={beatBestNow} />
+                    {beatBestNow ? (
+                      <span className="font-medium text-hec-leaf"><T k="best.passed" noVi /></span>
+                    ) : (
+                      <span><T k="best.beat" vars={{ n: best }} noVi /></span>
+                    )}
+                  </>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 font-medium text-hec-ink">
+                    <MedalGlyph won={false} />
+                    <span>{log.rights} / {log.answers.length}</span>
+                  </span>
+                )}
+              </div>
+
+              {!timeUp && (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex items-center gap-1" aria-hidden="true">
+                    {Array.from({ length: SPRINT_BONUS_EVERY }, (_, seg) => (
+                      <span
+                        key={seg}
+                        className={cn(
+                          "h-2.5 w-5 -skew-x-12 rounded-hec-sm border transition-colors duration-hec-1 ease-hec",
+                          seg < lapFilled
+                            ? "border-hec-brass bg-hec-brass-fill"
+                            : "border-hec-line-strong bg-hec-sunken",
+                        )}
+                      />
+                    ))}
+                  </div>
+                  <span><T k="bonus.next" vars={{ n: toBonus }} noVi /></span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Brisk Relay-Card Framing */}
+          <div className="relative w-full rounded-hec-lg border border-hec-line-strong border-l-4 border-l-hec-brass bg-hec-raised/35 p-4 shadow-hec-1 sm:p-6">
+            <TaskTurn
+              key={item.id} item={item} ear={ear} readAloud={readAloud} timeUp={timeUp}
+              onPhase={(p) => { live.current.phase = p; }} onVerdict={onVerdict}
+            >
+              {judged && !timeUp && <button type="button" className={BUTTON_QUIET} onClick={advance}><T k="next" /></button>}
+            </TaskTurn>
+          </div>
+        </div>
       ) : null}
       {log.run >= 3 && !still && <p className="sr-only" aria-live="polite"><T k="run" vars={{ n: log.run }} noVi /></p>}
     </Stage>

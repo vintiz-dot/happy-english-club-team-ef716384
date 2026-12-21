@@ -1,19 +1,19 @@
 /**
- * Shared GTA-VI-inspired cinematic screen for all 10 Conceptual Language Games.
+ * Handcrafted Storybook & Diorama Screen for HEC's 10 Conceptual Thinking Games.
  *
  * Every turn pairs:
  *   1. Standard language accuracy through the arcade's shared <QuestionGate> (think time,
  *      retry hints, trap explanations, ages 4-6 tap/say floor, GateLog spaced return).
- *   2. A topic-deepening Conceptual Thinking Challenge tailored to the game's Bloom's pillar
- *      (Cause & Effect, Perspective, Categorization, CER Evidence, Analogies, Temporal Logic,
- *      Morphology, Consequences, Narrative Inference, or Deductive Logic), driving dramatic
- *      real-time 3D monument animations inside NeonWorld3D.
+ *   2. A bespoke interactive tabletop/diorama Conceptual Thinking Board (<ConceptBoard>)
+ *      with A / B / C tactile & spoken letter selection (`p.ear` + `spokenMcqLetterIndex`),
+ *      woven to the active turn's question and driving real-time 3D monument breakthroughs.
  *
  * Works on both the class projector screen and solo Home Missions (`plan.solo`). Zero emoji.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Volume2 } from "lucide-react";
+import { PipImage } from "@/components/fx/PipImage";
 import { reward, soft, stagger, useMotionLevel } from "@/components/fx/motion";
 import {
   CONCEPT_GAMES,
@@ -28,12 +28,17 @@ import {
   type ConceptGameId,
   type ConceptState,
 } from "@/lib/arcade/conceptGames";
-import { sayAloud, stopVoice } from "@/lib/speakGames/voice";
+import { CONCEPT_MECHANICS, linkConceptToQuestion } from "@/lib/arcade/conceptMechanics";
+import { arcadeMcqHearPlan, judgeSpokenMcq, spokenMcqLetterIndex } from "@/lib/arcade/judge";
+import type { Question } from "@/lib/arcade/types";
+import type { Ear } from "@/lib/speakGames/listen";
+import { prefetchGameSpeech, sayAloud, stopVoice } from "@/lib/speakGames/voice";
 import { CrewAvatarStack, GameAvatar, lookupPlayerAvatar } from "../GameAvatar";
-import { Gem, tint } from "../HudBits";
+import { Gem, JuicyStamp, MicDot, tint } from "../HudBits";
 import type { ModeProps, ModeSummary } from "../modes/mode";
 import { QuestionGate, type GateResult } from "../QuestionGate";
 import { HushAudio, type SoundMode } from "../world/audio";
+import { CONCEPT_LETTERS, ConceptBoard, type OptionSlot } from "./ConceptBoards";
 import { NeonWorld3D } from "./NeonWorld3D";
 import "../hush.css";
 import "./concept.css";
@@ -42,10 +47,14 @@ interface ConceptScreenProps extends ModeProps {
   gameId: ConceptGameId;
 }
 
+const isUsableEar = (ear: Ear | null): ear is Ear => !!ear && ear.name !== "none";
+
 export function ConceptGame(p: ConceptScreenProps) {
   const spec = CONCEPT_GAMES[p.gameId];
+  const mechanic = CONCEPT_MECHANICS[p.gameId];
   const still = useMotionLevel() !== "full";
   const solo = !!p.plan.solo;
+  const micOn = isUsableEar(p.ear);
   const me = (p.players[0]?.name ?? "").trim();
   const named = solo && !!me && me.toLowerCase() !== "you";
 
@@ -76,6 +85,9 @@ export function ConceptGame(p: ConceptScreenProps) {
   const [paused, setPaused] = useState(false);
   const [sound, setSound] = useState<SoundMode>("all");
   const [saved, setSaved] = useState<"" | "saving" | "saved" | string>("");
+  const [liveHeard, setLiveHeard] = useState("");
+  const [listening, setListening] = useState(false);
+  const [hearNonce, setHearNonce] = useState(0);
 
   const t = run.current;
   const crew = t ? run.crews[t.crew] : null;
@@ -133,34 +145,6 @@ export function ConceptGame(p: ConceptScreenProps) {
     else if (run.phase === "podium") w.setShot("podium");
   }, [run.phase, run.resonance]);
 
-  // Studio TTS read-aloud when conceptual challenge or explanation opens
-  useEffect(() => {
-    if (paused) return;
-    if (run.phase === "concept" && ap) {
-      const slow = p.plan.band <= 1;
-      void sayAloud(`${ap.prompt.situation} ${ap.prompt.prompt}`, { slow });
-    } else if (run.phase === "feedback" && ap) {
-      void sayAloud(ap.prompt.explanation, { slow: p.plan.band <= 1 });
-    }
-    return () => stopVoice();
-  }, [run.phase, ap?.prompt.id, paused, p.plan.band]);
-
-  // Save finished game
-  useEffect(() => {
-    if (run.phase !== "podium") return;
-    stopVoice();
-    audioRef.current?.smash();
-    if (p.onSave && saved === "") {
-      setSaved("saving");
-      const sec = Math.max(1, Math.round((Date.now() - (startedAt.current || Date.now())) / 1000));
-      p.onSave(summary(run) as unknown as ModeSummary, sec).then(
-        () => setSaved("saved"),
-        (e: unknown) => setSaved(e instanceof Error ? e.message : "The game could not be saved."),
-      );
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run.phase]);
-
   // ------------------------------------------------------------------ Actions
 
   const go = useCallback(() => {
@@ -190,9 +174,10 @@ export function ConceptGame(p: ConceptScreenProps) {
   );
 
   const pickOption = useCallback(
-    (idx: 0 | 1 | 2) => {
+    (idx: OptionSlot) => {
       if (runRef.current.phase !== "concept") return;
       stopVoice();
+      setListening(false);
       const next = chooseConcept(runRef.current, idx);
       const ok = next.activePrompt?.ok === true;
       worldRef.current?.triggerBreakthrough(ok);
@@ -211,14 +196,151 @@ export function ConceptGame(p: ConceptScreenProps) {
 
   const hearConcept = useCallback(() => {
     if (!ap) return;
-    const text =
-      run.phase === "feedback"
-        ? ap.prompt.explanation
-        : `${ap.prompt.situation} ${ap.prompt.prompt}`;
-    void sayAloud(text, { slow: p.plan.band <= 1 });
-  }, [ap, run.phase, p.plan.band]);
+    if (runRef.current.phase === "concept") {
+      // Restart the TTS -> mic sequence cleanly so the microphone never hears its own read-aloud.
+      setHearNonce((n) => n + 1);
+      return;
+    }
+    if (runRef.current.phase === "feedback") {
+      void sayAloud(ap.prompt.explanation, { slow: p.plan.band <= 1 });
+    }
+  }, [ap, p.plan.band]);
 
-  // Keyboard shortcuts for teacher & classroom
+  // Stage 2 & Stage 3 studio TTS + Stage 2 Voice Letter/Option Selection (waits for TTS before opening mic)
+  useEffect(() => {
+    if (paused) {
+      setListening(false);
+      return;
+    }
+    const ac = new AbortController();
+    const { signal } = ac;
+
+    if (run.phase === "concept" && ap) {
+      const promptSnap = ap.prompt;
+      const ear = p.ear;
+      setLiveHeard("");
+      setListening(false);
+      prefetchGameSpeech([promptSnap.explanation, ...promptSnap.options]);
+
+      void (async () => {
+        audioRef.current?.duck(true);
+        await sayAloud(`${promptSnap.situation} ${promptSnap.prompt}`, {
+          slow: p.plan.band <= 1,
+          signal,
+        });
+        audioRef.current?.duck(false);
+        if (signal.aborted || !isUsableEar(ear)) return;
+
+        const conceptQ: Question = {
+          id: promptSnap.id,
+          q: promptSnap.prompt,
+          type: "choose",
+          answer: promptSnap.options[promptSnap.correctIndex],
+          accept: [],
+          options: [...promptSnap.options],
+          explain: promptSnap.explanation,
+          picture: "",
+          level: p.plan.band >= 2 ? 2 : 1,
+          seconds: null,
+          keywords: [],
+          by: "tap",
+        };
+        const hp = arcadeMcqHearPlan(conceptQ, p.plan, promptSnap.options);
+        const phrases = Array.from(
+          new Set([
+            "A",
+            "B",
+            "C",
+            "Option A",
+            "Option B",
+            "Option C",
+            "Letter A",
+            "Letter B",
+            "Letter C",
+            ...promptSnap.options,
+            ...hp.phrases,
+          ]),
+        ).slice(0, 24);
+
+        const isCorrectVoice = (text: string): boolean => {
+          const letterIdx = spokenMcqLetterIndex(promptSnap.options, text);
+          if (letterIdx != null) return letterIdx === promptSnap.correctIndex;
+          return judgeSpokenMcq(conceptQ, promptSnap.options, { text }, p.plan).ok;
+        };
+
+        const since = Date.now();
+        let tries = 0;
+        setListening(true);
+        audioRef.current?.duck(true);
+        while (!signal.aborted) {
+          const got = await ear.hear({
+            kind: "name",
+            say: null,
+            phrases,
+            scripted: false,
+            seconds: 14,
+            onPartial: (text) => {
+              if (!signal.aborted) setLiveHeard(text);
+            },
+            enough: isCorrectVoice,
+            signal,
+          });
+          if (signal.aborted) break;
+          if (isCorrectVoice(got.text)) {
+            audioRef.current?.tap();
+            setListening(false);
+            audioRef.current?.duck(false);
+            pickOption(promptSnap.correctIndex);
+            return;
+          }
+          // HEC mic safety rule: never auto-penalize background noise or misheard letters; show what was heard.
+          if (got.text.trim()) {
+            tries += 1;
+            setLiveHeard(got.text);
+          }
+          if (tries >= 6 || Date.now() - since > 35_000) break;
+        }
+        if (!signal.aborted) {
+          setListening(false);
+          audioRef.current?.duck(false);
+        }
+      })();
+    } else if (run.phase === "feedback" && ap) {
+      setListening(false);
+      void (async () => {
+        audioRef.current?.duck(true);
+        await sayAloud(ap.prompt.explanation, { slow: p.plan.band <= 1, signal });
+        audioRef.current?.duck(false);
+      })();
+    } else {
+      setListening(false);
+    }
+
+    return () => {
+      ac.abort();
+      setListening(false);
+      stopVoice();
+      audioRef.current?.duck(false);
+    };
+  }, [run.phase, ap?.prompt.id, paused, p.plan, p.ear, hearNonce, pickOption]);
+
+  // Save finished game
+  useEffect(() => {
+    if (run.phase !== "podium") return;
+    stopVoice();
+    audioRef.current?.smash();
+    if (p.onSave && saved === "") {
+      setSaved("saving");
+      const sec = Math.max(1, Math.round((Date.now() - (startedAt.current || Date.now())) / 1000));
+      p.onSave(summary(run) as unknown as ModeSummary, sec).then(
+        () => setSaved("saved"),
+        (e: unknown) => setSaved(e instanceof Error ? e.message : "The game could not be saved."),
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run.phase]);
+
+  // Keyboard shortcuts for teacher & classroom (A/B/C and 1/2/3 on Stage 2)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
@@ -238,9 +360,9 @@ export function ConceptGame(p: ConceptScreenProps) {
         e.preventDefault();
         go();
       } else if (ph === "concept") {
-        if (k === "1") pickOption(0);
-        else if (k === "2") pickOption(1);
-        else if (k === "3") pickOption(2);
+        if (k === "a" || k === "1") pickOption(0);
+        else if (k === "b" || k === "2") pickOption(1);
+        else if (k === "c" || k === "3") pickOption(2);
         else if (k === "h") hearConcept();
       } else if ((ph === "feedback" || ph === "held") && (k === " " || k === "enter" || k === "arrowright")) {
         e.preventDefault();
@@ -264,6 +386,17 @@ export function ConceptGame(p: ConceptScreenProps) {
   const resonancePct = Math.round(run.resonance * 100);
   const stars = run.resonance >= 0.9 ? 3 : run.resonance >= 0.55 ? 2 : run.breakthroughs > 0 ? 1 : 0;
 
+  const activePlayerName = solo ? (named ? me : "Player") : (rider?.name ?? crew?.name ?? "Player");
+  const activePlayerAvatar = solo
+    ? (p.players[0]?.avatarUrl ?? null)
+    : rider
+      ? lookupPlayerAvatar(p.players, rider)
+      : null;
+
+  const voicePickedIdx =
+    run.phase === "concept" && ap && liveHeard ? spokenMcqLetterIndex(ap.prompt.options, liveHeard) : null;
+  const bridgeLine = ap ? linkConceptToQuestion(ap.prompt, t?.q.q) : "";
+
   return (
     <div
       className="hb-root cg-root"
@@ -277,7 +410,7 @@ export function ConceptGame(p: ConceptScreenProps) {
       <canvas ref={canvasRef} className="cg-canvas" />
       <div className="cg-vignette" aria-hidden="true" />
 
-      {/* Top Cinematic HUD Bar */}
+      {/* Top Storybook HUD Bar */}
       <header className="cg-topbar">
         <div className="cg-brand">
           <span className="cg-bloom-pill">{spec.bloomVerb} · {spec.skillLabel}</span>
@@ -312,7 +445,7 @@ export function ConceptGame(p: ConceptScreenProps) {
         </div>
       </header>
 
-      {/* Crew Score Strip (Bottom Left) */}
+      {/* Crew Score Strip (Bottom Left — class mode only) */}
       {!solo && run.phase !== "podium" && (
         <div className="cg-crews" aria-label="Crews">
           {run.crews.map((c) => {
@@ -324,6 +457,7 @@ export function ConceptGame(p: ConceptScreenProps) {
                 style={tint(c.colour)}
                 data-active={active ? "true" : "false"}
               >
+                <CrewAvatarStack members={c.riders} players={p.players} colour={c.colour} max={4} />
                 <span className="cg-crew-name">{c.name}</span>
                 <b className="hb-d cg-crew-gems">
                   <span className="cg-gem-ic"><Gem colour={c.colour} /></span>
@@ -348,6 +482,7 @@ export function ConceptGame(p: ConceptScreenProps) {
                 transition={soft}
                 className="hb-glass cg-panel cg-intro"
               >
+                <span className="cg-artifact-banner">{mechanic.artifactName} · {mechanic.stepBadge}</span>
                 <p className="cg-kicker">{spec.tagline}</p>
                 <h2 className="hb-d cg-title">{spec.name}</h2>
                 <p className="cg-desc">{spec.about}</p>
@@ -358,7 +493,7 @@ export function ConceptGame(p: ConceptScreenProps) {
                 {solo ? (
                   <div className="cg-solo-player">
                     <GameAvatar
-                      name={named ? me : "You"}
+                      name={named ? me : "Player"}
                       avatarUrl={p.players[0]?.avatarUrl ?? null}
                       colour={run.crews[0]?.colour}
                       className="hb-face hb-face-sm"
@@ -392,39 +527,66 @@ export function ConceptGame(p: ConceptScreenProps) {
                 className="hb-glass cg-panel cg-concept"
                 style={tint(crew.colour)}
               >
-                <div className="cg-panel-head">
-                  <div>
-                    <p className="cg-kicker">
-                      {solo ? spec.actionTitle : `${crew.name} · ${spec.actionTitle}`}
-                    </p>
-                    <h2 className="hb-d cg-sub">{ap.prompt.prompt}</h2>
+                <div className="cg-turn-bar">
+                  <div className="cg-turn-who">
+                    <GameAvatar
+                      name={activePlayerName}
+                      avatarUrl={activePlayerAvatar}
+                      colour={crew.colour}
+                      className="hb-face hb-face-sm"
+                    />
+                    <div className="cg-turn-identity">
+                      <div className="cg-turn-name">{activePlayerName}</div>
+                      <span className="cg-turn-crew">
+                        {solo ? `Solo Mission · ${mechanic.stepBadge}` : `${crew.name} · ${mechanic.stepBadge}`}
+                      </span>
+                    </div>
                   </div>
                   <button type="button" className="hb-tool cg-hear" onClick={hearConcept} aria-label="Hear challenge">
-                    <Volume2 className="h-5 w-5" aria-hidden="true" /> Hear it
+                    <Volume2 className="h-4 w-4" aria-hidden="true" /> Hear it
                   </button>
                 </div>
 
-                <div className="cg-situation">{ap.prompt.situation}</div>
+                {bridgeLine && <div className="cg-question-link">{bridgeLine}</div>}
 
-                <div className="cg-options" role="group" aria-label="Conceptual choices">
-                  {ap.prompt.options.map((opt, idx) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      className="cg-opt"
-                      onClick={() => pickOption(idx as 0 | 1 | 2)}
-                    >
-                      <span className="hb-d cg-opt-num">{idx + 1}</span>
-                      <span>{opt}</span>
-                    </button>
-                  ))}
+                <div className="cg-situation-box">
+                  <p className="cg-kicker">{spec.actionTitle}</p>
+                  <div className="cg-situation">{ap.prompt.situation}</div>
+                  <h2 className="hb-d cg-sub">{ap.prompt.prompt}</h2>
                 </div>
+
+                <ConceptBoard
+                  gameId={spec.id}
+                  prompt={ap.prompt}
+                  mechanic={mechanic}
+                  voiceIndex={voicePickedIdx}
+                  onPick={pickOption}
+                  disabled={paused}
+                />
+
+                {micOn && (
+                  <div className="cg-voice-strip">
+                    <div className="cg-voice-left">
+                      <MicDot off={!listening} />
+                      <span className="cg-voice-status">
+                        {listening ? "Voice on · say A, B, or C (or tap)" : "Listening after read-aloud"}
+                      </span>
+                    </div>
+                    <div className="cg-heard" aria-live="polite">
+                      {liveHeard
+                        ? voicePickedIdx != null && voicePickedIdx <= 2
+                          ? `“${liveHeard}” → ${CONCEPT_LETTERS[voicePickedIdx as OptionSlot]}`
+                          : `“${liveHeard}”`
+                        : ""}
+                    </div>
+                  </div>
+                )}
 
                 <div className="cg-frame-box">
                   <small>Explain your thinking aloud</small>
                   <span>{ap.prompt.speakFrame}</span>
                 </div>
-                {keys(<>Teacher: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> pick choice · <kbd>H</kbd> hear aloud</>)}
+                {keys(<>Teacher: <kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> or <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> pick choice · <kbd>H</kbd> hear aloud</>)}
               </motion.section>
             )}
 
@@ -439,23 +601,42 @@ export function ConceptGame(p: ConceptScreenProps) {
               >
                 {run.phase === "feedback" && ap ? (
                   <>
-                    <p className="cg-kicker">
-                      {ap.ok ? `${spec.successVerb} (+${ap.bonusGems} bonus gems)` : "Deep Concept Check"}
-                    </p>
-                    <h2 className="hb-d cg-sub">
-                      {ap.ok ? "Sharp conceptual thinking!" : "Here is the strongest link:"}
-                    </h2>
-                    <div className="cg-best-ans">{ap.prompt.options[ap.prompt.correctIndex]}</div>
+                    <div className="cg-feedback-hero">
+                      <PipImage
+                        pose={ap.ok ? "celebrating" : "encouraging"}
+                        size={68}
+                        cheer={Boolean(ap.ok)}
+                        still
+                      />
+                      <div>
+                        <JuicyStamp word={ap.ok ? "BREAKTHROUGH!" : "DEEP LINK"} ok={Boolean(ap.ok)} />
+                        <p className="cg-kicker">
+                          {ap.ok ? `${spec.successVerb} (+${ap.bonusGems} bonus gems)` : "Deep Concept Check"}
+                        </p>
+                        <h2 className="hb-d cg-sub">
+                          {ap.ok ? "Sharp conceptual thinking!" : "Here is the strongest link:"}
+                        </h2>
+                      </div>
+                    </div>
+                    <div className="cg-best-ans">
+                      {CONCEPT_LETTERS[ap.prompt.correctIndex]} · {ap.prompt.options[ap.prompt.correctIndex]}
+                    </div>
                     <p className="cg-explain">{ap.prompt.explanation}</p>
                     <div className="cg-frame-box">
-                      <small>Say the reason together</small>
+                      <small>{solo ? "Say the reason aloud" : "Say the reason together"}</small>
                       <span>{ap.prompt.speakFrame}</span>
                     </div>
                   </>
                 ) : (
                   <>
-                    <p className="cg-kicker">The monument waits for the next spark</p>
-                    <h2 className="hb-d cg-sub">That question will return soon!</h2>
+                    <div className="cg-feedback-hero">
+                      <PipImage pose="encouraging" size={68} still />
+                      <div>
+                        <JuicyStamp word="HOLD STEADY" ok={false} />
+                        <p className="cg-kicker">The mechanism waits for the next spark</p>
+                        <h2 className="hb-d cg-sub">That question will return soon!</h2>
+                      </div>
+                    </div>
                     <p className="cg-explain">
                       Remember the explanation you just saw — answering it next time will unlock the next conceptual breakthrough.
                     </p>
@@ -531,6 +712,16 @@ export function ConceptGame(p: ConceptScreenProps) {
                   style={tint(c.colour)}
                 >
                   <small>{solo ? "Your gems" : place === 1 ? "Top thinkers" : `Place ${place}`}</small>
+                  {solo ? (
+                    <GameAvatar
+                      name={named ? me : "Player"}
+                      avatarUrl={p.players[0]?.avatarUrl ?? null}
+                      colour={c.colour}
+                      className="hb-face"
+                    />
+                  ) : (
+                    <CrewAvatarStack members={c.riders} players={p.players} colour={c.colour} max={6} />
+                  )}
                   <h3 className="hb-d">{solo ? (named ? me : "Player") : c.name}</h3>
                   <div className="hb-d cg-rank-gems">
                     <span className="cg-gem-ic"><Gem colour={c.colour} /></span>

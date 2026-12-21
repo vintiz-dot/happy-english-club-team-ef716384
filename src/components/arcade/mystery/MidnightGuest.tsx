@@ -37,6 +37,7 @@ import { parseCustomConfig } from "@/lib/arcade/customTemplate";
 import type { ModeProps, ModeSummary } from "../modes/mode";
 import { QuestionGate } from "../QuestionGate";
 import { shownAnswer } from "../QuestionPanel";
+import { CrewAvatarStack, GameAvatar, lookupPlayerAvatar } from "../GameAvatar";
 import { Gem, tint } from "../HudBits";
 import { Portrait, PortraitDefs, type Mood } from "./Portrait";
 import { MysteryAudio, type SoundMode } from "./sound";
@@ -100,11 +101,43 @@ const u = (n: number) => `calc(var(--u) * ${Math.round(n * 100) / 100})`;
 
 const Padlock = ({ s }: { s: "shut" | "now" | "open" | "forced" }) => (
   <svg className="mg-lock" viewBox="0 0 40 48" data-s={s === "forced" ? "open" : s} aria-hidden="true">
-    <path className="mg-shackle" d="M11 22v-7a9 9 0 0 1 18 0v7" fill="none" stroke={s === "forced" ? "#c9a7ff" : "#cfd3df"} strokeWidth="5" strokeLinecap="round" />
-    <rect x="5" y="20" width="30" height="24" rx="6" fill={s === "open" ? "#57c98a" : s === "forced" ? "#8a6ad0" : s === "now" ? "#ffcf7a" : "#8a8fa3"} />
-    <circle cx="20" cy="30" r="3.500" fill="#1b1430" /><rect x="18.500" y="31" width="3" height="7" rx="1.500" fill="#1b1430" />
+    <path className="mg-shackle" d="M11 22v-7a9 9 0 0 1 18 0v7" fill="none" stroke={s === "forced" ? "#d97757" : "#e3be74"} strokeWidth="5" strokeLinecap="round" />
+    <rect x="5" y="20" width="30" height="24" rx="6" fill={s === "open" ? "#3f9e68" : s === "forced" ? "#9e2b22" : s === "now" ? "#e5b24d" : "#78582a"} stroke="#362009" strokeWidth="2" />
+    <circle cx="20" cy="29.500" r="3.400" fill="#231307" /><path d="M18.300 31h3.400l1 7.500h-5.400Z" fill="#231307" />
   </svg>
 );
+
+const BrassKeyhole = () => (
+  <svg className="mg-keyhole-icon" viewBox="0 0 36 46" aria-hidden="true">
+    <ellipse cx="18" cy="23" rx="15" ry="20" fill="#d8a448" stroke="#4a2c0a" strokeWidth="2.500" />
+    <ellipse cx="18" cy="23" rx="11.500" ry="16" fill="none" stroke="#fbe6b4" strokeWidth="1.200" opacity="0.7" />
+    <circle cx="18" cy="9" r="1.600" fill="#4a2c0a" />
+    <circle cx="18" cy="37" r="1.600" fill="#4a2c0a" />
+    <circle cx="18" cy="19" r="4.400" fill="#201006" />
+    <path d="M15.600 21.500h4.800l1.800 10.500h-8.400Z" fill="#201006" />
+  </svg>
+);
+
+const WaxSeal = () => (
+  <svg className="mg-wax-seal" viewBox="0 0 48 48" aria-hidden="true">
+    <path d="M24 3c4 0 6 2.5 9.5 3.5S40 7 42 10.5s1 6.5 2.5 9.5S46 26 44 29.5s-1.5 6.5-4 9-6 2-9.5 3.5S27 45 24 45s-5-1.5-8.5-3-7-1-9.5-3.5-2-5.5-4-9 .5-6.5 2-9.5.5-6 2.5-9.5 5-3 8.5-4S20 3 24 3Z" fill="#a82018" stroke="#5e0d08" strokeWidth="1.800" />
+    <circle cx="24" cy="24" r="13.500" fill="#8f1811" stroke="#e8907e" strokeWidth="1.400" />
+    <circle cx="21" cy="24" r="3.600" fill="none" stroke="#ffd8c4" strokeWidth="2" />
+    <path d="M24.600 24H32m-2.500 0v3.200M32 24v2.600" stroke="#ffd8c4" strokeWidth="2" strokeLinecap="round" />
+  </svg>
+);
+
+function ManorLedgerTabs({ phase, accuse }: { phase: CaseState["phase"]; accuse?: boolean }) {
+  const step = phase === "brief" ? 0 : phase === "lock" || phase === "echo" ? 1 : phase === "unmask" || phase === "escape" || accuse ? 3 : 2;
+  const items = ["I · Ledger", "II · Keyhole", "III · Wax Clue", "IV · Unmask"];
+  return (
+    <div className="mg-ledger-tabs" aria-hidden="true">
+      {items.map((label, idx) => (
+        <span key={label} className="mg-ledger-tab" data-on={step === idx ? "true" : "false"}>{label}</span>
+      ))}
+    </div>
+  );
+}
 
 const Lantern = () => (
   <svg viewBox="0 0 40 40" aria-hidden="true">
@@ -272,6 +305,13 @@ export function MidnightGuest(p: ModeProps) {
   const t = cs.current;
   const crew = t ? cs.crews[t.crew] : null;
   const rider = t ? detectiveOf(cs, t.rider) : null;
+  const lastTurn = cs.current ?? cs.last;
+  const leadTeam = lastTurn ? cs.crews[lastTurn.crew] ?? cs.crews[0] : cs.crews[0];
+  const leadDetective = lastTurn ? detectiveOf(cs, lastTurn.rider) ?? leadTeam?.riders[0] ?? null : leadTeam?.riders[0] ?? null;
+  const soloPlayer = p.players[0];
+  const soloAvatar = soloPlayer ? lookupPlayerAvatar(p.players, soloPlayer) : null;
+  const riderAvatar = rider ? lookupPlayerAvatar(p.players, solo && soloPlayer ? soloPlayer : rider) : soloAvatar;
+  const leadAvatar = solo ? soloAvatar : (leadDetective ? lookupPlayerAvatar(p.players, leadDetective) : null);
   const suspects = cs.cast.suspects;
   const spots = useMemo(() => layout(shown.length, stage.wall, stage.tall), [shown.length, stage]);
   const spotOf = useCallback((id: number): Spot | null => { const i = shown.indexOf(id); return i >= 0 ? spots[i] : null; }, [shown, spots]);
@@ -765,15 +805,28 @@ export function MidnightGuest(p: ModeProps) {
 
       {/* crews, the count, the clock */}
       <div className="mg-top">
-        {cs.crews.map((c) => (
-          <div key={c.id} className="mg-crew" style={tint(c.colour)} data-on={crew?.id === c.id && cs.phase === "lock" ? "true" : "false"}>
-            <i /><b>{solo ? (named ? me : "Your gems") : c.name}</b><span className="hb-d">{c.gems}</span>
-            {plus[c.id] && <em key={plus[c.id].k}>+{plus[c.id].n}</em>}
-          </div>
-        ))}
+        {cs.crews.map((c) => {
+          const isActive = crew?.id === c.id && cs.phase === "lock";
+          return (
+            <div key={c.id} className="mg-crew" style={tint(c.colour)} data-on={isActive ? "true" : "false"}>
+              {solo ? (
+                <GameAvatar name={named ? me : "Detective"} avatarUrl={soloAvatar} colour={c.colour} className="hb-face hb-face-xs mg-face-medallion" />
+              ) : isActive && rider && !rider.id.startsWith("crew-") ? (
+                <GameAvatar name={rider.name} avatarUrl={riderAvatar} colour={c.colour} className="hb-face hb-face-xs mg-face-medallion" />
+              ) : (
+                <i />
+              )}
+              <b>{solo ? (named ? me : "Your gems") : c.name}</b><span className="hb-d">{c.gems}</span>
+              {plus[c.id] && <em key={plus[c.id].k}>+{plus[c.id].n}</em>}
+            </div>
+          );
+        })}
         <div className="mg-count" data-bump={leaving.length ? "true" : "false"} aria-live="polite">
-          <span className="mg-t">{count}</span>
-          <small>{count === 1 ? "guest left" : "guests left"}</small>
+          <BrassKeyhole />
+          <div className="mg-count-copy">
+            <span className="mg-t">{count}</span>
+            <small>{count === 1 ? "guest left" : "guests left"}</small>
+          </div>
         </div>
         <ClockFace left={left} strike={striking} />
       </div>
@@ -812,9 +865,28 @@ export function MidnightGuest(p: ModeProps) {
 
       {cs.phase === "brief" && (
         <div className="hb-glass hb-panel mg-card mg-brief">
+          <ManorLedgerTabs phase={cs.phase} />
           <div className="hb-lab">Hotel Midnight · {p.title}</div>
           <h2 className="mg-t" data-big="true">{customCfg?.setup.gameTitle || "The Midnight Guest"}</h2>
           <h2 className="mg-t">{finding ? "Opening the case file..." : tone.title}</h2>
+          {solo ? (
+            <div className="mg-turn-banner" style={tint(cs.crews[0]?.colour ?? "#d8a448")}>
+              <GameAvatar name={named ? me : "Detective"} avatarUrl={soloAvatar} colour={cs.crews[0]?.colour} className="hb-face hb-face-sm mg-face-medallion" />
+              <div className="mg-turn-banner-copy">
+                <b className="hb-name">{named ? me : "Detective"}</b>
+                <small>Guest Ledger · Detective on duty</small>
+              </div>
+            </div>
+          ) : (
+            <div className="mg-brief-roster">
+              {cs.crews.map((team) => (
+                <div key={team.id} className="mg-brief-team" style={tint(team.colour)}>
+                  <small>{solo ? "Detective" : team.name}</small>
+                  <CrewAvatarStack members={team.riders} players={p.players} colour={team.colour} max={4} />
+                </div>
+              ))}
+            </div>
+          )}
           <div className="hb-rule" />
           {!finding && tone.brief.slice(0, briefAt).map((b) => <p key={b}>{b}</p>)}
           {!finding && briefAt >= 9 && <p data-soft="true">Answer the questions to open each clue. Read the clue. Send the innocent guests home. Catch {tone.culprit} before midnight!</p>}
@@ -856,7 +928,7 @@ export function MidnightGuest(p: ModeProps) {
 
       {gateOpen && t && crew && rider && (
         <QuestionGate key={`${t.q.id}-${cs.asked}`} q={t.q} set={cs.questions} plan={cs.plan} answers={p.answers} ear={p.ear} paused={paused}
-          who={{ name: solo && !named ? "Detective" : rider.name, group: solo ? "Detective" : crew.name, colour: crew.colour }}
+          who={{ id: solo ? (soloPlayer?.id ?? rider.id) : rider.id, name: solo && !named ? "Detective" : rider.name, group: solo ? "Detective" : crew.name, colour: crew.colour, avatarUrl: riderAvatar }}
           label={t.claim ? "Set it right" : `Clue ${cs.round} · lock ${cs.lock + 1} of ${cs.locks}`}
           words={t.claim ? { right: "TRICK BEATEN!", missed: "THE LOCK IS FORCED", missedNote: "Listen to the answer. The clock moves.", say: "say it right" } : { right: "LOCK OPEN!", together: "TOGETHER!", missed: "THE LOCK IS FORCED", missedNote: "Listen to the answer. The clock moves.", say: "say it to open it" }}
           fx={{ duck: (on) => audioRef.current?.duck(on), hush: (on) => audioRef.current?.duck(on), tick: () => audioRef.current?.tick(), tap: () => audioRef.current?.tap() }}
@@ -865,8 +937,9 @@ export function MidnightGuest(p: ModeProps) {
 
       {claimOpen && t?.claim && crew && rider && (
         <div className="hb-glass hb-panel mg-card" style={tint(crew.colour)}>
+          <ManorLedgerTabs phase={cs.phase} />
           <div className="hb-who">
-            <div className="hb-face hb-d">{(solo && !named ? "D" : rider.name.trim().charAt(0)).toUpperCase()}</div>
+            <GameAvatar name={solo && !named ? "Detective" : rider.name} avatarUrl={riderAvatar} colour={crew.colour} className="hb-face mg-face-medallion" />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="hb-name hb-who-name">{solo && !named ? "Detective" : rider.name}</div>
               <div className="hb-who-crew">{solo ? "Detective" : crew.name} · trust or trick?</div>
@@ -896,6 +969,7 @@ export function MidnightGuest(p: ModeProps) {
 
       {cs.phase === "echo" && t && cs.last && (
         <div className="hb-glass hb-panel mg-card">
+          <ManorLedgerTabs phase={cs.phase} />
           <div>
             <div className="hb-d hb-echo-head" style={{ color: cs.last.ok ? "#b9ffb0" : "#d9b8ff" }}>{cs.last.ok ? "TRUE! WELL TRUSTED." : cs.last.fooled ? "IT WAS A TRICK!" : "IT WAS TRUE!"}</div>
             {!cs.last.ok && <div className="hb-note">{cs.last.fooled ? "The guest's answer was wrong. Here is the right one." : "The guest was right this time. The clock moves."}</div>}
@@ -925,12 +999,24 @@ export function MidnightGuest(p: ModeProps) {
 
       {showClue && clue && (
         <div className="hb-glass hb-panel mg-card">
-          <div style={{ display: "flex", alignItems: "center", gap: u(12) }}>
-            <div className="hb-lab" style={{ flex: 1 }}>Clue {clue.round} of {cs.rounds}</div>
+          <ManorLedgerTabs phase={cs.phase} accuse={clue.accuse} />
+          <div className="mg-turn-banner" style={tint(leadTeam?.colour ?? "#d8a448")}>
+            <GameAvatar
+              name={solo ? (named ? me : "Detective") : (leadDetective && !leadDetective.id.startsWith("crew-") ? leadDetective.name : "All")}
+              avatarUrl={leadAvatar}
+              colour={leadTeam?.colour}
+              badgeText={!solo && (!leadDetective || leadDetective.id.startsWith("crew-")) ? "ALL" : undefined}
+              className="hb-face hb-face-sm mg-face-medallion"
+            />
+            <div className="mg-turn-banner-copy">
+              <b className="hb-name">{solo ? (named ? me : "Detective") : (leadDetective && !leadDetective.id.startsWith("crew-") ? leadDetective.name : "Parlour Council")}</b>
+              <small>{clue.accuse ? (solo ? "Detective · Final accusation" : `${leadTeam?.name ?? "Parlour"} · Final accusation`) : (solo ? `Clue ${clue.round} of ${cs.rounds} · Unlocked` : `Clue ${clue.round} of ${cs.rounds} · Unlocked with ${leadTeam?.name ?? "crew"}`)}</small>
+            </div>
             {cs.clueTries > 0 && <span className="mg-focus">{clue.focus}</span>}
           </div>
           <div className={`mg-note ${band === 0 ? "" : "mg-type"}`} data-pic={band === 0 ? "true" : "false"} data-long={clue.text.length > 78 ? "true" : "false"}>
-            <small>{band === 0 ? "Look and listen" : "A note under the door"}</small>
+            <WaxSeal />
+            <small>{band === 0 ? "Look and listen" : "Wax-sealed note under the door"}</small>
             <Lit text={clue.text} words={cs.clueTries > 0 ? clue.key : []} />
           </div>
           {!clue.accuse && (
@@ -983,11 +1069,13 @@ export function MidnightGuest(p: ModeProps) {
 
       {cs.phase === "sweep" && clue && cs.sweep && (
         <div className="hb-glass hb-panel mg-card">
+          <ManorLedgerTabs phase={cs.phase} accuse={clue.accuse} />
           <div>
             <div className="hb-d hb-echo-head" style={{ color: cs.sweep.forced ? "#d9b8ff" : "#b9ffb0" }}>{cs.sweep.forced ? "THE INSPECTOR READS IT" : clue.accuse ? "YOU FOUND THEM!" : cs.sweep.tries > 1 ? "RIGHT THIS TIME!" : "RIGHT!"}</div>
             <div className="hb-note">{cs.sweep.gone.length === 1 ? "1 guest is innocent." : `${cs.sweep.gone.length} guests are innocent.`} {cs.still.length} left.</div>
           </div>
           <div className={`mg-note ${band === 0 ? "" : "mg-type"}`} data-pic={band === 0 ? "true" : "false"} data-long={clue.text.length > 78 ? "true" : "false"} style={{ animation: "none" }}>
+            <WaxSeal />
             <Lit text={clue.text} words={clue.key} />
           </div>
           {!clue.accuse && (
@@ -1023,6 +1111,7 @@ export function MidnightGuest(p: ModeProps) {
 
       {cs.phase === "pleas" && cs.pleas && (
         <div className="hb-glass hb-panel mg-card">
+          <ManorLedgerTabs phase={cs.phase} />
           <div className="hb-lab">Four guests left</div>
           <h2 className="mg-t" data-big="true">The last four</h2>
           <div className="hb-rule" />
@@ -1041,6 +1130,7 @@ export function MidnightGuest(p: ModeProps) {
 
       {(cs.phase === "unmask" || cs.phase === "escape") && (
         <div className="hb-glass hb-panel mg-card">
+          <ManorLedgerTabs phase={cs.phase} />
           <div className="hb-lab">{tone.title}</div>
           <h2 className="mg-t" data-big="true">{cs.phase === "unmask" ? "Caught!" : "Midnight."}</h2>
           <div className="hb-rule" />
@@ -1085,6 +1175,11 @@ export function MidnightGuest(p: ModeProps) {
                   data-place={place}
                 >
                   <small>{solo ? "your gems" : place === 1 ? "Top detectives" : `Place ${place}`}</small>
+                  {solo ? (
+                    <GameAvatar name={named ? me : "Detective"} avatarUrl={soloAvatar} colour={c.colour} className="hb-face hb-face-lg mg-face-medallion" />
+                  ) : (
+                    <CrewAvatarStack members={c.riders} players={p.players} colour={c.colour} max={6} />
+                  )}
                   <h3 className="hb-d">{solo ? (named ? me : "Detective") : c.name}</h3>
                   <div className="hb-d hb-gems"><span style={{ display: "inline-block", width: u(34), height: u(40), verticalAlign: "middle", marginRight: u(8) }}><Gem colour={c.colour} /></span>{c.gems}</div>
                 </motion.div>

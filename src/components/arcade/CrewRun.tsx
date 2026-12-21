@@ -1,20 +1,14 @@
 /**
- * Hushbreakers, Crew Run: the class-screen game (owner, 11 Dec 2026). The rules are crewRun.ts, the city is
- * world/HushWorld.ts; this file is the screen between them: who is up, the question, the way it is answered,
- * the answer and its explanation, the crates, the fight, the podium.
- *
- * The question itself (think time, the way of answering, the teacher's keys, the answer and its explanation) is
- * QuestionPanel.tsx, the card every game of the arcade shows. What is this screen's own: only crews are ranked,
- * and praise names the crew and what it did.
+ * Hushbreakers, Crew Run: Grand Expedition Relay & Wooden Chest Post (owner, 11 Dec 2026).
+ * The rules are crewRun.ts, the city is world/HushWorld.ts; this screen wraps the relay in a handcrafted
+ * Expedition Route Map & Brass Compass HUD with passport-stamp charter cards, oak & brass-strapped expedition
+ * chests (engraved I / II / III with the unlocking explorer's <GameAvatar>), and <CrewAvatarStack> honours.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { reward, soft, stagger, useMotionLevel } from "@/components/fx/motion";
-import { answer, arrive, begin, pick, proceed, riderOf, shouted, skip, standings, start, summary, SHOUT, type RunState, type RunSummary, type RiderIn } from "@/lib/arcade/crewRun";
-import type { Plan } from "@/lib/arcade/levels";
-import type { GameAnswers, Question } from "@/lib/arcade/types";
+import { answer, arrive, begin, pick, proceed, riderOf, shouted, skip, standings, start, summary, SHOUT, type RunState } from "@/lib/arcade/crewRun";
 import { spokenWords } from "@/lib/speakGames/hear";
-import type { Ear } from "@/lib/speakGames/listen";
 import { stopVoice } from "@/lib/speakGames/voice";
 import { CrewAvatarStack, GameAvatar, lookupPlayerAvatar } from "./GameAvatar";
 import { Gem, JuicyStamp, Shield, tint } from "./HudBits";
@@ -22,17 +16,87 @@ import type { ModeProps } from "./modes/mode";
 import { useGateLog } from "./GateLog";
 import { QuestionPanel, usable } from "./QuestionPanel";
 import { HushAudio, type SoundMode } from "./world/audio";
-import { HushWorld, type Quality } from "./world/HushWorld";
+import { HushWorld } from "./world/HushWorld";
 import "./hush.css";
+import "./cityModes.css";
 
 /** Crew Run takes what every mode takes (modes/mode.ts). */
 export type CrewRunProps = ModeProps;
+
+const ROMAN = ["I", "II", "III"] as const;
+const CHEST_ACCENTS = ["var(--hb-gold)", "var(--hb-right)", "var(--hb-pink)"] as const;
 
 const wait = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
   if (signal.aborted) { resolve(); return; }
   const t = setTimeout(resolve, ms);
   signal.addEventListener("abort", () => { clearTimeout(t); resolve(); }, { once: true });
 });
+
+function BrassCompassSvg({ angle }: { angle: number }) {
+  return (
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" strokeWidth="2" opacity="0.55" />
+      <path d="M32 7v6M32 51v6M7 32h6M51 32h6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+      <g transform={`rotate(${angle} 32 32)`}>
+        <polygon points="32,12 37,32 32,29 27,32" fill="var(--cm-wax)" />
+        <polygon points="32,52 37,32 32,35 27,32" fill="var(--cm-walnut)" />
+        <circle cx="32" cy="32" r="3.5" fill="var(--cm-parchment-hi)" stroke="var(--cm-walnut)" strokeWidth="1.5" />
+      </g>
+    </svg>
+  );
+}
+
+function PassportStampSvg() {
+  return (
+    <svg viewBox="0 0 36 36" aria-hidden="true">
+      <circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeDasharray="4 2.5" />
+      <circle cx="18" cy="18" r="10.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M18 9l2.4 5.4 5.8.6-4.3 3.9 1.2 5.7L18 21.7l-5.1 2.9 1.2-5.7-4.3-3.9 5.8-.6Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function ChestStrapsSvg() {
+  return (
+    <svg className="cm-rally-chest-straps" viewBox="0 0 380 430" preserveAspectRatio="none" aria-hidden="true">
+      {/* Horizontal lid rim band */}
+      <rect x="6" y="138" width="368" height="18" fill="var(--cm-brass)" stroke="var(--cm-walnut)" strokeWidth="3" />
+      {/* Left and right vertical riveted brass straps */}
+      <rect x="44" y="8" width="26" height="414" rx="4" fill="var(--cm-brass)" stroke="var(--cm-walnut)" strokeWidth="3" />
+      <rect x="310" y="8" width="26" height="414" rx="4" fill="var(--cm-brass)" stroke="var(--cm-walnut)" strokeWidth="3" />
+      {/* Brass rivets along the straps */}
+      {[36, 92, 147, 206, 276, 346, 396].map((y) => (
+        <g key={y} fill="var(--cm-brass-hi)" stroke="var(--cm-walnut)" strokeWidth="1.8">
+          <circle cx="57" cy={y} r="4.2" />
+          <circle cx="323" cy={y} r="4.2" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+function ChestLockSvg() {
+  return (
+    <svg className="cm-rally-chest-lock" viewBox="0 0 96 110" aria-hidden="true">
+      <path
+        d="M22 14h52l12 16v38c0 20-16 34-38 38-22-4-38-18-38-38V30Z"
+        fill="var(--cm-brass)"
+        stroke="var(--cm-walnut)"
+        strokeWidth="4"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M28 22h40l8 11v33c0 15-12 26-28 29-16-3-28-14-28-29V33Z"
+        fill="var(--cm-brass-hi)"
+        opacity="0.45"
+      />
+      <circle cx="48" cy="48" r="10" fill="var(--cm-walnut)" />
+      <path d="M44 52l-3 22h14l-3-22Z" fill="var(--cm-walnut)" />
+      <circle cx="28" cy="34" r="3.2" fill="var(--cm-walnut)" />
+      <circle cx="68" cy="34" r="3.2" fill="var(--cm-walnut)" />
+    </svg>
+  );
+}
 
 export function CrewRun(p: CrewRunProps) {
   const still = useMotionLevel() !== "full";
@@ -54,7 +118,6 @@ export function CrewRun(p: CrewRunProps) {
   const [meter, setMeter] = useState(0);
   const [saved, setSaved] = useState<"" | "saving" | "saved" | string>("");
   const [podiumShown, setPodiumShown] = useState(false);
-  const [side, setSide] = useState(true);
 
   const t = run.current;
   const plan = run.plan;
@@ -74,7 +137,7 @@ export function CrewRun(p: CrewRunProps) {
     audioRef.current = audio;
     setSound(audio.mode);
     (window as unknown as { __hush?: unknown }).__hush = { stats: () => world.stats(), state: () => runRef.current, world };
-    const fit = () => { const s = window.innerWidth / window.innerHeight >= 1; setSide(s); world.setSideHud(s); };
+    const fit = () => world.setSideHud(window.innerWidth / window.innerHeight >= 1);
     fit();
     window.addEventListener("resize", fit);
     return () => {
@@ -94,17 +157,16 @@ export function CrewRun(p: CrewRunProps) {
 
   // ------------------------------------------------------------------ moves
 
-  // every question that ends is reported to the page (GateLog: spacing across lessons, the teacher's own view)
   const gateLog = useGateLog();
   const logRef = useRef(gateLog);
   logRef.current = gateLog;
   const report = (before: RunState, ok: boolean, skipped: boolean, teacher = false) => {
-    const t = before.current;
-    if (!t) return;
-    const rider = riderOf(before, t.rider);
-    const crew = before.crews[t.crew];
-    logRef.current?.({ q: t.q, ok, tryNo: t.tryNo, together: t.together, by: t.way.by, teacher, skipped, credit: !ok ? 0 : t.together ? 0.25 : t.tryNo > 1 ? 0.5 : 1 },
-      { name: rider?.name ?? crew?.name ?? "", group: crew?.name ?? "" });
+    const turn = before.current;
+    if (!turn) return;
+    const r = riderOf(before, turn.rider);
+    const c = before.crews[turn.crew];
+    logRef.current?.({ q: turn.q, ok, tryNo: turn.tryNo, together: turn.together, by: turn.way.by, teacher, skipped, credit: !ok ? 0 : turn.together ? 0.25 : turn.tryNo > 1 ? 0.5 : 1 },
+      { name: r?.name ?? c?.name ?? "", group: c?.name ?? "" });
   };
 
   const submit = useCallback((a: { ok: boolean; teacher?: boolean; picked?: string }) => {
@@ -115,13 +177,13 @@ export function CrewRun(p: CrewRunProps) {
     const next = answer(before, a);
     if (next.phase === "echo") report(before, !!next.last?.ok, false, !!a.teacher);
     const world = worldRef.current, audio = audioRef.current;
-    const boss = before.current.boss;
+    const isBoss = before.current.boss;
     if (next.phase === "echo" && next.last?.ok) {
-      if (boss) { world?.bossHit(next.boss?.hp ?? 0, next.boss?.max ?? 1); audio?.bossHit(); }
+      if (isBoss) { world?.bossHit(next.boss?.hp ?? 0, next.boss?.max ?? 1); audio?.bossHit(); }
       else { world?.smash(); audio?.smash(); }
       audio?.hush(false);
     } else {
-      if (boss) world?.bossMiss(); else world?.hold();
+      if (isBoss) world?.bossMiss(); else world?.hold();
       audio?.notYet();
       if (next.phase === "gate") { setShake(true); setTimeout(() => setShake(false), 650); }
     }
@@ -173,7 +235,6 @@ export function CrewRun(p: CrewRunProps) {
     setRun(next);
   }, []);
 
-  // what the question card tells the city and the music
   const fx = useMemo(() => ({
     voice: (level: number) => worldRef.current?.voice(level),
     charge: (v: number) => worldRef.current?.charge(v),
@@ -198,7 +259,6 @@ export function CrewRun(p: CrewRunProps) {
 
   // ------------------------------------------------------------------ what each phase starts
 
-  // the ride to the next gate
   useEffect(() => {
     if (run.phase !== "ride" || !run.current) return;
     const world = worldRef.current;
@@ -207,12 +267,10 @@ export function CrewRun(p: CrewRunProps) {
     let done = false;
     const arriveNow = () => { if (done) return; done = true; const next = arrive(runRef.current); runRef.current = next; setRun(next); };
     world?.ride(arriveNow, run.current.boss);
-    // the world calls back when the riders stop; this is only for a tab that was hidden the whole way
     const guard = setTimeout(arriveNow, 12000);
     return () => clearTimeout(guard);
   }, [run.phase, run.gate, run.current?.q.id, run.log.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // crates: a number said aloud picks one too
   useEffect(() => {
     if (run.phase !== "crate" || paused || !usable(p.ear) || !plan.mic) return;
     const ac = new AbortController();
@@ -227,14 +285,12 @@ export function CrewRun(p: CrewRunProps) {
     return () => ac.abort();
   }, [run.phase, run.log.length, paused]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // the prize is seen for a moment, then the ride goes on by itself
   useEffect(() => {
     if (run.phase !== "prize" || paused) return;
     const id = setTimeout(goOn, 2800);
     return () => clearTimeout(id);
   }, [run.phase, run.log.length, paused, goOn]);
 
-  // the shout: the class's own noise fills the meter (or the teacher's key does)
   useEffect(() => {
     if (run.phase !== "shout" || paused) return;
     setMeter(0);
@@ -252,7 +308,6 @@ export function CrewRun(p: CrewRunProps) {
     return () => { clearInterval(id); worldRef.current?.voice(0); };
   }, [run.phase, paused, p.ear, wake]);
 
-  // the podium, and keeping the game
   useEffect(() => {
     if (run.phase !== "podium") return;
     const order = standings(run).map((s) => s.crew.id);
@@ -294,71 +349,130 @@ export function CrewRun(p: CrewRunProps) {
   const nextUp = useMemo(() => {
     if (!t || run.crews.length < 2) return null;
     const c = run.crews[(t.crew + 1) % run.crews.length];
-    return { name: c.riders[c.next]?.name ?? c.name, colour: c.colour };
+    const r = c.riders[c.next];
+    return { id: r?.id, name: r?.name ?? c.name, colour: c.colour };
   }, [t, run.crews]);
   const lastCrew = run.last ? run.crews[run.last.crew] : null;
+  const chestRider = (run.last ? riderOf(run, run.last.rider) : null) ?? rider;
   const praise = !run.last || !t || !lastCrew ? "" : run.last.together ? "Everyone together!" : run.last.tryNo > 1 ? `Second try, well done, ${lastCrew.name}!` : t.q.type === "fix" ? `You fixed it, ${lastCrew.name}!` : t.way.by === "say" ? `Clear voice, ${lastCrew.name}!` : `Great teamwork, ${lastCrew.name}!`;
   const firsts = run.log.filter((l) => l.tryNo === 1 && !l.together);
   const soundLabel = sound === "all" ? "Sound: on" : sound === "effects" ? "Sound: effects" : "Sound: off";
+  const routeDone = Math.max(0, run.gate - (run.phase === "echo" || run.phase === "crate" || run.phase === "prize" ? 0 : 1));
+  const compassAngle = Math.round((routeDone / Math.max(1, run.gates)) * 135 - 35);
 
   return (
-    <div className="hb-root" ref={rootRef} role="application" aria-label="Hushbreakers, Crew Run">
+    <div className="hb-root cm-rally" ref={rootRef} role="application" aria-label="Hushbreakers, Crew Run">
       <canvas className="hb-canvas" ref={canvasRef} />
       <div className="hb-hud">
         {run.phase !== "ready" && (
           <>
-            <div className="hb-crews" aria-label="Crews">
+            <div className="cm-rally-crews" aria-label="Crews">
               {run.crews.map((c) => (
-                <div key={c.id} className="hb-glass hb-chip" style={{ ...tint(c.colour), borderColor: c.colour }} data-on={crew?.id === c.id && run.phase !== "podium" ? "true" : "false"}>
-                  <span className="hb-d">{c.name.toUpperCase()}</span><Gem colour={c.colour} /><span className="hb-d">{c.gems.toLocaleString("en")}</span>
+                <div
+                  key={c.id}
+                  className="cm-rally-pennant"
+                  style={tint(c.colour)}
+                  data-on={crew?.id === c.id && run.phase !== "podium" ? "true" : "false"}
+                >
+                  <span className="cm-rally-pennant-seal" aria-hidden="true" />
+                  <span className="hb-d cm-rally-pennant-name">{c.name.toUpperCase()}</span>
+                  <span className="hb-d cm-rally-pennant-gems">
+                    <Gem colour={c.colour} />
+                    <span>{c.gems.toLocaleString("en")}</span>
+                  </span>
                   {c.shield && <Shield />}
                 </div>
               ))}
             </div>
+
             {run.phase !== "podium" && (
-              <div className="hb-track">
-                {boss && run.boss ? (
-                  <>
-                    <div className="hb-track-top"><span>The Hush</span><span>{run.boss.hp} of {run.boss.max}</span></div>
-                    <div className="hb-boss-bar" role="progressbar" aria-valuemin={0} aria-valuemax={run.boss.max} aria-valuenow={run.boss.hp}><b style={{ width: `${(run.boss.hp / run.boss.max) * 100}%` }} /></div>
-                  </>
-                ) : (
-                  <>
-                    <div className="hb-track-top"><span>Neon Harbour</span><span>Gate {run.gate} of {run.gates}</span></div>
-                    <div className="hb-track-bar">
-                      <div className="hb-track-fill" style={{ width: `${(Math.max(0, run.gate - (run.phase === "echo" || run.phase === "crate" || run.phase === "prize" ? 0 : 1)) / run.gates) * 100}%` }} />
-                      {Array.from({ length: run.gates }, (_, i) => <i key={i} style={{ left: `${((i + 1) / run.gates) * 100}%` }} data-done={i + 1 < run.gate ? "true" : "false"} />)}
-                    </div>
-                  </>
-                )}
+              <div className="cm-rally-route" aria-label="Expedition route map">
+                <div className="cm-rally-compass" aria-hidden="true">
+                  <BrassCompassSvg angle={compassAngle} />
+                </div>
+                <div className="cm-rally-route-body">
+                  {boss && run.boss ? (
+                    <>
+                      <div className="cm-rally-route-head">
+                        <strong>The Hush Citadel</strong>
+                        <span>{run.boss.hp} of {run.boss.max} seals left</span>
+                      </div>
+                      <div className="cm-rally-siege-bar" role="progressbar" aria-valuemin={0} aria-valuemax={run.boss.max} aria-valuenow={run.boss.hp}>
+                        <b style={{ width: `${(run.boss.hp / run.boss.max) * 100}%` }} />
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="cm-rally-route-head">
+                        <strong>Expedition Route · Harbour Trail</strong>
+                        <span>Outpost {run.gate} of {run.gates}</span>
+                      </div>
+                      <div className="cm-rally-trail">
+                        <div className="cm-rally-trail-line" />
+                        <div className="cm-rally-trail-fill" style={{ width: `calc(${(routeDone / Math.max(1, run.gates)) * 100}% - var(--u) * 16)` }} />
+                        <div className="cm-rally-stops">
+                          {Array.from({ length: run.gates }, (_, i) => {
+                            const stamped = i + 1 <= routeDone;
+                            const active = !stamped && i + 1 === run.gate;
+                            return (
+                              <span
+                                key={i}
+                                className="hb-d cm-rally-stop"
+                                data-done={stamped ? "true" : "false"}
+                                data-now={active ? "true" : "false"}
+                                aria-hidden="true"
+                              >
+                                {stamped ? "✓" : i + 1}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
             )}
-            <div className="hb-tools">
-              <button type="button" className="hb-tool" onClick={() => setPaused(true)}>Pause (Esc)</button>
-              <button type="button" className="hb-tool" onClick={() => { const m = audioRef.current?.cycle(); if (m) setSound(m); }}>{soundLabel} (M)</button>
-              <button type="button" className="hb-tool" onClick={() => void toggleFull(rootRef.current)}>Full screen (F)</button>
+
+            <div className="cm-rally-tools">
+              <button type="button" className="cm-rally-tool" onClick={() => setPaused(true)}>Pause (Esc)</button>
+              <button type="button" className="cm-rally-tool" onClick={() => { const m = audioRef.current?.cycle(); if (m) setSound(m); }}>{soundLabel} (M)</button>
+              <button type="button" className="cm-rally-tool" onClick={() => void toggleFull(rootRef.current)}>Full screen (F)</button>
             </div>
           </>
         )}
 
         {run.phase === "ready" && (
           <div className="hb-center">
-            <div className="hb-d hb-title">HUSHBREAKERS</div>
-            <div className="hb-sub">Crew Run · {p.title}</div>
-            <div className="hb-roster">
-              {run.crews.map((c) => (
-                <div key={c.id} className="hb-glass" style={tint(c.colour)}>
-                  <h3 className="hb-d">{c.name.toUpperCase()}</h3>
-                  <CrewAvatarStack members={c.riders} players={p.players} colour={c.colour} />
-                  <p>{c.riders.filter((r) => !r.id.startsWith("crew-")).map((r) => r.name).join(" · ") || "Everyone"}</p>
-                </div>
-              ))}
+            <div className="cm-rally-charter">
+              <div className="cm-rally-passport-head">
+                <span className="hb-d cm-rally-postmark">
+                  <PassportStampSvg />
+                  <span>HEC Expedition Charter · {run.gates} Outposts</span>
+                </span>
+              </div>
+              <div className="hb-d cm-rally-title">CREW RUN</div>
+              <div className="cm-rally-sub">Grand Expedition Relay · {p.title}</div>
+
+              <div className="cm-rally-parties">
+                {run.crews.map((c) => (
+                  <div key={c.id} className="cm-rally-party" style={tint(c.colour)}>
+                    <h3 className="hb-d">{c.name.toUpperCase()}</h3>
+                    <CrewAvatarStack members={c.riders} players={p.players} colour={c.colour} />
+                    <p>{c.riders.filter((r) => !r.id.startsWith("crew-")).map((r) => r.name).join(" · ") || "Everyone"}</p>
+                  </div>
+                ))}
+              </div>
+
+              <button type="button" className="hb-d cm-rally-cta" onClick={go} autoFocus>
+                <span>START</span>
+              </button>
+
+              <div className="cm-rally-notes">
+                {run.gates} outposts · {plan.name} · {micOn && plan.mic ? "microphone on" : "no microphone: the teacher confirms spoken answers"} · Teacher: <kbd>Space</kbd> right · <kbd>X</kbd> not yet · <kbd>S</kbd> skip · <kbd>M</kbd> sound
+              </div>
+              <button type="button" className="cm-rally-back" onClick={p.onClose}>Back</button>
             </div>
-            <button type="button" className="hb-d hb-cta" onClick={go} autoFocus>START</button>
-            <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 22)" }}>
-              {run.gates} gates · {plan.name} · {micOn && plan.mic ? "microphone on" : "no microphone: the teacher confirms spoken answers"} · Teacher: <kbd>Space</kbd> right · <kbd>X</kbd> not yet · <kbd>S</kbd> skip · <kbd>M</kbd> sound
-            </div>
-            <button type="button" className="hb-ghost" style={{ marginTop: "calc(var(--u) * 18)" }} onClick={p.onClose}>Back</button>
           </div>
         )}
 
@@ -366,17 +480,19 @@ export function CrewRun(p: CrewRunProps) {
           {run.phase === "ride" && t && crew && rider && (
             <motion.div
               key={`ride-${run.gate}-${rider.id}`}
-              initial={still ? false : { opacity: 0, scale: 0.9, y: 18 }}
+              initial={still ? false : { opacity: 0, scale: 0.92, y: 18 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={still ? undefined : { opacity: 0, scale: 0.95 }}
               transition={soft}
-              className="hb-ready"
+              className="cm-rally-dispatch"
               style={tint(crew.colour)}
             >
+              <div className="hb-d cm-rally-dispatch-tag">
+                {t.boss ? "Final Siege · Hit the Hush" : `Outpost ${t.gate}`} · {crew.name}
+              </div>
               <GameAvatar name={rider.name} avatarUrl={lookupPlayerAvatar(p.players, rider)} colour={crew.colour} className="hb-face hb-face-lg" />
-              <small>{t.boss ? "Hit the Hush" : `Gate ${t.gate}`} · {crew.name}</small>
-              <div className="hb-name">{rider.name}</div>
-              <small style={{ color: "var(--hb-white)" }}>get ready!</small>
+              <div className="hb-name cm-rally-dispatch-name">{rider.name}</div>
+              <div className="hb-d cm-rally-dispatch-cue">Step up to the post!</div>
             </motion.div>
           )}
         </AnimatePresence>
@@ -386,10 +502,10 @@ export function CrewRun(p: CrewRunProps) {
             ask={t} phase={run.phase === "gate" ? "ask" : "echo"} askKey={`${run.gate}:${run.log.length}:${t.q.id}`}
             echo={run.phase === "echo" && run.last ? {
               ok: run.last.ok, together: run.last.together,
-              headline: run.last.ok ? (t.boss ? "A HIT!" : run.last.together ? "TOGETHER!" : "GATE BROKEN!") : t.boss ? "THE HUSH HOLDS" : "THE GATE HELD",
-              note: !run.last.ok && !t.boss ? "This one comes back later." : undefined,
+              headline: run.last.ok ? (t.boss ? "A HIT!" : run.last.together ? "TOGETHER!" : "OUTPOST STAMPED!") : t.boss ? "THE HUSH HOLDS" : "OUTPOST HELD",
+              note: !run.last.ok && !t.boss ? "This one comes back along the trail." : undefined,
             } : null}
-            who={{ id: rider.id, name: rider.name, avatarUrl: lookupPlayerAvatar(p.players, rider), group: crew.name, colour: crew.colour }} label={t.boss ? "Hit the Hush" : `Gate ${t.gate}`}
+            who={{ id: rider.id, name: rider.name, avatarUrl: lookupPlayerAvatar(p.players, rider), group: crew.name, colour: crew.colour }} label={t.boss ? "Hit the Hush" : `Outpost ${t.gate}`}
             plan={plan} ear={p.ear} paused={paused} shake={shake} fx={fx}
             onAnswer={submit} onSkip={pass} onNext={goOn}
           />
@@ -397,20 +513,24 @@ export function CrewRun(p: CrewRunProps) {
 
         {run.phase === "echo" && run.last && lastCrew && (
           <motion.div
-            initial={still ? false : { opacity: 0, scale: 0.86, y: 12 }}
+            initial={still ? false : { opacity: 0, scale: 0.88, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={reward}
-            className="hb-banner"
+            className="cm-rally-echo"
             style={tint(lastCrew.colour)}
             key={run.log.length}
           >
-            {run.last.ok ? (
-              <>
-                <JuicyStamp word={t.boss ? "KABOOM!" : "SMASH!"} />
-                <div className="hb-d">+{run.last.gems}</div>
-                <small className="hb-d">{praise}{run.last.fullCrew ? " Every rider has had a turn: +100" : ""}</small>
-              </>
-            ) : <small className="hb-d" style={{ color: "var(--hb-soft-violet)" }}>Nearly. Listen to the answer.</small>}
+            <div className="cm-rally-echo-card">
+              {run.last.ok ? (
+                <>
+                  <JuicyStamp word={t?.boss ? "KABOOM!" : "STAMPED!"} />
+                  <div className="hb-d cm-rally-echo-gems">+{run.last.gems}</div>
+                  <small className="hb-d cm-rally-echo-praise">{praise}{run.last.fullCrew ? " Every explorer has taken a turn: +100" : ""}</small>
+                </>
+              ) : (
+                <small className="hb-d cm-rally-echo-praise">Hold fast — check the route note on the right.</small>
+              )}
+            </div>
           </motion.div>
         )}
 
@@ -420,33 +540,68 @@ export function CrewRun(p: CrewRunProps) {
               initial={still ? false : { opacity: 0, y: -14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={soft}
-              className="hb-crate-top"
+              className="cm-rally-chest-head"
               style={tint(lastCrew.colour)}
               key={run.phase}
             >
               {run.phase === "crate" ? (
                 <>
-                  <div className="hb-d">{lastCrew.name.toUpperCase()}, PICK A CRATE!</div>
-                  <small>{micOn && plan.mic ? "Say one, two or three" : "Tap one, or press 1, 2 or 3"}</small>
+                  {chestRider && (
+                    <GameAvatar
+                      name={chestRider.name}
+                      avatarUrl={lookupPlayerAvatar(p.players, chestRider)}
+                      colour={lastCrew.colour}
+                      className="hb-face hb-face-sm"
+                    />
+                  )}
+                  <div>
+                    <div className="hb-d cm-rally-chest-head-title">{lastCrew.name.toUpperCase()}, UNLOCK AN EXPEDITION CHEST!</div>
+                    <small className="cm-rally-chest-head-sub">
+                      {micOn && plan.mic ? "Say one, two or three — or tap a wooden chest" : "Tap chest I, II or III — or press 1, 2 or 3"}
+                    </small>
+                  </div>
                 </>
-              ) : <div className="hb-d hb-prize" role="status">{run.prize?.text}</div>}
+              ) : (
+                <div className="hb-d cm-rally-prize-scroll" role="status">{run.prize?.text}</div>
+              )}
             </motion.div>
+
             {run.phase === "crate" && (
-              <div className="hb-crates">
+              <div className="cm-rally-chests">
                 {[0, 1, 2].map((i) => (
                   <motion.button
                     key={i}
                     type="button"
-                    className="hb-crate"
-                    initial={still ? false : { opacity: 0, y: 30, scale: 0.88 }}
+                    className="cm-rally-chest"
+                    initial={still ? false : { opacity: 0, y: 30, scale: 0.9 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     transition={{ ...reward, delay: still ? 0 : stagger(i) }}
-                    whileTap={still ? undefined : { scale: 0.94 }}
-                    style={tint(["var(--hb-cyan)", "var(--hb-gold)", "var(--hb-pink)"][i])}
+                    whileTap={still ? undefined : { scale: 0.95 }}
+                    style={tint(CHEST_ACCENTS[i])}
                     onClick={() => choose(i)}
-                    aria-label={`Crate ${i + 1}`}
+                    aria-label={`Crate ${i + 1} · Chest ${ROMAN[i]}`}
                   >
-                    <b className="hb-d">{i + 1}</b>
+                    <ChestStrapsSvg />
+                    <div className="cm-rally-chest-crest">
+                      <span className="hb-d cm-rally-chest-roman">{ROMAN[i]}</span>
+                      <span className="cm-rally-chest-sub">Chest {ROMAN[i]}</span>
+                    </div>
+                    <ChestLockSvg />
+                    <div className="cm-rally-chest-tag">
+                      {chestRider && (
+                        <GameAvatar
+                          name={chestRider.name}
+                          avatarUrl={lookupPlayerAvatar(p.players, chestRider)}
+                          colour={lastCrew.colour}
+                          className="hb-face hb-face-xs"
+                        />
+                      )}
+                      <div className="cm-rally-chest-tag-text">
+                        <small>Keyholder</small>
+                        <span>{chestRider?.name ?? lastCrew.name}</span>
+                      </div>
+                      <b className="hb-d cm-rally-chest-key">{i + 1}</b>
+                    </div>
                   </motion.button>
                 ))}
               </div>
@@ -456,52 +611,84 @@ export function CrewRun(p: CrewRunProps) {
 
         {run.phase === "shout" && (
           <div className="hb-center">
-            <div className="hb-sub">Everyone together, as loud as you can</div>
-            <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 120)" }}>{SHOUT.toUpperCase()}</div>
-            {micOn ? <div className="hb-meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(meter * 100)}><b style={{ width: `${meter * 100}%` }} /></div> : null}
-            <button type="button" className="hb-d hb-cta" onClick={wake}>{micOn ? "WE SAID IT!" : "WE SAID IT!"}</button>
-            <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 14)" }}>Teacher: <kbd>Space</kbd> when the class has shouted</div>
+            <div className="cm-rally-charter">
+              <div className="cm-rally-sub">Every explorer together, sound the expedition horn!</div>
+              <div className="hb-d cm-rally-title" style={{ marginTop: "calc(var(--u) * 16)" }}>{SHOUT.toUpperCase()}</div>
+              {micOn ? (
+                <div className="hb-meter" style={{ margin: "calc(var(--u) * 24) auto 0" }} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(meter * 100)}>
+                  <b style={{ width: `${meter * 100}%` }} />
+                </div>
+              ) : null}
+              <button type="button" className="hb-d cm-rally-cta" onClick={wake}>WE SAID IT!</button>
+              <div className="cm-rally-notes">Teacher: <kbd>Space</kbd> when the class has shouted</div>
+            </div>
           </div>
         )}
 
         {run.phase === "podium" && podiumShown && (
-          <div className="hb-center" style={{ justifyContent: "flex-start", paddingTop: "calc(var(--u) * 120)" }}>
-            <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 96)" }}>ECHO CITY IS AWAKE!</div>
-            <div className="hb-sub">{firsts.filter((l) => l.ok).length} of {firsts.length} right first time · well played, everyone</div>
-            <div className="hb-podium">
-              {standings(run).map((s, idx) => (
-                <motion.div
-                  key={s.crew.id}
-                  initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
-                  className="hb-glass"
-                  style={tint(s.crew.colour)}
-                >
-                  <small>{["1st", "2nd", "3rd", "4th"][s.place - 1]}</small>
-                  <h3 className="hb-d">{s.crew.name.toUpperCase()}</h3>
-                  <div className="hb-d hb-gems">{s.crew.gems.toLocaleString("en")}</div>
-                </motion.div>
-              ))}
+          <div className="hb-center" style={{ justifyContent: "flex-start", paddingTop: "calc(var(--u) * 86)" }}>
+            <div className="cm-rally-podium-card">
+              <span className="hb-d cm-rally-postmark">
+                <PassportStampSvg />
+                <span>Expedition Complete · Route Log Verified</span>
+              </span>
+              <div className="hb-d cm-rally-title" style={{ fontSize: "calc(var(--u) * 82)" }}>ECHO CITY IS AWAKE!</div>
+              <div className="cm-rally-sub">{firsts.filter((l) => l.ok).length} of {firsts.length} right first time · well played, explorers</div>
+              <div className="cm-rally-plinths">
+                {standings(run).map((s, idx) => (
+                  <motion.div
+                    key={s.crew.id}
+                    initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
+                    className="cm-rally-plinth"
+                    style={tint(s.crew.colour)}
+                  >
+                    <span className="hb-d cm-rally-medal">{["1st", "2nd", "3rd", "4th"][s.place - 1]}</span>
+                    <h3 className="hb-d">{s.crew.name.toUpperCase()}</h3>
+                    <CrewAvatarStack members={s.crew.riders} players={p.players} colour={s.crew.colour} />
+                    <div className="hb-d cm-rally-plinth-gems">
+                      <Gem colour={s.crew.colour} />
+                      <span>{s.crew.gems.toLocaleString("en")}</span>
+                    </div>
+                  </motion.div>
+                ))}
+              </div>
+              <div className="cm-rally-notes" role="status">
+                {saved === "saving" ? "Recording expedition log..." : saved === "saved" ? "This expedition is saved for the class." : saved ? `Not saved: ${saved}` : ""}
+              </div>
+              <button type="button" className="hb-d cm-rally-cta" onClick={p.onClose}>DONE</button>
             </div>
-            <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 20)" }} role="status">
-              {saved === "saving" ? "Saving the game..." : saved === "saved" ? "This game is saved for the class." : saved ? `Not saved: ${saved}` : ""}
-            </div>
-            <button type="button" className="hb-d hb-cta" onClick={p.onClose}>DONE</button>
           </div>
         )}
 
         {run.phase !== "ready" && run.phase !== "podium" && run.phase !== "shout" && (
-          <div className="hb-foot">
-            {crew && crew.streak >= 2 && <div className="hb-glass hb-streak"><div className="hb-d">x{crew.streak}</div><small>STREAK</small></div>}
-            {nextUp && <div className="hb-glass hb-chip hb-next"><span style={{ opacity: 0.7 }}>NEXT RIDER</span><span className="hb-name" style={{ color: nextUp.colour }}>{nextUp.name}</span></div>}
+          <div className="cm-rally-foot">
+            {crew && crew.streak >= 2 && (
+              <div className="cm-rally-streak">
+                <div className="hb-d">x{crew.streak}</div>
+                <small>STREAK</small>
+              </div>
+            )}
+            {nextUp && (
+              <div className="cm-rally-next">
+                <GameAvatar
+                  name={nextUp.name}
+                  avatarUrl={lookupPlayerAvatar(p.players, nextUp)}
+                  colour={nextUp.colour}
+                  className="hb-face hb-face-xs"
+                />
+                <span className="cm-rally-next-lab">Next explorer</span>
+                <span className="hb-name">{nextUp.name}</span>
+              </div>
+            )}
           </div>
         )}
 
         {paused && (
           <div className="hb-paused" role="dialog" aria-label="Paused">
             <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 90)" }}>PAUSED</div>
-            <button type="button" className="hb-d hb-cta" onClick={() => setPaused(false)} autoFocus>GO ON</button>
+            <button type="button" className="hb-d cm-rally-cta" onClick={() => setPaused(false)} autoFocus>GO ON</button>
             <button type="button" className="hb-ghost" onClick={p.onClose}>Leave the game</button>
           </div>
         )}

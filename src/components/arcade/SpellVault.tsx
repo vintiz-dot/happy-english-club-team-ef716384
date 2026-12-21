@@ -2,16 +2,14 @@
  * Hushbreakers: Spell Vault, the word grid (owner, 11 Dec 2026). The rules are lib/arcade/spellVault.ts; the word
  * list that says whether a try is a real English word is lib/arcade/words.ts.
  *
- * The screen: the clue (the teacher's question, its picture) on the left, the grid in the middle (one column for
- * each letter, one row for each try), the letters below it. The child whose turn it is types on the keyboard or
- * taps the letters; TRY lights the row. A try that is not a real word, spelled right, is handed back with the
- * reason and costs no row. In class the teacher may let a word count that the list does not know (the teacher's
- * word is final, as in every mode), show the clue early, or open the vault to move on. When the word is found or
- * the rows run out, the word is spelled out with the explanation, and said aloud.
+ * World aesthetic: Master Locksmith's Brass & Ivory Letterpress Bank. An engraved brass combination dial header shows
+ * mechanical vault tumblers unlocking as words are cracked, warm ivory-and-ink woodblock letterpress tiles sit inside a
+ * mahogany composing tray with tactile bevels, and crew podiums feature `<CrewAvatarStack>` alongside solo locksmith
+ * mode and `<PipImage>` feedback.
  *
- * The lit letters are this game's own: a gold tile with a dot for the right place, a blue tile with a ring for a
- * letter that is in the word somewhere else, a dark tile for a letter that is not in it. Shape as well as colour,
- * so no child needs to tell the colours apart.
+ * The lit letters are this game's own: a gold brass plate with a dot for the right place, a Prussian-blue plate with a
+ * ring for a letter in the word somewhere else, a dark spent-type block for a letter not in it. Shape as well as
+ * colour, so no child needs to tell the colours apart.
  */
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PipImage } from "@/components/fx/PipImage";
@@ -19,7 +17,7 @@ import { VAULT, keysOf, nextWord, over, showClue, speller, standings, startVault
 import { loadWords } from "@/lib/arcade/words";
 import { sayAloud, stopVoice } from "@/lib/speakGames/voice";
 import { safeHttpUrl } from "@/lib/safeUrl";
-import { GameAvatar, lookupPlayerAvatar } from "./GameAvatar";
+import { CrewAvatarStack, GameAvatar, lookupPlayerAvatar } from "./GameAvatar";
 import { Gem, tint } from "./HudBits";
 import { useGateLog } from "./GateLog";
 import type { ModeProps } from "./modes/mode";
@@ -55,6 +53,37 @@ function chime(on: boolean, notes: number[], gap = 0.09) {
     });
     setTimeout(() => { void ctx.close(); }, notes.length * gap * 1000 + 600);
   } catch { /* no sound on this device: the game plays the same */ }
+}
+
+/** Engraved brass combination dial SVG whose needle steps through each vault tumbler. */
+function BrassDialEmblem({ angle, unlocked = false, className }: { angle: number; unlocked?: boolean; className?: string }) {
+  return (
+    <svg viewBox="0 0 72 72" className={className ?? "sv-dial-svg"} data-unlocked={unlocked ? "true" : "false"} aria-hidden="true">
+      <circle cx="36" cy="36" r="33" fill="#3a2717" stroke="#eab338" strokeWidth="3.5" />
+      <circle cx="36" cy="36" r="28" fill="none" stroke="#f7dca0" strokeWidth="1.2" strokeDasharray="2.5 3.5" />
+      {Array.from({ length: 12 }, (_, i) => (
+        <line
+          key={i}
+          x1="36"
+          y1="6"
+          x2="36"
+          y2={i % 3 === 0 ? "12" : "9.5"}
+          stroke="#f7dca0"
+          strokeWidth={i % 3 === 0 ? "2" : "1.2"}
+          transform={`rotate(${i * 30} 36 36)`}
+        />
+      ))}
+      <g style={{ transform: `rotate(${angle}deg)`, transformOrigin: "36px 36px", transition: "transform 0.55s cubic-bezier(0.22, 1.25, 0.36, 1)" }}>
+        <circle cx="36" cy="36" r="18" fill="#593e24" stroke="#eab338" strokeWidth="2.4" />
+        <path d="M36 14 L40 24 L32 24 Z" fill="#fff2c6" stroke="#291a0d" strokeWidth="1.2" strokeLinejoin="round" />
+        <line x1="36" y1="22" x2="36" y2="50" stroke="#eab338" strokeWidth="2.2" />
+        <line x1="22" y1="36" x2="50" y2="36" stroke="#eab338" strokeWidth="2.2" />
+      </g>
+      <circle cx="36" cy="36" r="7" fill="#f0b93d" stroke="#291a0d" strokeWidth="1.8" />
+      <circle cx="36" cy="35" r="2" fill="#291a0d" />
+      <path d="M35 36h2l.8 3.6h-3.6Z" fill="#291a0d" />
+    </svg>
+  );
 }
 
 export function SpellVault(p: ModeProps) {
@@ -108,6 +137,20 @@ export function SpellVault(p: ModeProps) {
   const n = r?.target.word.length ?? 0;
   const crew = r ? game.crews[r.crew] : null;
   const keys = useMemo(() => (r ? keysOf(r.rows) : {}), [r]);
+
+  /** Map VaultCrew member names back to ModePlayer entries for CrewAvatarStack. */
+  const crewMembersForStack = useCallback((memberNames: readonly string[]) => {
+    const used = new Set<string>();
+    return memberNames.map((mName, idx) => {
+      const match = p.players.find((pl) => !used.has(pl.id) && pl.name === mName);
+      if (match) used.add(match.id);
+      return {
+        id: match?.id ?? `sv-member-${idx}-${mName}`,
+        name: mName,
+        avatarUrl: lookupPlayerAvatar(p.players, { id: match?.id, name: mName }),
+      };
+    });
+  }, [p.players]);
 
   // the word list, fetched once
   const loadList = useCallback(() => {
@@ -237,35 +280,37 @@ export function SpellVault(p: ModeProps) {
     setPhase("reveal");
   };
 
-  // ---------------------------------------------------------------------------------------------- the grid
+  // ---------------------------------------------------------------------------------------------- the letterpress grid
   // the grid fits the space between the top bar and the letters, whatever the word's length and tries
-  const tile = r ? Math.floor(tall ? Math.min(880 / (r.of * 1.1), 980 / (n * 1.1), 150) : Math.min(560 / (r.of * 1.1), 900 / (n * 1.1), 100)) : 80;
+  const tile = r ? Math.floor(tall ? Math.min(860 / (r.of * 1.1), 960 / (n * 1.1), 146) : Math.min(540 / (r.of * 1.1), 880 / (n * 1.1), 96)) : 80;
   const grid = r && (
-    <div className="sv-grid" style={{ ["--t" as string]: `calc(var(--u) * ${tile})`, ["--n" as string]: n }} role="grid" aria-label={`The word has ${n} letters. ${r.of} tries.`}>
-      {Array.from({ length: r.of }, (_, row) => {
-        const done = r.rows[row];
-        const current = !done && row === r.rows.length && !r.done;
-        const letters = done ? done.guess : current ? typed : "";
-        return (
-          <div key={row} role="row" className="sv-row" data-current={current ? "true" : undefined} data-win={done && r.done === "solved" && row === r.rows.length - 1 ? "true" : undefined} data-shake={current && shake ? shake % 2 : undefined}
-            style={done ? tint(game.crews[done.crew].colour) : current && crew ? tint(crew.colour) : undefined}>
-            {Array.from({ length: n }, (_, i) => {
-              const ch = letters[i] ?? "";
-              const m = done?.marks[i];
-              const ghost = current && !ch && r.given.includes(i) ? r.target.word[i] : "";
-              return (
-                <div key={i} role="gridcell" className="sv-tile" data-mark={m} data-filled={ch ? "true" : undefined} data-ghost={ghost ? "true" : undefined}
-                  style={{ animationDelay: m ? `${i * 110}ms` : undefined }} aria-label={ch ? `${ch.toUpperCase()}${m ? `, ${MARK_WORD[m]}` : ""}` : ghost ? `starts with ${ghost.toUpperCase()}` : "empty"}>
-                  <span className="hb-d">{(ch || ghost).toUpperCase()}</span>
-                  {m === "here" && <i className="sv-dot" aria-hidden="true" />}
-                  {m === "near" && <i className="sv-ring" aria-hidden="true" />}
-                </div>
-              );
-            })}
-            {done && !solo && <span className="sv-by" aria-hidden="true">{done.by}{done.gems ? ` +${done.gems}` : ""}</span>}
-          </div>
-        );
-      })}
+    <div className="sv-tray">
+      <div className="sv-grid" style={{ ["--t" as string]: `calc(var(--u) * ${tile})`, ["--n" as string]: n }} role="grid" aria-label={`The word has ${n} letters. ${r.of} tries.`}>
+        {Array.from({ length: r.of }, (_, row) => {
+          const done = r.rows[row];
+          const current = !done && row === r.rows.length && !r.done;
+          const letters = done ? done.guess : current ? typed : "";
+          return (
+            <div key={row} role="row" className="sv-row" data-current={current ? "true" : undefined} data-win={done && r.done === "solved" && row === r.rows.length - 1 ? "true" : undefined} data-shake={current && shake ? shake % 2 : undefined}
+              style={done ? tint(game.crews[done.crew].colour) : current && crew ? tint(crew.colour) : undefined}>
+              {Array.from({ length: n }, (_, i) => {
+                const ch = letters[i] ?? "";
+                const m = done?.marks[i];
+                const ghost = current && !ch && r.given.includes(i) ? r.target.word[i] : "";
+                return (
+                  <div key={i} role="gridcell" className="sv-tile" data-mark={m} data-filled={ch ? "true" : undefined} data-ghost={ghost ? "true" : undefined}
+                    style={{ animationDelay: m ? `${i * 110}ms` : undefined }} aria-label={ch ? `${ch.toUpperCase()}${m ? `, ${MARK_WORD[m]}` : ""}` : ghost ? `starts with ${ghost.toUpperCase()}` : "empty"}>
+                    <span className="hb-d">{(ch || ghost).toUpperCase()}</span>
+                    {m === "here" && <i className="sv-dot" aria-hidden="true" />}
+                    {m === "near" && <i className="sv-ring" aria-hidden="true" />}
+                  </div>
+                );
+              })}
+              {done && !solo && <span className="sv-by" aria-hidden="true">{done.by}{done.gems ? ` +${done.gems}` : ""}</span>}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 
@@ -284,6 +329,9 @@ export function SpellVault(p: ModeProps) {
   );
 
   const picture = r?.target.picture ? pictureSrc(r.target.picture) : "";
+  const crackedCount = game.played.filter((x) => x.solved).length;
+  const dialAngle = ((Math.max(0, game.at) * 55) + (r?.rows.length ?? 0) * 18 + (r?.done === "solved" ? 180 : 0)) % 360;
+
   const legend = (
     <div className="sv-legend" aria-label="What the letters mean">
       <span><b className="sv-tile sv-mini" data-mark="here"><i className="sv-dot" /></b>right place</span>
@@ -291,6 +339,16 @@ export function SpellVault(p: ModeProps) {
       <span><b className="sv-tile sv-mini" data-mark="out" />not in the word</span>
     </div>
   );
+
+  const soloChild = useMemo(() => {
+    const name = game.crews[0]?.members[0];
+    if (name) {
+      const matched = p.players.find((pl) => pl.name === name);
+      return { id: matched?.id, name, avatarUrl: lookupPlayerAvatar(p.players, { id: matched?.id, name }) };
+    }
+    const fallback = p.players[0];
+    return fallback ? { id: fallback.id, name: fallback.name, avatarUrl: fallback.avatarUrl } : null;
+  }, [game.crews, p.players]);
 
   return (
     <div className="hb-root sv-root" ref={rootRef} role="application" aria-label="Hushbreakers, Spell Vault" data-phase={phase}>
@@ -302,13 +360,17 @@ export function SpellVault(p: ModeProps) {
       </div>
 
       {phase === "ready" && (
-        <div className="hb-center">
-          <div className="hb-d hb-title">SPELL VAULT</div>
-          <div className="hb-sub">{p.title} · {game.words.length} {game.words.length === 1 ? "word" : "words"} · {plan.name}</div>
+        <div className="hb-center sv-ready-center">
+          <div className="sv-ready-crest">
+            <BrassDialEmblem angle={30} className="sv-dial-svg sv-dial-lg" />
+          </div>
+          <div className="hb-sub">Master Locksmith&apos;s Letterpress Bank · {p.title}</div>
+          <div className="hb-d hb-title sv-title">SPELL VAULT</div>
+          <div className="sv-ready-meta">{game.words.length} {game.words.length === 1 ? "word tumbler" : "word tumblers"} · {plan.name}</div>
           <div className="sv-how hb-glass">
-            <p>The Hush has locked a word in the vault. Each row is one try: type a real English word with the right number of letters, spelled right.</p>
+            <p>The Hush has locked a word inside the brass bank vault. Each row sets ivory letterpress blocks: type a real English word with the right number of letters, spelled right.</p>
             {legend}
-            <p className="sv-soft">A word we do not know is handed back and costs no try. There is no clock: take your time.</p>
+            <p className="sv-soft">A word we do not know is handed back and costs no try. Take your time and read every clue carefully.</p>
             {(game.spare > 0 || game.review > 0) && (
               <p className="sv-soft" data-sv-sources>
                 {game.words.length} {game.words.length === 1 ? "word" : "words"}: {[
@@ -343,21 +405,14 @@ export function SpellVault(p: ModeProps) {
             </div>
           )}
           {!solo && (
-            <div className="hb-roster">
+            <div className="hb-roster sv-roster">
               {game.crews.map((c) => (
-                <div key={c.name} className="hb-glass" style={tint(c.colour)}>
-                  <h3 className="hb-d">{c.name.toUpperCase()}</h3>
-                  <div className="hb-crew-faces" aria-hidden="true">
-                    {c.members.slice(0, 6).map((mName, idx) => (
-                      <GameAvatar
-                        key={`${mName}-${idx}`}
-                        name={mName}
-                        avatarUrl={lookupPlayerAvatar(p.players, { name: mName })}
-                        colour={c.colour}
-                        className="hb-face hb-face-sm"
-                      />
-                    ))}
+                <div key={c.name} className="hb-glass sv-crew-plaque" style={tint(c.colour)}>
+                  <div className="sv-plaque-head">
+                    <small>Locksmith Guild</small>
+                    <h3 className="hb-d">{c.name.toUpperCase()}</h3>
                   </div>
+                  <CrewAvatarStack members={crewMembersForStack(c.members)} players={p.players} colour={c.colour} />
                   <p>{c.members.join(" · ") || "Everyone"}</p>
                 </div>
               ))}
@@ -373,7 +428,7 @@ export function SpellVault(p: ModeProps) {
           ) : (
             <button type="button" className="hb-d hb-cta" onClick={go} disabled={!words} autoFocus data-sv-start>{words ? "START" : "LOADING WORDS..."}</button>
           )}
-          <button type="button" className="hb-ghost" style={{ marginTop: "calc(var(--u) * 18)" }} onClick={p.onClose}>Back</button>
+          <button type="button" className="hb-ghost" style={{ marginTop: "calc(var(--u) * 14)" }} onClick={p.onClose}>Back</button>
         </div>
       )}
 
@@ -383,17 +438,40 @@ export function SpellVault(p: ModeProps) {
             {!solo ? (
               <div className="sv-crews" aria-label="Crews">
                 {game.crews.map((c, i) => (
-                  <div key={c.name} className="hb-glass hb-chip" style={{ ...tint(c.colour), borderColor: c.colour }} data-on={i === r.crew && !r.done ? "true" : "false"}>
+                  <div key={c.name} className="hb-glass hb-chip sv-chip" style={{ ...tint(c.colour), borderColor: c.colour }} data-on={i === r.crew && !r.done ? "true" : "false"}>
                     <span className="hb-d">{c.name.toUpperCase()}</span><Gem colour={c.colour} /><span key={c.gems} className="hb-d sv-count">{c.gems.toLocaleString("en")}</span>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="hb-glass hb-chip" style={tint(game.crews[0].colour)}>
+              <div className="hb-glass hb-chip sv-chip" style={tint(game.crews[0].colour)}>
+                {soloChild && <GameAvatar name={soloChild.name} avatarUrl={soloChild.avatarUrl} colour={game.crews[0].colour} className="hb-face hb-face-xs" />}
                 {game.crews[0].members[0] && <span className="hb-d">{game.crews[0].members[0].toUpperCase()}</span>}
                 <Gem colour={game.crews[0].colour} /><span key={game.crews[0].gems} className="hb-d sv-count">{game.crews[0].gems.toLocaleString("en")}</span>
               </div>
             )}
+
+            <div className="sv-dial-hud" aria-label={`Vault tumblers: ${crackedCount} of ${game.words.length} unlocked`}>
+              <BrassDialEmblem angle={dialAngle} unlocked={r.done === "solved"} />
+              <div className="sv-dial-copy">
+                <div className="sv-dial-title">
+                  <span className="hb-d">VAULT LOCK #{game.at + 1}</span>
+                  <small>{crackedCount}/{game.words.length} CRACKED</small>
+                </div>
+                <div className="sv-tumblers" aria-hidden="true">
+                  {game.words.map((_, idx) => {
+                    const past = game.played[idx];
+                    const st = past ? (past.solved ? "cracked" : "sealed") : idx === game.at ? "active" : "locked";
+                    return (
+                      <span key={idx} className="sv-tumbler" data-tumbler={st}>
+                        <i />
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
             <div className="sv-tools">
               <button type="button" className="hb-tool" onClick={() => setPaused(true)}>Pause</button>
               <button type="button" className="hb-tool" onClick={() => setSound((s) => !s)}>{sound ? "Sound on" : "Sound off"}</button>
@@ -402,19 +480,20 @@ export function SpellVault(p: ModeProps) {
           </header>
 
           <aside className="sv-side">
-            <div className="hb-lab">Word {game.at + 1} of {game.words.length} · {n} letters · {r.of} tries</div>
+            <div className="hb-lab sv-side-lab">Word {game.at + 1} of {game.words.length} · {n} letters · {r.of} tries</div>
             <div className="sv-clue hb-glass" data-shown={r.clue ? "true" : "false"}>
+              <div className="sv-clue-stamp">CIPHER CLUE SLIP</div>
               {r.clue ? (
                 <>
                   {picture && <img src={picture} alt="" className="sv-pic" />}
                   {r.target.clue && <p className="sv-clue-text">{r.target.clue}</p>}
-                  {r.given.length > 0 && <p className="sv-soft">It starts with <b className="hb-d sv-start">{r.target.word[0].toUpperCase()}</b></p>}
-                  {plan.readAloud && r.target.clue && <button type="button" className="hb-tool" onClick={() => void speak([r.target.clue])}>Hear the clue</button>}
+                  {r.given.length > 0 && <p className="sv-soft">Lead letter stamped: <b className="hb-d sv-start">{r.target.word[0].toUpperCase()}</b></p>}
+                  {plan.readAloud && r.target.clue && <button type="button" className="hb-tool sv-vellum-btn" onClick={() => void speak([r.target.clue])}>Hear the clue</button>}
                 </>
               ) : (
                 <>
-                  <p className="sv-soft">The clue opens after {Math.ceil(r.of / 3)} {Math.ceil(r.of / 3) === 1 ? "try" : "tries"}.</p>
-                  {!plan.solo && <button type="button" className="hb-tool" onClick={() => set(showClue(gameRef.current))}>Show the clue now</button>}
+                  <p className="sv-soft">The cipher slip unlocks after {Math.ceil(r.of / 3)} {Math.ceil(r.of / 3) === 1 ? "try" : "tries"}.</p>
+                  {!plan.solo && <button type="button" className="hb-tool sv-vellum-btn" onClick={() => set(showClue(gameRef.current))}>Show the clue now</button>}
                 </>
               )}
             </div>
@@ -430,7 +509,7 @@ export function SpellVault(p: ModeProps) {
                       className="hb-face hb-face-sm"
                     />
                     <div style={{ minWidth: 0 }}>
-                      {solo ? <span className="hb-name">{crew.members[0] ? `${crew.members[0]}, your turn` : "Your turn"}</span> : <><small>{crew.name}</small><span className="hb-name" style={{ display: "block" }}>{whoName}</span><small>types the next word</small></>}
+                      {solo ? <span className="hb-name">{crew.members[0] ? `${crew.members[0]}, set the tiles` : "Set the tiles"}</span> : <><small>{crew.name} Locksmith</small><span className="hb-name" style={{ display: "block" }}>{whoName}</span><small>sets the next word</small></>}
                     </div>
                   </div>
                 </div>
@@ -458,7 +537,7 @@ export function SpellVault(p: ModeProps) {
           {intro && phase === "play" && (
             <div className="sv-intro" onPointerDown={() => setIntro(null)} data-sv-intro>
               <Suspense fallback={null}><VaultPlayer scene={intro} onEnded={() => setIntro(null)} className="sv-scene" /></Suspense>
-              <span className="sv-skip">Tap or type to start</span>
+              <span className="sv-skip">Tap or type to set letters</span>
             </div>
           )}
         </div>
@@ -472,9 +551,9 @@ export function SpellVault(p: ModeProps) {
                 scene={{ kind: "open", props: { word: r.target.word, solved: r.done === "solved", gems: r.done === "solved" ? lastGems : 0, colour: game.crews[r.done === "solved" ? r.rows[r.rows.length - 1].crew : r.crew].colour,
                   line: r.done !== "solved" ? `${r.rows.length} ${r.rows.length === 1 ? "try" : "tries"}: this one stays for next time` : solo ? `Found in ${r.rows.length} ${r.rows.length === 1 ? "try" : "tries"}` : `${game.crews[r.rows[r.rows.length - 1].crew].name} · ${r.rows[r.rows.length - 1].by} spelled it in try ${r.rows.length}` } }} />
             </Suspense>
-            <div style={{ display: "flex", alignItems: "center", gap: "calc(var(--u) * 12)" }}>
+            <div className="sv-reveal-vellum">
               <PipImage pose={r?.done === "solved" ? "celebrating" : "encouraging"} size={72} still cheer={r?.done === "solved"} />
-              <div>
+              <div style={{ textAlign: "left" }}>
                 <p className="sv-sr">{r.done === "solved" ? "The vault is open. " : "The word was "}{r.target.word}</p>
                 {r.target.clue && <p className="sv-clue-text">{r.target.clue}</p>}
                 {r.target.explain && <p className="sv-explain">{r.target.explain}</p>}
@@ -488,12 +567,44 @@ export function SpellVault(p: ModeProps) {
       )}
 
       {phase === "podium" && (
-        <div className="hb-center" style={{ justifyContent: "center" }}>
+        <div className="hb-center sv-podium-center">
           <Suspense fallback={null}>
             <VaultPlayer className="sv-scene sv-finale" scene={{ kind: "finale", props: { words: game.played.map((x) => ({ word: x.word, solved: x.solved })), crews: standings(game).map((c) => ({ name: c.name, colour: c.colour, gems: c.gems })), solo } }} />
           </Suspense>
+
+          {!solo ? (
+            <div className="sv-podium-crews" aria-label="Locksmith standings">
+              {standings(game).map((c, idx) => (
+                <div key={c.name} className="hb-glass sv-crew-plaque sv-podium-plaque" style={tint(c.colour)}>
+                  <div className="sv-plaque-head">
+                    <small>{["1st Vault", "2nd Vault", "3rd Vault", "4th Vault"][idx] ?? `${idx + 1}th`}</small>
+                    <h3 className="hb-d">{c.name.toUpperCase()}</h3>
+                  </div>
+                  <CrewAvatarStack members={crewMembersForStack(c.members)} players={p.players} colour={c.colour} max={5} />
+                  <div className="sv-podium-gems">
+                    <Gem colour={c.colour} />
+                    <span className="hb-d hb-gems">{c.gems.toLocaleString("en")}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="hb-glass sv-podium-solo" style={tint(game.crews[0].colour)}>
+              {soloChild && <GameAvatar name={soloChild.name} avatarUrl={soloChild.avatarUrl} colour={game.crews[0].colour} className="hb-face" />}
+              <div>
+                <small>MASTER APPRENTICE LOCKSMITH</small>
+                <div className="hb-name">{soloChild?.name ?? "You"}</div>
+                <span className="sv-soft">{crackedCount} of {game.played.length} tumblers cracked</span>
+              </div>
+              <div className="sv-podium-gems">
+                <Gem colour={game.crews[0].colour} />
+                <span className="hb-d hb-gems">{game.crews[0].gems.toLocaleString("en")}</span>
+              </div>
+            </div>
+          )}
+
           <p className="sv-sr">{game.played.filter((x) => x.solved).length} of {game.played.length} words found. {standings(game).map((c) => `${c.name} ${c.gems} gems`).join(", ")}.</p>
-          <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 20)" }} role="status">
+          <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 12)" }} role="status">
             {saved === "saving" ? "Saving the game..." : saved === "saved" ? (solo ? "Saved. Your teacher can see that you played." : "This game is saved for the class.") : saved ? `Not saved: ${saved}` : ""}
           </div>
           <button type="button" className="hb-d hb-cta" onClick={p.onClose}>DONE</button>

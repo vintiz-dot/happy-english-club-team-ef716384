@@ -3,11 +3,10 @@
  * so build around that"; "i need the game to give the students dopamine rush"). The rules are
  * lib/arcade/modes/ring.ts and the ring is monsters/RingWorld.ts; this file is the screen between them.
  *
- * The question is asked by the card every game of the arcade shows (QuestionGate). What is this screen's own is
- * what a right answer does: the crew's champion roars at the sleeping giant in the middle, the giant's colour
- * comes back roar by roar, and when it wakes the class finds out which Loudling was under the grey. Champions grow
- * with their crew's right answers. Nobody is hit, nothing is taken from a crew, and the ending is always the whole
- * class waking the Big Hush together.
+ * World aesthetic: Festival Tournament Ring & Brass Gong Arena (`data-monster-theme="ring"`). Festival pennant
+ * bunting & lacquered wooden ring-post framing, crimson-terracotta & championship-gold ticket/scoreboard cards,
+ * a hammered brass gong round badge, active corner-champion `<GameAvatar>` on turn cards, and `<CrewAvatarStack>`
+ * on the final Ring podium.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
@@ -19,7 +18,7 @@ import { stopVoice } from "@/lib/speakGames/voice";
 import { CrewAvatarStack, GameAvatar, lookupPlayerAvatar } from "./GameAvatar";
 import { Gem, tint } from "./HudBits";
 import type { ModeProps } from "./modes/mode";
-import { Album, AlbumButton, Stars, thumb, toggleFull, useShout } from "./monsters/Bits";
+import { Album, AlbumButton, RaritySeal, RingGongBadge, RingPennantBunting, ShoutMeter, Stars, thumb, toggleFull, useShout } from "./monsters/Bits";
 import { LoudSong } from "./monsters/LoudSong";
 import { RingWorld } from "./monsters/RingWorld";
 import { QuestionGate, type GateResult } from "./QuestionGate";
@@ -283,10 +282,12 @@ export function RoarRing(p: RoarRingProps) {
   const roar = run.phase === "roar" ? run.roar : null;
   const roarCrew = roar ? run.crews[roar.crew] : null;
   const roarChamp = roar ? loudling(run.champs[roar.crew].monster) : null;
+  const activeChamp = t ? loudling(run.champs[t.crew]?.monster ?? "") : null;
   const nextUp = useMemo(() => {
     if (!t || run.crews.length < 2) return null;
     const c = run.crews[(t.crew + 1) % run.crews.length];
-    return { name: c.members[c.next]?.name ?? c.name, colour: c.colour };
+    const m = c.members[c.next];
+    return { id: m && !m.id.startsWith("crew-") ? m.id : undefined, name: m?.name ?? c.name, colour: c.colour, isReal: !!m && !m.id.startsWith("crew-") };
   }, [t, run.crews]);
   const soundLabel = sound === "all" ? "Sound: on" : sound === "effects" ? "Sound: effects" : "Sound: off";
   const have = useMemo(() => new Set(album), [album]);
@@ -299,9 +300,13 @@ export function RoarRing(p: RoarRingProps) {
   const showLevel = (c: number) => (roar && roar.crew === c && roar.grew && !grown ? roar.level - 1 : run.champs[c].level);
 
   return (
-    <div className="hb-root kp-root" ref={rootRef} role="application" aria-label="Hushbreakers, Roar Ring">
+    <div className="hb-root kp-root rr-root" data-monster-theme="ring" ref={rootRef} role="application" aria-label="Hushbreakers, Roar Ring" data-crews={run.crews.length}>
       <canvas className="hb-canvas" ref={canvasRef} />
       <div className="hb-hud">
+        <div className="rr-bunting-bar" aria-hidden="true">
+          <RingPennantBunting />
+        </div>
+
         {run.phase !== "ready" && !(run.phase === "podium" && podiumShown) && (
           <>
             <div className="hb-crews" aria-label="Crews">
@@ -318,21 +323,27 @@ export function RoarRing(p: RoarRingProps) {
               })}
             </div>
             {run.phase !== "podium" && run.phase !== "meet" && (
-              <div className="hb-track">
-                {boss && run.boss ? (
-                  <>
-                    <div className="hb-track-top"><span>The Big Hush</span><span>{run.boss.hits} of {run.boss.rounds} roars</span></div>
-                    <div className="hb-track-bar"><div className="hb-track-fill" style={{ width: `${(run.boss.hits / Math.max(1, run.boss.rounds)) * 100}%` }} /></div>
-                  </>
-                ) : (
-                  <>
-                    <div className="hb-track-top"><span>Roar Ring</span><span>Turn {turnNo} of {run.gates}</span></div>
-                    <div className="hb-track-bar">
-                      <div className="hb-track-fill" style={{ width: `${(Math.max(0, turnNo - (run.phase === "ask" ? 1 : 0)) / run.gates) * 100}%` }} />
-                      {Array.from({ length: run.gates }, (_, i) => <i key={i} style={{ left: `${((i + 1) / run.gates) * 100}%` }} data-done={i + 1 < turnNo ? "true" : "false"} />)}
-                    </div>
-                  </>
-                )}
+              <div className="hb-track rr-gong-track">
+                <RingGongBadge turn={turnNo} totalTurns={run.gates} boss={boss} />
+                <div className="rr-track-body">
+                  {boss && run.boss ? (
+                    <>
+                      <div className="hb-track-top"><span>Grand Finale · The Big Hush</span><span>{run.boss.hits} of {run.boss.rounds} gong roars</span></div>
+                      <div className="hb-track-bar"><div className="hb-track-fill" style={{ width: `${(run.boss.hits / Math.max(1, run.boss.rounds)) * 100}%` }} /></div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="hb-track-top">
+                        <span>Brass Gong Boutique · Bout {turnNo} of {run.gates}</span>
+                        <span>{run.wokenGiants.length} {run.wokenGiants.length === 1 ? "Giant" : "Giants"} Woken</span>
+                      </div>
+                      <div className="hb-track-bar">
+                        <div className="hb-track-fill" style={{ width: `${(Math.max(0, turnNo - (run.phase === "ask" ? 1 : 0)) / run.gates) * 100}%` }} />
+                        {Array.from({ length: run.gates }, (_, i) => <i key={i} style={{ left: `${((i + 1) / run.gates) * 100}%` }} data-done={i + 1 < turnNo ? "true" : "false"} />)}
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
             )}
             <div className="hb-tools">
@@ -344,33 +355,42 @@ export function RoarRing(p: RoarRingProps) {
         )}
 
         {run.phase === "ready" && !albumOpen && (
-          <div className="hb-center kp-ready">
-            <div className="hb-sub">Hushbreakers · {p.title}</div>
-            <div className="hb-d hb-title kp-title">ROAR RING</div>
-            <div className="kp-story">A sleepy giant is snoring in the ring. Answer, and your champion's roar wakes it up. Who is hiding under the grey?</div>
-            <div className="hb-roster">
-              {run.crews.map((c) => (
-                <div key={c.id} className="hb-glass" style={tint(c.colour)}>
-                  <h3 className="hb-d">{c.name.toUpperCase()}</h3>
+          <div className="hb-center kp-ready rr-ready">
+            <div className="rr-ready-emblem">
+              <RingGongBadge turn={1} totalTurns={run.gates} />
+            </div>
+            <div className="hb-sub">Festival Tournament Ring &amp; Brass Gong Arena · {p.title}</div>
+            <div className="hb-d hb-title kp-title rr-title">ROAR RING</div>
+            <div className="kp-story rr-story">A sleepy giant is snoring inside the wooden ring posts! Strike the brass gong with right answers so your corner champion roars it back to colour. Who is hiding under the grey?</div>
+            <div className="hb-roster rr-ring-roster">
+              {run.crews.map((c, idx) => (
+                <div key={c.id} className="hb-glass rr-ticket-card" style={tint(c.colour)}>
+                  <div className="rr-ticket-head">
+                    <span>Corner #{idx + 1} · Ring Contenders</span>
+                    <h3 className="hb-d">{c.name.toUpperCase()}</h3>
+                  </div>
                   <CrewAvatarStack members={c.members} players={p.players} colour={c.colour} />
                   <p>{c.members.filter((m) => !m.id.startsWith("crew-")).map((m) => m.name).join(" · ") || "Everyone"}</p>
                 </div>
               ))}
             </div>
             <button type="button" className="hb-d hb-cta" onClick={go} disabled={!loaded} autoFocus>{loaded ? "START" : "THE RING IS WAKING..."}</button>
-            <AlbumButton have={have} faces={album.slice(-5)} onOpen={() => setAlbumOpen(true)} />
-            <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 18)" }}>
-              {run.gates} turns · {plan.name} · {micOn && plan.mic ? "microphone on" : "no microphone: the teacher confirms spoken answers"} · Teacher: <kbd>Space</kbd> right · <kbd>X</kbd> not yet · <kbd>S</kbd> skip · <kbd>M</kbd> sound
+            <AlbumButton theme="ring" have={have} faces={album.slice(-5)} onOpen={() => setAlbumOpen(true)} />
+            <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 16)" }}>
+              {run.gates} tournament turns · {plan.name} · {micOn && plan.mic ? "microphone on" : "no microphone: the teacher confirms spoken answers"} · Teacher: <kbd>Space</kbd> right · <kbd>X</kbd> not yet · <kbd>S</kbd> skip · <kbd>M</kbd> sound
             </div>
-            <button type="button" className="hb-ghost" style={{ marginTop: "calc(var(--u) * 14)" }} onClick={p.onClose}>Back</button>
+            <button type="button" className="hb-ghost" style={{ marginTop: "calc(var(--u) * 12)" }} onClick={p.onClose}>Back</button>
           </div>
         )}
 
-        {albumOpen && <Album have={have} onClose={() => setAlbumOpen(false)} />}
+        {albumOpen && <Album theme="ring" have={have} onClose={() => setAlbumOpen(false)} />}
 
         {run.phase === "meet" && (
           <>
-            <div className="hb-crate-top"><div className="hb-d">MEET YOUR CHAMPIONS!</div><small>They grow when your crew answers right</small></div>
+            <div className="hb-crate-top rr-meet-banner">
+              <div className="hb-d">MEET YOUR CORNER CHAMPIONS!</div>
+              <small>Sound the gong: they grow at 2 and 4 right answers</small>
+            </div>
             <div className="rr-meet">
               {run.crews.filter((c) => out.includes(c.id)).map((c, idx) => {
                 const m = loudling(run.champs[c.id].monster);
@@ -380,10 +400,11 @@ export function RoarRing(p: RoarRingProps) {
                     initial={still ? false : { opacity: 0, y: 20, scale: 0.9 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
-                    className="hb-glass rr-meet-card"
+                    className="hb-glass rr-meet-card rr-ticket-card"
                     style={{ ...tint(c.colour), borderColor: c.colour }}
                   >
-                    <small>{c.name}</small>
+                    <small>{c.name} Corner</small>
+                    {m && <img className="rr-meet-thumb" src={thumb(m.id)} alt="" draggable={false} />}
                     <b className="hb-d">{m?.name ?? "?"}</b>
                     <span>“{m?.sound ?? ""}”</span>
                   </motion.div>
@@ -394,33 +415,51 @@ export function RoarRing(p: RoarRingProps) {
         )}
 
         {run.phase === "ask" && lead?.beat === beat && lead.stage === "giant" && run.giant && (
-          <motion.div initial={still ? false : { opacity: 0, scale: 0.9, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready kp-boss-in">
-            <small>{run.giant.n === 1 ? "A sleeping giant" : `Giant ${run.giant.n}`}</small>
+          <motion.div initial={still ? false : { opacity: 0, scale: 0.9, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready kp-boss-in rr-giant-in">
+            <small>{run.giant.n === 1 ? "Into the tournament ring" : `Ring Bout · Giant ${run.giant.n}`}</small>
             <div className="hb-d kp-boss-name">{run.giant.n === 1 ? "A SNORER!" : "ANOTHER SNORER!"}</div>
-            <small style={{ color: "var(--hb-white)" }}>{run.giant.need} roars will wake it. Who is it?</small>
+            <small className="kp-lead-note">{run.giant.need} gong roars will wake it. Who is it?</small>
           </motion.div>
         )}
 
         {run.phase === "ask" && lead?.beat === beat && lead.stage === "boss" && (
-          <motion.div initial={still ? false : { opacity: 0, scale: 0.9, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready kp-boss-in">
-            <small>The last round</small>
+          <motion.div initial={still ? false : { opacity: 0, scale: 0.9, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready kp-boss-in rr-giant-in">
+            <small>Championship Finale</small>
             <div className="hb-d kp-boss-name">THE BIG HUSH!</div>
-            <small style={{ color: "var(--hb-white)" }}>Roar it awake, crews!</small>
+            <small className="kp-lead-note">Sound every gong &amp; roar it awake, crews!</small>
           </motion.div>
         )}
 
         {run.phase === "ask" && lead?.beat === beat && lead.stage === "who" && t && crew && child && (
-          <motion.div initial={still ? false : { opacity: 0, scale: 0.9, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready" style={tint(crew.colour)}>
-            <GameAvatar name={child.name} avatarUrl={lookupPlayerAvatar(p.players, child)} colour={crew.colour} className="hb-face hb-face-lg" />
-            <small>{t.boss ? "Roar at the Big Hush" : `Turn ${t.gate}`} · {crew.name}</small>
-            <div className="hb-name">{child.name}</div>
-            <small style={{ color: "var(--hb-white)" }}>answer for a roar!</small>
+          <motion.div initial={still ? false : { opacity: 0, scale: 0.92, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready rr-turn-wrap" style={tint(crew.colour)}>
+            <div className="rr-turn-ticket rr-ticket-card">
+              <div className="rr-ticket-head">
+                <span>{t.boss ? "Grand Gong Finale" : `Corner Contender · Turn ${t.gate} of ${run.gates}`}</span>
+              </div>
+              <div className="rr-turn-body">
+                <GameAvatar name={child.name} avatarUrl={lookupPlayerAvatar(p.players, child)} colour={crew.colour} className="hb-face hb-face-lg" />
+                <div className="rr-turn-meta">
+                  <small>{crew.name} Corner</small>
+                  <div className="hb-name">{child.name}</div>
+                  <span className="rr-turn-cta">{t.boss ? "roar at the Big Hush!" : "answer to sound the brass gong!"}</span>
+                </div>
+                {activeChamp && (
+                  <div className="rr-corner-champ" aria-hidden="true">
+                    <img src={thumb(activeChamp.id)} alt="" draggable={false} />
+                    <b className="hb-d">{activeChamp.name} · Lv.{showLevel(t.crew)}</b>
+                  </div>
+                )}
+              </div>
+            </div>
           </motion.div>
         )}
 
         {(run.phase === "ask" || run.phase === "roar") && run.giant && !boss && !(lead?.beat === beat && lead.stage === "giant") && (
           <div className="rr-meter" data-side={asking ? "true" : "false"} aria-label={`The giant has ${shownGot} of ${run.giant.need} roars`}>
-            <small>Snorer {run.giant.n} · who is it?</small>
+            <div className="rr-meter-top">
+              <small>Snorer #{run.giant.n} · Gong Resonance</small>
+              <b className="hb-d">{shownGot}/{run.giant.need}</b>
+            </div>
             <div className="rr-pips">{Array.from({ length: run.giant.need }, (_, i) => <i key={i} data-on={i < shownGot ? "true" : "false"} />)}</div>
           </div>
         )}
@@ -429,7 +468,7 @@ export function RoarRing(p: RoarRingProps) {
           <QuestionGate
             key={`${run.gate}:${run.log.length}:${t.q.id}`}
             q={t.q} set={run.questions} plan={plan} answers={p.answers} ear={p.ear}
-            who={{ name: child.name, group: crew.name, colour: crew.colour }}
+            who={{ id: child.id, name: child.name, avatarUrl: lookupPlayerAvatar(p.players, child), group: crew.name, colour: crew.colour }}
             label={t.boss ? "Roar at the Big Hush" : `Turn ${t.gate}`}
             paused={paused} fx={fx} seed={p.seed === undefined ? undefined : p.seed + run.log.length * 7 + run.gate}
             words={t.boss ? { right: "A BIG ROAR!", missed: "STILL SLEEPY", missedNote: "Everyone will wake it together." } : { right: "ROAR!", together: "TOGETHER!", missed: "NO ROAR THIS TIME", missedNote: "This one comes back later." }}
@@ -439,68 +478,87 @@ export function RoarRing(p: RoarRingProps) {
         )}
 
         {roar && roarCrew && run.last && (
-          <motion.div initial={still ? false : { opacity: 0, scale: 0.88 }} animate={{ opacity: 1, scale: 1 }} transition={reward} className="hb-banner kp-roar" style={{ ...tint(roarCrew.colour), right: 0 }} key={`${run.log.length}:${grown ? "g" : ""}`}>
+          <motion.div initial={still ? false : { opacity: 0, scale: 0.88 }} animate={{ opacity: 1, scale: 1 }} transition={reward} className="hb-banner kp-roar rr-roar-banner" style={{ ...tint(roarCrew.colour), right: 0 }} key={`${run.log.length}:${grown ? "g" : ""}`}>
             {roar.power > 0 ? (
               <>
                 <div className="hb-d">+{run.last.gems}</div>
                 <small className="hb-d">
                   {roar.grew && grown ? `${roarChamp?.name ?? "The champion"} GREW! ` : ""}
-                  {roar.boss ? `${roarCrew.name} roared at the Big Hush!` : `${roarChamp?.name ?? roarCrew.name} roars${roar.power > 1 ? ` x${roar.power}` : ""} for ${roarCrew.name}!`}
+                  {roar.boss ? `${roarCrew.name} struck the gong at the Big Hush!` : `${roarChamp?.name ?? roarCrew.name} roars${roar.power > 1 ? ` x${roar.power}` : ""} for ${roarCrew.name}!`}
                   {run.last.fullCrew ? " Everyone has had a turn: +100" : ""}
                 </small>
               </>
-            ) : <small className="hb-d" style={{ color: "var(--hb-soft-violet)" }}>{roar.boss ? "Still sleepy. Everyone will wake it together!" : "Snore... it sleeps on. That question comes back later."}</small>}
+            ) : <small className="hb-d" style={{ color: "var(--hb-soft-violet)" }}>{roar.boss ? "Still sleepy. Everyone will wake it together!" : "Snore... the gong stays still. That question comes back later."}</small>}
           </motion.div>
         )}
 
         {card && woken && (
-          <motion.div initial={still ? false : { opacity: 0, y: 28, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={reward} className="kp-card" data-rarity={card.rarity} style={tint(woken.colour)} role="status" key={card.n}>
+          <motion.div initial={still ? false : { opacity: 0, y: 28, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={reward} className="kp-card rr-woke-card" data-rarity={card.rarity} style={tint(woken.colour)} role="status" key={card.n}>
             <div className="kp-card-top">
-              <span className="kp-rarity">{RARITY_NAME[card.rarity]}</span>
+              <RaritySeal rarity={card.rarity} />
+              <span className="kp-rarity">{RARITY_NAME[card.rarity]} Ring Giant</span>
               {card.isNew && <span className="hb-d kp-new">NEW!</span>}
             </div>
-            <div className="hb-d kp-card-name">{woken.name}</div>
-            <div className="kp-card-says">“{woken.sound}”</div>
+            <div className="kp-card-hero">
+              <img className="kp-card-thumb" src={thumb(woken.id)} alt="" draggable={false} />
+              <div>
+                <div className="hb-d kp-card-name">{woken.name}</div>
+                <div className="kp-card-says">“{woken.sound}”</div>
+              </div>
+            </div>
             <div className="kp-card-what">
               <Gem colour="var(--hb-gold)" /><b className="hb-d">+{RING.wakeBonus}</b>
-              <span>for every crew: you woke it together!</span>
+              <span>championship bonus for every corner: you woke it together!</span>
             </div>
           </motion.div>
         )}
 
         {run.phase === "shout" && (
-          <div className="hb-center kp-shout">
-            <div className="hb-sub">Everyone together, as loud as you can</div>
-            <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 150)" }}>{RING_SHOUT.toUpperCase()}</div>
-            {micOn ? <div className="hb-meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(meter * 100)}><b style={{ width: `${meter * 100}%` }} /></div> : null}
+          <div className="hb-center kp-shout rr-shout">
+            <RingGongBadge turn={run.gates} totalTurns={run.gates} boss />
+            <div className="hb-sub">Sound the Grand Gong together, as loud as you can</div>
+            <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 144)" }}>{RING_SHOUT.toUpperCase()}</div>
+            {micOn ? <ShoutMeter meter={meter} theme="ring" /> : null}
             <button type="button" className="hb-d hb-cta" onClick={wake}>WE SAID IT!</button>
             <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 14)" }}>Teacher: <kbd>Space</kbd> when the class has shouted</div>
           </div>
         )}
 
         {run.phase === "podium" && podiumShown && !albumOpen && (
-          <div className="hb-center kp-end">
-            <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 92)" }}>THE RING IS AWAKE!</div>
-            <Stars count={starCount} />
-            <div className="hb-sub">Your roars woke {run.wokenGiants.length} {run.wokenGiants.length === 1 ? "giant" : "giants"} · you woke the Big Hush together</div>
-            <div className="kp-end-row">
-              {standings(run).map((s, idx) => (
-                <motion.div
-                  key={s.crew.id}
-                  initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
-                  className="hb-glass kp-place"
-                  style={tint(s.crew.colour)}
-                >
-                  <small>{["1st", "2nd", "3rd", "4th"][s.place - 1]}</small>
-                  <h3 className="hb-d">{s.crew.name.toUpperCase()}</h3>
-                  <div className="hb-d hb-gems">{s.crew.gems.toLocaleString("en")}</div>
-                </motion.div>
-              ))}
+          <div className="hb-center kp-end rr-end">
+            <div className="hb-d hb-title kp-end-title rr-title">THE RING IS AWAKE!</div>
+            <Stars count={starCount} theme="ring" />
+            <div className="hb-sub">Your corner champions woke {run.wokenGiants.length} {run.wokenGiants.length === 1 ? "giant" : "giants"} · you roared the Big Hush awake together</div>
+            <div className="kp-end-row rr-end-row">
+              {standings(run).map((s, idx) => {
+                const champ = run.champs[s.crew.id];
+                return (
+                  <motion.div
+                    key={s.crew.id}
+                    initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
+                    className="hb-glass kp-place rr-place rr-ticket-card"
+                    style={tint(s.crew.colour)}
+                  >
+                    <div className="rr-ticket-head">
+                      <small>{["1st Corner", "2nd Corner", "3rd Corner", "4th Corner"][s.place - 1]}</small>
+                      <h3 className="hb-d">{s.crew.name.toUpperCase()}</h3>
+                    </div>
+                    <div className="rr-podium-champ">
+                      {champ && <img src={thumb(champ.monster)} alt="" draggable={false} />}
+                      <CrewAvatarStack members={s.crew.members} players={p.players} colour={s.crew.colour} max={5} />
+                    </div>
+                    <div className="kp-place-gems">
+                      <Gem colour={s.crew.colour} />
+                      <span className="hb-d hb-gems">{s.crew.gems.toLocaleString("en")}</span>
+                    </div>
+                  </motion.div>
+                );
+              })}
             </div>
-            <AlbumButton have={have} faces={fresh.length ? fresh : run.wokenGiants} fresh={fresh.length} onOpen={() => setAlbumOpen(true)} />
-            <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 14)" }} role="status">
+            <AlbumButton theme="ring" have={have} faces={fresh.length ? fresh : run.wokenGiants} fresh={fresh.length} onOpen={() => setAlbumOpen(true)} />
+            <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 12)" }} role="status">
               {saved === "saving" ? "Saving the game..." : saved === "saved" ? "This game is saved for the class." : saved ? `Not saved: ${saved}` : ""}
             </div>
             <button type="button" className="hb-d hb-cta" onClick={p.onClose}>DONE</button>
@@ -509,7 +567,11 @@ export function RoarRing(p: RoarRingProps) {
 
         {run.phase === "ask" && nextUp && (
           <div className="hb-foot">
-            <div className="hb-glass hb-chip hb-next"><span style={{ opacity: 0.7 }}>NEXT UP</span><span className="hb-name" style={{ color: nextUp.colour }}>{nextUp.name}</span></div>
+            <div className="hb-glass hb-chip hb-next rr-next-contender" style={tint(nextUp.colour)}>
+              <span className="kp-foot-kicker">NEXT CONTENDER</span>
+              {nextUp.isReal && <GameAvatar name={nextUp.name} avatarUrl={lookupPlayerAvatar(p.players, nextUp)} colour={nextUp.colour} className="hb-face hb-face-xs" />}
+              <span className="hb-name" style={{ color: nextUp.colour }}>{nextUp.name}</span>
+            </div>
           </div>
         )}
 

@@ -1,22 +1,156 @@
 /*
- * Next-Gen GTA-VI Vice-Coast Glass HUD for the 10 Conceptual Language Games.
+ * Handcrafted Storybook & Artisan Diorama HUD for HEC's 10 Conceptual Thinking Games.
  *
- * Layout guarantees (verified end-to-end across 1280x720, 1366x768, 1920x1080 & 390x844):
+ * Layout & safety guarantees:
  *   - Non-transformed flex `.cg-stage` owns viewport positioning so Framer Motion animations
- *     on `.cg-panel` NEVER overwrite vertical/horizontal centering.
- *   - `.cg-topbar` stays compact at top (<= 74px); both `.cg-stage` and `.cg-root .hb-panel`
- *     begin cleanly below it (`top: 84px`), so topbar controls NEVER overlap cards or QuestionGate.
- *   - Compact responsive sizing fits header + situation + all 3 options + speak frame + keys
- *     fully inside 720p/768p screens with zero clipping.
+ *     on `.cg-panel` NEVER overwrite vertical/horizontal centering (`.cg-panel` never uses CSS transform).
+ *   - `.cg-topbar` stays compact at top; both `.cg-stage` and `.cg-root .hb-panel` sit cleanly
+ *     below it (`top: 82px` / `84px`) so topbar controls never collide with cards or QuestionGate.
+ *   - Per-game `[data-game="..."]` tactile palettes (cedar timber, camera-obscura brass, terracotta kiln,
+ *     courthouse mahogany & marble, sandstone span, heritage tram enamel, botanical jade conservatory,
+ *     lantern crossroads lacquer, coastal soundstage slate, and lighthouse astrolabe brass).
  */
 .cg-root {
+  --cg-surface: #26201b;
+  --cg-surface-deep: #1b1613;
+  --cg-border: #e6d3b3;
+  --cg-shadow: #120e0b;
+  --cg-accent: #d97248;
+  --cg-secondary: #589c82;
+  --cg-sun: #f0c368;
+  --cg-card-bg: #2b231d;
+  --cg-slot-bg: #352b23;
+  --cg-slot-hover: #42352b;
+
   position: fixed;
   inset: 0;
   z-index: 60;
   overflow: hidden;
-  background: #1a1f2b;
-  color: #fffbf2;
+  background: var(--cg-surface-deep);
+  color: #fffaf0;
   font-family: "Hush Nunito", "Nunito", system-ui, sans-serif;
+}
+
+/* ------------------------------------------------------------------ 10 Per-Game Tactile Storybook Palettes */
+
+.cg-root[data-game="cause_chain"] {
+  --cg-surface: #2e221b;
+  --cg-surface-deep: #1f1712;
+  --cg-border: #e4c493;
+  --cg-accent: #d96b43;
+  --cg-secondary: #549c84;
+  --cg-sun: #f2c468;
+  --cg-card-bg: #362820;
+  --cg-slot-bg: #423127;
+  --cg-slot-hover: #523d30;
+}
+
+.cg-root[data-game="perspective_shift"] {
+  --cg-surface: #1f2a38;
+  --cg-surface-deep: #151d28;
+  --cg-border: #dfc184;
+  --cg-accent: #d99b3c;
+  --cg-secondary: #5b95bf;
+  --cg-sun: #f1cb7e;
+  --cg-card-bg: #243142;
+  --cg-slot-bg: #2d3d52;
+  --cg-slot-hover: #384b63;
+}
+
+.cg-root[data-game="concept_forge"] {
+  --cg-surface: #2f1e18;
+  --cg-surface-deep: #201310;
+  --cg-border: #e0b083;
+  --cg-accent: #de7d3e;
+  --cg-secondary: #6aa18a;
+  --cg-sun: #f3bd5c;
+  --cg-card-bg: #38231c;
+  --cg-slot-bg: #462c23;
+  --cg-slot-hover: #57372c;
+}
+
+.cg-root[data-game="argument_court"] {
+  --cg-surface: #2b1f1b;
+  --cg-surface-deep: #1d1412;
+  --cg-border: #e8d5ad;
+  --cg-accent: #cf9c3e;
+  --cg-secondary: #b85b49;
+  --cg-sun: #f2cf7c;
+  --cg-card-bg: #33241f;
+  --cg-slot-bg: #402e27;
+  --cg-slot-hover: #4f3930;
+}
+
+.cg-root[data-game="metaphor_bridge"] {
+  --cg-surface: #1e2a30;
+  --cg-surface-deep: #141d22;
+  --cg-border: #dfd0af;
+  --cg-accent: #5ba890;
+  --cg-secondary: #de9e44;
+  --cg-sun: #f2cc7c;
+  --cg-card-bg: #24333b;
+  --cg-slot-bg: #2d404a;
+  --cg-slot-hover: #38505c;
+}
+
+.cg-root[data-game="time_architect"] {
+  --cg-surface: #1b2b23;
+  --cg-surface-deep: #121e18;
+  --cg-border: #e5ca8e;
+  --cg-accent: #d96848;
+  --cg-secondary: #67a685;
+  --cg-sun: #f0c86d;
+  --cg-card-bg: #21342b;
+  --cg-slot-bg: #2a4237;
+  --cg-slot-hover: #345244;
+}
+
+.cg-root[data-game="word_alchemy"] {
+  --cg-surface: #182b24;
+  --cg-surface-deep: #101f1a;
+  --cg-border: #cde0c5;
+  --cg-accent: #54b080;
+  --cg-secondary: #df9f44;
+  --cg-sun: #eed488;
+  --cg-card-bg: #1f362e;
+  --cg-slot-bg: #28453b;
+  --cg-slot-hover: #32574a;
+}
+
+.cg-root[data-game="dilemma_council"] {
+  --cg-surface: #2c211c;
+  --cg-surface-deep: #1e1613;
+  --cg-border: #ebd09c;
+  --cg-accent: #d66045;
+  --cg-secondary: #5fa188;
+  --cg-sun: #f2c35f;
+  --cg-card-bg: #362821;
+  --cg-slot-bg: #443229;
+  --cg-slot-hover: #543e33;
+}
+
+.cg-root[data-game="story_director"] {
+  --cg-surface: #262329;
+  --cg-surface-deep: #19171c;
+  --cg-border: #ead9ba;
+  --cg-accent: #e09f3e;
+  --cg-secondary: #d46950;
+  --cg-sun: #f4cc74;
+  --cg-card-bg: #2f2b33;
+  --cg-slot-bg: #3b3640;
+  --cg-slot-hover: #494350;
+}
+
+.cg-root[data-game="logic_vault"] {
+  --cg-surface: #1c2532;
+  --cg-surface-deep: #131923;
+  --cg-border: #e4c78a;
+  --cg-accent: #deb050;
+  --cg-secondary: #5f9ea4;
+  --cg-sun: #f4d07a;
+  --cg-card-bg: #222e3e;
+  --cg-slot-bg: #2b3a4e;
+  --cg-slot-hover: #364861;
 }
 
 .cg-canvas {
@@ -31,10 +165,10 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(circle at 50% 45%, transparent 45%, rgba(5, 7, 18, 0.58) 100%);
+  background: radial-gradient(circle at 46% 45%, transparent 48%, rgba(16, 12, 9, 0.56) 100%);
 }
 
-/* Top Cinematic HUD Bar — always sits cleanly above cards and QuestionGate */
+/* Top Storybook HUD Bar */
 .cg-topbar {
   position: absolute;
   top: 12px;
@@ -55,10 +189,11 @@
 .cg-brand h1 {
   margin: 2px 0 0;
   font-family: "Lilita One", "Hush Nunito", system-ui, sans-serif;
-  font-size: clamp(19px, 1.9vw, 30px);
+  font-size: clamp(19px, 1.9vw, 29px);
   line-height: 1.05;
   letter-spacing: 0.02em;
-  text-shadow: 0 3px 18px rgba(0, 0, 0, 0.65);
+  color: #fffaf0;
+  text-shadow: 0 3px 0 #140f0b, 0 5px 14px rgba(0, 0, 0, 0.55);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -68,10 +203,10 @@
   display: inline-block;
   padding: 3px 11px;
   border-radius: 999px;
-  background: #232836;
-  border: 2px solid #e8d8b9;
-  box-shadow: 0 3px 0 #10131c;
-  color: #f4b942;
+  background: var(--cg-surface);
+  border: 2px solid var(--cg-border);
+  box-shadow: 0 3px 0 var(--cg-shadow);
+  color: var(--cg-sun);
   font-size: clamp(10px, 0.8vw, 12px);
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -80,13 +215,13 @@
 }
 
 .cg-resonance {
-  min-width: min(290px, 34vw);
+  min-width: min(280px, 33vw);
   max-width: 360px;
   padding: 7px 13px;
   border-radius: 14px;
-  background: #232836;
-  border: 2px solid #e8d8b9;
-  box-shadow: 0 4px 0 #10131c;
+  background: var(--cg-surface);
+  border: 2px solid var(--cg-border);
+  box-shadow: 0 4px 0 var(--cg-shadow);
 }
 
 .cg-res-head {
@@ -94,27 +229,27 @@
   justify-content: space-between;
   gap: 10px;
   font-size: 12px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.88);
+  font-weight: 800;
+  color: #f6ebd8;
 }
 
 .cg-res-head b {
-  color: var(--cg-sun, #ffd670);
+  color: var(--cg-sun);
 }
 
 .cg-res-track {
   margin-top: 5px;
-  height: 7px;
+  height: 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(15, 12, 9, 0.55);
+  border: 1px solid rgba(232, 214, 181, 0.35);
   overflow: hidden;
 }
 
 .cg-res-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--cg-secondary, #38f2ff), var(--cg-accent, #ff5ca8), var(--cg-sun, #ffd670));
-  box-shadow: 0 0 14px var(--cg-accent, #ff5ca8);
+  background: linear-gradient(90deg, var(--cg-secondary), var(--cg-accent), var(--cg-sun));
   transition: width 0.55s cubic-bezier(0.2, 1.1, 0.3, 1);
 }
 
@@ -129,8 +264,10 @@
   font-size: 13px;
   padding: 7px 13px !important;
   border-radius: 999px;
-  background: rgba(10, 14, 32, 0.76) !important;
-  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  background: var(--cg-surface) !important;
+  border: 2px solid var(--cg-border) !important;
+  box-shadow: 0 3px 0 var(--cg-shadow);
+  color: #fffaf0 !important;
   white-space: nowrap;
 }
 
@@ -142,7 +279,7 @@
   z-index: 15;
 }
 
-/* Bottom-left Crew Score Strip — constrained to left side so it never collides with right cards */
+/* Bottom-left Crew Score Strip with stacked student medallions */
 .cg-crews {
   position: absolute;
   left: clamp(14px, 2vw, 28px);
@@ -151,47 +288,62 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  max-width: max(260px, calc(100vw - 660px));
+  max-width: max(260px, calc(100vw - 690px));
 }
 
 .cg-crew {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
-  border-radius: 14px;
-  transition: transform 0.2s, box-shadow 0.2s;
+  gap: 9px;
+  padding: 7px 13px;
+  border-radius: 15px;
+  background: var(--cg-surface);
+  border: 2.5px solid color-mix(in srgb, var(--c, #e8a838) 55%, var(--cg-border));
+  box-shadow: 0 5px 0 var(--cg-shadow);
+  transition: box-shadow 0.2s, border-color 0.2s;
 }
 
 .cg-crew[data-active="true"] {
-  transform: translateY(-3px) scale(1.03);
-  box-shadow: 0 0 22px color-mix(in srgb, var(--cg-accent, #38f2ff) 55%, transparent);
+  border-color: var(--cg-sun);
+  box-shadow: 0 6px 0 var(--cg-shadow), 0 0 0 3px color-mix(in srgb, var(--cg-sun) 42%, transparent);
+}
+
+.cg-crew .hb-crew-faces {
+  margin: 0;
+  gap: 3px;
+}
+
+.cg-crew .hb-face-sm {
+  width: 26px;
+  height: 26px;
+  font-size: 11px;
+  border-width: 2px;
 }
 
 .cg-crew-name {
   font-weight: 800;
-  font-size: clamp(13px, 1.05vw, 17px);
+  font-size: clamp(13px, 1vw, 16px);
 }
 
 .cg-crew-gems {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: clamp(16px, 1.3vw, 22px);
-  color: var(--cg-sun, #ffd670);
+  font-size: clamp(16px, 1.25vw, 21px);
+  color: var(--cg-sun);
 }
 
 .cg-gem-ic {
   display: inline-block;
-  width: 20px;
-  height: 24px;
+  width: 19px;
+  height: 23px;
 }
 
 /* Non-transformed flex container for Intro, Concept Challenge, and Feedback cards */
 .cg-stage {
   position: absolute;
-  top: 82px;
-  bottom: 14px;
+  top: 80px;
+  bottom: 12px;
   left: clamp(14px, 2vw, 28px);
   right: clamp(14px, 2.5vw, 36px);
   z-index: 14;
@@ -205,23 +357,43 @@
   justify-content: center;
 }
 
-/* Handcrafted Field-Journal Action Cards — NEVER uses CSS transform so Framer Motion never clobbers alignment */
+/* Handcrafted Field-Journal & Workshop Cards — NEVER uses CSS transform so Framer Motion owns transforms */
 .cg-panel {
   position: relative;
   pointer-events: auto;
-  width: min(600px, 100%);
+  width: min(636px, 100%);
   max-height: 100%;
   box-sizing: border-box;
   overflow-y: auto;
   scrollbar-width: thin;
-  padding: clamp(14px, 1.6vw, 24px) clamp(16px, 1.9vw, 26px);
+  padding: clamp(13px, 1.4vw, 20px) clamp(15px, 1.8vw, 24px);
   border-radius: 20px;
-  background: linear-gradient(168deg, #242938 0%, #191d28 100%);
-  border: 3px solid #e8d8b9;
-  box-shadow: 0 8px 0 #10131c, 0 20px 48px rgba(0, 0, 0, 0.52);
+  background: linear-gradient(172deg, var(--cg-card-bg) 0%, var(--cg-surface-deep) 100%);
+  border: 3px solid var(--cg-border);
+  box-shadow: 0 8px 0 var(--cg-shadow), 0 18px 42px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
-  gap: clamp(8px, 1.1vh, 13px);
+  gap: clamp(7px, 0.95vh, 11px);
+}
+
+.cg-intro {
+  width: min(620px, 100%);
+  text-align: center;
+  align-items: center;
+}
+
+.cg-artifact-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 13px;
+  border-radius: 999px;
+  background: var(--cg-slot-bg);
+  border: 1.5px solid var(--cg-border);
+  color: var(--cg-sun);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
 }
 
 .cg-intro-crews {
@@ -235,8 +407,8 @@
 .cg-intro-crew {
   padding: 8px 14px;
   border-radius: 14px;
-  background: rgba(255, 248, 232, 0.07);
-  border: 2px solid color-mix(in srgb, var(--c, #e8a838) 60%, #e8d8b9);
+  background: var(--cg-slot-bg);
+  border: 2px solid color-mix(in srgb, var(--c, #e8a838) 60%, var(--cg-border));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -247,52 +419,96 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 14px 6px 8px;
+  padding: 6px 15px 6px 8px;
   border-radius: 999px;
-  background: rgba(255, 248, 232, 0.08);
-  border: 2px solid #e8d8b9;
+  background: var(--cg-slot-bg);
+  border: 2px solid var(--cg-border);
   font-size: 14px;
   font-weight: 800;
 }
 
-.cg-intro {
-  width: min(620px, 100%);
-  text-align: center;
+/* Active Turn Student Header on Stage 2 Concept Card */
+.cg-turn-bar {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 7px;
+  border-bottom: 2px dashed rgba(232, 214, 181, 0.25);
+}
+
+.cg-turn-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cg-turn-who .hb-face-sm {
+  width: 42px;
+  height: 42px;
+  font-size: 17px;
+  border-width: 2.5px;
+}
+
+.cg-turn-identity {
+  min-width: 0;
+}
+
+.cg-turn-name {
+  font-size: clamp(15px, 1.2vw, 19px);
+  font-weight: 900;
+  line-height: 1.1;
+  color: #fffaf0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cg-turn-crew {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c, #e8a838) 24%, var(--cg-slot-bg));
+  border: 1px solid color-mix(in srgb, var(--c, #e8a838) 65%, var(--cg-border));
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff5e0;
 }
 
 .cg-kicker {
   margin: 0;
-  font-size: clamp(11px, 0.85vw, 13px);
+  font-size: clamp(10.5px, 0.82vw, 12.5px);
   font-weight: 900;
-  letter-spacing: 0.13em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--cg-sun, #ffd670);
+  color: var(--cg-sun);
 }
 
 .cg-title {
   margin: 0;
-  font-size: clamp(32px, 3.8vw, 56px);
+  font-size: clamp(30px, 3.6vw, 52px);
   line-height: 1.02;
-  background: linear-gradient(180deg, #ffffff, var(--cg-sun, #ffd670));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: #fff8e8;
+  text-shadow: 0 4px 0 var(--cg-shadow);
 }
 
 .cg-sub {
   margin: 2px 0 0;
-  font-size: clamp(19px, 1.7vw, 26px);
-  line-height: 1.16;
-  color: #ffffff;
+  font-size: clamp(17px, 1.45vw, 23px);
+  line-height: 1.18;
+  color: #fffaf0;
 }
 
 .cg-desc {
   margin: 0;
   max-width: 50ch;
-  font-size: clamp(15px, 1.15vw, 18px);
-  line-height: 1.4;
-  color: rgba(240, 244, 255, 0.92);
+  font-size: clamp(14.5px, 1.1vw, 17.5px);
+  line-height: 1.38;
+  color: #efe4cf;
 }
 
 .cg-meta-row {
@@ -300,18 +516,12 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px 18px;
-  padding: 9px 14px;
+  padding: 8px 14px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--cg-slot-bg);
+  border: 1.5px solid rgba(232, 214, 181, 0.3);
   font-size: 13px;
-  color: rgba(255, 255, 255, 0.92);
-}
-
-.cg-panel-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
+  color: #f6ebd8;
 }
 
 .cg-hear {
@@ -319,132 +529,563 @@
   align-items: center;
   gap: 6px;
   flex: none;
-  font-size: 13px;
+  font-size: 12.5px;
+  font-weight: 800;
   padding: 6px 12px !important;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.09) !important;
-  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  background: var(--cg-slot-bg) !important;
+  border: 2px solid var(--cg-border) !important;
+  box-shadow: 0 3px 0 var(--cg-shadow);
+  color: #fffaf0 !important;
+}
+
+.cg-question-link {
+  padding: 5px 11px;
+  border-radius: 10px;
+  background: rgba(242, 198, 108, 0.13);
+  border: 1px solid rgba(242, 198, 108, 0.38);
+  font-size: clamp(11.5px, 0.88vw, 13px);
+  line-height: 1.28;
+  color: #f5dfb0;
+}
+
+.cg-situation-box {
+  padding: clamp(8px, 1vh, 11px) 13px;
+  border-radius: 13px;
+  background: var(--cg-slot-bg);
+  border-left: 4px solid var(--cg-accent);
+  border-top: 1px solid rgba(232, 214, 181, 0.22);
+  border-right: 1px solid rgba(232, 214, 181, 0.22);
+  border-bottom: 1px solid rgba(232, 214, 181, 0.22);
 }
 
 .cg-situation {
-  padding: clamp(10px, 1.2vh, 13px) 14px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.08);
-  border-left: 4px solid var(--cg-secondary, #38f2ff);
-  font-size: clamp(15px, 1.15vw, 19px);
-  line-height: 1.3;
+  font-size: clamp(13.5px, 1.05vw, 16.5px);
+  line-height: 1.28;
   font-weight: 700;
-  color: #ffffff;
+  color: #f5ead6;
 }
 
-.cg-options {
+/* ------------------------------------------------------------------ 10 Bespoke ConceptBoards */
+
+.cgb-root {
   display: flex;
   flex-direction: column;
-  gap: clamp(7px, 0.9vh, 10px);
+  gap: 7px;
 }
 
-.cg-opt {
-  display: flex !important;
+.cgb-header-strip {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  width: 100%;
-  box-sizing: border-box;
-  text-align: left;
-  padding: clamp(9px, 1.1vh, 13px) 14px !important;
-  border-radius: 14px;
-  background: #2b3142 !important;
-  border: 2.5px solid #d6c5a5 !important;
-  box-shadow: 0 4px 0 #10131c;
-  color: #fffbf2 !important;
-  font-size: clamp(14px, 1.1vw, 18px) !important;
-  line-height: 1.24;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.cgb-artifact-pill {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--cgb-paper, #f7efe0);
+  color: var(--cgb-ink, #7a3e1d);
+  border: 1.5px solid var(--cg-border);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.cgb-instruction {
+  font-size: 11.5px;
   font-weight: 700;
+  color: #e6d7be;
+}
+
+.cgb-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cgb-svg {
+  width: 100%;
+  height: clamp(82px, 12.2vh, 112px);
+  display: block;
+  border-radius: 13px;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.35), 0 3px 0 var(--cg-shadow);
+}
+
+.cgb-svg-hit {
   cursor: pointer;
-  transition: transform 0.14s, border-color 0.14s, background 0.14s;
 }
 
-.cg-opt:hover,
-.cg-opt:focus-visible {
-  transform: translateX(4px);
-  border-color: var(--cg-sun, #ffd670) !important;
-  background: rgba(255, 255, 255, 0.16) !important;
-}
-
-.cg-opt-num {
+.cgb-letter {
   flex: none;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--cg-sun, #ffd670);
-  color: #161026;
-  font-size: 16px;
+  background: var(--cg-sun);
+  color: #1c140e;
+  border: 2px solid #1c140e;
+  font-size: 15px;
+}
+
+.cgb-slot-tag {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cg-sun);
+}
+
+.cgb-choice-text {
+  display: block;
+  font-size: clamp(13px, 1vw, 15.5px);
+  line-height: 1.24;
+  font-weight: 700;
+  color: #fffaf0;
+}
+
+.cgb-choice {
+  box-sizing: border-box;
+  text-align: left;
+  background: var(--cg-slot-bg) !important;
+  border: 2.5px solid var(--cg-border) !important;
+  box-shadow: 0 4px 0 var(--cg-shadow);
+  color: #fffaf0 !important;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.cgb-choice:hover:not(:disabled),
+.cgb-choice:focus-visible,
+.cgb-choice[data-focused="true"] {
+  background: var(--cg-slot-hover) !important;
+  border-color: var(--cg-sun) !important;
+}
+
+.cgb-choice[data-voice-picked="true"] {
+  background: var(--cg-slot-hover) !important;
+  border-color: var(--cg-sun) !important;
+  box-shadow: 0 0 0 3px rgba(242, 198, 108, 0.48), 0 4px 0 var(--cg-shadow);
+}
+
+/* 1. Domino Pier 3-column carved vertical domino tiles */
+.cgb-domino-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cgb-domino-tile {
+  display: flex !important;
+  flex-direction: column;
+  padding: 8px 10px !important;
+  border-radius: 13px;
+  gap: 6px;
+}
+
+.cgb-domino-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cgb-domino-hinge {
+  display: block;
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--cg-border), transparent);
+}
+
+/* 2. Viewfinder Prism beveled optical lens cards */
+.cgb-prism-facets {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cgb-prism-card {
+  display: flex !important;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 13px !important;
+  border-radius: 999px 16px 16px 999px;
+}
+
+.cgb-prism-aperture {
+  padding: 3px;
+  border-radius: 50%;
+  border: 2px dashed var(--cg-border);
+}
+
+.cgb-prism-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.cgb-prism-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cgb-vernier {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #b4cde6;
+}
+
+/* 3. Artisan Kiln & Anvil riveted copper trays */
+.cgb-anvil-trays {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cgb-copper-tray {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px !important;
+  border-radius: 10px;
+  border-style: double !important;
+  border-width: 3px !important;
+}
+
+.cgb-tray-rivet {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cg-border);
+  flex: none;
+}
+
+.cgb-wax-stamp {
+  border-radius: 8px;
+}
+
+.cgb-tray-well {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 4. Courtroom Balance Scales double-ruled legal docket slips */
+.cgb-court-ledger {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cgb-docket-slip {
+  display: flex !important;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 13px !important;
+  border-radius: 8px 15px 15px 8px;
+  border-left: 6px solid var(--cg-sun) !important;
+}
+
+.cgb-weight-medallion .cgb-letter {
+  clip-path: polygon(25% 0%, 75% 0%, 100% 25%, 100% 75%, 75% 100%, 25% 100%, 0% 75%, 0% 25%);
+  border-radius: 4px;
+}
+
+.cgb-docket-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 5. Suspension Bridge 3-column tapered keystone blocks */
+.cgb-bridge-truss {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cgb-keystone-block {
+  display: flex !important;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px !important;
+  border-radius: 16px 16px 9px 9px;
+  border-top: 4px solid var(--cg-sun) !important;
+}
+
+.cgb-keystone-cap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* 6. Heritage Tramway enamel switchboard lever plates */
+.cgb-tram-levers {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cgb-tram-plate {
+  display: flex !important;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 12px !important;
+  border-radius: 12px;
+}
+
+.cgb-lever-slot {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(232, 214, 181, 0.35);
+}
+
+.cgb-lever-bar {
+  width: 4px;
+  height: 20px;
+  border-radius: 3px;
+  background: var(--cg-sun);
+}
+
+.cgb-tram-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 7. Botanical Conservatory 3-column apothecary flask cards */
+.cgb-alembic-rack {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cgb-flask-card {
+  display: flex !important;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px !important;
+  border-radius: 18px 18px 12px 12px;
+}
+
+.cgb-flask-stopper {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-bottom: 5px;
+  border-bottom: 1.5px dotted rgba(205, 224, 197, 0.45);
+}
+
+/* 8. Crossroads Civic Compass directional signpost plaques */
+.cgb-compass-routes {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cgb-signpost-card {
+  display: flex !important;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 14px 8px 10px !important;
+  border-radius: 11px 22px 22px 11px;
+}
+
+.cgb-bearing-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 36px;
+}
+
+.cgb-bearing-badge small {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: var(--cg-sun);
+}
+
+.cgb-signpost-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 9. Director's Clapperboard 35mm perforated script take cards */
+.cgb-storyboard-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cgb-take-card {
+  display: flex !important;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 13px !important;
+  border-radius: 10px;
+  background-image: radial-gradient(circle, rgba(234, 217, 186, 0.22) 1.5px, transparent 2px);
+  background-size: 12px 100%;
+  background-position: 0 0;
+}
+
+.cgb-take-slate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 10. Lighthouse Astrolabe notched brass tumbler keys */
+.cgb-vault-tumblers {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cgb-tumbler-key {
+  display: flex !important;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 13px !important;
+  border-radius: 14px;
+}
+
+.cgb-tumbler-notch {
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: rgba(16, 22, 31, 0.52);
+  border: 1.5px solid var(--cg-border);
+}
+
+.cgb-tumbler-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------------ Stage 2 Voice Bar & Speak Frame */
+
+.cg-voice-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 11px;
+  border-radius: 12px;
+  background: rgba(16, 13, 10, 0.42);
+  border: 1.5px solid rgba(232, 214, 181, 0.3);
+}
+
+.cg-voice-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cg-voice-left .hb-mic-dot {
+  width: 28px;
+  height: 28px;
+  box-shadow: none;
+}
+
+.cg-voice-left .hb-mic-dot svg {
+  width: 16px;
+  height: 16px;
+}
+
+.cg-voice-status {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--cg-sun);
+  white-space: nowrap;
+}
+
+.cg-heard {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #fff6e0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cg-frame-box {
-  padding: 8px 13px;
-  border-radius: 12px;
-  background: rgba(255, 214, 112, 0.12);
-  border: 1px dashed rgba(255, 214, 112, 0.45);
-  font-size: clamp(13px, 1vw, 16px);
-  line-height: 1.28;
+  padding: 7px 12px;
+  border-radius: 11px;
+  background: rgba(240, 195, 104, 0.12);
+  border: 1.5px dashed rgba(240, 195, 104, 0.48);
+  font-size: clamp(12.5px, 0.95vw, 15px);
+  line-height: 1.26;
 }
 
 .cg-frame-box small {
   display: block;
   font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  font-weight: 900;
+  letter-spacing: 0.11em;
   text-transform: uppercase;
-  color: var(--cg-sun, #ffd670);
+  color: var(--cg-sun);
+}
+
+/* Stage 3 Feedback Header with PipImage & JuicyStamp */
+.cg-feedback-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 
 .cg-best-ans {
-  padding: 12px 15px;
+  padding: 11px 14px;
   border-radius: 14px;
-  background: rgba(47, 179, 106, 0.22);
-  border: 2px solid #4be390;
-  font-size: clamp(16px, 1.25vw, 20px);
+  background: rgba(74, 168, 114, 0.24);
+  border: 2px solid #75d49c;
+  font-size: clamp(15px, 1.2vw, 19px);
   font-weight: 800;
-  color: #e9fff2;
+  color: #f2fff7;
 }
 
 .cg-explain {
   margin: 0;
-  font-size: clamp(15px, 1.15vw, 18px);
-  line-height: 1.38;
-  color: rgba(245, 247, 255, 0.94);
+  font-size: clamp(14.5px, 1.1vw, 17.5px);
+  line-height: 1.36;
+  color: #f7efe0;
 }
 
 .cg-go {
-  min-width: 220px;
+  min-width: 210px;
   max-width: 320px;
-  padding: 12px 24px !important;
-  font-size: clamp(18px, 1.4vw, 24px) !important;
+  padding: 11px 22px !important;
+  font-size: clamp(17px, 1.35vw, 23px) !important;
   align-self: center;
 }
 
 .cg-keys {
   margin-top: 0;
-  font-size: 12px;
+  font-size: 11.5px;
   text-align: center;
 }
 
-/* Final Podium & Pause Overlays */
+/* Stage 4 Final Podium & Pause Overlays — warm storybook backdrop, zero glass blur */
 .cg-podium,
 .cg-pause {
   position: absolute;
   inset: 0;
   z-index: 24;
-  background: rgba(7, 10, 24, 0.8);
-  backdrop-filter: blur(18px);
+  background: radial-gradient(circle at 50% 35%, rgba(46, 35, 27, 0.94), rgba(18, 14, 11, 0.97));
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: 14px;
   padding: 24px;
   overflow-y: auto;
   text-align: center;
@@ -452,15 +1093,15 @@
 
 .cg-podium-title {
   margin: 0;
-  font-size: clamp(34px, 4.6vw, 68px);
-  color: var(--cg-sun, #ffd670);
-  text-shadow: 0 0 32px color-mix(in srgb, var(--cg-accent, #ff5ca8) 55%, transparent);
+  font-size: clamp(32px, 4.4vw, 64px);
+  color: var(--cg-sun);
+  text-shadow: 0 5px 0 var(--cg-shadow);
 }
 
 .cg-podium-sub {
   margin: 0;
-  font-size: clamp(16px, 1.3vw, 22px);
-  color: rgba(244, 247, 255, 0.92);
+  font-size: clamp(15px, 1.25vw, 21px);
+  color: #f5ebd8;
 }
 
 .cg-ranks {
@@ -473,11 +1114,14 @@
 }
 
 .cg-rank {
-  min-width: 190px;
-  flex: 1 1 190px;
-  max-width: 250px;
+  min-width: 195px;
+  flex: 1 1 195px;
+  max-width: 260px;
   padding: 16px 18px;
   border-radius: 20px;
+  background: var(--cg-card-bg);
+  border: 3px solid color-mix(in srgb, var(--c, #e8a838) 58%, var(--cg-border));
+  box-shadow: 0 7px 0 var(--cg-shadow);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -486,29 +1130,29 @@
 
 .cg-rank small {
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 900;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--cg-sun, #ffd670);
+  color: var(--cg-sun);
 }
 
 .cg-rank h3 {
   margin: 0;
-  font-size: 26px;
+  font-size: 25px;
 }
 
 .cg-rank-gems {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 32px;
-  color: #ffffff;
+  font-size: 31px;
+  color: #fffaf0;
 }
 
 .cg-rank-note {
   margin: 0;
-  font-size: 14px;
-  opacity: 0.85;
+  font-size: 13.5px;
+  color: #eadcc4;
 }
 
 /* Upright Phone / Tablet Layout (Home Missions & narrow viewports) */
@@ -528,8 +1172,8 @@
     padding: 5px 10px !important;
   }
   .cg-stage {
-    top: 72px;
-    bottom: 10px;
+    top: 68px;
+    bottom: 8px;
     left: 10px;
     right: 10px;
     align-items: flex-end;
@@ -538,13 +1182,18 @@
   .cg-stage[data-center="true"] {
     align-items: center;
   }
+  .cgb-domino-grid,
+  .cgb-bridge-truss,
+  .cgb-alembic-rack {
+    grid-template-columns: 1fr;
+  }
   .cg-root .hb-panel {
     top: auto !important;
     left: 10px !important;
     right: 10px !important;
     bottom: 10px !important;
     width: auto !important;
-    max-height: calc(100vh - 82px) !important;
+    max-height: calc(100vh - 80px) !important;
     overflow-y: auto !important;
   }
   .cg-crews {

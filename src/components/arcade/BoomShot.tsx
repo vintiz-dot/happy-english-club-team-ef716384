@@ -1,13 +1,8 @@
 /**
- * Hushbreakers, Boom Shot: the launcher for the class screen (owner, 11 Dec 2026: "an angry bird version that also
- * takes my questions"). An original game in the Hushbreakers city. The rules are boomShot.ts, the physics is
- * boomSim.ts, the picture is world/BoomStage.ts on the street of world/HushWorld.ts, and the question is
- * QuestionGate, as in every mode.
- *
- * A turn: the crew's rider rides up to a wall of silence; the question opens; a right answer breaks the wall and
- * loads the crew's horn. Down the street the Hush has caged three bells in a fort. The child whose turn it is
- * aims and fires: drag anywhere and let go, or the arrow keys and Space. There is no clock on the aim, and a boom
- * that frees nothing takes nothing away.
+ * Hushbreakers, Boom Shot: Artisan Catapult & Brass Protractor Workshop (owner, 11 Dec 2026).
+ * Rules live in boomShot.ts, planck physics in boomSim.ts, 3D stage in world/BoomStage.ts, and every question
+ * opens through QuestionGate. Styled as an Engineer's Blueprint & Brass Trajectory Workshop with vellum corner
+ * marks, an engraved brass protractor degree quadrant, notched spring-tension console, and tactile release lever.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -24,9 +19,94 @@ import { HushAudio, type SoundMode } from "./world/audio";
 import { BoomStage } from "./world/BoomStage";
 import { HushWorld } from "./world/HushWorld";
 import "./hush.css";
+import "./cityModes.css";
 
 interface Aim { deg: number; power: number }
 const clampPower = (v: number) => Math.max(0, Math.min(1, v));
+
+function BrassProtractorSvg({ deg }: { deg: number }) {
+  const cx = 26;
+  const cy = 178;
+  const r = 132;
+  const ticks = [0, 15, 30, 45, 60, 75, 90];
+  return (
+    <svg viewBox="0 0 210 196" aria-hidden="true">
+      {/* Outer & inner engraved brass quadrant arcs */}
+      <path
+        d={`M ${cx + r} ${cy} A ${r} ${r} 0 0 0 ${cx} ${cy - r}`}
+        fill="none"
+        stroke="var(--cm-brass-gauge)"
+        strokeWidth="12"
+        strokeLinecap="round"
+        opacity="0.92"
+      />
+      <path
+        d={`M ${cx + r - 18} ${cy} A ${r - 18} ${r - 18} 0 0 0 ${cx} ${cy - r + 18}`}
+        fill="none"
+        stroke="var(--cm-brass-gauge-hi)"
+        strokeWidth="2.2"
+        strokeDasharray="5 4"
+        opacity="0.7"
+      />
+      {/* Base L-rule frame */}
+      <path
+        d={`M ${cx} ${cy - r - 6} V ${cy} H ${cx + r + 8}`}
+        fill="none"
+        stroke="var(--cm-brass-gauge-hi)"
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+      {/* Engraved degree ticks & numerals */}
+      {ticks.map((d) => {
+        const rad = (d * Math.PI) / 180;
+        const x1 = cx + (r - 8) * Math.cos(rad);
+        const y1 = cy - (r - 8) * Math.sin(rad);
+        const x2 = cx + (r + 8) * Math.cos(rad);
+        const y2 = cy - (r + 8) * Math.sin(rad);
+        const lx = cx + (r + 22) * Math.cos(rad);
+        const ly = cy - (r + 22) * Math.sin(rad);
+        return (
+          <g key={d}>
+            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--cm-iron)" strokeWidth="2.4" />
+            {d > 0 && d < 90 && (
+              <text x={lx} y={ly + 4} textAnchor="middle" fontSize="11" fontWeight="800" fill="var(--cm-brass-gauge-hi)">
+                {d}°
+              </text>
+            )}
+          </g>
+        );
+      })}
+      {/* Live pivoting brass Vernier sighting arm */}
+      <g transform={`rotate(${-deg} ${cx} ${cy})`}>
+        <line x1={cx} y1={cy} x2={cx + r + 14} y2={cy} stroke="var(--cm-lever-red-hi)" strokeWidth="4.5" strokeLinecap="round" />
+        <circle cx={cx + r} cy={cy} r="6.5" fill="var(--cm-brass-gauge-hi)" stroke="var(--cm-iron)" strokeWidth="2.2" />
+      </g>
+      <circle cx={cx} cy={cy} r="9" fill="var(--cm-brass-gauge-hi)" stroke="var(--cm-iron)" strokeWidth="3" />
+    </svg>
+  );
+}
+
+function LeverIconSvg() {
+  return (
+    <svg viewBox="0 0 32 36" aria-hidden="true">
+      <rect x="4" y="26" width="24" height="7" rx="3" fill="var(--cm-iron)" />
+      <line x1="16" y1="27" x2="23" y2="8" stroke="var(--cm-brass-gauge-hi)" strokeWidth="4.2" strokeLinecap="round" />
+      <circle cx="24" cy="7" r="5" fill="var(--cm-vellum-hi)" stroke="var(--cm-iron)" strokeWidth="2" />
+    </svg>
+  );
+}
+
+function BellSilhouetteSvg({ free }: { free: boolean }) {
+  return (
+    <svg className="cm-boom-bell-icon" data-free={free ? "true" : "false"} viewBox="0 0 28 30" aria-hidden="true">
+      <path
+        d="M14 3a2 2 0 0 1 2 2v1.2c4.2.9 7 4.6 7 9.3v4.5l2.4 2.6v1.4H2.6v-1.4L5 20v-4.5c0-4.7 2.8-8.4 7-9.3V5a2 2 0 0 1 2-2Z"
+        fill="currentColor"
+      />
+      <circle cx="14" cy="26.5" r="2.6" fill="currentColor" />
+    </svg>
+  );
+}
 
 export function BoomShot(p: ModeProps) {
   const still = useMotionLevel() !== "full";
@@ -60,8 +140,10 @@ export function BoomShot(p: ModeProps) {
 
   const t = run.current;
   const plan = run.plan;
+  const solo = !!plan.solo;
   const crew = t ? run.crews[t.crew] : null;
   const rider = t ? riderOf(run, t.rider) : null;
+  const soloChild = p.players[0] ?? run.crews[0]?.riders[0] ?? { id: "solo", name: "Engineer" };
   const colours = useMemo(() => run.crews.map((c) => c.colour), [run.crews]);
 
   // ------------------------------------------------------------------ the world and the sound
@@ -75,10 +157,13 @@ export function BoomShot(p: ModeProps) {
     const audio = new HushAudio();
     audioRef.current = audio;
     setSound(audio.mode);
-    (window as unknown as { __hush?: unknown }).__hush = {
+    const hook = {
       stats: () => world.stats(), state: () => runRef.current, world,
       boom: () => ({ aim: aimRef.current, flying: flyingRef.current, tally: tallyRef.current, freed: simRef.current?.freed ?? 0, pieces: simRef.current?.pieces() ?? [] }),
     };
+    const win = window as unknown as { __hush?: unknown; __boom?: unknown };
+    win.__hush = hook;
+    win.__boom = hook;
     const fit = () => world.setSideHud(window.innerWidth / window.innerHeight >= 1);
     fit();
     window.addEventListener("resize", fit);
@@ -90,7 +175,8 @@ export function BoomShot(p: ModeProps) {
       world.dispose();
       audio.dispose();
       worldRef.current = null; audioRef.current = null;
-      delete (window as unknown as { __hush?: unknown }).__hush;
+      delete win.__hush;
+      delete win.__boom;
     };
     // the world is built once for the game's crews
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -107,7 +193,6 @@ export function BoomShot(p: ModeProps) {
     set(begin(runRef.current));
   }, [set]);
 
-  // the ride up to the wall
   useEffect(() => {
     if (run.phase !== "ask" || !run.current) return;
     setAtWall(false);
@@ -118,11 +203,10 @@ export function BoomShot(p: ModeProps) {
     let done = false;
     const arrive = () => { if (!done) { done = true; setAtWall(true); } };
     world?.ride(arrive);
-    const guard = setTimeout(arrive, 12000); // only for a tab that was hidden the whole way
+    const guard = setTimeout(arrive, 12000);
     return () => clearTimeout(guard);
   }, [run.phase, run.asked]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // the wall answers at once, before the answer card: it shatters or it holds
   const onAnswer = useCallback((a: { ok: boolean }, ask: { together: boolean; tryNo: number }) => {
     const world = worldRef.current, audio = audioRef.current;
     if (a.ok || ask.together) { world?.smash(); audio?.smash(); audio?.hush(false); }
@@ -147,7 +231,6 @@ export function BoomShot(p: ModeProps) {
     stageRef.current?.aim(a.deg, a.power, shot?.gentle ? 1 : 0.5);
   }, []);
 
-  /** A boom has come to rest: more booms for this child, or the bells are counted and the next crew rides up. */
   const onRest = useCallback((freed: number) => {
     const before = runRef.current;
     if (before.phase !== "aim" || !before.shot || !flyingRef.current) return;
@@ -161,7 +244,6 @@ export function BoomShot(p: ModeProps) {
       setAim(aimRef.current);
       return;
     }
-    // the turn is over: show what the bells were worth for a breath, then move on
     const got = Math.min(BOOM.bells, Math.max(before.shot.bells, freed));
     tallyRef.current = true;
     setTally({ bells: got, worth: bellsWorth(before.shot, got) });
@@ -181,11 +263,9 @@ export function BoomShot(p: ModeProps) {
     setFlying(true);
     audioRef.current?.launch();
     const sim = simRef.current;
-    // only for a tab that was hidden while the boom flew: the world does not run there
     setTimeout(() => { if (flyingRef.current && simRef.current === sim && sim) onRest(sim.freed); }, (SIM.longest + 6) * 1000);
   }, [onRest]);
 
-  // a new fort for each turn
   useEffect(() => {
     if (run.phase !== "aim" || !run.shot) return;
     const world = worldRef.current;
@@ -205,18 +285,15 @@ export function BoomShot(p: ModeProps) {
     flyingRef.current = false; setFlying(false);
     setBells(0);
     setAim(firstAim(run.shot.layout, run.shot.gentle));
-    // one fort a turn: the second boom of a turn must not rebuild it
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run.phase, run.asked]);
 
-  // a wall that held: a breath, then the next crew
   useEffect(() => {
     if (run.phase !== "held" || paused) return;
     const id = setTimeout(() => { if (runRef.current.phase === "held") set(released(runRef.current)); }, 1800);
     return () => clearTimeout(id);
   }, [run.phase, run.asked, paused, set]);
 
-  // the podium, and keeping the game
   useEffect(() => {
     if (run.phase !== "podium") return;
     const order = standings(run).map((s) => s.crew.id);
@@ -269,61 +346,120 @@ export function BoomShot(p: ModeProps) {
   });
 
   const nextUp = useMemo(() => {
-    if (!t || run.crews.length < 2) return null;
+    if (solo || !t || run.crews.length < 2) return null;
     const c = run.crews[(t.crew + 1) % run.crews.length];
-    return { name: c.riders[c.next]?.name ?? c.name, colour: c.colour };
-  }, [t, run.crews]);
+    const r = c.riders[c.next];
+    return { id: r?.id, name: r?.name ?? c.name, colour: c.colour };
+  }, [solo, t, run.crews]);
   const soundLabel = sound === "all" ? "Sound: on" : sound === "effects" ? "Sound: effects" : "Sound: off";
   const done = run.phase === "ask" ? run.asked - 1 : run.asked;
+  const litNotches = Math.max(1, Math.round((0.08 + aim.power * 0.92) * 10));
+  const totalBellsFreed = run.crews.reduce((n, c) => n + c.bells, 0);
 
   return (
-    <div className="hb-root" ref={rootRef} role="application" aria-label="Hushbreakers, Boom Shot">
+    <div className="hb-root cm-boom" ref={rootRef} role="application" aria-label="Hushbreakers, Boom Shot">
       <canvas className="hb-canvas" ref={canvasRef} />
       <div className="hb-hud">
         {run.phase !== "ready" && (
           <>
-            <div className="hb-crews" aria-label="Crews">
-              {run.crews.map((c) => (
-                <div key={c.id} className="hb-glass hb-chip" style={{ ...tint(c.colour), borderColor: c.colour }} data-on={crew?.id === c.id && run.phase !== "podium" ? "true" : "false"}>
-                  <span className="hb-d">{c.name.toUpperCase()}</span><Gem colour={c.colour} /><span className="hb-d">{c.gems.toLocaleString("en")}</span>
+            <div className="cm-boom-plates" aria-label={solo ? "Engineer" : "Crews"}>
+              {solo ? (
+                <div className="cm-boom-plate" style={tint(run.crews[0]?.colour ?? "var(--cm-brass-gauge)")} data-on={run.phase !== "podium" ? "true" : "false"}>
+                  <GameAvatar
+                    name={soloChild.name}
+                    avatarUrl={lookupPlayerAvatar(p.players, soloChild)}
+                    colour={run.crews[0]?.colour}
+                    className="hb-face hb-face-xs"
+                  />
+                  <span className="hb-name cm-boom-plate-name">{soloChild.name}</span>
+                  <Gem colour={run.crews[0]?.colour} />
+                  <span className="hb-d cm-boom-plate-gems">{(run.crews[0]?.gems ?? 0).toLocaleString("en")}</span>
+                  <span className="hb-d cm-boom-plate-bells">{run.crews[0]?.bells ?? 0} bells</span>
                 </div>
-              ))}
+              ) : (
+                run.crews.map((c) => (
+                  <div
+                    key={c.id}
+                    className="cm-boom-plate"
+                    style={tint(c.colour)}
+                    data-on={crew?.id === c.id && run.phase !== "podium" ? "true" : "false"}
+                  >
+                    <span className="cm-boom-rivet" aria-hidden="true" />
+                    <span className="hb-d cm-boom-plate-name">{c.name.toUpperCase()}</span>
+                    <Gem colour={c.colour} />
+                    <span className="hb-d cm-boom-plate-gems">{c.gems.toLocaleString("en")}</span>
+                    <span className="hb-d cm-boom-plate-bells">{c.bells} bells</span>
+                  </div>
+                ))
+              )}
             </div>
+
             {run.phase !== "podium" && (
-              <div className="hb-track">
-                <div className="hb-track-top"><span>Bell Street</span><span>Wall {run.asked} of {run.total}</span></div>
-                <div className="hb-track-bar">
-                  <div className="hb-track-fill" style={{ width: `${(done / run.total) * 100}%` }} />
-                  {Array.from({ length: run.total }, (_, i) => <i key={i} style={{ left: `${((i + 1) / run.total) * 100}%` }} data-done={i + 1 <= done ? "true" : "false"} />)}
+              <div className="cm-boom-elevation">
+                <div className="cm-boom-elevation-top">
+                  <span>Bell Street Blueprint</span>
+                  <span>Fort {run.asked} of {run.total}</span>
+                </div>
+                <div className="cm-boom-caliper">
+                  <div className="cm-boom-caliper-fill" style={{ width: `${(done / Math.max(1, run.total)) * 100}%` }} />
+                  {Array.from({ length: run.total }, (_, i) => (
+                    <i key={i} style={{ left: `${((i + 1) / run.total) * 100}%` }} data-done={i + 1 <= done ? "true" : "false"} />
+                  ))}
                 </div>
               </div>
             )}
-            <div className="hb-tools">
-              <button type="button" className="hb-tool" onClick={() => setPaused(true)}>Pause (Esc)</button>
-              <button type="button" className="hb-tool" onClick={() => { const m = audioRef.current?.cycle(); if (m) setSound(m); }}>{soundLabel} (M)</button>
-              <button type="button" className="hb-tool" onClick={() => void toggleFull(rootRef.current)}>Full screen (F)</button>
+
+            <div className="cm-boom-tools">
+              <button type="button" className="cm-boom-tool" onClick={() => setPaused(true)}>Pause (Esc)</button>
+              <button type="button" className="cm-boom-tool" onClick={() => { const m = audioRef.current?.cycle(); if (m) setSound(m); }}>{soundLabel} (M)</button>
+              <button type="button" className="cm-boom-tool" onClick={() => void toggleFull(rootRef.current)}>Full screen (F)</button>
             </div>
           </>
         )}
 
         {run.phase === "ready" && (
           <div className="hb-center">
-            <div className="hb-d hb-title">HUSHBREAKERS</div>
-            <div className="hb-sub">Boom Shot · {p.title}</div>
-            <div className="hb-roster">
-              {run.crews.map((c) => (
-                <div key={c.id} className="hb-glass" style={tint(c.colour)}>
-                  <h3 className="hb-d">{c.name.toUpperCase()}</h3>
-                  <CrewAvatarStack members={c.riders} players={p.players} colour={c.colour} />
-                  <p>{c.riders.filter((r) => !r.id.startsWith("crew-")).map((r) => r.name).join(" · ") || "Everyone"}</p>
-                </div>
-              ))}
+            <div className="cm-boom-sheet">
+              <span className="cm-boom-sheet-corner" data-pos="tl" />
+              <span className="cm-boom-sheet-corner" data-pos="tr" />
+              <span className="cm-boom-sheet-corner" data-pos="bl" />
+              <span className="cm-boom-sheet-corner" data-pos="br" />
+
+              <div className="hb-d cm-boom-spec-stamp">
+                <span>Workshop Blueprint · Acoustic Launcher Mk. IV</span>
+              </div>
+              <div className="hb-d cm-boom-title">BOOM SHOT</div>
+              <div className="cm-boom-sub">Artisan Catapult &amp; Bell Workshop · {p.title}</div>
+
+              <div className="cm-boom-benches">
+                {solo ? (
+                  <div className="cm-boom-bench" style={tint(run.crews[0]?.colour ?? "var(--cm-copper)")}>
+                    <GameAvatar
+                      name={soloChild.name}
+                      avatarUrl={lookupPlayerAvatar(p.players, soloChild)}
+                      colour={run.crews[0]?.colour}
+                      className="hb-face hb-face-lg"
+                    />
+                    <h3 className="hb-name">{soloChild.name}</h3>
+                    <p>Chief Bell-Tower Engineer</p>
+                  </div>
+                ) : (
+                  run.crews.map((c) => (
+                    <div key={c.id} className="cm-boom-bench" style={tint(c.colour)}>
+                      <h3 className="hb-d">{c.name.toUpperCase()}</h3>
+                      <CrewAvatarStack members={c.riders} players={p.players} colour={c.colour} />
+                      <p>{c.riders.filter((r) => !r.id.startsWith("crew-")).map((r) => r.name).join(" · ") || "Everyone"}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <button type="button" className="hb-d cm-boom-cta" onClick={go} autoFocus>START</button>
+              <div className="cm-boom-notes">
+                {run.total} forts · {plan.name} · answer right to load the horn · drag to aim and let go, or <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> and <kbd>Space</kbd> · {micOn && plan.mic ? "microphone on" : solo ? "no microphone: tap, build or type" : "no microphone: spoken answers are confirmed in class"}
+              </div>
+              <button type="button" className="cm-boom-back" onClick={p.onClose}>Back</button>
             </div>
-            <button type="button" className="hb-d hb-cta" onClick={go} autoFocus>START</button>
-            <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 22)" }}>
-              {run.total} walls · {plan.name} · answer right to load the horn · drag to aim and let go, or <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> and <kbd>Space</kbd> · {micOn && plan.mic ? "microphone on" : plan.solo ? "no microphone: tap, build or type" : "no microphone: the teacher confirms spoken answers"}
-            </div>
-            <button type="button" className="hb-ghost" style={{ marginTop: "calc(var(--u) * 18)" }} onClick={p.onClose}>Back</button>
           </div>
         )}
 
@@ -335,13 +471,15 @@ export function BoomShot(p: ModeProps) {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={still ? undefined : { opacity: 0, scale: 0.95 }}
               transition={soft}
-              className="hb-ready"
+              className="cm-boom-ticket"
               style={tint(crew.colour)}
             >
+              <div className="hb-d cm-boom-ticket-tag">
+                Fort {run.asked}{solo ? "" : ` · ${crew.name}`}
+              </div>
               <GameAvatar name={rider.name} avatarUrl={lookupPlayerAvatar(p.players, rider)} colour={crew.colour} className="hb-face hb-face-lg" />
-              <small>Wall {run.asked} · {crew.name}</small>
-              <div className="hb-name">{rider.name}</div>
-              <small style={{ color: "var(--hb-white)" }}>get ready!</small>
+              <div className="hb-name cm-boom-ticket-name">{rider.name}</div>
+              <small style={{ color: "var(--cm-copper)", letterSpacing: "0.14em", textTransform: "uppercase" }}>Step up to the launcher!</small>
             </motion.div>
           )}
         </AnimatePresence>
@@ -349,26 +487,39 @@ export function BoomShot(p: ModeProps) {
         {run.phase === "ask" && atWall && t && crew && rider && (
           <QuestionGate
             key={`${run.asked}:${t.q.id}`} q={t.q} set={run.questions} plan={plan} answers={run.answers} ear={p.ear} paused={paused} fx={fx} seed={p.seed ? p.seed + run.asked : undefined}
-            who={{ id: rider.id, name: rider.name, avatarUrl: lookupPlayerAvatar(p.players, rider), group: crew.name, colour: crew.colour }} label={`Wall ${run.asked}`}
-            words={{ right: "WALL BROKEN!", missed: "THE WALL HELD", missedNote: "This one comes back later.", say: "say it to load the horn" }}
+            who={{ id: rider.id, name: rider.name, avatarUrl: lookupPlayerAvatar(p.players, rider), group: solo ? "Chief Engineer" : crew.name, colour: crew.colour }} label={`Fort ${run.asked}`}
+            words={{ right: "HORN LOADED!", missed: "THE WALL HELD", missedNote: "This one comes back later.", say: "say it to load the horn" }}
             onAnswer={onAnswer} onDone={onDone}
           />
         )}
 
         {run.phase === "aim" && run.shot && crew && rider && (
           <>
-            {!tally && (
-              <div className="hb-crate-top" style={tint(crew.colour)} key={`${run.asked}-${run.shot.fired}`}>
-                <div className="hb-d">{flying ? "BOOM!" : `${rider.name.toUpperCase()}, FIRE!`}</div>
-                <small>
-                  {run.shot.booms > 1 ? `Boom ${Math.min(run.shot.booms, run.shot.fired + 1)} of ${run.shot.booms} · ` : ""}
-                  {flying ? "watch the bells" : "drag to aim and let go · or ↑ ↓ ← → and Space"}
-                  
-                </small>
+            {/* Vellum & blueprint drafting corner brackets framing the catapult range */}
+            <div className="cm-boom-draft-frame" aria-hidden="true">
+              <span className="cm-boom-corner-mark" data-pos="tl" />
+              <span className="cm-boom-corner-mark" data-pos="tr" />
+              <span className="cm-boom-corner-mark" data-pos="bl" />
+              <span className="cm-boom-corner-mark" data-pos="br" />
+              <div className="hb-d cm-boom-spec-readout">
+                <span>Elev {Math.round(aim.deg)}°</span>
+                <span>·</span>
+                <span>Tension {Math.round(aim.power * 100)}%</span>
+                <span>·</span>
+                <span>{flying ? "In Flight" : `Shot ${Math.min(run.shot.booms, run.shot.fired + 1)}/${run.shot.booms}`}</span>
               </div>
-            )}
+            </div>
+
+            {/* Engraved Brass Protractor Degree Quadrant */}
+            <div className="cm-boom-protractor" aria-hidden="true">
+              <BrassProtractorSvg deg={aim.deg} />
+              <span className="hb-d cm-boom-deg-badge">{Math.round(aim.deg)}°</span>
+            </div>
+
+            {/* Full-stage drag-and-release aiming pad */}
             <div
-              className="hb-aimpad" aria-label="Aim: drag and let go to fire"
+              className="cm-boom-aimpad"
+              aria-label="Aim: drag and let go to fire"
               onPointerDown={(e) => {
                 if (flyingRef.current || tallyRef.current || paused) return;
                 (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -379,33 +530,82 @@ export function BoomShot(p: ModeProps) {
                 if (!d) return;
                 const dx = e.clientX - d.x, dy = e.clientY - d.y;
                 if (Math.hypot(dx, dy) > 12) d.moved = true;
-                // pull back and down, like drawing a catapult: down lifts the aim, back (to the right) adds power
                 setAim({ deg: d.from.deg + (dy / window.innerHeight) * 110, power: d.from.power + (dx / window.innerWidth) * 1.3 });
               }}
               onPointerUp={() => { const d = drag.current; drag.current = null; if (d?.moved) fire(); }}
               onPointerCancel={() => { drag.current = null; }}
             />
-            {!flying && !tally && (
-              <>
-                <div className="hb-power" style={tint(crew.colour)} aria-hidden="true"><b style={{ transform: `scaleX(${0.08 + aim.power * 0.92})` }} /><small>power</small></div>
-                <button type="button" className="hb-d hb-cta hb-fire" onClick={fire}>FIRE!</button>
-              </>
-            )}
-            <div className="hb-dash-count" style={tint(crew.colour)} role="status" aria-label={`${bells} of ${BOOM.bells} bells free`}>
-              <div className="hb-d">{bells}<span className="hb-of">/{BOOM.bells}</span></div>
+
+            {/* Notched Mechanical Spring-Tension Console + Engineer Badge + Tactile Release Lever */}
+            <div className="cm-boom-console" style={tint(crew.colour)}>
+              <div className="cm-boom-engineer">
+                <GameAvatar
+                  name={rider.name}
+                  avatarUrl={lookupPlayerAvatar(p.players, rider)}
+                  colour={crew.colour}
+                  className="hb-face hb-face-sm"
+                />
+                <div className="cm-boom-engineer-meta">
+                  <span className="hb-name cm-boom-engineer-name">{rider.name}</span>
+                  <div className="cm-boom-shells" aria-label={`${Math.max(0, run.shot.booms - run.shot.fired)} booms loaded`}>
+                    {Array.from({ length: run.shot.booms }, (_, i) => (
+                      <i key={i} className="cm-boom-shell-dot" data-spent={i < run.shot!.fired ? "true" : "false"} />
+                    ))}
+                    <span>{flying ? "Boom away!" : "Drag or ↑↓←→"}</span>
+                  </div>
+                </div>
+              </div>
+
+              {!flying && !tally && (
+                <>
+                  <div className="cm-boom-tension" aria-hidden="true">
+                    <div className="cm-boom-tension-head">
+                      <span>Spring Tension</span>
+                      <span className="hb-d">{Math.round(aim.power * 100)}%</span>
+                    </div>
+                    <div className="cm-boom-notches">
+                      {Array.from({ length: 10 }, (_, i) => (
+                        <i key={i} className="cm-boom-notch" data-lit={i < litNotches ? "true" : "false"} />
+                      ))}
+                    </div>
+                  </div>
+
+                  <button type="button" className="hb-d cm-boom-lever" onClick={fire}>
+                    <LeverIconSvg />
+                    <span>LAUNCH · FIRE!</span>
+                  </button>
+                </>
+              )}
+            </div>
+
+            {/* Workshop Bell Rack Counter */}
+            <div className="cm-boom-bells" style={tint(crew.colour)} role="status" aria-label={`${bells} of ${BOOM.bells} bells free`}>
+              <div className="cm-boom-bell-icons">
+                {Array.from({ length: BOOM.bells }, (_, i) => (
+                  <BellSilhouetteSvg key={i} free={i < bells} />
+                ))}
+              </div>
+              <div className="hb-d cm-boom-bells-num">{bells}<span className="hb-of">/{BOOM.bells}</span></div>
               <small>bells free</small>
             </div>
+
             {tally && (
               <motion.div
-                initial={still ? false : { opacity: 0, scale: 0.85 }}
+                initial={still ? false : { opacity: 0, scale: 0.86 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={reward}
-                className="hb-banner hb-wide"
+                className="cm-boom-tally"
                 style={tint(crew.colour)}
                 key={`tally-${run.asked}`}
               >
                 <div className="hb-d">{tally.bells === 0 ? "SO CLOSE!" : tally.bells === 1 ? "1 BELL FREE!" : `${tally.bells} BELLS FREE!`}</div>
-                <small className="hb-d">{tally.bells === 0 ? "The answer was right, and that is what counts." : `+${tally.worth} gems for ${crew.name}`}</small>
+                <small className="hb-d">
+                  {tally.bells === 0
+                    ? "The answer was right, and that is what counts."
+                    : solo
+                      ? `+${tally.worth} gems for ${soloChild.name}`
+                      : `+${tally.worth} gems for ${crew.name}`}
+                </small>
               </motion.div>
             )}
           </>
@@ -416,52 +616,102 @@ export function BoomShot(p: ModeProps) {
             initial={still ? false : { opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={soft}
-            className="hb-banner hb-wide"
+            className="cm-boom-tally"
             style={tint(crew.colour)}
             key={`held-${run.asked}`}
           >
-            <small className="hb-d" style={{ color: "var(--hb-soft-violet)" }}>The wall held. It comes back later.</small>
+            <small className="hb-d">The fort wall held. This blueprint comes back later.</small>
           </motion.div>
         )}
 
         {run.phase === "podium" && podiumShown && (
-          <div className="hb-center" style={{ justifyContent: "flex-start", paddingTop: "calc(var(--u) * 120)" }}>
-            <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 96)" }}>THE BELLS ARE RINGING!</div>
-            <div className="hb-sub">{run.log.filter((l) => l.ok && l.tryNo === 1 && !l.together).length} of {run.log.length} right first time · {run.crews.reduce((n, c) => n + c.bells, 0)} bells set free · well played, {plan.solo ? p.players[0]?.name || "you" : "everyone"}</div>
-            <div className="hb-podium">
-              {standings(run).map((s, idx) => (
-                <motion.div
-                  key={s.crew.id}
-                  initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
-                  className="hb-glass"
-                  style={tint(s.crew.colour)}
-                >
-                  <small>{plan.solo ? "your gems" : ["1st", "2nd", "3rd", "4th"][s.place - 1]}</small>
-                  <h3 className="hb-d">{s.crew.name.toUpperCase()}</h3>
-                  <div className="hb-d hb-gems">{s.crew.gems.toLocaleString("en")}</div>
-                </motion.div>
-              ))}
+          <div className="hb-center" style={{ justifyContent: "flex-start", paddingTop: "calc(var(--u) * 84)" }}>
+            <div className="cm-boom-sheet">
+              <span className="cm-boom-sheet-corner" data-pos="tl" />
+              <span className="cm-boom-sheet-corner" data-pos="tr" />
+              <span className="cm-boom-sheet-corner" data-pos="bl" />
+              <span className="cm-boom-sheet-corner" data-pos="br" />
+
+              <div className="hb-d cm-boom-title" style={{ fontSize: "calc(var(--u) * 82)" }}>THE BELLS ARE RINGING!</div>
+              <div className="cm-boom-sub">
+                {run.log.filter((l) => l.ok && l.tryNo === 1 && !l.together).length} of {run.log.length} right first time · {totalBellsFreed} bells set free · well played, {solo ? soloChild.name : "everyone"}
+              </div>
+
+              <div className="cm-boom-podium-cards">
+                {solo ? (
+                  <motion.div
+                    initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={reward}
+                    className="cm-boom-podium-card"
+                    style={tint(run.crews[0]?.colour ?? "var(--cm-copper)")}
+                  >
+                    <span className="hb-d cm-boom-podium-rank">Your gems</span>
+                    <div style={{ marginTop: "calc(var(--u) * 10)" }}>
+                      <GameAvatar
+                        name={soloChild.name}
+                        avatarUrl={lookupPlayerAvatar(p.players, soloChild)}
+                        colour={run.crews[0]?.colour}
+                        className="hb-face hb-face-lg"
+                      />
+                    </div>
+                    <h3 className="hb-name">{soloChild.name}</h3>
+                    <div className="hb-d cm-boom-podium-gems">{(run.crews[0]?.gems ?? 0).toLocaleString("en")}</div>
+                  </motion.div>
+                ) : (
+                  standings(run).map((s, idx) => (
+                    <motion.div
+                      key={s.crew.id}
+                      initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
+                      className="cm-boom-podium-card"
+                      style={tint(s.crew.colour)}
+                    >
+                      <span className="hb-d cm-boom-podium-rank">{["1st", "2nd", "3rd", "4th"][s.place - 1]}</span>
+                      <h3 className="hb-d">{s.crew.name.toUpperCase()}</h3>
+                      <CrewAvatarStack members={s.crew.riders} players={p.players} colour={s.crew.colour} />
+                      <div className="hb-d cm-boom-podium-gems">{s.crew.gems.toLocaleString("en")}</div>
+                    </motion.div>
+                  ))
+                )}
+              </div>
+
+              <div className="cm-boom-notes" role="status">
+                {saved === "saving" ? "Saving the game..." : saved === "saved" ? (solo ? "Saved. Your teacher can see that you played." : "This game is saved for the class.") : saved ? `Not saved: ${saved}` : ""}
+              </div>
+              <button type="button" className="hb-d cm-boom-cta" onClick={p.onClose}>DONE</button>
             </div>
-            <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 20)" }} role="status">
-              {saved === "saving" ? "Saving the game..." : saved === "saved" ? (plan.solo ? "Saved. Your teacher can see that you played." : "This game is saved for the class.") : saved ? `Not saved: ${saved}` : ""}
-            </div>
-            <button type="button" className="hb-d hb-cta" onClick={p.onClose}>DONE</button>
           </div>
         )}
 
         {run.phase !== "ready" && run.phase !== "podium" && (
-          <div className="hb-foot">
-            {crew && crew.streak >= 2 && <div className="hb-glass hb-streak"><div className="hb-d">x{crew.streak}</div><small>STREAK</small></div>}
-            {nextUp && run.phase !== "aim" && <div className="hb-glass hb-chip hb-next"><span style={{ opacity: 0.7 }}>NEXT RIDER</span><span className="hb-name" style={{ color: nextUp.colour }}>{nextUp.name}</span></div>}
+          <div className="cm-boom-foot">
+            {crew && crew.streak >= 2 && (
+              <div className="cm-boom-streak">
+                <div className="hb-d">x{crew.streak}</div>
+                <small>STREAK</small>
+              </div>
+            )}
+            {nextUp && run.phase !== "aim" && (
+              <div className="cm-boom-next">
+                <GameAvatar
+                  name={nextUp.name}
+                  avatarUrl={lookupPlayerAvatar(p.players, nextUp)}
+                  colour={nextUp.colour}
+                  className="hb-face hb-face-xs"
+                />
+                <span style={{ opacity: 0.72, letterSpacing: "0.1em", textTransform: "uppercase", fontSize: "calc(var(--u) * 15)" }}>Next engineer</span>
+                <span className="hb-name">{nextUp.name}</span>
+              </div>
+            )}
           </div>
         )}
 
         {paused && (
           <div className="hb-paused" role="dialog" aria-label="Paused">
             <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 90)" }}>PAUSED</div>
-            <button type="button" className="hb-d hb-cta" onClick={() => setPaused(false)} autoFocus>GO ON</button>
+            <button type="button" className="hb-d cm-boom-cta" onClick={() => setPaused(false)} autoFocus>GO ON</button>
             <button type="button" className="hb-ghost" onClick={p.onClose}>Leave the game</button>
           </div>
         )}

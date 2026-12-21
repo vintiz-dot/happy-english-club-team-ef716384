@@ -4,14 +4,10 @@
  * dopamine rush"). The rules are lib/arcade/modes/keep.ts and the island is monsters/KeepWorld.ts; this file is
  * the screen between them.
  *
- * The question is asked by the card every game of the arcade shows (QuestionGate), so think time, the ways of
- * answering, the teacher's keys, the one retry and the answer with its explanation are the same as everywhere.
- * What is this screen's own is the adventure around it (owner, 11 Dec 2026: "answer 5 questions get points for
- * correct answers, then use the money to buy a defence item, offer 15 defense items with different cost and
- * powers"): a round of questions fills each crew's purse, the shop opens with its fifteen defences, every crew
- * spends (the crew that is behind first), each Loudling bought hatches with its name on a card and takes a tower,
- * and then the class watches its towers sing a wave of sleepy Hushlings awake, one rising note for each. Nobody is
- * hurt and nobody loses: only crews are ranked, and the ending is always the whole class waking the Big Hush.
+ * World aesthetic: Storybook Stone Watchtower & Cozy Hatchery (`data-monster-theme="keep"`). Stone-crenellation &
+ * bolted oak-timber headers, warm hearth-lantern amber & moss-green vellum parchment cards, an illustrated
+ * Watchtower Shield Progress Crest, active defender `<GameAvatar>` on turn cards, and `<CrewAvatarStack>` on
+ * the final Keep podium.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
@@ -23,7 +19,7 @@ import { stopVoice } from "@/lib/speakGames/voice";
 import { CrewAvatarStack, GameAvatar, lookupPlayerAvatar } from "./GameAvatar";
 import { Gem, tint } from "./HudBits";
 import type { ModeProps } from "./modes/mode";
-import { Album, AlbumButton, Stars, thumb, toggleFull, useShout } from "./monsters/Bits";
+import { Album, AlbumButton, KeepWatchtowerCrest, RaritySeal, ShoutMeter, Stars, thumb, toggleFull, useShout } from "./monsters/Bits";
 import { KeepWorld } from "./monsters/KeepWorld";
 import { LoudSong } from "./monsters/LoudSong";
 import { QuestionGate, type GateResult } from "./QuestionGate";
@@ -45,36 +41,39 @@ interface Tally { n: number; of: number; woken: number; slipped: number; done: b
 
 const Coin = () => (
   <svg viewBox="0 0 32 32" className="kp-coin" aria-hidden="true">
-    <circle cx="16" cy="16" r="14.5" fill="#ffc93c" stroke="#a86a00" strokeWidth="2" />
-    <circle cx="16" cy="16" r="9.5" fill="none" stroke="#fff3c4" strokeWidth="2.4" />
-    <path d="M16 9.5l2 4.4 4.6.5-3.4 3.2.9 4.7-4.1-2.4-4.1 2.4.9-4.7-3.4-3.2 4.6-.5z" fill="#a86a00" />
+    <circle cx="16" cy="16" r="14.5" fill="#f3bd3e" stroke="#78490a" strokeWidth="2.2" />
+    <circle cx="16" cy="16" r="9.5" fill="none" stroke="#fff3c4" strokeWidth="2.2" />
+    <path d="M16 9.5l2 4.4 4.6.5-3.4 3.2.9 4.7-4.1-2.4-4.1 2.4.9-4.7-3.4-3.2 4.6-.5z" fill="#78490a" />
   </svg>
 );
 
-/** The three defences that are not Loudlings, drawn here. */
+/** The three defences that are not Loudlings, hand-inked in warm hatchery tones. */
 function ItemArt({ item }: { item: Item }) {
   if (item.kind === "loudling") return <img src={thumb(item.monster!)} alt="" draggable={false} />;
   if (item.kind === "egg") return (
     <svg viewBox="0 0 100 100" aria-hidden="true">
-      <path d="M50 8C31 8 18 36 18 58c0 20 14 34 32 34s32-14 32-34C82 36 69 8 50 8z" fill="#f0e6ff" stroke="#8f5bff" strokeWidth="4" />
-      <path d="M21 50l10-8 10 9 9-9 9 9 10-9 10 8" fill="none" stroke="#8f5bff" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" />
-      <text x="50" y="82" textAnchor="middle" fontSize="30" fontWeight="900" fill="#8f5bff">?</text>
+      <ellipse cx="50" cy="84" rx="34" ry="8" fill="#c7954a" opacity="0.45" />
+      <path d="M50 8C31 8 18 36 18 58c0 20 14 34 32 34s32-14 32-34C82 36 69 8 50 8z" fill="#fbf0d9" stroke="#6b4423" strokeWidth="4" />
+      <path d="M21 50l10-8 10 9 9-9 9 9 10-9 10 8" fill="none" stroke="#d98a26" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx="38" cy="32" r="4.5" fill="#6ba368" />
+      <circle cx="61" cy="35" r="3.5" fill="#d98a26" />
+      <text x="50" y="80" textAnchor="middle" fontSize="28" fontWeight="900" fill="#5c3a1b">?</text>
     </svg>
   );
   if (item.kind === "bell") return (
     <svg viewBox="0 0 100 100" aria-hidden="true">
-      <path d="M50 14c-16 0-25 13-25 31v17l-9 12h68l-9-12V45c0-18-9-31-25-31z" fill="#ffd166" stroke="#a86a00" strokeWidth="4" strokeLinejoin="round" />
-      <circle cx="50" cy="82" r="8" fill="#a86a00" />
-      <circle cx="50" cy="11" r="6" fill="#a86a00" />
+      <path d="M50 14c-16 0-25 13-25 31v17l-9 12h68l-9-12V45c0-18-9-31-25-31z" fill="#f4c14b" stroke="#6e4308" strokeWidth="4" strokeLinejoin="round" />
+      <circle cx="50" cy="82" r="8" fill="#6e4308" />
+      <circle cx="50" cy="11" r="6" fill="#6e4308" />
       <path d="M8 40c-3 8-3 16 0 24M92 40c3 8 3 16 0 24" fill="none" stroke="#fff3c4" strokeWidth="4" strokeLinecap="round" />
     </svg>
   );
   return (
     <svg viewBox="0 0 100 100" aria-hidden="true">
-      <path d="M12 38v34c0 9 17 16 38 16s38-7 38-16V38" fill="#e63946" stroke="#7a1420" strokeWidth="4" />
-      <ellipse cx="50" cy="38" rx="38" ry="15" fill="#fff3dc" stroke="#a86a00" strokeWidth="4" />
-      <path d="M22 62l14 14 14-14 14 14 14-14" fill="none" stroke="#ffd166" strokeWidth="4" strokeLinejoin="round" />
-      <path d="M30 8l16 24M70 8L54 32" stroke="#8a5a3a" strokeWidth="6" strokeLinecap="round" />
+      <path d="M12 38v34c0 9 17 16 38 16s38-7 38-16V38" fill="#b8442e" stroke="#4a1910" strokeWidth="4" />
+      <ellipse cx="50" cy="38" rx="38" ry="15" fill="#fbf0d9" stroke="#6e4308" strokeWidth="4" />
+      <path d="M22 62l14 14 14-14 14 14 14-14" fill="none" stroke="#f4c14b" strokeWidth="4" strokeLinejoin="round" />
+      <path d="M30 8l16 24M70 8L54 32" stroke="#6b4423" strokeWidth="6" strokeLinecap="round" />
     </svg>
   );
 }
@@ -385,7 +384,8 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
   const nextUp = useMemo(() => {
     if (!t || run.crews.length < 2) return null;
     const c = run.crews[(t.crew + 1) % run.crews.length];
-    return { name: c.members[c.next]?.name ?? c.name, colour: c.colour };
+    const m = c.members[c.next];
+    return { id: m && !m.id.startsWith("crew-") ? m.id : undefined, name: m?.name ?? c.name, colour: c.colour, isReal: !!m && !m.id.startsWith("crew-") };
   }, [t, run.crews]);
   const soundLabel = sound === "all" ? "Sound: on" : sound === "effects" ? "Sound: effects" : "Sound: off";
   const have = useMemo(() => new Set([...album, ...run.hatched]), [album, run.hatched]);
@@ -412,7 +412,7 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
   const paidCrew = paid ? run.crews[paid.crew] : null;
 
   return (
-    <div className="hb-root kp-root" ref={rootRef} role="application" aria-label="Hushbreakers, Loudling Keep" data-crews={run.crews.length}>
+    <div className="hb-root kp-root" data-monster-theme="keep" ref={rootRef} role="application" aria-label="Hushbreakers, Loudling Keep" data-crews={run.crews.length}>
       <canvas className="hb-canvas" ref={canvasRef} />
       <div className="hb-hud">
         {run.phase !== "ready" && !(run.phase === "podium" && podiumShown) && (
@@ -426,24 +426,35 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
               ))}
             </div>
             {run.phase !== "podium" && (
-              <div className="hb-track">
-                {boss && run.boss ? (
-                  <>
-                    <div className="hb-track-top"><span>The Big Hush</span><span>{run.boss.hits} of {run.boss.rounds} songs</span></div>
-                    <div className="hb-track-bar"><div className="hb-track-fill" style={{ width: `${(run.boss.hits / Math.max(1, run.boss.rounds)) * 100}%` }} /></div>
-                  </>
-                ) : (
-                  <>
-                    <div className="hb-track-top">
-                      <span>Round {roundNo} of {run.rounds.length}</span>
-                      <span>{run.phase === "ask" ? `Question ${questionNo} of ${roundSize}, then the shop` : run.phase === "wave" ? `Wave ${roundNo}` : "The shop"}</span>
-                    </div>
-                    <div className="hb-track-bar">
-                      <div className="hb-track-fill" style={{ width: `${progress * 100}%` }} />
-                      {run.rounds.map((_, i) => { const upTo = run.rounds.slice(0, i + 1).reduce((n, v) => n + v, 0); return <i key={i} style={{ left: `${(upTo / run.gates) * 100}%` }} data-done={i + 1 < roundNo ? "true" : "false"} />; })}
-                    </div>
-                  </>
-                )}
+              <div className="hb-track kp-crest-track">
+                <KeepWatchtowerCrest round={roundNo} totalRounds={run.rounds.length} boss={boss} />
+                <div className="kp-track-body">
+                  {boss && run.boss ? (
+                    <>
+                      <div className="hb-track-top"><span>Watchtower Choir · The Big Hush</span><span>{run.boss.hits} of {run.boss.rounds} songs</span></div>
+                      <div className="hb-track-bar"><div className="hb-track-fill" style={{ width: `${(run.boss.hits / Math.max(1, run.boss.rounds)) * 100}%` }} /></div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="hb-track-top">
+                        <span>Watchtower Wave {roundNo} of {run.rounds.length}</span>
+                        <span>{run.phase === "ask" ? `Question ${questionNo} of ${roundSize} · then Hatchery` : run.phase === "wave" ? `Singing to Wave ${roundNo}` : "Hatchery Outfitter"}</span>
+                      </div>
+                      <div className="hb-track-bar">
+                        <div className="hb-track-fill" style={{ width: `${progress * 100}%` }} />
+                        {run.rounds.map((_, i) => { const upTo = run.rounds.slice(0, i + 1).reduce((n, v) => n + v, 0); return <i key={i} style={{ left: `${(upTo / run.gates) * 100}%` }} data-done={i + 1 < roundNo ? "true" : "false"} />; })}
+                      </div>
+                      {(run.towers.length > 0 || run.bells > 0 || run.drum) && (
+                        <div className="kp-garrison-strip" aria-hidden="true">
+                          <span>{run.towers.length} {run.towers.length === 1 ? "tower" : "towers"} manned</span>
+                          {run.choir.length > 0 && <span>· {run.choir.length} in wall choir</span>}
+                          {run.bells > 0 && <span>· {run.bells} keep {run.bells === 1 ? "bell" : "bells"}</span>}
+                          {run.drum && <span>· double drum ready</span>}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
             )}
             <div className="hb-tools">
@@ -456,43 +467,60 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
 
         {run.phase === "ready" && !albumOpen && (
           <div className="hb-center kp-ready">
-            <div className="hb-sub">Hushbreakers · {p.title}</div>
+            <div className="kp-ready-emblem">
+              <KeepWatchtowerCrest round={1} totalRounds={run.rounds.length} />
+            </div>
+            <div className="hb-sub">Stone Watchtower &amp; Cozy Hatchery · {p.title}</div>
             <div className="hb-d hb-title kp-title">LOUDLING KEEP</div>
-            <div className="kp-story">Sleepy grey Hushlings are walking to the Echo Heart. Answer to earn coins, buy Loudlings in the shop, and let them sing the Hushlings awake!</div>
-            <div className="hb-roster">
+            <div className="kp-story">Sleepy grey Hushlings are walking the mossy causeway to the Echo Heart. Answer on the watchtower to earn coins, hatch Loudlings in the timber outfitter, and let them sing the sleepers awake!</div>
+            <div className="hb-roster kp-keep-roster">
               {run.crews.map((c) => (
-                <div key={c.id} className="hb-glass" style={tint(c.colour)}>
-                  <h3 className="hb-d">{c.name.toUpperCase()}</h3>
+                <div key={c.id} className="hb-glass kp-stone-card" style={tint(c.colour)}>
+                  <div className="kp-crenellation" aria-hidden="true" />
+                  <div className="kp-timber-beam">
+                    <small>Watchtower Garrison</small>
+                    <h3 className="hb-d">{c.name.toUpperCase()}</h3>
+                  </div>
                   <CrewAvatarStack members={c.members} players={p.players} colour={c.colour} />
                   <p>{c.members.filter((m) => !m.id.startsWith("crew-")).map((m) => m.name).join(" · ") || "Everyone"}</p>
                 </div>
               ))}
             </div>
             <button type="button" className="hb-d hb-cta" onClick={go} disabled={!loaded} autoFocus>{loaded ? "START" : "THE ISLAND IS WAKING..."}</button>
-            <AlbumButton have={have} faces={[...have].slice(-5)} onOpen={() => setAlbumOpen(true)} />
-            <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 18)" }}>
-              {run.gates} questions in {run.rounds.length} rounds, a shop and a wave after each · {plan.name} · {micOn && plan.mic ? "microphone on" : "no microphone: the teacher confirms spoken answers"} · Teacher: <kbd>Space</kbd> right · <kbd>X</kbd> not yet · <kbd>S</kbd> skip · <kbd>M</kbd> sound
+            <AlbumButton theme="keep" have={have} faces={[...have].slice(-5)} onOpen={() => setAlbumOpen(true)} />
+            <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 16)" }}>
+              {run.gates} questions in {run.rounds.length} rounds, a hatchery shop and a wave after each · {plan.name} · {micOn && plan.mic ? "microphone on" : "no microphone: the teacher confirms spoken answers"} · Teacher: <kbd>Space</kbd> right · <kbd>X</kbd> not yet · <kbd>S</kbd> skip · <kbd>M</kbd> sound
             </div>
-            <button type="button" className="hb-ghost" style={{ marginTop: "calc(var(--u) * 14)" }} onClick={p.onClose}>Back</button>
+            <button type="button" className="hb-ghost" style={{ marginTop: "calc(var(--u) * 12)" }} onClick={p.onClose}>Back</button>
           </div>
         )}
 
-        {albumOpen && <Album have={have} onClose={() => setAlbumOpen(false)} />}
+        {albumOpen && <Album theme="keep" have={have} onClose={() => setAlbumOpen(false)} />}
 
         {run.phase === "ask" && lead?.beat === beat && lead.stage === "boss" && (
           <motion.div initial={still ? false : { opacity: 0, scale: 0.9, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready kp-boss-in">
-            <small>The last round</small>
+            <small>The watchtower lanterns flare</small>
             <div className="hb-d kp-boss-name">THE BIG HUSH!</div>
-            <small style={{ color: "var(--hb-white)" }}>Sing it awake, crews!</small>
+            <small className="kp-lead-note">Sing from every battlement, crews!</small>
           </motion.div>
         )}
 
         {run.phase === "ask" && lead?.beat === beat && lead.stage === "who" && t && crew && child && (
-          <motion.div initial={still ? false : { opacity: 0, scale: 0.9, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready" style={tint(crew.colour)}>
-            <GameAvatar name={child.name} avatarUrl={lookupPlayerAvatar(p.players, child)} colour={crew.colour} className="hb-face hb-face-lg" />
-            <small>{t.boss ? "Sing to the Big Hush" : `Question ${questionNo} of ${roundSize}`} · {crew.name}</small>
-            <div className="hb-name">{child.name}</div>
-            <small style={{ color: "var(--hb-white)" }}>{t.boss ? "get ready!" : "answer for coins!"}</small>
+          <motion.div initial={still ? false : { opacity: 0, scale: 0.92, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready kp-turn-wrap" style={tint(crew.colour)}>
+            <div className="kp-turn-card">
+              <div className="kp-crenellation" aria-hidden="true" />
+              <div className="kp-timber-beam">
+                <span>{t.boss ? "Watchtower Choir · Big Hush" : `Watchtower Defender · Round ${roundNo}, Q${questionNo}/${roundSize}`}</span>
+              </div>
+              <div className="kp-turn-body">
+                <GameAvatar name={child.name} avatarUrl={lookupPlayerAvatar(p.players, child)} colour={crew.colour} className="hb-face hb-face-lg" />
+                <div className="kp-turn-meta">
+                  <small>{crew.name} Garrison</small>
+                  <div className="hb-name">{child.name}</div>
+                  <span className="kp-turn-cta">{t.boss ? "step to the battlements!" : "answer for hatchery coins!"}</span>
+                </div>
+              </div>
+            </div>
           </motion.div>
         )}
 
@@ -517,22 +545,26 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
 
         {run.phase === "shop" && lead?.beat === beat && lead.stage === "open" && (
           <motion.div initial={still ? false : { opacity: 0, scale: 0.9, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready kp-open">
-            <small>Round {roundNo} is answered</small>
-            <div className="hb-d kp-open-name">THE SHOP IS OPEN!</div>
-            <small style={{ color: "var(--hb-white)" }}>{KEEP.pocket} coins of pocket money for every crew{buyerCrew && run.crews.length > 1 ? ` · first to choose: ${buyerCrew.name}` : ""}</small>
+            <small>Round {roundNo} is answered · Lanterns lit</small>
+            <div className="hb-d kp-open-name">THE HATCHERY IS OPEN!</div>
+            <small className="kp-lead-note">{KEEP.pocket} coins of pocket money for every garrison{buyerCrew && run.crews.length > 1 ? ` · first to choose: ${buyerCrew.name}` : ""}</small>
           </motion.div>
         )}
 
         {shopping && buyerCrew && (
           <div className="kp-shop" style={tint(buyerCrew.colour)} role="dialog" aria-label={`The shop: ${buyerCrew.name} is choosing`}>
-            <div className="kp-shop-head">
-              <div>
-                <div className="hb-d kp-shop-who">{buyerCrew.name.toUpperCase()}, SPEND YOUR COINS!</div>
+            <div className="kp-crenellation" aria-hidden="true" />
+            <div className="kp-shop-head kp-timber-beam">
+              <div className="kp-shop-title">
+                <div className="kp-shop-crew-line">
+                  <div className="hb-d kp-shop-who">{buyerCrew.name.toUpperCase()}, OUTFIT YOUR TOWERS!</div>
+                  <CrewAvatarStack members={buyerCrew.members} players={p.players} colour={buyerCrew.colour} max={4} />
+                </div>
                 {coming && (
                   <div className="kp-coming">
-                    Wave {roundNo} is coming: <b>{coming.walk} Hushlings</b>
+                    Scout report for Wave {roundNo}: <b>{coming.walk} Hushlings</b>
                     {coming.big > 0 && <> · {coming.big} big</>}{coming.fly > 0 && <> · {coming.fly} fly</>}{coming.snorers > 0 && <> · a Snorer</>}{coming.depth > 1 && <> · deep sleepers: {coming.depth} songs each</>}
-                    <span className="kp-would" data-all={coming.woken >= coming.walk ? "true" : "false"}>The class's Loudlings would wake <b>{coming.woken} of {coming.walk}</b> now.</span>
+                    <span className="kp-would" data-all={coming.woken >= coming.walk ? "true" : "false"}>The watchtowers would wake <b>{coming.woken} of {coming.walk}</b> right now.</span>
                   </div>
                 )}
               </div>
@@ -545,7 +577,7 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
                     ) : <span key={i} className="kp-own" data-free="true" />;
                   })}
                 </div>
-                <small>{own.length} of {run.padsPer} towers{ownChoir > 0 ? ` · ${ownChoir} in the choir` : ""}{run.bells > 0 ? ` · ${run.bells} ${run.bells === 1 ? "bell" : "bells"}` : ""}{run.drum ? " · drum ready" : ""}</small>
+                <small>{own.length} of {run.padsPer} towers{ownChoir > 0 ? ` · ${ownChoir} in choir` : ""}{run.bells > 0 ? ` · ${run.bells} ${run.bells === 1 ? "bell" : "bells"}` : ""}{run.drum ? " · drum ready" : ""}</small>
               </div>
               <div className="kp-wallet"><Coin /><b className="hb-d" key={run.purse[buyerCrew.id]}>{run.purse[buyerCrew.id].toLocaleString("en")}</b></div>
             </div>
@@ -567,29 +599,36 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
               ))}
             </div>
             <div className="kp-shop-foot">
-              <span className="hb-keys">Tap a defence to buy it · <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> and <kbd>Space</kbd> · coins you keep are yours for the next shop</span>
+              <span className="hb-keys">Tap a defence to station it · <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> and <kbd>Space</kbd> · unspent coins stay in your purse</span>
               <button type="button" className="hb-d hb-cta kp-done" tabIndex={-1} data-done="true" onMouseDown={(e) => e.preventDefault()} onClick={leave}>DONE (D)</button>
             </div>
           </div>
         )}
 
         {card && cardItem && (
-          <div className="kp-card" data-rarity={card.rarity ?? 1} style={tint(cardMonster?.colour ?? "#ffd166")} role="status" key={run.buys.length}>
+          <div className="kp-card" data-rarity={card.rarity ?? 1} style={tint(cardMonster?.colour ?? "#e8a838")} role="status" key={run.buys.length}>
+            <div className="kp-crenellation" aria-hidden="true" />
             <div className="kp-card-top">
-              <span className="kp-rarity">{cardMonster && card.rarity ? RARITY_NAME[card.rarity] : run.crews[card.crew].name}</span>
+              {card.rarity ? <RaritySeal rarity={card.rarity} /> : null}
+              <span className="kp-rarity">{cardMonster && card.rarity ? `${RARITY_NAME[card.rarity]} Hatchling` : `${run.crews[card.crew].name} Garrison`}</span>
               {card.isNew && <span className="hb-d kp-new">NEW!</span>}
             </div>
-            <div className="hb-d kp-card-name">{cardMonster ? cardMonster.name : cardItem.name}</div>
-            {cardMonster && <div className="kp-card-says">“{cardMonster.sound}”</div>}
+            <div className="kp-card-hero">
+              {cardMonster && <img className="kp-card-thumb" src={thumb(cardMonster.id)} alt="" draggable={false} />}
+              <div>
+                <div className="hb-d kp-card-name">{cardMonster ? cardMonster.name : cardItem.name}</div>
+                {cardMonster && <div className="kp-card-says">“{cardMonster.sound}”</div>}
+              </div>
+            </div>
             <div className="kp-card-what">
-              {card.gems > 0 && <><Gem colour="#ffd166" /><b className="hb-d">+{card.gems}</b></>}
+              {card.gems > 0 && <><Gem colour="#e8a838" /><b className="hb-d">+{card.gems}</b></>}
               <span>
-                {card.kind === "bell" ? "rings by the keep: it wakes two that slip past, every wave"
-                  : card.kind === "drum" ? "is ready: in the next wave every Loudling sings double"
-                  : card.went === "grew" ? `grows to size ${card.level} for ${run.crews[card.crew].name}!`
-                  : card.went === "swap" ? `takes the tower. ${movedOut?.name ?? "The other one"} joins the choir`
-                  : card.went === "choir" ? "joins the choir on the castle wall"
-                  : `takes a new tower for ${run.crews[card.crew].name}`}
+                {card.kind === "bell" ? "hung in the belfry: wakes two that slip past, every wave"
+                  : card.kind === "drum" ? "set on the battlements: next wave every Loudling sings double"
+                  : card.went === "grew" ? `grows to size ${card.level} on ${run.crews[card.crew].name}'s tower!`
+                  : card.went === "swap" ? `mans the tower. ${movedOut?.name ?? "The other one"} joins the wall choir`
+                  : card.went === "choir" ? "joins the choir on the watchtower wall"
+                  : `stations a watchtower for ${run.crews[card.crew].name}`}
               </span>
             </div>
           </div>
@@ -597,14 +636,14 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
 
         {run.phase === "wave" && tally && run.wave && (
           <div className="kp-tally" data-done={tally.done ? "true" : "false"} key={`w${tally.n}`}>
-            <small>Wave {tally.n}{tally.drum ? " · the Double Drum: every Loudling sings double!" : ""}</small>
+            <small>Watchtower Wave {tally.n}{tally.drum ? " · the Double Drum echoes across the road!" : ""}</small>
             {tally.done ? (
               <div className="hb-d kp-tally-big">{tally.slipped === 0 ? "ALL AWAKE!" : tally.woken === 0 ? "SHHH... STILL ASLEEP" : `${tally.woken} AWAKE!`}</div>
             ) : (
               <div className="hb-d kp-tally-big"><span key={tally.woken} className="kp-tick">{tally.woken}</span> of {tally.of} awake</div>
             )}
-            {tally.done && tally.slipped > 0 && <small style={{ color: "var(--hb-white)" }}>{tally.slipped} tiptoed past, fast asleep. You will wake them at the end.</small>}
-            {tally.done && tally.slipped === 0 && <small style={{ color: "var(--hb-white)" }}>Every Hushling got its colour back.</small>}
+            {tally.done && tally.slipped > 0 && <small className="kp-lead-note">{tally.slipped} tiptoed past to curl up by the hearth. You will wake them together at the end.</small>}
+            {tally.done && tally.slipped === 0 && <small className="kp-lead-note">Every Hushling got its colour back along the causeway.</small>}
             {tally.done && tally.woken > 0 && (
               <div className="kp-woke">
                 {run.wave.crews.map((c, i) => (c.woke > 0 ? (
@@ -622,7 +661,7 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
             {run.last.ok ? (
               <>
                 <div className="hb-d">+{run.last.gems}</div>
-                <small className="hb-d">{lastCrew.name} sang to the Big Hush!{run.last.fullCrew ? " Everyone has had a turn: +100" : ""}</small>
+                <small className="hb-d">{lastCrew.name} sang from the watchtower!{run.last.fullCrew ? " Everyone has had a turn: +100" : ""}</small>
               </>
             ) : <small className="hb-d" style={{ color: "var(--hb-soft-violet)" }}>Still sleepy. Everyone will wake it together!</small>}
           </motion.div>
@@ -630,9 +669,10 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
 
         {run.phase === "shout" && (
           <div className="hb-center kp-shout">
-            <div className="hb-sub">Everyone together, as loud as you can</div>
-            <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 150)" }}>{KEEP_SHOUT.toUpperCase()}</div>
-            {micOn ? <div className="hb-meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(meter * 100)}><b style={{ width: `${meter * 100}%` }} /></div> : null}
+            <KeepWatchtowerCrest round={run.rounds.length} totalRounds={run.rounds.length} boss />
+            <div className="hb-sub">From every watchtower, as loud as you can</div>
+            <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 144)" }}>{KEEP_SHOUT.toUpperCase()}</div>
+            {micOn ? <ShoutMeter meter={meter} theme="keep" /> : null}
             <button type="button" className="hb-d hb-cta" onClick={wake}>WE SAID IT!</button>
             <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 14)" }}>Teacher: <kbd>Space</kbd> when the class has shouted</div>
           </div>
@@ -640,9 +680,9 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
 
         {run.phase === "podium" && podiumShown && !albumOpen && (
           <div className="hb-center kp-end">
-            <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 92)" }}>THE ISLAND IS AWAKE!</div>
-            <Stars count={starCount} />
-            <div className="hb-sub">Your Loudlings woke {run.woken} of {run.walked} Hushlings · you woke the rest together</div>
+            <div className="hb-d hb-title kp-end-title">THE KEEP IS AWAKE!</div>
+            <Stars count={starCount} theme="keep" />
+            <div className="hb-sub">Your watchtowers woke {run.woken} of {run.walked} Hushlings · you sang the rest awake together</div>
             <div className="kp-end-row">
               {standings(run).map((s, idx) => (
                 <motion.div
@@ -650,17 +690,24 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
                   initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
-                  className="hb-glass kp-place"
+                  className="hb-glass kp-place kp-stone-card"
                   style={tint(s.crew.colour)}
                 >
-                  <small>{["1st", "2nd", "3rd", "4th"][s.place - 1]}</small>
-                  <h3 className="hb-d">{s.crew.name.toUpperCase()}</h3>
-                  <div className="hb-d hb-gems">{s.crew.gems.toLocaleString("en")}</div>
+                  <div className="kp-crenellation" aria-hidden="true" />
+                  <div className="kp-timber-beam">
+                    <small>{["1st Watch", "2nd Watch", "3rd Watch", "4th Watch"][s.place - 1]}</small>
+                    <h3 className="hb-d">{s.crew.name.toUpperCase()}</h3>
+                  </div>
+                  <CrewAvatarStack members={s.crew.members} players={p.players} colour={s.crew.colour} max={5} />
+                  <div className="kp-place-gems">
+                    <Gem colour={s.crew.colour} />
+                    <span className="hb-d hb-gems">{s.crew.gems.toLocaleString("en")}</span>
+                  </div>
                 </motion.div>
               ))}
             </div>
-            <AlbumButton have={have} faces={fresh.length ? fresh : [...have].slice(-5)} fresh={fresh.length} onOpen={() => setAlbumOpen(true)} />
-            <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 14)" }} role="status">
+            <AlbumButton theme="keep" have={have} faces={fresh.length ? fresh : [...have].slice(-5)} fresh={fresh.length} onOpen={() => setAlbumOpen(true)} />
+            <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 12)" }} role="status">
               {saved === "saving" ? "Saving the game..." : saved === "saved" ? "This game is saved for the class." : saved ? `Not saved: ${saved}` : ""}
             </div>
             <button type="button" className="hb-d hb-cta" onClick={p.onClose}>DONE</button>
@@ -669,8 +716,17 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
 
         {run.phase !== "ready" && run.phase !== "podium" && run.phase !== "shout" && !shopping && (
           <div className="hb-foot">
-            <div className="hb-glass hb-chip kp-count"><span style={{ opacity: 0.7 }}>AWAKE</span><b className="hb-d" key={awakeNow}>{awakeNow}</b>{asleepNow > 0 && <><span style={{ opacity: 0.7 }}>ASLEEP</span><b className="hb-d" style={{ color: "var(--hb-muted)" }}>{asleepNow}</b></>}</div>
-            {nextUp && run.phase === "ask" && <div className="hb-glass hb-chip hb-next"><span style={{ opacity: 0.7 }}>NEXT UP</span><span className="hb-name" style={{ color: nextUp.colour }}>{nextUp.name}</span></div>}
+            <div className="hb-glass hb-chip kp-count">
+              <span className="kp-foot-kicker">AWAKE</span><b className="hb-d" key={awakeNow}>{awakeNow}</b>
+              {asleepNow > 0 && <><span className="kp-foot-kicker">ASLEEP</span><b className="hb-d" style={{ color: "var(--hb-muted)" }}>{asleepNow}</b></>}
+            </div>
+            {nextUp && run.phase === "ask" && (
+              <div className="hb-glass hb-chip hb-next kp-next-defender" style={tint(nextUp.colour)}>
+                <span className="kp-foot-kicker">NEXT DEFENDER</span>
+                {nextUp.isReal && <GameAvatar name={nextUp.name} avatarUrl={lookupPlayerAvatar(p.players, nextUp)} colour={nextUp.colour} className="hb-face hb-face-xs" />}
+                <span className="hb-name" style={{ color: nextUp.colour }}>{nextUp.name}</span>
+              </div>
+            )}
           </div>
         )}
 
