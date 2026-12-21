@@ -11,7 +11,7 @@ export function useClassMonitor(classId?: string, enabled = true) {
         .select("student_id")
         .eq("class_id", classId)
         .maybeSingle();
-      return data?.student_id as string | null;
+      return (data?.student_id as string | null) ?? null;
     },
     enabled: !!classId && enabled,
   });

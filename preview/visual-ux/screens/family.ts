@@ -220,6 +220,7 @@ const familyReportsRpcs = () => ({
   speaking_journey_for_student: () => [],
   get_video_homework_for_student: () => [],
   get_lesson_review_quiz: () => null,
+  get_class_skill_summary: () => null,
   get_student_report_homework_state: (args: any) => {
     const child = args?.p_student;
     if (child === SECOND_CHILD_ID) {
@@ -329,12 +330,48 @@ export const FAMILY_SCREENS: Record<string, ScreenDef> = {
           { id: "cls-f2", name: "Movers Comets (Tue/Thu)" },
           { id: "cls-f1", name: "Starters Stars (Mon/Wed)" },
         ],
+        enrollments: [
+          { id: "enr-khoi", student_id: FAMILY_CHILD_ID, class_id: "cls-f2", start_date: hanoiDay(-200), end_date: null, classes: { id: "cls-f2", name: "Movers Comets (Tue/Thu)", economy_mode: false, points_to_cash_rate: null } },
+          { id: "enr-chau", student_id: SECOND_CHILD_ID, class_id: "cls-f1", start_date: hanoiDay(-120), end_date: null, classes: { id: "cls-f1", name: "Starters Stars (Mon/Wed)", economy_mode: false, points_to_cash_rate: null } },
+        ],
+        class_monitors: [],
+        school_terms: [],
+        skill_assessments: [],
         student_login_streaks: [],
         daily_login_rewards: [],
       },
-      keep: ["families", "students", "profiles", "teachers", "notifications", "classes", "student_login_streaks", "daily_login_rewards"],
+      keep: ["families", "students", "profiles", "teachers", "notifications", "classes", "enrollments", "class_monitors", "school_terms", "skill_assessments", "student_login_streaks", "daily_login_rewards"],
       ...rosterTrouble(),
       rpcs: familyReportsRpcs(),
+      functions: {
+        "class-leaderboard": (body: any) => {
+          const cat = body?.category ?? null;
+          const isSecond = body?.classId === "cls-f1";
+          const base = [
+            { student_id: "kid-top", name: "Nguyễn Gia Bảo", avatar_url: null, rank: 1, total: 1121, points: 1121, categories: { homework: 420, video: 120, class: 350, streak: 100, reading: 81, vocabulary: 50 }, is_self: false, level: null },
+            { student_id: isSecond ? SECOND_CHILD_ID : FAMILY_CHILD_ID, name: isSecond ? "Lê Bảo Châu" : "Lê Minh Khôi", avatar_url: null, rank: 2, total: 445, points: 445, categories: { homework: 160, video: 55, class: 145, streak: 50, reading: 20, vocabulary: 15 }, is_self: true, level: { level: 23, from: 400, next: 600, progress: 22, to_next: 155 } },
+            { student_id: "kid-3", name: "Đỗ Khánh Linh", avatar_url: null, rank: 3, total: 390, points: 390, categories: { homework: 140, video: 40, class: 130, streak: 50, reading: 20, vocabulary: 10 }, is_self: false, level: null },
+          ];
+          const rows = base.map((r) => ({ ...r, points: cat ? (r.categories as Record<string, number>)[cat] ?? 0 : r.total }))
+            .sort((a, b) => b.points - a.points)
+            .map((r, i) => ({ ...r, rank: r.points > 0 ? i + 1 : null }));
+          return {
+            data: {
+              currentStudentId: isSecond ? SECOND_CHILD_ID : FAMILY_CHILD_ID,
+              board: {
+                class_id: body?.classId ?? "cls-f2",
+                category: cat,
+                period: { kind: body?.period ?? "month", from: "2026-12-01", to: "2026-12-31", label: "December 2026", term_id: null, basis: "total" },
+                rows,
+                champions: [],
+                climber: null,
+                streak: null,
+              },
+            },
+            error: null,
+          };
+        },
+      },
       // the review quiz each report links to (StudentAssignments opens ?homework=<id> once the list is in)
       homeworkRpc: familyHomeworkRpc(),
     }),

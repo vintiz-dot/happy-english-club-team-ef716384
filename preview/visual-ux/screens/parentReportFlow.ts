@@ -189,6 +189,35 @@ const HOMEWORK_STATE = {
   },
 };
 
+const RAW_BOARD_ROWS = [
+  { student_id: "kid-famous", name: "Nguyễn Gia Bảo", avatar_url: null, rank: 1, total: 1121, points: 1121, categories: { homework: 420, video: 120, class: 350, streak: 100, reading: 81, vocabulary: 50 }, is_self: false, level: null },
+  { student_id: "kid-cherry", name: "Trần Minh Anh", avatar_url: null, rank: 2, total: 840, points: 840, categories: { homework: 300, video: 100, class: 280, streak: 50, reading: 60, vocabulary: 50 }, is_self: false, level: null },
+  { student_id: "kid-robot", name: "Phạm Đức Anh", avatar_url: null, rank: 3, total: 511, points: 511, categories: { homework: 180, video: 60, class: 171, streak: 50, reading: 30, vocabulary: 20 }, is_self: false, level: null },
+  { student_id: FAMILY_CHILD_ID, name: "Lê Minh Khôi", avatar_url: null, rank: 4, total: 445, points: 445, categories: { homework: 160, video: 55, class: 145, streak: 50, reading: 20, vocabulary: 15 }, is_self: true, level: { level: 23, from: 400, next: 600, progress: 22, to_next: 155 } },
+  { student_id: "kid-sunny", name: "Đỗ Khánh Linh", avatar_url: null, rank: 5, total: 390, points: 390, categories: { homework: 140, video: 40, class: 130, streak: 50, reading: 20, vocabulary: 10 }, is_self: false, level: null },
+  { student_id: "kid-leo", name: "Vũ Hoàng Nam", avatar_url: null, rank: 6, total: 310, points: 310, categories: { homework: 110, video: 30, class: 110, streak: 50, reading: 10, vocabulary: 0 }, is_self: false, level: null },
+];
+
+function makeLinkLeaderboard(category?: string | null) {
+  const cat = category ?? null;
+  const rows = RAW_BOARD_ROWS.map((r) => {
+    const pts = cat ? (r.categories as Record<string, number>)[cat] ?? 0 : r.total;
+    return { ...r, points: pts };
+  }).sort((a, b) => b.points - a.points).map((r, i) => ({ ...r, rank: r.points > 0 ? i + 1 : null }));
+  return {
+    currentStudentId: FAMILY_CHILD_ID,
+    board: {
+      class_id: "cls-f2",
+      category: cat,
+      period: { kind: "month", from: "2026-12-01", to: "2026-12-31", label: "December 2026", term_id: null, basis: "total" },
+      rows,
+      champions: [],
+      climber: null,
+      streak: null,
+    },
+  };
+}
+
 export const PARENT_REPORT_FLOW_SCREENS: Record<string, ScreenDef> = {
   "parent-report-link": {
     role: "none",
@@ -213,10 +242,15 @@ export const PARENT_REPORT_FLOW_SCREENS: Record<string, ScreenDef> = {
             { id: "cls-f2", name: "Movers Comets (Tue/Thu)" },
             { id: "cls-f1", name: "Starters Stars (Mon/Wed)" },
           ],
+          enrollments: [
+            { id: "enr-1", student_id: FAMILY_CHILD_ID, class_id: "cls-f2", start_date: hanoiDay(-200), end_date: null, classes: { id: "cls-f2", name: "Movers Comets (Tue/Thu)", economy_mode: false, points_to_cash_rate: null } },
+          ],
+          class_monitors: [],
+          school_terms: [],
           student_login_streaks: [],
           daily_login_rewards: [],
         },
-        keep: ["families", "students", "user_roles", "profiles", "teachers", "notifications", "classes", "student_login_streaks", "daily_login_rewards"],
+        keep: ["families", "students", "user_roles", "profiles", "teachers", "notifications", "classes", "enrollments", "class_monitors", "school_terms", "student_login_streaks", "daily_login_rewards"],
         rpcs: {
           parent_link_summary: () => ({
             name: "Lê Minh Khôi",
@@ -228,6 +262,10 @@ export const PARENT_REPORT_FLOW_SCREENS: Record<string, ScreenDef> = {
             has_account: hasAppLogin,
             signup: "pin",
           }),
+          parent_link_classes: () => [
+            { id: "cls-f2", name: "Movers Comets (Tue/Thu)", leaderboard_style: "podium", monitor_student_id: "kid-famous" },
+          ],
+          parent_link_leaderboard: (args: any) => makeLinkLeaderboard(args?.p_category),
           parent_link_report_state: () => ({
             has_app_login: hasAppLogin,
             this_device_known: hasAppLogin,
@@ -261,6 +299,7 @@ export const PARENT_REPORT_FLOW_SCREENS: Record<string, ScreenDef> = {
           }),
         },
         functions: {
+          "class-leaderboard": (body: any) => ({ data: makeLinkLeaderboard(body?.category), error: null }),
           "parent-link-signup": (body: any) => {
             if (!body?.new_pin && !body?.pin) {
               return { httpError: [403, { ok: false, why: "set_pin" }] };

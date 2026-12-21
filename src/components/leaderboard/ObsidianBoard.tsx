@@ -902,7 +902,7 @@ export function ObsidianBoard({
               data-active={activeCategory === null ? "true" : "false"}
               onClick={() => onCategoryChange(null)}
               className={cn(
-                "relative z-10 cursor-pointer rounded-full px-3 py-1.5 font-medium transition-colors",
+                "relative z-10 min-h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3 py-1.5 font-medium transition-colors",
                 activeCategory === null ? "text-white" : "text-[#8b96b0] hover:text-white/90",
               )}
             >
@@ -919,7 +919,7 @@ export function ObsidianBoard({
                   data-active={active ? "true" : "false"}
                   onClick={() => onCategoryChange(cat.key)}
                   className={cn(
-                    "relative z-10 cursor-pointer rounded-full px-3 py-1.5 font-medium transition-colors",
+                    "relative z-10 min-h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3 py-1.5 font-medium transition-colors",
                     active ? "text-white" : "text-[#8b96b0] hover:text-white/90",
                   )}
                 >
