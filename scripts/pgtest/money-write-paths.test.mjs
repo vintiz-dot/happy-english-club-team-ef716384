@@ -418,6 +418,9 @@ console.log('\n2. every RPC called is pinned');
     zalo_homework_send_again: 'no (admin only: puts one failed / expired / test_skipped zalo_homework_sends row back to waiting)',
     zalo_homework_claim: 'no (service role, from zalo-bot: claims waiting homework alerts grouped by child with connected Zalo chats)',
     zalo_homework_done: 'no (service role, from zalo-bot: records Zalo delivery outcome for one homework notice batch)',
+    // Google Drive encrypted backup setup from Admin > Fix it and Admin > Control center (20261221044000_gdrive_backup_admin_ui.sql, 17 Dec 2026): admin only, no money.
+    ops_gdrive_backup_status: 'read (admin only: redacted Google Drive backup credential status; never secrets)',
+    ops_gdrive_backup_save: 'no (admin only: saves or clears Google Drive backup credentials and age public key in ops_gdrive_backup_config)',
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));

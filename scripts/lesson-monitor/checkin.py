@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -111,6 +112,14 @@ def _control_ready() -> bool:
         return False
 
 
+def _gdrive_ready() -> bool:
+    try:
+        return (Path("/etc/systemd/system/hec-backup-gdrive.service").is_file()
+                and bool(shutil.which("age")) and bool(shutil.which("rclone")))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def vitals(proc: Path = Path("/proc"), disk: str = "/") -> dict:
     """This machine's own figures for Admin > Control center (9 Dec 2026), small and rounded; {} where unreadable.
 
@@ -158,6 +167,7 @@ class Checkin:
         self.code = code_hash()
         self.updater = _updater_ready()
         self.control = _control_ready()
+        self.gdrive = _gdrive_ready()
         self.started_at = datetime.now(timezone.utc).isoformat()
         self._vm: dict = {}
         self._vm_at = None
@@ -183,6 +193,7 @@ class Checkin:
                 "p_state": state, "p_detail": {**(detail or {}), **({"code": self.code} if self.code else {}),
                                                 **({"updater": True} if self.updater else {}),
                                                 **({"control": True} if self.control else {}),
+                                                **({"gdrive": True} if self.gdrive else {}),
                                                 **({"vm": self._vm} if self._vm else {})}})
         except Exception as e:  # noqa: BLE001 - no migration yet, a dropped line: the work goes on
             if not self._failed:

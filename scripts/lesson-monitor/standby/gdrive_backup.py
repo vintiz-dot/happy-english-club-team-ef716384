@@ -39,6 +39,77 @@ AGE_TIMEOUT_S = 10 * 60
 _DAY_AGE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.tar\.gz\.age$")
 
 
+def _clean_line(val: Any) -> str:
+    if not isinstance(val, str):
+        return ""
+    s = val.strip()
+    if "\n" in s or "\r" in s or "\x00" in s:
+        return ""
+    return s
+
+
+def load_saved_config(env: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """Load Admin UI credentials synced by gdrive_hook.py (`/var/lib/hec-monitor/gdrive/config.json`).
+
+    When an explicit `env` mapping is passed (unit tests / `selftest` on the live VM), only reads a file if
+    `HEC_GDRIVE_CONFIG_FILE` is explicitly set in `env`.
+    """
+    if env is not None:
+        raw = (env.get("HEC_GDRIVE_CONFIG_FILE") or "").strip()
+        if not raw:
+            return {}
+        p = Path(raw)
+    else:
+        raw = (os.environ.get("HEC_GDRIVE_CONFIG_FILE") or "").strip()
+        p = Path(raw) if raw else (Path(os.environ.get("HEC_EVAL_ROOT") or "/var/lib/hec-monitor") / "gdrive" / "config.json")
+    try:
+        if p.parent.is_symlink() or p.is_symlink() or not p.is_file() or p.stat().st_size > 32768:
+            return {}
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _effective_env(env: Mapping[str, str] | None = None) -> Mapping[str, str]:
+    base = os.environ if env is None else env
+    cfg = load_saved_config(env)
+    if not cfg or not cfg.get("configured") or cfg.get("mode") not in ("oauth", "sa"):
+        return base
+    merged: dict[str, str] = {}
+    rec = _clean_line(cfg.get("age_recipient"))
+    if rec:
+        merged["BACKUP_AGE_RECIPIENT"] = rec
+    akey = _clean_line(cfg.get("age_key"))
+    if akey:
+        merged["BACKUP_AGE_KEY"] = akey
+    if cfg.get("verify_on_backup") is True:
+        merged["HEC_GDRIVE_VERIFY_ON_BACKUP"] = "1"
+    fid = _clean_line(cfg.get("folder_id"))
+    if fid:
+        merged["GDRIVE_FOLDER_ID"] = fid
+    if cfg.get("mode") == "oauth":
+        for src_k, env_k in (
+            ("client_id", "GDRIVE_CLIENT_ID"),
+            ("client_secret", "GDRIVE_CLIENT_SECRET"),
+            ("refresh_token", "GDRIVE_REFRESH_TOKEN"),
+        ):
+            v = _clean_line(cfg.get(src_k))
+            if v:
+                merged[env_k] = v
+    elif cfg.get("mode") == "sa":
+        sd = _clean_line(cfg.get("shared_drive_id"))
+        if sd:
+            merged["GDRIVE_SHARED_DRIVE_ID"] = sd
+        sa = cfg.get("sa_json")
+        if isinstance(sa, str) and sa.strip().startswith("{"):
+            merged["GDRIVE_SA_JSON"] = sa.strip()
+    for k, v in base.items():
+        if isinstance(v, str) and v.strip():
+            merged[k] = v
+    return merged
+
+
 def _env_or_file(env: Mapping[str, str], var: str, file_var: str, default_path: Path | None = None) -> str:
     val = (env.get(var) or "").strip()
     if val:
@@ -57,33 +128,38 @@ def _env_or_file(env: Mapping[str, str], var: str, file_var: str, default_path: 
 
 
 def age_recipient(env: Mapping[str, str] | None = None) -> str:
-    e = os.environ if env is None else env
+    e = _effective_env(env)
     return _env_or_file(e, "BACKUP_AGE_RECIPIENT", "HEC_BACKUP_AGE_RECIPIENT_FILE", Path("/var/lib/hec-standby/gdrive-age-recipient"))
 
 
 def age_secret_key(env: Mapping[str, str] | None = None) -> str:
-    e = os.environ if env is None else env
+    e = _effective_env(env)
     return _env_or_file(e, "BACKUP_AGE_KEY", "HEC_BACKUP_AGE_KEY_FILE", Path("/var/lib/hec-standby/gdrive-age-key"))
+
+
+def verify_on_backup(env: Mapping[str, str] | None = None) -> bool:
+    e = _effective_env(env)
+    return (e.get("HEC_GDRIVE_VERIFY_ON_BACKUP") or "").strip() == "1"
 
 
 def auth_mode(env: Mapping[str, str] | None = None) -> str | None:
     """Return 'sa' (Shared Drive service account), 'oauth' (OAuth2), or None if Google Drive creds are incomplete."""
-    e = os.environ if env is None else env
+    e = _effective_env(env)
     sa = _env_or_file(e, "GDRIVE_SA_JSON", "HEC_GDRIVE_SA_FILE", Path("/var/lib/hec-standby/gdrive-sa.json"))
-    sd = (e.get("GDRIVE_SHARED_DRIVE_ID") or "").strip()
+    sd = _clean_line(e.get("GDRIVE_SHARED_DRIVE_ID"))
     if sa and sd:
         return "sa"
-    cid = (e.get("GDRIVE_CLIENT_ID") or "").strip()
-    csec = (e.get("GDRIVE_CLIENT_SECRET") or "").strip()
-    rtok = (e.get("GDRIVE_REFRESH_TOKEN") or "").strip()
-    fid = (e.get("GDRIVE_FOLDER_ID") or "").strip()
+    cid = _clean_line(e.get("GDRIVE_CLIENT_ID"))
+    csec = _clean_line(e.get("GDRIVE_CLIENT_SECRET"))
+    rtok = _clean_line(e.get("GDRIVE_REFRESH_TOKEN"))
+    fid = _clean_line(e.get("GDRIVE_FOLDER_ID"))
     if cid and csec and rtok and fid:
         return "oauth"
     return None
 
 
 def is_configured(env: Mapping[str, str] | None = None) -> bool:
-    e = os.environ if env is None else env
+    e = _effective_env(env)
     return bool(age_recipient(e) and auth_mode(e))
 
 
@@ -143,11 +219,11 @@ def write_rclone_config(
     expiry: str = "1970-01-01T00:00:00Z",
 ) -> tuple[Path, str, str]:
     """Create an ephemeral 0600 rclone.conf inside `work` and return (conf_path, mode, remote_base)."""
-    e = os.environ if env is None else env
+    e = _effective_env(env)
     mode = auth_mode(e)
     if not mode:
         raise RuntimeError("Google Drive credentials are not configured")
-    folder_id = (e.get("GDRIVE_FOLDER_ID") or "").strip()
+    folder_id = _clean_line(e.get("GDRIVE_FOLDER_ID"))
     scope = "drive" if mode == "sa" else "drive.file"
     lines = [f"[{REMOTE_NAME}]", "type = drive", f"scope = {scope}"]
     if mode == "sa":
@@ -160,20 +236,20 @@ def write_rclone_config(
             sa_raw = sa_path.read_text(encoding="utf-8")
         json.loads(sa_raw)
         sa_file = _write_secret_file(work, "sa.json", sa_raw)
-        sd_id = (e.get("GDRIVE_SHARED_DRIVE_ID") or "").strip()
+        sd_id = _clean_line(e.get("GDRIVE_SHARED_DRIVE_ID"))
         lines.append(f"service_account_file = {sa_file}")
         lines.append(f"team_drive = {sd_id}")
         if folder_id:
             lines.append(f"root_folder_id = {folder_id}")
     else:
         token_obj = {
-            "access_token": access_token,
+            "access_token": _clean_line(access_token),
             "token_type": "Bearer",
-            "refresh_token": (e.get("GDRIVE_REFRESH_TOKEN") or "").strip(),
-            "expiry": expiry,
+            "refresh_token": _clean_line(e.get("GDRIVE_REFRESH_TOKEN")),
+            "expiry": _clean_line(expiry) or "1970-01-01T00:00:00Z",
         }
-        lines.append(f"client_id = {(e.get('GDRIVE_CLIENT_ID') or '').strip()}")
-        lines.append(f"client_secret = {(e.get('GDRIVE_CLIENT_SECRET') or '').strip()}")
+        lines.append(f"client_id = {_clean_line(e.get('GDRIVE_CLIENT_ID'))}")
+        lines.append(f"client_secret = {_clean_line(e.get('GDRIVE_CLIENT_SECRET'))}")
         lines.append(f"token = {json.dumps(token_obj, separators=(',', ':'))}")
         lines.append(f"root_folder_id = {folder_id}")
     conf_path = _write_secret_file(work, "rclone.conf", "\n".join(lines) + "\n")
@@ -252,7 +328,7 @@ def upload_backup(
     run_cmd: Callable[..., subprocess.CompletedProcess] = subprocess.run,
 ) -> dict[str, Any]:
     """Encrypt `archive` with `age`, upload to Drive `daily/<day>.tar.gz.age` (+ manifest), and prune old copies."""
-    e = os.environ if env is None else env
+    e = _effective_env(env)
     rec = age_recipient(e)
     mode = auth_mode(e)
     if not rec or not mode:
@@ -262,6 +338,8 @@ def upload_backup(
     os.chmod(work, 0o700)
     stage = "config"
     try:
+        if run_cmd is subprocess.run and (not shutil.which("age") or not shutil.which("rclone")):
+            raise RuntimeError("age or rclone is not installed on the lesson server yet; press Update the server")
         access, exp = ("", "1970-01-01T00:00:00Z")
         if mode == "oauth" and run_cmd is subprocess.run:
             stage = "oauth_refresh"
@@ -329,7 +407,7 @@ def verify_restore(
     run_cmd: Callable[..., subprocess.CompletedProcess] = subprocess.run,
 ) -> dict[str, Any]:
     """Download the newest (or given `day`) encrypted copy from Drive, decrypt, check SHA-256, and restore into Docker."""
-    e = os.environ if env is None else env
+    e = _effective_env(env)
     key_txt = age_secret_key(e)
     mode = auth_mode(e)
     if not mode or not key_txt:
@@ -345,6 +423,8 @@ def verify_restore(
     work = Path(tempfile.mkdtemp(prefix="hec-gdrive-verify-"))
     os.chmod(work, 0o700)
     try:
+        if run_cmd is subprocess.run and (not shutil.which("age") or not shutil.which("rclone")):
+            raise RuntimeError("age or rclone is not installed on the lesson server yet; press Update the server")
         access, exp = ("", "1970-01-01T00:00:00Z")
         if mode == "oauth" and run_cmd is subprocess.run:
             access, exp = _refresh_oauth_token(e)

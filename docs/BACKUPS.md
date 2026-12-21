@@ -37,7 +37,21 @@ free plan keeps no backups of its own.
   backup line. If the documented one-transaction restore stops on an error, it says so and restores again past the
   errors to see whether anything would be lost.
 - **Seen in the app:** Admin > Fix it, "Database backup" line, from `public.ops_backups` (one row per run).
-- **Keys:** the server needs none beyond what it has. The by-hand workflow uses `SUPABASE_DB_URL` and
+- **Encrypted Google Drive secondary copy (12 Dec 2026; Admin UI controls added 17 Dec 2026):** every nightly backup can
+  also be encrypted with `age` (`age1...` public recipient) and uploaded via `rclone` to Google Drive (`daily/*.tar.gz.age`
+  + `monthly/*.tar.gz.age`, keeping 14 daily and 12 monthly encrypted copies). From **Admin > System > Fix it** or
+  **Admin > System > Control center** ("Nightly backup"), an admin can:
+  - Generate an `age` X25519 keypair in the browser and save Google Drive credentials (Personal OAuth2 or Workspace
+    Shared Drive Service Account) into `public.ops_gdrive_backup_config` (`20261221044000_gdrive_backup_admin_ui.sql`).
+    Raw secrets are write-only to the browser and readable only by the checked-in lesson server (`gdrive_hook.py` ->
+    `/var/lib/hec-monitor/gdrive/config.json`, `0600`).
+  - Press **Upload to Drive now** (`sync_gdrive` -> `hec-backup-gdrive.service` -> `db_backup.py --gdrive-sync`), which
+    encrypts and uploads the newest local backup (reusing any local copy `<= 26h` old without touching Supabase) and
+    updates `ops_backups.gdrive`.
+  - Press **Back up on lesson server** (`run_backup` -> `hec-db-backup.service`) or open **Run on GitHub**
+    (`.github/workflows/db-backup.yml`) as a fallback when the lesson server is offline.
+- **Keys:** the server needs none beyond what it has for R2; Google Drive credentials can be configured in the Admin UI
+  (or via `/etc/hec-monitor.env` / GitHub Secrets). The by-hand workflow uses `SUPABASE_DB_URL` and
   `CLOUDFLARE_API_TOKEN` (R2), the same repository secrets the deploys use.
 
 ## Restoring (a developer's job; never over the live database without the owner's go-ahead)

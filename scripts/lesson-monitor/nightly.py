@@ -1366,6 +1366,13 @@ def _control_look(api) -> None:
         control.look(api, pc.log)
     except Exception as e:  # noqa: BLE001 - a button that cannot be taken now is taken at a later look
         pc.log(f"control: look failed error_{type(e).__name__.lower()}")
+        return
+    if hasattr(api, "rpc"):
+        try:
+            import backup_hook
+            backup_hook.look(api, pc.log)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def _idle_wait(api, seconds: float, controls: bool, sleep=time.sleep, clock=time.monotonic) -> None:
@@ -1499,6 +1506,9 @@ def _main(argv=None) -> int:
                 # The backup database's password verifier goes to the main database once (standby_hook.py).
                 import standby_hook
                 standby_hook.look(api, pc.log)
+                # Google Drive backup credentials saved in the Admin UI sync down to this server (gdrive_hook.py).
+                import gdrive_hook
+                gdrive_hook.look(api, pc.log)
                 # The nightly database backup this server made (standby/db_backup.py) goes to Cloudflare R2 and Fix it.
                 import backup_hook
                 backup_hook.look(api, pc.log)

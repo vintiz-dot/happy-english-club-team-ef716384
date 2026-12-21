@@ -209,6 +209,9 @@ describe("the lesson server's buttons", () => {
     expect(commandProgress(row({ state: "taken" }), NOW)?.text).toContain("doing it now");
     expect(commandProgress(row({ state: "done", finishedAt: ago(10 * 60_000), note: "restarted" }), NOW)).toEqual({ level: "ok", text: "Restart the lesson monitor: done 10 min ago." });
     expect(commandProgress(row({ command: "fresh_copy", state: "done", finishedAt: ago(60_000), note: "copying" }), NOW)?.text).toContain("turns green");
+    expect(commandProgress(row({ command: "run_backup", state: "done", finishedAt: ago(60_000), note: "backing_up" }), NOW)?.text).toContain("Make a nightly backup now");
+    expect(commandProgress(row({ command: "sync_gdrive", state: "done", finishedAt: ago(60_000), note: "syncing_gdrive" }), NOW)?.text).toContain("Google Drive");
+    expect(commandProgress(row({ command: "sync_gdrive", state: "failed", finishedAt: ago(60_000), note: "no_gdrive" }), NOW)?.text).toContain("Update the server");
     expect(commandProgress(row({ state: "failed", finishedAt: ago(60_000), note: "helper_missing" }), NOW)).toMatchObject({ level: "act" });
     expect(commandProgress(row({ state: "failed", finishedAt: ago(60_000), note: "helper_missing" }), NOW)?.text).toContain("press Update the server");
     expect(commandProgress(row({ state: "expired", finishedAt: ago(60_000) }), NOW)?.level).toBe("watch");
@@ -256,6 +259,10 @@ describe("the history", () => {
     expect(controlLogWords({ at, action: "db_restart", ok: false, detail: { reason: "just_restarted" } }, NOW).result).toContain("less than 10 minutes");
     expect(controlLogWords({ at, action: "server_update", ok: true, detail: {} }, NOW)).toMatchObject({ what: "Update the server", result: "Done" });
     expect(controlLogWords({ at, action: "server_update", ok: true, detail: {} }, NOW).when).toBe("18:59");
+    expect(controlLogWords({ at, action: "server_control_done", ok: true, detail: { command: "sync_gdrive", reason: "syncing_gdrive" } }, NOW))
+      .toMatchObject({ what: "Upload backup to Google Drive", result: "Started the Google Drive upload" });
+    expect(controlLogWords({ at, action: "gdrive_config_save", ok: true, detail: { configured: true, mode: "oauth" } }, NOW))
+      .toMatchObject({ what: "Google Drive backup settings", ok: true });
   });
 });
 

@@ -23,6 +23,7 @@ UNIT=/etc/systemd/system/hec-standby-sync.service
 BUNIT=/etc/systemd/system/hec-db-backup.service
 BTIMER=/etc/systemd/system/hec-db-backup.timer
 RUNIT=/etc/systemd/system/hec-backup-retest.service   # the path server/control.sh looks for before it starts the test
+GUNIT=/etc/systemd/system/hec-backup-gdrive.service   # on-demand encrypted Google Drive upload (17 Dec 2026)
 BHAND=/var/lib/hec-monitor/backup       # the night's file and its result, for the lesson monitor (backup_hook.py)
 IMAGE=${HEC_STANDBY_IMAGE:-supabase/postgres:17.6.1.054}
 NAME=hec-standby-db
@@ -32,6 +33,8 @@ cmd_install() {
   [ "$(id -u)" = 0 ] || { echo "standby: run as root"; return 1; }
   echo "standby: packages"
   command -v docker >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io >/dev/null || return 1
+  command -v age >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq age >/dev/null 2>&1 || echo "standby: age package not installed"
+  command -v rclone >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq rclone >/dev/null 2>&1 || echo "standby: rclone package not installed"
   systemctl enable --now docker >/dev/null 2>&1 || true
 
   install -d -m 0700 -o root -g root "$DATA" "$DATA/dump"
@@ -102,6 +105,10 @@ install_backup_timer() {
   # when "Test last night's backup" is pressed. It never stops the nightly backup's install: without it the button
   # answers that the server needs an update.
   install -m 0644 "$CODE/hec-backup-retest.service" $RUNIT || echo "standby: the backup test (hec-backup-retest) is NOT installed"
+  local gunit="${GUNIT:-$(dirname "$RUNIT")/hec-backup-gdrive.service}"
+  if [ -f "$CODE/hec-backup-gdrive.service" ]; then
+    install -m 0644 "$CODE/hec-backup-gdrive.service" "$gunit" || echo "standby: the Google Drive sync unit (hec-backup-gdrive) is NOT installed"
+  fi
   systemctl daemon-reload
   systemctl enable --now hec-db-backup.timer >/dev/null 2>&1 || return 1
   # No copy here from the last 20 hours (the first install, or nights missed): make one now, in the background. It

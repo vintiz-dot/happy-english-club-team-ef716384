@@ -35,6 +35,8 @@ main() {
   local CONTAINER=${HEC_CONTROL_CONTAINER:-hec-standby-db}
   local SYNC_UNIT=${HEC_CONTROL_SYNC_UNIT:-/etc/systemd/system/hec-standby-sync.service}
   local RETEST_UNIT=${HEC_CONTROL_RETEST_UNIT:-/etc/systemd/system/hec-backup-retest.service}
+  local BACKUP_UNIT=${HEC_CONTROL_BACKUP_UNIT:-/etc/systemd/system/hec-db-backup.service}
+  local GDRIVE_UNIT=${HEC_CONTROL_GDRIVE_UNIT:-/etc/systemd/system/hec-backup-gdrive.service}
 
   # The folder belongs to the monitor's user: never follow a link it may have put there.
   [ -d "$DIR" ] && [ ! -L "$DIR" ] || { echo "control: no folder $DIR"; return 0; }
@@ -50,7 +52,7 @@ main() {
     echo "control: the request is not an id; ignored"; return 0
   fi
   case "$cmd" in
-    restart_monitor|restart_backup|fresh_copy|reboot|test_backup) ;;
+    restart_monitor|restart_backup|fresh_copy|reboot|test_backup|run_backup|sync_gdrive) ;;
     *) echo "control $rid: not a known command; ignored"; return 0 ;;
   esac
 
@@ -93,6 +95,14 @@ main() {
       # --no-block: the test takes minutes (restore, compare, rebuild drill; the first one may also download three
       # container images). "testing" only says it has started; its result goes to Fix it through backup_hook.py.
       if "$SYSTEMCTL" start --no-block hec-backup-retest.service; then finish true testing; else finish false test_failed; fi
+      ;;
+    run_backup)
+      if [ ! -f "$BACKUP_UNIT" ]; then finish false no_backup_unit; return 0; fi
+      if "$SYSTEMCTL" start --no-block hec-db-backup.service; then finish true backing_up; else finish false backup_failed; fi
+      ;;
+    sync_gdrive)
+      if [ ! -f "$GDRIVE_UNIT" ]; then finish false no_gdrive; return 0; fi
+      if "$SYSTEMCTL" start --no-block hec-backup-gdrive.service; then finish true syncing_gdrive; else finish false gdrive_failed; fi
       ;;
     reboot)
       finish true rebooting

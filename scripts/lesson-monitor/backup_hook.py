@@ -35,6 +35,7 @@ from pathlib import Path
 GIVE_UP_S = 12 * 3600
 _DAY = re.compile(r"^(\d{4}-\d{2}-\d{2})\.json$")
 _RETEST = re.compile(r"^retest-(\d{4}-\d{2}-\d{2})\.json$")  # a by-hand test's result; never matches a night's name
+_GDRIVE = re.compile(r"^gdrive-(\d{4}-\d{2}-\d{2})\.json$")  # an on-demand Google Drive upload result (17 Dec 2026)
 _SAID: set[str] = set()
 
 
@@ -98,6 +99,11 @@ def one(api, log, here: Path, day: str, now=time.time) -> str:
         # would be written down as a night whose backup failed. Only this file goes; a night's own copy is not touched.
         _drop(info_f)
         _once(log, f"{day} is a test's result under a night's name; dropped")
+        return "bad"
+
+    if info.get("gdrive_only"):
+        _drop(info_f)
+        _once(log, f"{day} is a Drive upload's result under a night's name; dropped")
         return "bad"
 
     if not info.get("ok"):
@@ -188,6 +194,45 @@ def retest(api, log, here: Path, day: str, now=time.time) -> str:
     return "noted"
 
 
+def gdrive_note(api, log, here: Path, day: str, now=time.time) -> str:
+    """Write down one on-demand Google Drive upload result (`gdrive-<day>.json`)."""
+    f = here / f"gdrive-{day}.json"
+    try:
+        info = json.loads(f.read_text(encoding="utf-8"))
+        gd = info.get("gdrive") if isinstance(info, dict) else None
+        if not isinstance(gd, dict):
+            raise ValueError("no gdrive result")
+    except (OSError, ValueError):
+        _drop(f)
+        _once(log, f"gdrive result of {day} unreadable; dropped")
+        return "bad"
+    try:
+        row = api.rpc("ops_backup_gdrive_note", {"p_gdrive": gd})
+    except Exception as e:  # noqa: BLE001
+        if _no_function(e, "ops_backup_gdrive_note"):
+            _drop(f)
+            _once(log, "the database does not take Google Drive backup results yet (no ops_backup_gdrive_note); dropped")
+            return "no_function"
+        code = type(e).__name__ + ":" + str(getattr(e, "status", ""))
+        try:
+            age = now() - f.stat().st_mtime
+        except OSError:
+            age = GIVE_UP_S
+        if age < GIVE_UP_S:
+            _once(log, f"gdrive result of {day} not written down yet ({code}); tried again at the next look")
+            return "waiting"
+        _drop(f)
+        log(f"backup: Google Drive result of {day} could not be written down for {GIVE_UP_S // 3600} hours ({code}); dropped")
+        return "gave_up"
+    _drop(f)
+    how = "passed" if gd.get("ok") is True else "FAILED"
+    if row is None:
+        log(f"backup: Google Drive upload of {day} {how}, but the database had no good backup row to put it on; dropped")
+        return "no_row"
+    log(f"backup: Google Drive upload of {day} {how}; written down for Fix it")
+    return "noted"
+
+
 def look(api, log, where: Path | None = None, now=time.time) -> None:
     try:
         here = where or folder()
@@ -199,11 +244,15 @@ def look(api, log, where: Path | None = None, now=time.time) -> None:
                 one(api, log, here, day, now)
         except Exception as e:  # noqa: BLE001: said as before; a night that cannot be written down holds no test but its own
             _once(log, f"look failed error_{type(e).__name__.lower()}:{getattr(e, 'status', '')}")
-        # By-hand tests after the nights, and a night's test only once that night is written down (its hand-over
-        # gone): ops_backup_retest_note puts the result on the newest good row.
+        # By-hand tests and Google Drive uploads after the nights, and only once that night is written down (its hand-over
+        # gone): ops_backup_retest_note and ops_backup_gdrive_note put the result on the newest good row.
         tests = sorted(m.group(1) for f in here.iterdir() if (m := _RETEST.match(f.name)) and _plain(f))
         for day in tests:
             if not _plain(here / f"{day}.json"):
                 retest(api, log, here, day, now)
+        gdrives = sorted(m.group(1) for f in here.iterdir() if (m := _GDRIVE.match(f.name)) and _plain(f))
+        for day in gdrives:
+            if not _plain(here / f"{day}.json"):
+                gdrive_note(api, log, here, day, now)
     except Exception as e:  # noqa: BLE001: never stop the lesson work for the backup
         _once(log, f"look failed error_{type(e).__name__.lower()}:{getattr(e, 'status', '')}")

@@ -13,11 +13,12 @@
  * copy above it. Its result shows in Admin > Fix it, under the database backup.
  */
 import { useState } from "react";
-import { DatabaseBackup, ExternalLink, Power, RefreshCw, RotateCcw, Server, ShieldCheck } from "lucide-react";
+import { CloudUpload, DatabaseBackup, ExternalLink, Power, RefreshCw, RotateCcw, Server, Settings2, ShieldCheck } from "lucide-react";
 import { StatusBadge, Surface } from "@/components/aurelia";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import type { LineWords } from "@/lib/ops/backupCheck";
 import { updateAnswerWords, versionWhen, type ServerCheckin, type ServerUpdate, type ServerUpdateAnswer } from "@/lib/ops/lessonHealth";
 import { standbyWords, type StandbyRow } from "@/lib/ops/standbyCheck";
 import {
@@ -30,12 +31,20 @@ export const ORACLE_URL = "https://cloud.oracle.com/compute/instances?region=ap-
 
 type Note = { level: Level | "error"; text: string };
 type Where = "monitor" | "backup" | "nightly" | "server";
-const WHERE: Record<ServerCommand, Where> = { restart_monitor: "monitor", restart_backup: "backup", fresh_copy: "backup", test_backup: "nightly", reboot: "server" };
+const WHERE: Record<ServerCommand, Where> = {
+  restart_monitor: "monitor",
+  restart_backup: "backup",
+  fresh_copy: "backup",
+  run_backup: "nightly",
+  sync_gdrive: "nightly",
+  test_backup: "nightly",
+  reboot: "server",
+};
 
 const STANDBY_DOT: Record<string, string> = { ok: "bg-hec-leaf", wait: "bg-hec-warn", act: "bg-hec-danger", unknown: "bg-hec-line-strong" };
 
 export function ServerPanel({
-  row, state, gauges, vitals, command, update, standby, dbSilent, now, onCommand, onUpdate,
+  row, state, gauges, vitals, command, update, standby, gdrive, gdriveConfigured, dbSilent, now, onCommand, onUpdate, onOpenGdriveSetup,
 }: {
   row: ServerCheckin | null | undefined;
   state: StateWords;
@@ -47,11 +56,16 @@ export function ServerPanel({
   update: ServerUpdate | null | undefined;
   /** The backup copy's row; undefined before its table is in. */
   standby: { row: StandbyRow | null } | undefined;
+  /** Google Drive encrypted copy status line, when backups have been read. */
+  gdrive?: LineWords | null;
+  /** Whether Google Drive credentials are saved in ops_gdrive_backup_config. */
+  gdriveConfigured?: boolean;
   /** The main database is not answering: the buttons go through it, so they wait. */
   dbSilent: boolean;
   now: number;
   onCommand: (c: ServerCommand) => Promise<CommandAnswer>;
   onUpdate: () => Promise<ServerUpdateAnswer>;
+  onOpenGdriveSetup?: () => void;
 }) {
   // The sheet keeps its command while it fades out, so its words never flash empty.
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -206,6 +220,29 @@ export function ServerPanel({
       </Group>
 
       <Group title="Nightly backup" footer={footer("nightly")}>
+        {gdrive ? (
+          <div className="flex items-start gap-3 px-4 py-3" role={gdrive.level === "act" ? "alert" : "status"}>
+            <span aria-hidden="true" className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", STANDBY_DOT[gdrive.level] ?? STANDBY_DOT.unknown)} />
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-hec-small font-medium">{gdrive.title}</p>
+              <p className="text-hec-caption text-hec-ink-soft">{gdrive.why}</p>
+            </div>
+          </div>
+        ) : null}
+        <ControlRow label={COMMAND_TEXT.run_backup.label} description={COMMAND_TEXT.run_backup.description}>
+          {button("run_backup", "Back up now", DatabaseBackup)}
+        </ControlRow>
+        <ControlRow label={COMMAND_TEXT.sync_gdrive.label} description={COMMAND_TEXT.sync_gdrive.description}>
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenGdriveSetup ? (
+              <Button size="sm" variant="outline" onClick={onOpenGdriveSetup} disabled={dbSilent}>
+                <Settings2 aria-hidden="true" className="h-4 w-4" />
+                {gdriveConfigured ? "Drive settings" : "Set up Drive"}
+              </Button>
+            ) : null}
+            {button("sync_gdrive", "Upload to Drive", CloudUpload)}
+          </div>
+        </ControlRow>
         <ControlRow label={COMMAND_TEXT.test_backup.label} description={COMMAND_TEXT.test_backup.description}>
           {button("test_backup", "Test now", ShieldCheck)}
         </ControlRow>

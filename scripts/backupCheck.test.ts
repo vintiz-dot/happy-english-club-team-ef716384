@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { backupWords, gdriveWords, type BackupRow } from "../src/lib/ops/backupCheck";
+import { backupWords, gdriveWords, type BackupRow, type GdriveConfigStatus } from "../src/lib/ops/backupCheck";
 
 const NOW = Date.parse("2026-12-09T02:00:00Z");
 const row = (hAgo: number, ok: boolean, extra: Partial<BackupRow> = {}): BackupRow =>
@@ -77,5 +77,44 @@ describe("Fix it Google Drive secondary backup line (12 Dec 2026)", () => {
     })], NOW);
     expect(w?.level).toBe("act");
     expect(w?.fix).toContain("Cloudflare R2 still holds the primary copy");
+  });
+
+  test("with Admin UI config loaded, explains stale Drive copy and points directly to Admin UI buttons (17 Dec 2026)", () => {
+    const unconfigured: GdriveConfigStatus = {
+      configured: false, mode: "off", age_recipient: null, has_age_key: false, verify_on_backup: false,
+      client_id: null, has_client_secret: false, has_refresh_token: false, folder_id: null,
+      shared_drive_id: null, has_sa_json: false, sa_client_email: null, updated_at: null,
+    };
+    const configured: GdriveConfigStatus = {
+      ...unconfigured, configured: true, mode: "oauth", age_recipient: "age1abc", folder_id: "1Folder",
+      has_client_secret: true, has_refresh_token: true,
+    };
+
+    // Stale (>50h) Drive copy while newer server runs had no Drive credentials saved
+    const staleRows = [
+      row(4, true, { madeBy: "server", gdrive: null }),
+      row(72, true, {
+        madeBy: "github",
+        gdrive: {
+          ok: true, configured: true, encrypted: true, cipher_bytes: 21_500_000,
+          uploaded_at: new Date(NOW - 72 * 3.6e6).toISOString(),
+        },
+      }),
+    ];
+    const wUnconf = gdriveWords(staleRows, NOW, unconfigured);
+    expect(wUnconf?.level).toBe("act");
+    expect(wUnconf?.title).toBe("Google Drive copy is more than two days old");
+    expect(wUnconf?.why).toContain("lesson server does not have Google Drive credentials saved yet");
+    expect(wUnconf?.fix).toContain("Set up Google Drive");
+
+    const wConf = gdriveWords(staleRows, NOW, configured);
+    expect(wConf?.level).toBe("act");
+    expect(wConf?.fix).toContain("Upload to Drive now");
+
+    // No Drive upload yet, but credentials were just saved in the Admin UI
+    const wReady = gdriveWords([row(4, true, { madeBy: "server" })], NOW, configured);
+    expect(wReady?.level).toBe("unknown");
+    expect(wReady?.title).toBe("Google Drive credentials saved");
+    expect(wReady?.fix).toContain("Upload to Drive now");
   });
 });

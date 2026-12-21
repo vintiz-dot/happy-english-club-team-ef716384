@@ -21,6 +21,23 @@ export interface GdriveStatus {
   uploaded_at?: string | null; verified_at?: string | null; error?: string | null;
 }
 
+/** ops_gdrive_backup_status() (17 Dec 2026): redacted status of Google Drive credentials saved from the Admin UI. */
+export interface GdriveConfigStatus {
+  configured: boolean;
+  mode: "off" | "oauth" | "sa";
+  age_recipient: string | null;
+  has_age_key: boolean;
+  verify_on_backup: boolean;
+  client_id: string | null;
+  has_client_secret: boolean;
+  has_refresh_token: boolean;
+  folder_id: string | null;
+  shared_drive_id: string | null;
+  has_sa_json: boolean;
+  sa_client_email: string | null;
+  updated_at: string | null;
+}
+
 export interface BackupRow {
   at: string; ok: boolean; bytes: number | null; error: string | null; runUrl: string | null;
   /** "server": the lesson server's nightly copy; "github": the workflow, run by hand; null: an older row (GitHub). */
@@ -445,19 +462,45 @@ export function filesWords(f: FilesBackup, now: number): LineWords {
 }
 
 /**
- * The encrypted Google Drive secondary copy (12 Dec 2026): null before any backup row carries `gdrive`,
- * so Admin > Fix it says nothing until the migration and credentials are in place.
+ * The encrypted Google Drive secondary copy (12 Dec 2026, Admin UI controls added 17 Dec 2026):
+ * null before any backup row carries `gdrive` unless `config` (`ops_gdrive_backup_status`) is present.
  */
-export function gdriveWords(rows: BackupRow[], now: number): LineWords | null {
+export function gdriveWords(rows: BackupRow[], now: number, config?: GdriveConfigStatus | null): LineWords | null {
   const row = rows.find((r) => r.gdrive && typeof r.gdrive === "object");
-  if (!row?.gdrive) return null;
-  const g = row.gdrive;
-  if (g.configured === false) {
+  if (!row?.gdrive) {
+    if (!config) return null;
+    if (config.configured) {
+      return {
+        level: "unknown",
+        title: "Google Drive credentials saved",
+        why: "Ready to encrypt and upload a backup copy from the lesson server.",
+        fix: "Press Upload to Drive now below, or wait for tonight's 03:23 backup.",
+      };
+    }
     return {
       level: "unknown",
       title: "Google Drive backup not set up yet",
-      why: "Add BACKUP_AGE_RECIPIENT and the Google Drive credentials on the server or GitHub Secrets to keep an encrypted copy in Drive.",
-      fix: null,
+      why: "Keeps an encrypted daily copy in your Google Drive in case both Supabase and Cloudflare cannot be reached.",
+      fix: "Press Set up Google Drive below to save your Drive folder and encryption key.",
+    };
+  }
+  const g = row.gdrive;
+  if (g.configured === false) {
+    if (config?.configured) {
+      return {
+        level: "unknown",
+        title: "Google Drive credentials saved",
+        why: "Credentials were added after the last check and are ready on the lesson server.",
+        fix: "Press Upload to Drive now below to send an encrypted copy immediately.",
+      };
+    }
+    return {
+      level: "unknown",
+      title: "Google Drive backup not set up yet",
+      why: config
+        ? "No Google Drive credentials are saved for the lesson server yet."
+        : "Add BACKUP_AGE_RECIPIENT and the Google Drive credentials on the server or GitHub Secrets to keep an encrypted copy in Drive.",
+      fix: config ? "Press Set up Google Drive below to add your Drive credentials and encryption key." : null,
     };
   }
   const when = whenWords(g.verified_at ?? g.uploaded_at ?? row.at, now);
@@ -466,16 +509,23 @@ export function gdriveWords(rows: BackupRow[], now: number): LineWords | null {
       level: "act",
       title: "Google Drive backup failed",
       why: `${g.error ?? "The encrypted upload or restore check stopped before it finished."} (${when}).`,
-      fix: "Cloudflare R2 still holds the primary copy. Check the Drive token and age key, then run a backup or test again.",
+      fix: config !== undefined
+        ? "Cloudflare R2 still holds the primary copy. Open Drive settings below to check the token and encryption key, then press Upload to Drive now."
+        : "Cloudflare R2 still holds the primary copy. Check the Drive token and age key, then run a backup or test again.",
     };
   }
   const ageH = (now - Date.parse(g.uploaded_at ?? row.at)) / 3.6e6;
   if (!(ageH <= TEST_STALE_H)) {
+    const serverSkipped = config && !config.configured && rows[0]?.madeBy === "server" && !rows[0]?.gdrive;
     return {
       level: "act",
       title: "Google Drive copy is more than two days old",
-      why: `Last encrypted copy uploaded ${when}${sizeMb(g.cipher_bytes ?? g.plain_bytes ?? null)}.`,
-      fix: "Check the lesson server's Drive credentials or run Database backup by hand.",
+      why: `Last encrypted copy uploaded ${when}${sizeMb(g.cipher_bytes ?? g.plain_bytes ?? null)}.${serverSkipped ? " The lesson server does not have Google Drive credentials saved yet, so its nightly runs skipped Drive." : ""}`,
+      fix: config === undefined
+        ? "Check the lesson server's Drive credentials or run Database backup by hand."
+        : config?.configured
+          ? "Press Upload to Drive now below to send the newest backup from the lesson server, or open Drive settings to update credentials."
+          : "Press Set up Google Drive below to save the lesson server's Drive credentials, then press Upload to Drive now (or press Run on GitHub).",
     };
   }
   const verified = g.restore_ok === true && g.decrypt_ok === true

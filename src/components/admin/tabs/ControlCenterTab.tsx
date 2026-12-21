@@ -23,8 +23,9 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { readServer, readServerUpdate, requestServerUpdate } from "@/components/admin/fixit/data";
 import { readStandby } from "@/components/admin/fixit/standbyData";
-import { readBackups } from "@/components/admin/fixit/backupData";
-import { backupWords } from "@/lib/ops/backupCheck";
+import { readBackups, readGdriveConfig } from "@/components/admin/fixit/backupData";
+import { GdriveSetupSheet } from "@/components/admin/fixit/GdriveSetupSheet";
+import { backupWords, gdriveWords, type GdriveConfigStatus } from "@/lib/ops/backupCheck";
 import { standbyWords } from "@/lib/ops/standbyCheck";
 import { hanoiWhen } from "@/lib/ops/lessonHealth";
 import { RESTART_URL } from "@/lib/ops/dbMemoryCheck";
@@ -59,6 +60,7 @@ const SERVER_KEY = ["fix-it", "server"] as const;
 const UPDATE_KEY = ["fix-it", "server-update"] as const;
 const STANDBY_KEY = ["fix-it", "standby"] as const;
 const BACKUPS_KEY = ["fix-it", "backups"] as const;
+const GDRIVE_KEY = ["fix-it", "gdrive-config"] as const;
 const CLOUDRUN_KEY = ["control", "cloud-run"] as const;
 const FIREBASE_KEY = ["control", "firebase-live"] as const;
 const FILES_KEY = ["control", "files-worker"] as const;
@@ -95,6 +97,7 @@ export default function ControlCenterTab() {
 
   const [restartedAt, setRestartedAt] = useState<number | null>(readRestarted);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [gdriveOpen, setGdriveOpen] = useState(false);
 
   // The database's own figures: every 20 s, every 10 s while it does not answer (each read gives up after 8 s).
   const pulse = useQuery({
@@ -127,7 +130,15 @@ export default function ControlCenterTab() {
     refetchInterval: (q) => (["waiting", "taken"].includes(String(q.state.data?.state)) ? 20_000 : 120_000),
   });
   const standby = useQuery({ queryKey: STANDBY_KEY, queryFn: readStandby, retry: false, staleTime: 60_000, refetchInterval: 60_000 });
-  const backups = useQuery({ queryKey: BACKUPS_KEY, queryFn: readBackups, retry: false, staleTime: 10 * 60_000 });
+  const backupJobActive = !!command.data
+    && (command.data.command === "run_backup" || command.data.command === "sync_gdrive" || command.data.command === "test_backup")
+    && now - Date.parse(command.data.askedAt) < 40 * 60_000;
+  const backups = useQuery({
+    queryKey: BACKUPS_KEY, queryFn: readBackups, retry: false,
+    staleTime: backupJobActive ? 5_000 : 10 * 60_000,
+    refetchInterval: backupJobActive ? 10_000 : false,
+  });
+  const gdriveConfig = useQuery({ queryKey: GDRIVE_KEY, queryFn: readGdriveConfig, retry: false, staleTime: 60_000 });
   const log = useQuery({ queryKey: LOG_KEY, queryFn: readControlLog, retry: false, staleTime: 30_000, refetchInterval: 60_000 });
 
   // New backend relief stack probes (work independently even when Supabase is slow or restarting)
@@ -149,7 +160,7 @@ export default function ControlCenterTab() {
   }, [firebase.dataUpdatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const checkAll = () => {
-    for (const q of [pulse, view, server, command, update, standby, backups, log, cloudRun, firebase, filesWorker, engagement]) {
+    for (const q of [pulse, view, server, command, update, standby, backups, gdriveConfig, log, cloudRun, firebase, filesWorker, engagement]) {
       void q.refetch();
     }
   };
@@ -210,6 +221,7 @@ export default function ControlCenterTab() {
   // ---------------------------------------------------------------------------------------------- the line at the top
   const sb = standby.data ? standbyWords(standby.data.row, now) : null;
   const bk = backups.data ? backupWords(backups.data, now) : null;
+  const gd = backups.data ? gdriveWords(backups.data, now, gdriveConfig.data !== undefined ? gdriveConfig.data : undefined) : null;
   const crState = cloudRun.data ? cloudRunState(cloudRun.data) : null;
   const fbState = firebase.data ? firebaseLiveState(firebase.data) : null;
   const parts: { level: Level; title: string }[] = [
@@ -219,6 +231,7 @@ export default function ControlCenterTab() {
     ...(fbState && firebase.data?.configured ? [{ level: fbState.level, title: fbState.title }] : []),
     ...(sb ? [{ level: sb.level as Level, title: sb.title }] : []),
     ...(bk ? [{ level: bk.level as Level, title: bk.title }] : []),
+    ...(gd && gd.level !== "unknown" ? [{ level: gd.level as Level, title: gd.title }] : []),
   ];
   const overall = overallWords(parts.map((p) => p.level));
   const needs = parts.filter((p) => p.level === "act" || p.level === "watch").map((p) => p.title);
@@ -294,8 +307,10 @@ export default function ControlCenterTab() {
         />
         <ServerPanel
           row={row} state={srvState} gauges={srvGauges} vitals={srvVitals}
-          command={command.data} update={update.data} standby={standby.data} dbSilent={silent} now={now}
-          onCommand={onCommand} onUpdate={onUpdate}
+          command={command.data} update={update.data} standby={standby.data}
+          gdrive={gd} gdriveConfigured={!!gdriveConfig.data?.configured}
+          dbSilent={silent} now={now}
+          onCommand={onCommand} onUpdate={onUpdate} onOpenGdriveSetup={() => setGdriveOpen(true)}
         />
       </div>
 
@@ -375,6 +390,25 @@ export default function ControlCenterTab() {
         open={setupOpen} onOpenChange={setSetupOpen}
         keyThere={v ? v.mgmt : null} adminsThere={v ? v.fallback : null} myId={user?.id ?? null}
         onCheck={() => { void view.refetch(); }} checking={view.isFetching}
+      />
+      <GdriveSetupSheet
+        open={gdriveOpen}
+        onOpenChange={setGdriveOpen}
+        config={gdriveConfig.data}
+        canSyncNow={
+          !silent
+          && srvState.badge === "Running"
+          && Boolean(row?.detail && (row.detail as Record<string, unknown>).control === true)
+          && Boolean(row?.detail && (row.detail as Record<string, unknown>).gdrive === true)
+          && !(command.data && (command.data.state === "waiting" || command.data.state === "taken"))
+          && !(update.data && (update.data.state === "waiting" || update.data.state === "taken"))
+        }
+        onSaved={async (next: GdriveConfigStatus, uploadNow: boolean) => {
+          qc.setQueryData(GDRIVE_KEY, next);
+          void qc.invalidateQueries({ queryKey: GDRIVE_KEY });
+          void qc.invalidateQueries({ queryKey: LOG_KEY });
+          if (uploadNow) await onCommand("sync_gdrive");
+        }}
       />
     </Page>
   );

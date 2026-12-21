@@ -504,6 +504,7 @@ const LOG_NAMES: Record<string, string> = {
   lark_hand_to_server: "Let the server finish a mic",
   server_update: "Update the server",
   server_update_done: "The server's update",
+  gdrive_config_save: "Google Drive backup settings",
 };
 
 /** "8 Dec 10:31 · Venus, 7 Dec · mic 3", "Delete leftover files", "2 of 2 files deleted" for the page's history. */

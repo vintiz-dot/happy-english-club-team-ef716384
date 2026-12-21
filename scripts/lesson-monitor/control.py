@@ -38,7 +38,7 @@ import time
 from pathlib import Path
 
 SERVER = "lesson-monitor"
-COMMANDS = ("restart_monitor", "restart_backup", "fresh_copy", "reboot", "test_backup")
+COMMANDS = ("restart_monitor", "restart_backup", "fresh_copy", "reboot", "test_backup", "run_backup", "sync_gdrive")
 UNIT = Path("/etc/systemd/system/hec-monitor-control.path")
 HELPER_WAIT_S = 10 * 60      # a request still there after this: the helper is not coming
 RESULT_MAX_AGE_S = 24 * 3600
@@ -168,5 +168,11 @@ def look(api, log, where: Path | None = None, now=time.time) -> None:
     if (where / "request").exists() and _stale(api, log, where, now=now):
         return
     t = take(api, log)
+    if t and t[1] in ("sync_gdrive", "run_backup") and where is None:
+        try:
+            import gdrive_hook
+            gdrive_hook.look(api, log)
+        except Exception:  # noqa: BLE001
+            pass
     if t and not hand(log, *t, where=where):
         _done(api, log, t[0], False, "helper_missing")

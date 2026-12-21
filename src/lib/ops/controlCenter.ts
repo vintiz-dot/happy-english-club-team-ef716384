@@ -372,7 +372,7 @@ export function overallWords(levels: Level[]): { level: Level; title: string } {
  * me out?"): the lesson server rebuilds the school from last night's backup in a throwaway database and checks it
  * (standby/db_backup.py --retest). The result goes to Admin > Fix it, under the database backup.
  */
-export type ServerCommand = "restart_monitor" | "restart_backup" | "fresh_copy" | "reboot" | "test_backup";
+export type ServerCommand = "restart_monitor" | "restart_backup" | "fresh_copy" | "reboot" | "test_backup" | "run_backup" | "sync_gdrive";
 
 export interface CommandText {
   label: string;
@@ -420,6 +420,26 @@ export const COMMAND_TEXT: Record<ServerCommand, CommandText> = {
     confirm: true,
   },
   // No "are you sure?": it interrupts nothing and replaces nothing, and it is refused while a lesson is worked on.
+  run_backup: {
+    label: "Make a nightly backup now",
+    description: "Makes a fresh database backup now and sends it to Cloudflare R2 and Google Drive (when set up). Takes a few minutes, between lessons only.",
+    confirmTitle: "Make a nightly backup now?",
+    confirmBody: "The lesson server reads a fresh snapshot of the database, stores it in Cloudflare R2 and Google Drive, and runs the restore check. It runs between lessons only.",
+    confirmAction: "Back up now",
+    busy: "Asking…",
+    tone: "confirm",
+    confirm: false,
+  },
+  sync_gdrive: {
+    label: "Upload backup to Google Drive",
+    description: "Encrypts the newest database backup on the lesson server and uploads it to Google Drive. Takes about a minute, between lessons only.",
+    confirmTitle: "Upload backup to Google Drive?",
+    confirmBody: "The lesson server encrypts its newest database backup with your age key and uploads it to Google Drive (making a fresh backup first if none is recent).",
+    confirmAction: "Upload now",
+    busy: "Asking…",
+    tone: "confirm",
+    confirm: false,
+  },
   test_backup: {
     label: "Test last night's backup",
     description: "Rebuilds the school from last night's copy on the lesson server and checks sign-in, class lists and bills. Takes about 3 minutes and does not touch the live database.",
@@ -505,6 +525,10 @@ const NOTE_WORDS: Record<string, string> = {
   not_taken: "the server was busy for 30 minutes",
   no_test: "the server needs one update before it can run this test; press Update the server",
   test_failed: "the test did not start on the server",
+  no_backup_unit: "the server needs one update before it can run this backup; press Update the server",
+  backup_failed: "the database backup did not start on the server",
+  no_gdrive: "the server needs one update before it can upload to Google Drive; press Update the server",
+  gdrive_failed: "the Google Drive upload did not start on the server",
 };
 
 /** How long after "testing" the page still says the result is on its way (the test takes about 3 minutes). */
@@ -520,10 +544,18 @@ export function commandProgress(row: CommandRow | null | undefined, now: number)
   if (!Number.isFinite(end) || now - end > 2 * 3600_000) return null;
   const when = agoWords(row.finishedAt ?? row.askedAt, now);
   if (row.state === "done") {
-    // The server answers "testing" when the test has started, not when it has finished: say where its result shows.
+    // The server answers "testing" / "backing_up" / "syncing_gdrive" when the job has started, not when it has finished: say where its result shows.
     if (row.note === "testing") {
       const soon = now - end < TEST_RESULT_SOON_MS;
       return { level: "ok", text: `${label}: started ${when}. ${soon ? "The result shows in Fix it, under the database backup, in about 3 minutes." : "Its result is in Fix it, under the database backup."}` };
+    }
+    if (row.note === "backing_up") {
+      const soon = now - end < TEST_RESULT_SOON_MS;
+      return { level: "ok", text: `${label}: started ${when}. ${soon ? "The backup and Google Drive lines update in a few minutes." : "Its result is shown on the database backup line."}` };
+    }
+    if (row.note === "syncing_gdrive") {
+      const soon = now - end < TEST_RESULT_SOON_MS;
+      return { level: "ok", text: `${label}: started ${when}. ${soon ? "The Google Drive backup line turns green in about a minute." : "Its result is shown on the Google Drive backup line."}` };
     }
     const extra = row.note === "copying" ? " The backup line turns green once the new copy is live." : row.note === "rebooting" ? " It is back once it checks in again." : "";
     return { level: "ok", text: `${label}: done ${when}.${extra}` };
@@ -665,12 +697,13 @@ export function setupWords(view: SupabaseView | null): { ready: boolean; key: bo
 // ------------------------------------------------------------------------------------------------- the history
 
 /** The control actions the page lists (ops_fix_log). */
-export const CONTROL_ACTIONS = ["db_restart", "server_control", "server_control_done", "server_update", "server_update_done"] as const;
+export const CONTROL_ACTIONS = ["db_restart", "server_control", "server_control_done", "server_update", "server_update_done", "gdrive_config_save"] as const;
 
 const ACTION_WORDS: Record<string, string> = {
   db_restart: "Restart the database",
   server_update: "Update the server",
   server_update_done: "The server's update",
+  gdrive_config_save: "Google Drive backup settings",
 };
 
 /** "Restart the backup copy", "Asked" for a control log row. */
@@ -684,12 +717,20 @@ export function controlLogWords(row: { at: string; action: string; ok: boolean; 
     if (row.action === "server_control") {
       return { when, what, ok: row.ok, result: row.ok ? "Asked" : commandAnswerWords({ ok: false, reason, doing: typeof d.doing === "string" ? d.doing : undefined }).text };
     }
-    const okWords = reason === "copying" ? "Started a fresh copy" : reason === "rebooting" ? "Restarting" : reason === "testing" ? "Started the test" : "Done";
+    const okWords = reason === "copying" ? "Started a fresh copy"
+      : reason === "rebooting" ? "Restarting"
+      : reason === "testing" ? "Started the test"
+      : reason === "backing_up" ? "Started the backup"
+      : reason === "syncing_gdrive" ? "Started the Google Drive upload"
+      : "Done";
     return { when, what, ok: row.ok, result: row.ok ? okWords : (NOTE_WORDS[reason ?? ""] ?? reason ?? "Did not work").replace(/^./, (c) => c.toUpperCase()) };
   }
   if (row.action === "db_restart") {
     const how = d.how === "list" ? " while it was not answering" : "";
     return { when, what: ACTION_WORDS.db_restart, ok: row.ok, result: row.ok ? `Restarted${how}` : restartAnswerWords({ ok: false, reason, recording: num(d.recording) ?? 0, uploading: num(d.uploading) ?? 0, status: d.status as number }).text };
+  }
+  if (row.action === "gdrive_config_save") {
+    return { when, what: ACTION_WORDS.gdrive_config_save, ok: row.ok, result: d.mode === "off" ? "Cleared" : row.ok ? "Saved" : reason ?? "Not saved" };
   }
   return { when, what: ACTION_WORDS[row.action] ?? row.action, ok: row.ok, result: row.ok ? "Done" : reason ?? "Not done" };
 }

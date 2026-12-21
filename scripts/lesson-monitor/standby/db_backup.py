@@ -481,7 +481,7 @@ def run_once(day: str, password: str, hosts: list[str]) -> tuple[dict, Path | No
             import gdrive_backup
             if gdrive_backup.is_configured():
                 gd = gdrive_backup.upload_backup(daily, day, monthly=monthly)
-                if gd.get("ok") and os.environ.get("HEC_GDRIVE_VERIFY_ON_BACKUP") == "1" and gdrive_backup.age_secret_key():
+                if gd.get("ok") and gdrive_backup.verify_on_backup() and gdrive_backup.age_secret_key():
                     ver = gdrive_backup.verify_restore(day=day)
                     gd["verified_at"] = ver.get("verified_at")
                     gd["decrypt_ok"] = ver.get("decrypt_ok")
@@ -638,6 +638,80 @@ def retest() -> int:
     return 0 if result.get("ok") else 1
 
 
+GDRIVE_REUSE_MAX_AGE_S = 26 * 3600
+
+
+def hand_gdrive(day: str, gdrive: dict, folder: Path | None = None) -> bool:
+    """gdrive-YYYY-MM-DD.json for the lesson monitor (backup_hook.py): writes `gdrive` onto the newest good backup row."""
+    folder = folder or HAND
+    if folder.is_symlink() or not folder.is_dir():
+        log(f"backup: no hand-over folder {folder}; the Google Drive result stays in this log only")
+        return False
+    _put(folder, f"gdrive-{day}.json", lambda f: f.write(json.dumps({"day": day, "gdrive_only": True, "gdrive": gdrive}).encode()))
+    return True
+
+
+def gdrive_sync(backups_dir: Path | None = None, hand_dir: Path | None = None, env: dict | None = None,
+                now_fn=time.time) -> int:
+    """`--gdrive-sync`: encrypt & upload the newest local backup to Google Drive (or make a fresh backup if none is recent)."""
+    sb.DATA.mkdir(parents=True, exist_ok=True)
+    lock = open(sb.DATA / "backup.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        log("backup: the nightly backup is running right now and uploads to Google Drive; no second upload")
+        return 0
+
+    import gdrive_backup
+    if not gdrive_backup.is_configured(env):
+        day = hanoi_day(datetime.now(timezone.utc))
+        hand_gdrive(day, {
+            "ok": False,
+            "configured": False,
+            "encrypted": False,
+            "day": day,
+            "error": "Google Drive credentials are not set up yet. Open Drive settings in Admin > Fix it.",
+        }, folder=hand_dir)
+        log("backup: Google Drive sync asked, but credentials are not configured")
+        return 1
+
+    bdir = (backups_dir or BACKUPS) / "daily"
+    archive = newest_archive(bdir)
+    fresh_enough = False
+    if archive is not None:
+        try:
+            fresh_enough = (now_fn() - archive.stat().st_mtime) <= GDRIVE_REUSE_MAX_AGE_S
+        except OSError:
+            fresh_enough = False
+
+    if not fresh_enough or archive is None:
+        lock.close()
+        if backups_dir is not None:
+            day = hanoi_day(datetime.now(timezone.utc))
+            hand_gdrive(day, {"ok": False, "configured": True, "encrypted": True, "day": day, "error": NO_COPY}, folder=hand_dir)
+            return 1
+        log("backup: no recent local archive for Google Drive sync; running full backup now")
+        return main()
+
+    day = archive.name[:-len(".tar.gz")]
+    monthly = day.endswith("-01")
+    t0 = time.time()
+    gd = gdrive_backup.upload_backup(archive, day, monthly=monthly, env=env)
+    if gd.get("ok") and gdrive_backup.verify_on_backup(env) and gdrive_backup.age_secret_key(env):
+        ver = gdrive_backup.verify_restore(day=day, env=env)
+        gd["verified_at"] = ver.get("verified_at")
+        gd["decrypt_ok"] = ver.get("decrypt_ok")
+        gd["restore_ok"] = ver.get("restore_ok")
+        gd["restore_tables"] = ver.get("restore_tables")
+        gd["restore_rows"] = ver.get("restore_rows")
+        if not ver.get("ok"):
+            gd["ok"] = False
+            gd["error"] = ver.get("error")
+    log(f"backup: Google Drive sync of {day} {'passed' if gd.get('ok') else 'FAILED'} in {time.time() - t0:.0f} s")
+    hand_gdrive(day, gd, folder=hand_dir)
+    return 0 if gd.get("ok") else 1
+
+
 def verify_gdrive() -> int:
     """`--verify-gdrive`: download the newest encrypted Google Drive copy, decrypt, and restore-test it."""
     import gdrive_backup
@@ -649,4 +723,6 @@ def verify_gdrive() -> int:
 if __name__ == "__main__":
     if "--verify-gdrive" in sys.argv[1:]:
         sys.exit(verify_gdrive())
+    if "--gdrive-sync" in sys.argv[1:]:
+        sys.exit(gdrive_sync())
     sys.exit(retest() if "--retest" in sys.argv[1:] else main())

@@ -12,7 +12,9 @@ STANDBY = Path(__file__).resolve().parents[1] / "standby"
 sys.path.insert(0, str(STANDBY))
 
 import gdrive_backup  # noqa: E402
+import gdrive_hook  # noqa: E402
 import backup_hook  # noqa: E402
+import db_backup  # noqa: E402
 
 
 OAUTH_ENV = {
@@ -192,3 +194,124 @@ def test_backup_hook_records_gdrive_and_swallows_missing_rpc(tmp_path):
         "gdrive": {"ok": False, "error": "rate_limit"},
     }))
     assert backup_hook.one(Api(missing=True), logs.append, d, "2026-12-12") == "noted_ok"
+
+
+def test_gdrive_hook_syncs_and_clears_saved_config_atomically(tmp_path):
+    cfg_dir = tmp_path / "gdrive"
+    cfg_path = cfg_dir / "config.json"
+
+    class Api:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def rpc(self, fn, args=None):
+            assert fn == "ops_gdrive_backup_server_config"
+            return self.payload
+
+    logs = []
+    saved_payload = {
+        "configured": True,
+        "mode": "oauth",
+        "age_recipient": OAUTH_ENV["BACKUP_AGE_RECIPIENT"],
+        "age_key": OAUTH_ENV["BACKUP_AGE_KEY"],
+        "verify_on_backup": True,
+        "client_id": "cid-1",
+        "client_secret": "csec-1",
+        "refresh_token": "rtok-1",
+        "folder_id": "fld-1",
+    }
+    assert gdrive_hook.look(Api(saved_payload), logs.append, where=cfg_dir) is True
+    assert cfg_path.is_file()
+
+    # gdrive_backup reads the synced config when pointed at HEC_GDRIVE_CONFIG_FILE
+    env_with_file = {"HEC_GDRIVE_CONFIG_FILE": str(cfg_path)}
+    assert gdrive_backup.is_configured(env_with_file) is True
+    assert gdrive_backup.auth_mode(env_with_file) == "oauth"
+    assert gdrive_backup.verify_on_backup(env_with_file) is True
+
+    # Environment variables still override saved config values if explicitly set
+    rc_dir = tmp_path / "rc"
+    rc_dir.mkdir()
+    override_env = {"HEC_GDRIVE_CONFIG_FILE": str(cfg_path), "GDRIVE_FOLDER_ID": "override-folder"}
+    _, _, _ = gdrive_backup.write_rclone_config(rc_dir, override_env)
+    assert "root_folder_id = override-folder" in (rc_dir / "rclone.conf").read_text()
+
+    # Clearing in Admin UI removes the local config file
+    assert gdrive_hook.look(Api({"configured": False, "mode": "off"}), logs.append, where=cfg_dir) is True
+    assert not cfg_path.exists()
+
+
+def test_rclone_config_rejects_newline_injection(tmp_path):
+    bad_env = {**OAUTH_ENV, "GDRIVE_FOLDER_ID": "folder123\nmalicious = true"}
+    assert gdrive_backup.auth_mode(bad_env) is None
+    assert gdrive_backup.is_configured(bad_env) is False
+    try:
+        gdrive_backup.write_rclone_config(tmp_path, bad_env)
+        raise AssertionError("Expected RuntimeError when folder_id contains newline injection")
+    except RuntimeError as exc:
+        assert "not configured" in str(exc)
+
+
+def test_backup_hook_picks_up_standalone_gdrive_sync_result(tmp_path):
+    d = tmp_path / "backup"
+    d.mkdir()
+    (d / "gdrive-2026-12-17.json").write_text(json.dumps({
+        "day": "2026-12-17",
+        "gdrive_only": True,
+        "gdrive": {
+            "ok": True,
+            "configured": True,
+            "encrypted": True,
+            "mode": "oauth",
+            "day": "2026-12-17",
+            "key": "daily/2026-12-17.tar.gz.age",
+            "cipher_bytes": 21500000,
+        },
+    }))
+
+    calls = []
+
+    class Api:
+        def rpc(self, fn, args=None):
+            calls.append((fn, args))
+            return 7
+
+    logs = []
+    backup_hook.look(Api(), logs.append, where=d)
+    assert len(calls) == 1
+    assert calls[0][0] == "ops_backup_gdrive_note"
+    assert calls[0][1]["p_gdrive"]["ok"] is True
+    assert not (d / "gdrive-2026-12-17.json").exists()
+
+
+def test_db_backup_gdrive_sync_reuses_fresh_local_archive(tmp_path, monkeypatch):
+    standby_data = tmp_path / "standby"
+    standby_data.mkdir()
+    daily = tmp_path / "backups" / "daily"
+    daily.mkdir(parents=True)
+    hand = tmp_path / "hand"
+    hand.mkdir()
+    arc = daily / "2026-12-17.tar.gz"
+    _make_archive(arc)
+
+    monkeypatch.setattr(db_backup.sb, "DATA", standby_data)
+    monkeypatch.setattr(
+        gdrive_backup,
+        "upload_backup",
+        lambda path, day, monthly=False, env=None: {
+            "ok": True,
+            "configured": True,
+            "encrypted": True,
+            "day": day,
+            "key": f"daily/{day}.tar.gz.age",
+            "cipher_bytes": path.stat().st_size,
+        },
+    )
+
+    no_verify_env = {k: v for k, v in OAUTH_ENV.items() if k != "BACKUP_AGE_KEY"}
+    rc = db_backup.gdrive_sync(backups_dir=tmp_path / "backups", hand_dir=hand, env=no_verify_env)
+    assert rc == 0
+    note = json.loads((hand / "gdrive-2026-12-17.json").read_text())
+    assert note["gdrive_only"] is True
+    assert note["gdrive"]["ok"] is True
+    assert note["gdrive"]["key"] == "daily/2026-12-17.tar.gz.age"

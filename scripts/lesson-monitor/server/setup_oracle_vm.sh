@@ -73,7 +73,7 @@ cmd_install() {
   say "the job's user and folders"
   id $USR >/dev/null 2>&1 || useradd --system --home-dir $DATA --shell /usr/sbin/nologin $USR
   install -d -m 0755 $BASE
-  install -d -m 0700 -o $USR -g $USR $DATA $PILOT $PILOT/audio $PILOT/step0 $PILOT/state $DATA/models $DATA/update $DATA/control
+  install -d -m 0700 -o $USR -g $USR $DATA $PILOT $PILOT/audio $PILOT/step0 $PILOT/state $DATA/models $DATA/update $DATA/control $DATA/gdrive
   install -d -m 0755 $ETC
   # Audio lives in memory only: a tmpfs over the audio folder, owned by the job, readable by nobody else.
   if ! grep -q " $PILOT/audio " /etc/fstab; then

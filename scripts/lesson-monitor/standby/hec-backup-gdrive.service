@@ -1,0 +1,22 @@
+# Encrypted Google Drive backup upload, started on demand from Admin > Fix it or Admin > Control center (17 Dec 2026).
+# Started by server/control.sh when "Upload to Google Drive now" (sync_gdrive) is pressed.
+# Encrypts and uploads the newest recent backup archive kept on this server (/var/lib/hec-standby/backups/daily/)
+# without re-reading the live database; if no recent archive exists here yet, makes a fresh backup first.
+# Its result goes to Admin > Fix it through backup_hook.py (ops_backup_gdrive_note).
+# Its log: journalctl -u hec-backup-gdrive
+[Unit]
+Description=HEC encrypted Google Drive backup upload (from newest local copy or fresh dump)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/hec-standby/venv/bin/python -I /opt/hec-monitor/code/scripts/lesson-monitor/standby/db_backup.py --gdrive-sync
+TimeoutStartSec=2h
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=true
+ProtectHome=true
+NoNewPrivileges=true
+StandardOutput=journal
+StandardError=journal

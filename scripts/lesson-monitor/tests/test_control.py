@@ -468,3 +468,35 @@ def test_a_missing_test_unit_never_stops_the_nightly_backups_install(tmp_path):
     assert not (etc / "hec-backup-retest.service").exists()
     assert (etc / "hec-db-backup.timer").exists()
     assert calls[0] == "daemon-reload" and "enable --now hec-db-backup.timer" in calls
+
+
+def test_run_backup_and_sync_gdrive_commands_work_end_to_end(here, box, tmp_path):
+    for cmd in ("run_backup", "sync_gdrive"):
+        assert cmd in control.COMMANDS
+        api = FakeApi({"ops_server_command_take": {"id": RID, "command": cmd}})
+        control.look(api, lambda m: None, where=here)
+        assert (here / "request").read_text() == f"{RID} {cmd}\n"
+
+    # Without units installed, helper returns clear no_backup_unit / no_gdrive notes
+    missing_b = tmp_path / "missing-backup.service"
+    missing_g = tmp_path / "missing-gdrive.service"
+    r1 = box.run(f"{RID} run_backup\n", HEC_CONTROL_BACKUP_UNIT=str(missing_b))
+    assert r1 == {"request": RID, "ok": False, "note": "no_backup_unit", "command": "run_backup"}
+    r2 = box.run(f"{RID} sync_gdrive\n", HEC_CONTROL_GDRIVE_UNIT=str(missing_g))
+    assert r2 == {"request": RID, "ok": False, "note": "no_gdrive", "command": "sync_gdrive"}
+
+    # With units installed, helper starts the right oneshot systemd services
+    present_b = tmp_path / "hec-db-backup.service"
+    present_g = tmp_path / "hec-backup-gdrive.service"
+    present_b.write_text("[Service]\n")
+    present_g.write_text("[Service]\n")
+    r3 = box.run(f"{RID} run_backup\n", HEC_CONTROL_BACKUP_UNIT=str(present_b))
+    assert r3 == {"request": RID, "ok": True, "note": "backing_up", "command": "run_backup"}
+    r4 = box.run(f"{RID} sync_gdrive\n", HEC_CONTROL_GDRIVE_UNIT=str(present_g))
+    assert r4 == {"request": RID, "ok": True, "note": "syncing_gdrive", "command": "sync_gdrive"}
+    assert "systemctl start --no-block hec-db-backup.service" in box.calls()
+    assert "systemctl start --no-block hec-backup-gdrive.service" in box.calls()
+
+    # And setup_standby.sh installs hec-backup-gdrive.service alongside hec-backup-retest.service
+    _, etc, _ = _run_install_backup_timer(tmp_path / "timer-check", STANDBY_DIR)
+    assert (etc / "hec-backup-gdrive.service").read_text() == (STANDBY_DIR / "hec-backup-gdrive.service").read_text()
