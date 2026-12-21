@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
+  BRAND_DISPLAY_NAME,
   PINKY_CONFIG,
   WAKE_PARTIAL_HOLD,
   buildWakeDecoys,
@@ -25,6 +26,7 @@ import {
 } from "../supabase/functions/_lib/pinky-prompt";
 import { matchRosterStudents, spellRosterNames, type PinkyRosterStudent } from "../src/lib/pinky/names";
 import { isCommandOpenAtEnd, parseQuickCommand, recommendedPauseHoldMs } from "../src/lib/pinky/quick";
+import { isSimplePinkyStep, planNeedsConfirmation } from "../src/lib/pinky/runner";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 
@@ -44,12 +46,13 @@ const SAMPLE_ROSTER: PinkyRosterStudent[] = [
 ];
 
 describe("Single canonical brand & wake config (supabase/functions/_lib/pinky-config.ts)", () => {
-  test("holds exact canonical names: Pinky, hey pinky, HEC LMS", () => {
+  test("holds exact canonical names: Pinky, hey pinky, HEC LMS, and Happy English Club", () => {
     expect(PINKY_CONFIG).toEqual({
       assistantName: "Pinky",
       wakePhrase: "hey pinky",
       appName: "HEC LMS",
     });
+    expect(BRAND_DISPLAY_NAME).toBe("Happy English Club");
     expect(formatWakeDisplay(PINKY_CONFIG)).toBe("Hey Pinky");
   });
 
@@ -427,5 +430,100 @@ describe("Zero-trace trademark, prefix, license, and security audit across all P
       const txt = readFileSync(join(REPO_ROOT, rel), "utf8");
       expect(txt.includes("pinky-config") || txt.includes("@/lib/pinky/brand")).toBe(true);
     }
+  });
+});
+
+describe("Project Aurelia motion conformance, brand wake display, and immediate simple actions", () => {
+  test("open, close, and all minor/simple actions execute with NO verification step", () => {
+    const simpleSteps = [
+      { do: "open", tab: "attendance" },
+      { do: "close" },
+      { do: "confirm_card" },
+      { do: "cancel_card" },
+      { do: "timer", seconds: 180, start: true },
+      { do: "timer_control", action: "pause" },
+      { do: "pick" },
+      { do: "dice", count: 1 },
+      { do: "number", max: 10 },
+      { do: "teams", count: 2 },
+      { do: "music", mood: "calm" },
+      { do: "chime" },
+      { do: "noise", on: true },
+      { do: "leaderboard", period: "month" },
+      { do: "screen", tool: "timer" },
+      { do: "remind", text: "Wrap up", in: 60 },
+      { do: "press", id: "m1" },
+      { do: "scroll", id: "m2" },
+      { do: "fill", id: "m3", text: "Hello" },
+    ];
+    for (const step of simpleSteps) {
+      expect(isSimplePinkyStep(step)).toBe(true);
+      expect(planNeedsConfirmation([step])).toBe(false);
+    }
+    expect(planNeedsConfirmation(simpleSteps)).toBe(false);
+
+    // DB-mutating or unknown steps still require confirmation when autoDo is off / voice is unsure
+    const mutatingSteps = [
+      { do: "points", to: { students: ["s1"] }, points: 10 },
+      { do: "register", absent: ["s3"] },
+      { do: "homework", title: "Unit 4" },
+      { do: "undo" },
+      { do: "unknown_future_action" },
+    ];
+    for (const step of mutatingSteps) {
+      expect(isSimplePinkyStep(step)).toBe(false);
+      expect(planNeedsConfirmation([step])).toBe(true);
+    }
+    // Mixed plan containing a mutating step still confirms
+    expect(planNeedsConfirmation([{ do: "open", tab: "attendance" }, { do: "points", to: "class", points: 5 }])).toBe(true);
+    expect(planNeedsConfirmation([])).toBe(false);
+
+    const ctxSrc = readFileSync(join(REPO_ROOT, "src/contexts/VoiceAwardContext.tsx"), "utf8");
+    expect(ctxSrc).toContain("planNeedsConfirmation(planned.steps)");
+    expect(ctxSrc).toContain("if (opts.learn && !opts.unsure) void learnVoice(opts.learn, opts.mine);");
+  });
+
+  test("HecHeardBurst displays Happy English Club and conforms to Project Aurelia Teacher motion rules", () => {
+    const burst = readFileSync(join(REPO_ROOT, "src/components/voiceAward/HecHeardBurst.tsx"), "utf8");
+    expect(burst).toContain("BRAND_DISPLAY_NAME");
+    expect(burst).toContain("useMotionLevel");
+    expect(burst).toContain("motionDur.tab");
+    expect(burst).toContain("ease");
+    expect(burst).toContain("pointer-events-none");
+    expect(burst).toContain("aria-hidden");
+    expect(burst).not.toContain("reward");
+    expect(burst).not.toContain("rotate:");
+    expect(burst).not.toContain("PipImage");
+    expect(burst).not.toContain("scale: 1.6");
+  });
+
+  test("pinky.css, PinkyAssistant, VoiceListeningStrip, and VoiceAwardCard use Ivory tokens with zero forbidden effects", () => {
+    const css = readFileSync(join(REPO_ROOT, "src/styles/pinky.css"), "utf8");
+    expect(css).not.toMatch(/conic-gradient|backdrop-filter|pk_spin|pk_breathe|pk_word_glow|pk_work_pulse|text-shadow|\.dark\s|#ec4899|#8b5cf6|#3b82f6|#9333ea|#2563eb/);
+    expect(css).toContain("--hec-raised");
+    expect(css).toContain("--hec-brass");
+    expect(css).toContain('html[data-hec-motion="off"]');
+
+    for (const rel of [
+      "src/components/pinky/PinkyAssistant.tsx",
+      "src/components/voiceAward/VoiceListeningStrip.tsx",
+      "src/components/voiceAward/VoiceAwardCard.tsx",
+    ]) {
+      const src = readFileSync(join(REPO_ROOT, rel), "utf8");
+      expect(src).toContain("useMotionLevel");
+      expect(src).not.toMatch(/\b(?:bg|text|border|hover:bg|hover:text)-(?:pink|slate|emerald|purple|blue|amber)-\d+/);
+      expect(src).not.toContain("dark:");
+      expect(src).not.toContain("backdrop-blur");
+      expect(src).not.toContain("animate-pulse");
+    }
+
+    const strip = readFileSync(join(REPO_ROOT, "src/components/voiceAward/VoiceListeningStrip.tsx"), "utf8");
+    expect(strip).toContain("BRAND_DISPLAY_NAME");
+    expect(strip).toContain("scaleY(");
+    expect(strip).not.toContain("transition-[height]");
+
+    const tool = readFileSync(join(REPO_ROOT, "src/components/classroom-tools/VoiceAwardTool.tsx"), "utf8");
+    expect(tool).not.toContain("animate-pulse");
+    expect(tool).not.toContain("transition-[width]");
   });
 });

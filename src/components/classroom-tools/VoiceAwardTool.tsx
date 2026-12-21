@@ -348,8 +348,8 @@ export function VoiceAwardTool() {
         {(listening || micCheckBusy) && (
           <div className="h-2 w-full overflow-hidden rounded-full bg-hec-sunken" aria-hidden>
             <div
-              className="h-full rounded-full bg-hec-leaf transition-[width] duration-75"
-              style={{ width: `${Math.round((micCheckBusy ? micCheckLevel : level) * 100)}%` }}
+              className="h-full w-full origin-left rounded-full bg-hec-leaf transition-transform duration-hec-press ease-hec"
+              style={{ transform: `scaleX(${Math.max(0, Math.min(1, micCheckBusy ? micCheckLevel : level))})` }}
             />
           </div>
         )}
@@ -379,7 +379,7 @@ export function VoiceAwardTool() {
                   data-voice-talk-button
                   data-talk-phase={phase}
                 >
-                  <Mic className="h-4 w-4 animate-pulse" aria-hidden /> {talkLabel}
+                  <Mic className="h-4 w-4" aria-hidden /> {talkLabel}
                 </ActionButton>
                 <QuietButton
                   size="md"

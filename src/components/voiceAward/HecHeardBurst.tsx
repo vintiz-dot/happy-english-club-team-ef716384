@@ -1,24 +1,22 @@
 /**
- * The "I heard HEC" animation (owner, 5 Dec 2026): plays on the teacher's own screen
- * the moment the listener matches the wake word, so the teacher knows at once that the
- * command is being heard, without looking for the pill.
+ * The "Happy English Club" wake confirmation (rebuilt to Project Aurelia rules).
  *
- * Top-centre, clear of the voice card (bottom-centre) and the pill (header or bottom-left).
- * It never takes a tap (pointer-events none) and is hidden from screen readers: the
- * provider's own live region already speaks. About 1.8 s, then it leaves by itself;
- * the card that follows the command takes over.
+ * Appears top-centre the moment the listener matches the configured wake phrase,
+ * displaying "Happy English Club" with the official HEC mark and Pinky status
+ * to foster brand identity without looking for the pill.
  *
- * Motion level (src/components/fx/motion.ts):
- *   full  Pip pops in excited, two brass rings ripple out, the letters H E C stamp in
- *         one after another on the reward spring, then "Listening..." fades in
- *   calm  the same card fades in and out: no rings, no overshoot
- *   off   the finished card, shown and taken away
+ * Never steals taps (`pointer-events-none`) and stays hidden from screen readers
+ * (`aria-hidden`): the provider's own live region already announces state changes.
+ *
+ * Motion level (src/components/fx/motion.ts, Teacher portal character: immediate):
+ *   full  opacity + 8 px settle using `motionDur.tab` (200 ms) and `ease`
+ *   calm  opacity only using `motionDur.tab` (200 ms) and `ease`
+ *   off   instant (duration 0), no transform
  */
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { PipImage } from "@/components/fx/PipImage";
-import { ease, reward, useMotionLevel } from "@/components/fx/motion";
-import { PINKY_CONFIG, pinkyCopy } from "@/lib/pinky/brand";
+import { ease, motionDur, useMotionLevel } from "@/components/fx/motion";
+import { BRAND_DISPLAY_NAME, PINKY_CONFIG, pinkyCopy } from "@/lib/pinky/brand";
 import { usePinkyPrefs } from "@/lib/pinky/prefs";
 import { onWakeHeard } from "@/lib/voiceAward/wakeHeard";
 
@@ -28,7 +26,6 @@ export function HecHeardBurst() {
   const level = useMotionLevel();
   const prefs = usePinkyPrefs();
   const copy = pinkyCopy(prefs.lang, PINKY_CONFIG);
-  const letters = Array.from(PINKY_CONFIG.assistantName.toUpperCase());
   const [tick, setTick] = useState(0);
 
   useEffect(() => onWakeHeard(() => setTick((t) => t + 1)), []);
@@ -43,50 +40,41 @@ export function HecHeardBurst() {
   const off = level === "off";
 
   return (
-    <div className="pointer-events-none fixed left-1/2 top-[14%] z-[10003] -translate-x-1/2" aria-hidden data-testid="hec-heard-burst">
+    <div
+      className="pointer-events-none fixed left-1/2 top-[14%] z-[10003] -translate-x-1/2"
+      aria-hidden
+      data-testid="hec-heard-burst"
+    >
       <AnimatePresence>
         {tick > 0 && (
           <motion.div
             key={tick}
-            className="relative flex items-center gap-4 rounded-full border-2 border-hec-brass bg-hec-raised py-2 pl-2 pr-6 text-hec-ink shadow-hec-3"
-            initial={off ? false : full ? { opacity: 0, scale: 0.6, y: -12 } : { opacity: 0 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={off ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, y: -8, transition: { duration: 0.24, ease } }}
-            transition={full ? reward : { duration: 0.24, ease }}
+            className="flex items-center gap-3.5 rounded-hec-lg border border-hec-brass bg-hec-raised px-5 py-3.5 text-hec-ink shadow-hec-3"
+            initial={off ? false : full ? { opacity: 0, y: -8 } : { opacity: 0 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={
+              off
+                ? { opacity: 0, transition: { duration: 0 } }
+                : full
+                  ? { opacity: 0, y: -6, transition: { duration: motionDur.menu, ease } }
+                  : { opacity: 0, transition: { duration: motionDur.menu, ease } }
+            }
+            transition={off ? { duration: 0 } : { duration: motionDur.tab, ease }}
           >
-            {full &&
-              [0, 1].map((i) => (
-                <motion.span
-                  key={i}
-                  className="absolute inset-0 rounded-full border-2 border-hec-brass"
-                  initial={{ opacity: 0.6, scale: 1 }}
-                  animate={{ opacity: 0, scale: 1.6 }}
-                  transition={{ duration: 0.9, delay: 0.1 + i * 0.25, ease }}
-                />
-              ))}
-            <PipImage pose="excited" size={64} cheer={full} still />
+            <img
+              src="/favicon.jpg"
+              alt=""
+              width={44}
+              height={44}
+              className="h-11 w-11 shrink-0 rounded-hec-md border border-hec-line object-cover"
+            />
             <div className="flex flex-col items-start">
-              <div className="flex gap-1.5">
-                {letters.map((ch, i) => (
-                  <motion.span
-                    key={`${ch}-${i}`}
-                    className="grid h-10 w-9 place-items-center rounded-hec-sm bg-hec-brass-fill font-display text-2xl font-bold text-hec-on-brass"
-                    initial={full ? { opacity: 0, scale: 0.3, rotate: -12 } : false}
-                    animate={{ opacity: 1, scale: 1, rotate: 0 }}
-                    transition={full ? { ...reward, delay: 0.1 + i * 0.07 } : { duration: 0 }}
-                  >
-                    {ch}
-                  </motion.span>
-                ))}
-              </div>
-              <motion.span
-                className="mt-1 text-hec-small font-medium text-hec-ink-soft"
-                initial={full ? { opacity: 0 } : false}
-                animate={{ opacity: 1 }}
-                transition={full ? { duration: 0.24, delay: 0.45, ease } : { duration: 0 }}
-              >
+              <span className="font-display text-hec-h2 font-medium leading-snug text-hec-ink">
+                {BRAND_DISPLAY_NAME}
+              </span>
+              <span className="text-hec-small leading-snug text-hec-ink-soft">
                 {copy.listeningStripWake}
-              </motion.span>
+              </span>
             </div>
           </motion.div>
         )}

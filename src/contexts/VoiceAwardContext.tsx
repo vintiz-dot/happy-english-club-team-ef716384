@@ -154,6 +154,7 @@ import { getPinkyPrefs } from "@/lib/pinky/prefs";
 import { loadPinkyClassRoster } from "@/lib/pinky/roster";
 import {
   executePinkySteps,
+  planNeedsConfirmation,
   resolvePointsTargets,
   summarizePinkyPlan,
   type PinkyRunnerBridge,
@@ -1869,7 +1870,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       }
 
       if (planned.steps.length > 0) {
-        if (!prefs.autoDo || opts.unsure) {
+        if (planNeedsConfirmation(planned.steps) && (!prefs.autoDo || opts.unsure)) {
           const preview = summarizePinkyPlan(planned.steps, opts.roster, prefs.lang);
           patchPinkyUiState({
             pendingPlan: {
@@ -1889,7 +1890,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           immediate: true,
           bridge,
         });
-        if (opts.learn) void learnVoice(opts.learn, opts.mine);
+        if (opts.learn && !opts.unsure) void learnVoice(opts.learn, opts.mine);
         say(exec.summary);
         log("saved", exec.summary, opts.mine);
         if (!planned.answer && !exec.spokeCustom) {

@@ -1,119 +1,54 @@
 /* ==========================================================================
    Pinky Voice & Classroom Assistant UI Styles (HEC LMS)
+   Conforms to Project Aurelia / Ivory design system tokens:
+   - Flat raised Ivory surfaces (`--hec-raised`, `--hec-line-strong`, `--hec-brass`)
+   - No conic rainbow gradients, no spin/breathe loops, no blur/glass, no glows
+   - Instant settlement under OS reduced motion and `html[data-hec-motion="off"]`
    All selectors and keyframes use the `pk-` / `pk_` prefix.
    ========================================================================== */
 
-@property --pk-turn {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-
-@keyframes pk_spin {
-  to {
-    --pk-turn: 360deg;
-  }
-}
-
-@keyframes pk_breathe {
-  0%,
-  100% {
-    transform: translateX(-50%) translateY(0) scale(1);
-  }
-  50% {
-    transform: translateX(-50%) translateY(-1px) scale(1.006);
-  }
-}
-
-@keyframes pk_word_glow {
+@keyframes pk_word_in {
   0% {
-    color: #2563eb;
-    text-shadow: 0 0 14px rgba(37, 99, 235, 0.48);
-    opacity: 0.4;
+    color: hsl(var(--hec-brass));
+    opacity: 0.45;
     transform: translateY(2px);
-  }
-  35% {
-    color: #1d4ed8;
-    text-shadow: 0 0 10px rgba(37, 99, 235, 0.32);
-    opacity: 1;
-    transform: translateY(0);
   }
   100% {
     color: inherit;
-    text-shadow: none;
     opacity: 1;
     transform: translateY(0);
   }
 }
 
-@keyframes pk_work_pulse {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 3px rgba(147, 51, 234, 0.85),
-      0 0 20px rgba(147, 51, 234, 0.4);
+@keyframes pk_work_fade {
+  0% {
+    outline-color: hsl(var(--hec-brass));
   }
-  50% {
-    box-shadow:
-      0 0 0 6px rgba(168, 85, 247, 0.65),
-      0 0 28px rgba(147, 51, 234, 0.55);
+  100% {
+    outline-color: hsl(var(--hec-brass) / 0.35);
   }
 }
 
-/* Glass-bead floating strip for live wake hearing, thinking, and confirmation */
+/* Floating Ivory surface for live wake hearing, thinking, and confirmation */
 .pk-strip {
-  position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10004;
   pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  width: max-content;
   max-width: min(94vw, 44rem);
-  min-height: 3.25rem;
-  padding: 0.5rem 0.75rem 0.5rem 0.65rem;
-  border-radius: 9999px;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 252, 0.94)) padding-box,
-    conic-gradient(
-      from var(--pk-turn),
-      #ec4899,
-      #8b5cf6,
-      #3b82f6,
-      #10b981,
-      #f59e0b,
-      #ec4899
-    ) border-box;
-  border: 2px solid transparent;
-  box-shadow:
-    0 14px 36px -10px rgba(15, 23, 42, 0.24),
-    0 4px 12px -2px rgba(236, 72, 153, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  color: #0f172a;
-  animation:
-    pk_spin 4.2s linear infinite,
-    pk_breathe 3s ease-in-out infinite;
+  min-height: 3.5rem;
+  padding: 0.55rem 0.75rem 0.55rem 0.65rem;
+  border-radius: var(--hec-radius-lg);
+  background: hsl(var(--hec-raised));
+  border: 1.5px solid hsl(var(--hec-line-strong));
+  box-shadow: var(--hec-shadow-2);
+  color: hsl(var(--hec-ink));
 }
 
-.dark .pk-strip {
-  background:
-    linear-gradient(180deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.94)) padding-box,
-    conic-gradient(
-      from var(--pk-turn),
-      #f472b6,
-      #a78bfa,
-      #60a5fa,
-      #34d399,
-      #fbbf24,
-      #f472b6
-    ) border-box;
-  color: #f8fafc;
-  box-shadow:
-    0 16px 40px -10px rgba(0, 0, 0, 0.55),
-    0 4px 16px -2px rgba(244, 114, 182, 0.25);
+.pk-strip-active {
+  border-color: hsl(var(--hec-brass));
+  box-shadow: var(--hec-shadow-3);
 }
 
 .pk-strip-orb {
@@ -123,64 +58,50 @@
   height: 2.35rem;
   flex-shrink: 0;
   border-radius: 9999px;
-  background: linear-gradient(135deg, #ec4899 0%, #8b5cf6 55%, #3b82f6 100%);
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(236, 72, 153, 0.35);
+  background: hsl(var(--hec-action));
+  color: hsl(var(--hec-on-action));
+}
+
+.pk-strip-orb-brass {
+  background: hsl(var(--hec-brass-fill));
+  color: hsl(var(--hec-on-brass));
 }
 
 .pk-strip-word-new {
   display: inline-block;
-  animation: pk_word_glow 0.95s ease-out forwards;
-}
-
-.dark .pk-strip-word-new {
-  color: #93c5fd;
+  animation: pk_word_in var(--hec-motion-hover) var(--hec-ease) forwards;
 }
 
 /* Floating Ask Pinky bar */
 .pk-aibar {
-  position: fixed;
-  left: 50%;
-  bottom: 1.25rem;
-  transform: translateX(-50%);
-  z-index: 10001;
   pointer-events: auto;
   width: min(94vw, 42rem);
-  border-radius: 1.25rem;
-  background: rgba(255, 255, 255, 0.97);
-  border: 1.5px solid rgba(148, 163, 184, 0.35);
-  box-shadow:
-    0 18px 42px -12px rgba(15, 23, 42, 0.25),
-    0 4px 14px -4px rgba(236, 72, 153, 0.14);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  color: #0f172a;
+  border-radius: var(--hec-radius-lg);
+  background: hsl(var(--hec-raised));
+  border: 1px solid hsl(var(--hec-line-strong));
+  box-shadow: var(--hec-shadow-3);
+  color: hsl(var(--hec-ink));
 }
 
-.dark .pk-aibar {
-  background: rgba(15, 23, 42, 0.96);
-  border-color: rgba(148, 163, 184, 0.25);
-  color: #f8fafc;
-}
-
-/* On-screen action highlight ring when Pinky presses, scrolls, or fills a control */
+/* On-screen action highlight outline when Pinky presses, scrolls, or fills a control */
 .pk-aiwork {
   position: relative;
-  border-radius: 0.5rem;
-  outline: 3px solid #9333ea !important;
+  border-radius: var(--hec-radius-sm);
+  outline: 2px solid hsl(var(--hec-brass)) !important;
   outline-offset: 3px !important;
-  animation: pk_work_pulse 1.1s ease-in-out 2;
-  transition: outline-color 0.25s ease;
+  animation: pk_work_fade var(--hec-motion-page) var(--hec-ease) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pk-strip {
-    animation: none !important;
-  }
-  .pk-strip-word-new {
-    animation: none !important;
-  }
+  .pk-strip-word-new,
   .pk-aiwork {
     animation: none !important;
+    transform: none !important;
   }
+}
+
+html[data-hec-motion="off"] .pk-strip-word-new,
+html[data-hec-motion="off"] .pk-aiwork {
+  animation: none !important;
+  transform: none !important;
 }

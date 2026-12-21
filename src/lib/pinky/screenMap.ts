@@ -3,7 +3,7 @@
  *
  * Assigns short ephemeral references (`m1..m140`) to visible controls on the current screen,
  * redacting personal text and omitting password inputs and sign-out actions, and highlights
- * controls with the `.pk-aiwork` purple ring when Pinky presses, scrolls, or fills them.
+ * controls with the `.pk-aiwork` brass outline ring when Pinky presses, scrolls, or fills them.
  */
 import hecAppCatalog from "./hecAppCatalog.json";
 import type { PinkyScreenId } from "../../../supabase/functions/_lib/pinky-prompt";
@@ -139,7 +139,7 @@ export function resolveHecScreenRoute(
   return entry.route;
 }
 
-/** Adds the purple `.pk-aiwork` highlight ring to a target element for 2.2 seconds. */
+/** Adds the brass `.pk-aiwork` highlight outline to a target element for 2.2 seconds. */
 export function highlightAiWorkElement(el: HTMLElement): void {
   el.classList.add("pk-aiwork");
   window.setTimeout(() => {

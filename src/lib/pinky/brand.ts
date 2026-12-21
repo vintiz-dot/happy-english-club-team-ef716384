@@ -5,6 +5,7 @@
  * Do not define or duplicate assistantName, wakePhrase, or appName anywhere else.
  */
 export {
+  BRAND_DISPLAY_NAME,
   PINKY_CONFIG,
   WAKE_PARTIAL_HOLD,
   normalizeWakeText,

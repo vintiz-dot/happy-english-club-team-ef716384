@@ -21,6 +21,9 @@ export const PINKY_CONFIG: AssistantBrandConfig = {
   appName: "HEC LMS",
 } as const;
 
+/** Organization display name shown on wake confirmation to foster brand identity. */
+export const BRAND_DISPLAY_NAME = "Happy English Club";
+
 /** Consecutive Vosk partial results holding the full wake phrase required to wake early. */
 export const WAKE_PARTIAL_HOLD = 3;
 

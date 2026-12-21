@@ -155,7 +155,54 @@ export function resolvePointsTargets(
   return [];
 }
 
-/** Human-readable preview of a planned turn (used when `autoDo` is off so the teacher can confirm). */
+/**
+ * Minor/simple actions execute immediately with NO verification/confirmation step,
+ * even when `autoDo` is off or voice confidence is unsure.
+ * Only database-mutating actions (`points`, `register`, `homework`, `undo`) and
+ * any unrecognized step type ask to confirm when safety confirmation is active.
+ */
+export const MUTATING_PINKY_STEPS = new Set([
+  "points",
+  "register",
+  "homework",
+  "undo",
+]);
+
+export const SIMPLE_PINKY_STEPS = new Set([
+  "open",
+  "close",
+  "confirm_card",
+  "cancel_card",
+  "timer",
+  "timer_control",
+  "pick",
+  "dice",
+  "number",
+  "teams",
+  "music",
+  "chime",
+  "noise",
+  "leaderboard",
+  "screen",
+  "remind",
+  "press",
+  "scroll",
+  "fill",
+]);
+
+export function isSimplePinkyStep(step: unknown): boolean {
+  if (!step || typeof step !== "object") return false;
+  const action = String((step as { do?: unknown }).do ?? "");
+  return SIMPLE_PINKY_STEPS.has(action);
+}
+
+/** True only when a plan contains at least one non-simple (DB-mutating or unknown) step. */
+export function planNeedsConfirmation(steps: unknown[]): boolean {
+  if (!Array.isArray(steps) || steps.length === 0) return false;
+  return steps.some((step) => !isSimplePinkyStep(step));
+}
+
+/** Human-readable preview of a planned turn (used when mutating plans need confirmation). */
 export function summarizePinkyPlan(
   steps: any[],
   roster: PinkyRosterStudent[],
