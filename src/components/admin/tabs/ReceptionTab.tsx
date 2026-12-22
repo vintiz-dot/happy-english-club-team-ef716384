@@ -45,6 +45,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import HighlightsReview from "@/components/admin/reception/HighlightsReview";
 import ReceptionMusic from "@/components/admin/reception/ReceptionMusic";
+import ReceptionHolidaysCard from "@/components/admin/reception/ReceptionHolidaysCard";
 import NowOnTv from "@/components/admin/reception/NowOnTv";
 
 // The tables are newer than the generated types.
@@ -140,6 +141,7 @@ const SECTIONS: { key: string; label: string; optIn?: boolean }[] = [
   { key: "feedback", label: "Feedback & QR codes" },
   // public/reception-tv/motion.js: twenty 10-second animations, one after every two scenes (owner, 9 Dec 2026)
   { key: "motion", label: "Short animations between scenes (20 kinds, shuffled)" },
+  { key: "holidays", label: "Seasonal & holiday celebrations (auto-adapts to 22 holidays)" },
   { key: "lesson_highlights", label: "Lesson highlights at pick-up", optIn: true },
 ];
 
@@ -296,6 +298,7 @@ export default function ReceptionTab() {
           {data.settings
             ? <>
                 <TvPowerCard settings={data.settings} onChange={refresh} />
+                <ReceptionHolidaysCard enabled={data.settings.sections?.holidays !== false} />
                 <ReceptionMusic token={data.settings.display_token} />
                 <ScreenPanel settings={data.settings} onChange={refresh} />
               </>

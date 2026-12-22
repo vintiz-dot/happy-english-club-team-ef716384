@@ -35,6 +35,8 @@
   // Remotion Studio and the preview script pick a scene by its title: ?pick=Leaderboard
   var PICK = decodeURIComponent((location.search.match(/[?&]pick=([^&]+)/) || [])[1] || "");
   var FX = window.HECFrames || null;
+  var HOLIDAYS = window.HECHolidays || null;
+  var HOLIDAY_PREVIEW = (location.search.match(/[?&]holiday=([a-z0-9_-]+)/i) || [])[1] || "";
   var REFRESH_MS = 3 * 60 * 1000;
   var RELOAD_MS = 6 * 60 * 60 * 1000; // a fresh page every 6h keeps a 2016 TV's memory in check
   var CACHE_KEY = "hec-reception-feed-v1";
@@ -223,6 +225,7 @@
       feed = data;
       scenes = build(feed);
       ticker(feed);
+      holApply(feed);
       if (first && FOLLOW) { followTick(); setInterval(followTick, 4000); }
       else if (first) next();
     });
@@ -230,6 +233,24 @@
 
   // ------------------------------------------------------------ scenes
   function on(sec) { return !feed || !feed.settings || !feed.settings.sections || feed.settings.sections[sec] !== false; }
+  function holHelpers() { return { photo: photo, esc: esc, fmt: fmt, initials: initials, chunk: chunk }; }
+  function holApply(f) {
+    if (!HOLIDAYS || !HOLIDAYS.applyStage) return;
+    if (f && on("holidays")) HOLIDAYS.applyStage(f, holHelpers(), focusNow);
+    else HOLIDAYS.applyStage(null, holHelpers(), []);
+  }
+  function withHolidayOverride(f, ov) {
+    if (!f) return null;
+    var copy = {}, s = {}, sec = {}, k;
+    for (k in f) if (f.hasOwnProperty(k)) copy[k] = f[k];
+    if (f.settings) { for (k in f.settings) if (f.settings.hasOwnProperty(k)) s[k] = f.settings[k]; }
+    if (s.sections) { for (k in s.sections) if (s.sections.hasOwnProperty(k)) sec[k] = s.sections[k]; }
+    sec.holidays = true;
+    s.sections = sec;
+    s.holiday_override = ov;
+    copy.settings = s;
+    return copy;
+  }
 
   // ------------------------------------------------------------ animations between scenes
   // motion.js: twenty 10-second animations, shuffled, each one different from
@@ -324,6 +345,10 @@
         var pieces = chunk(b.everyone || b.top, BOARD_LINES);
         list.push({ t: ["Class Stars · " + c.class_name, "Ngôi sao lớp " + c.class_name], html: boards([{ class_name: b.class_name, curriculum: b.curriculum, students: b.students, top: pieces[0] }]) });
       }
+    }
+    if (on("holidays") && HOLIDAYS && HOLIDAYS.scene) {
+      var fhsc = HOLIDAYS.scene(f, holHelpers(), fc);
+      if (fhsc) list.push(fhsc);
     }
     // Parents are here and proud: the asks that turn that into word of mouth.
     var classBlock = list.length;
@@ -502,11 +527,13 @@
         (!arrive && kids[i].rank != null && kids[i].rank <= 3 ? '<div class="cc-star">★ ' + fmt(kids[i].points) + "</div>" : "") + "</div>";
     }
     var when = arrive ? "Lesson " + c.start + (c.end ? "–" + c.end : "") + " · Bắt đầu lúc " + c.start : "Lesson finished · Tan học lúc " + (c.end || c.start);
+    var holBanner = (on("holidays") && HOLIDAYS && HOLIDAYS.classBannerHtml) ? (HOLIDAYS.classBannerHtml(f, c, holHelpers()) || "") : "";
     return '<div class="col classcard" style="height:100%">' +
       '<div class="eyebrow rise">' + esc(when) + "</div>" +
-      '<div class="h-xl" data-fx="words" data-at="4" style="margin-top:16px;font-size:88px">' + (arrive ? 'Welcome, <span class="gold">' + esc(c.class_name) + "</span>!" : 'Great work, <span class="gold">' + esc(c.class_name) + "</span>!") + "</div>" +
+      (holBanner ? '<div class="hol-cc-wrap" style="margin-top:12px">' + holBanner + "</div>" : "") +
+      '<div class="h-xl" data-fx="words" data-at="4" style="margin-top:' + (holBanner ? "10px;font-size:80px" : "16px;font-size:88px") + '">' + (arrive ? 'Welcome, <span class="gold">' + esc(c.class_name) + "</span>!" : 'Great work, <span class="gold">' + esc(c.class_name) + "</span>!") + "</div>" +
       '<div class="vi-strong rise d2">' + esc(line[0]) + '</div><div class="lead rise d2" style="margin-top:6px;color:#aebbd6">' + esc(line[1]) + "</div>" +
-      (faces ? '<div class="row wrap cc-kids">' + faces + "</div>" : "") +
+      (faces ? '<div class="row wrap cc-kids"' + (holBanner ? ' style="margin-top:24px"' : "") + ">" + faces + "</div>" : "") +
     "</div>";
   }
   function reviewAsk(f) {
@@ -551,7 +578,11 @@
     var items = f.items || [];
     var ofKind = function (k) { return filter(items, function (i) { return i.kind === k; }); };
 
+    var holFirst = !!(HOLIDAY_PREVIEW && HOLIDAY_PREVIEW.toLowerCase() !== "off");
+    var hsc = (on("holidays") && HOLIDAYS && HOLIDAYS.scene) ? HOLIDAYS.scene(f, holHelpers(), focusNow) : null;
+    if (hsc && holFirst) list.push(hsc);
     if (on("welcome")) list.push({ t: ["Welcome", "Chào mừng ba mẹ và các con"], html: welcome(f), secs: 1.2 });
+    if (hsc && !holFirst) list.push(hsc);
     // Pip, the mascot: today's phrase for a child to say out loud. A function,
     // so the phrase is the day's when the scene comes round.
     if (on("welcome") && on("mascot")) list.push({ t: ["Say it with Pip", "Nói cùng Pip"], html: sayWithPip });
@@ -1164,6 +1195,10 @@
 
   function ticker(f) {
     var bits = [];
+    if (on("holidays") && HOLIDAYS && HOLIDAYS.tickerBits) {
+      var hbits = HOLIDAYS.tickerBits(f, holHelpers(), focusNow) || [];
+      for (var hb = 0; hb < hbits.length; hb++) if (hbits[hb]) bits.push(hbits[hb]);
+    }
     var top = ranked(f.leaderboard)[0];
     if (top) bits.push("<b>Dẫn đầu tháng này:</b> " + esc(top.name) + " · " + fmt(top.points) + " điểm");
     var champs = f.champions || [];
@@ -1212,12 +1247,17 @@
     if (!HOLD && feed && FOCUS && FOCUS.focusKey(currentFocus(feed)) !== focusKeyNow) {
       // a class's drop-off or pick-up window opened or closed: start its playlist
       scenes = build(feed);
+      ticker(feed);
+      holApply(feed);
       idx = -1;
     } else if (!HOLD && idx + 1 >= scenes.length && (videoCount > VIDEOS_PER_LOOP || focusNow.length || (feed && feed.highlights && feed.highlights.length)) && feed) {
       // round again: the next videos take their turn
       videoOffset = (videoOffset + VIDEOS_PER_LOOP) % videoCount;
       scenes = build(feed);
+      holApply(feed);
       idx = -1;
+    } else if (feed) {
+      holApply(feed);
     }
     idx = HOLD ? Math.min(scenes.length, +HOLD) - 1 : (idx + 1) % scenes.length;
     if (PICK) { for (var pk = 0; pk < scenes.length; pk++) if (scenes[pk].t[0].indexOf(PICK) === 0) { idx = pk; break; } }
@@ -1345,9 +1385,16 @@
     });
   }
   function followFind(now) {
-    var i, m = /^(h|v|a):(.+)$/.exec(now.k), mo = /^m:([a-z-]+):(\d+)$/.exec(now.k);
+    var i, m = /^(h|v|a):(.+)$/.exec(now.k), mo = /^m:([a-z-]+):(\d+)$/.exec(now.k), hol = /^hol:([a-z0-9_-]+)(?::([a-z]+))?$/i.exec(now.k);
     // an animation: the same one, with the same words
     if (mo) return MOTION ? MOTION.scene(feed, mo[1], +mo[2]) : null;
+    if (hol && HOLIDAYS && feed) {
+      for (i = 0; i < scenes.length; i++) if (scenes[i].k === now.k) { holApply(feed); return scenes[i]; }
+      var hf = withHolidayOverride(feed, hol[1] + (hol[2] ? ":" + hol[2] : ""));
+      if (HOLIDAYS.applyStage) HOLIDAYS.applyStage(hf, holHelpers(), focusNow);
+      var hsc = HOLIDAYS.scene ? HOLIDAYS.scene(hf, holHelpers(), focusNow) : null;
+      if (hsc) return hsc;
+    }
     for (i = 0; i < scenes.length; i++) if (scenes[i].k === now.k) return scenes[i];
     if (!m || !feed) return null;
     // A clip, video or album this page's rotation has not reached: make it.
@@ -1466,6 +1513,7 @@
   function focusWatch() {
     if (!feed || HOLD || !FOCUS || playing) return;
     if (FOCUS.focusKey(currentFocus(feed)) !== focusKeyNow) { clearTimeout(timer); next(); }
+    else holApply(feed);
   }
 
   // ------------------------------------------------------------ start

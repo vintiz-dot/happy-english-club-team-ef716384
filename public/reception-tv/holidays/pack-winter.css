@@ -1,0 +1,1888 @@
+/* HEC Reception TV — Winter & New-Year Bespoke Holiday Worlds (pack-winter.css)
+ * Written for LG 43UH610T webOS 3.0 (Chromium 38):
+ * - All selectors strictly prefixed with .hol-christmas, .hol-solar-ny, .hol-tet, or .hol-valentines
+ * - Zero CSS variables, zero CSS grid, zero flex gap (flexbox + explicit margins only)
+ * - Paired -webkit- prefixes for flex, transform, and gradients
+ */
+
+/* ==========================================================================
+   1. CHRISTMAS SEASON (.hol-christmas)
+   Candlelit Storybook Hearth & Living HEC Tree of Voices
+   ========================================================================== */
+.hol-christmas.hol-scene {
+  width: 1792px;
+  height: 800px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: stretch;
+  align-items: stretch;
+  position: relative;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.hol-christmas.hol-pill {
+  display: inline-block;
+  color: #fbe5b2;
+  font-size: 16px;
+  line-height: 19px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+.hol-christmas.hol-pill svg {
+  vertical-align: -3px;
+  margin-right: 6px;
+}
+.hol-christmas.hol-pill b {
+  color: #ffd984;
+  font-weight: 700;
+}
+
+.hol-christmas.hol-banner {
+  margin-top: 14px;
+  padding: 12px 24px;
+  border-radius: 18px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  background: #103529;
+  background-image: -webkit-linear-gradient(left, rgba(18, 66, 49, 0.96) 0%, rgba(44, 22, 24, 0.95) 62%, rgba(114, 30, 34, 0.94) 100%);
+  background-image: linear-gradient(90deg, rgba(18, 66, 49, 0.96) 0%, rgba(44, 22, 24, 0.95) 62%, rgba(114, 30, 34, 0.94) 100%);
+  border: 1px solid rgba(235, 198, 118, 0.55);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
+}
+.hol-christmas .xmas-ban-left {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  min-width: 0;
+  -webkit-flex: 1;
+  flex: 1;
+}
+.hol-christmas .xmas-ban-ico {
+  width: 44px;
+  height: 44px;
+  margin-right: 16px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+.hol-christmas .xmas-ban-ico svg {
+  margin-right: 0;
+}
+.hol-christmas .xmas-ban-txt {
+  min-width: 0;
+}
+.hol-christmas .xmas-ban-vi {
+  font-size: 21px;
+  font-weight: 700;
+  color: #fff5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hol-christmas .xmas-ban-en {
+  font-size: 17px;
+  color: #ebd094;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hol-christmas .xmas-ban-tag {
+  margin-left: 18px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(235, 198, 118, 0.18);
+  border: 1px solid rgba(235, 198, 118, 0.6);
+  color: #ffe29e;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+
+/* Left Wing: Living HEC Tree of Voices & Brass Lantern Arch */
+.hol-christmas .xmas-tree-wing {
+  width: 716px;
+  height: 800px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 358px 358px 26px 26px;
+  background: #08211b;
+  background-image: -webkit-radial-gradient(50% 34%, circle cover, rgba(255, 206, 115, 0.24) 0%, rgba(16, 68, 50, 0.88) 54%, rgba(7, 26, 22, 0.98) 100%);
+  background-image: radial-gradient(circle at 50% 34%, rgba(255, 206, 115, 0.24) 0%, rgba(16, 68, 50, 0.88) 54%, rgba(7, 26, 22, 0.98) 100%);
+  border: 2px solid rgba(232, 194, 114, 0.56);
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.48), inset 0 0 60px rgba(255, 196, 98, 0.12);
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+.hol-christmas .xmas-tree-art {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 716px;
+  height: 800px;
+  pointer-events: none;
+}
+.hol-christmas .xmas-arch-crown {
+  position: absolute;
+  left: 178px;
+  top: 26px;
+  width: 360px;
+  text-align: center;
+  z-index: 2;
+}
+.hol-christmas .xmas-arch-pill {
+  display: inline-block;
+  padding: 5px 18px;
+  border-radius: 999px;
+  background: rgba(110, 24, 28, 0.88);
+  border: 1px solid rgba(245, 211, 138, 0.68);
+  color: #ffe7b0;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+/* 5 Live Student Bauble Ornaments placed cleanly on tree boughs */
+.hol-christmas .xmas-orn {
+  position: absolute;
+  width: 172px;
+  text-align: center;
+  z-index: 3;
+}
+.hol-christmas .xmas-orn-0 { left: 272px; top: 150px; }
+.hol-christmas .xmas-orn-1 { left: 108px; top: 312px; }
+.hol-christmas .xmas-orn-2 { left: 436px; top: 312px; }
+.hol-christmas .xmas-orn-3 { left: 66px;  top: 486px; }
+.hol-christmas .xmas-orn-4 { left: 478px; top: 486px; }
+
+.hol-christmas .xmas-orn-cord {
+  width: 2px;
+  height: 18px;
+  margin: 0 auto;
+  background: #f3cf7e;
+}
+.hol-christmas .xmas-orn-cap {
+  width: 20px;
+  height: 8px;
+  margin: 0 auto -3px;
+  border-radius: 3px 3px 0 0;
+  background: #e8be66;
+  border: 1px solid #fff0c2;
+}
+.hol-christmas .xmas-orn-ball {
+  width: 76px;
+  height: 76px;
+  margin: 0 auto;
+  padding: 4px;
+  border-radius: 50%;
+  background: #8e1d24;
+  background-image: -webkit-radial-gradient(32% 28%, circle cover, #d9434a 0%, #7d151b 75%, #4f0b10 100%);
+  background-image: radial-gradient(circle at 32% 28%, #d9434a 0%, #7d151b 75%, #4f0b10 100%);
+  border: 2px solid #f7d88b;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48), 0 0 18px rgba(247, 216, 139, 0.32);
+}
+.hol-christmas .xmas-orn-ball .ph {
+  border-width: 2px;
+  border-color: #ffe8b0;
+  margin: 0 auto;
+}
+.hol-christmas .xmas-orn-plate {
+  margin-top: 7px;
+  padding: 4px 10px 5px;
+  border-radius: 11px;
+  background: rgba(11, 34, 27, 0.92);
+  border: 1px solid rgba(235, 198, 118, 0.55);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.36);
+}
+.hol-christmas .xmas-orn-nm {
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff7e6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hol-christmas .xmas-orn-cls {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f0c975;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hol-christmas .xmas-tree-plaque {
+  position: absolute;
+  left: 34px;
+  right: 34px;
+  bottom: 20px;
+  padding: 13px 20px;
+  border-radius: 16px;
+  background: rgba(20, 12, 10, 0.84);
+  border: 1px solid rgba(235, 198, 118, 0.48);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  z-index: 3;
+}
+.hol-christmas .xmas-plaque-t {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: #fce2a6;
+}
+.hol-christmas .xmas-plaque-s {
+  font-size: 15px;
+  color: #d4e3dc;
+}
+
+/* Right Wing: Candlelit Mahogany & Emerald Open Storybook Spread */
+.hol-christmas .xmas-book-wing {
+  width: 1040px;
+  height: 800px;
+  margin-left: 36px;
+  border-radius: 16px 30px 30px 16px;
+  background: #231210;
+  background-image: -webkit-linear-gradient(left, #3d1d17 0%, #241210 3%, #192b24 3.5%, #11241e 100%);
+  background-image: linear-gradient(90deg, #3d1d17 0%, #241210 3%, #192b24 3.5%, #11241e 100%);
+  border: 2px solid rgba(232, 194, 114, 0.5);
+  box-shadow: 0 26px 72px rgba(0, 0, 0, 0.5);
+  padding: 32px 42px 28px 54px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+}
+.hol-christmas .xmas-book-filigree {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  width: 120px;
+  height: 120px;
+  pointer-events: none;
+  opacity: 0.7;
+}
+.hol-christmas .xmas-book-head {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: flex-start;
+  align-items: flex-start;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+.hol-christmas .xmas-head-copy {
+  -webkit-flex: 1;
+  flex: 1;
+  padding-right: 24px;
+}
+.hol-christmas .xmas-chapter-tag {
+  display: inline-block;
+  padding: 5px 16px;
+  border-radius: 999px;
+  background: rgba(162, 34, 41, 0.85);
+  border: 1px solid rgba(247, 214, 140, 0.65);
+  color: #ffe8b5;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+}
+.hol-christmas .xmas-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 1.13;
+  color: #fff8eb;
+  margin-top: 14px;
+}
+.hol-christmas .xmas-title .gold {
+  color: #f6cf7d;
+}
+.hol-christmas .xmas-sub {
+  font-size: 21px;
+  color: #c5ded3;
+  margin-top: 8px;
+  font-weight: 500;
+}
+
+.hol-christmas .xmas-bell-seal {
+  width: 164px;
+  padding: 14px 14px 12px;
+  border-radius: 20px;
+  background: #6b161c;
+  background-image: -webkit-radial-gradient(50% 25%, circle cover, #9e232b 0%, #581015 100%);
+  background-image: radial-gradient(circle at 50% 25%, #9e232b 0%, #581015 100%);
+  border: 2px solid #f0c975;
+  text-align: center;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
+}
+.hol-christmas .xmas-bell-num {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 1;
+  color: #ffe5a3;
+}
+.hol-christmas .xmas-bell-lbl {
+  font-size: 14px;
+  font-weight: 700;
+  color: #fbd8c0;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  margin-top: 6px;
+}
+.hol-christmas .xmas-bell-vi {
+  font-size: 14px;
+  color: #ffe9b8;
+  margin-top: 2px;
+}
+
+.hol-christmas .xmas-rule {
+  height: 1px;
+  background: -webkit-linear-gradient(left, rgba(235, 198, 118, 0.55) 0%, rgba(235, 198, 118, 0.18) 100%);
+  background: linear-gradient(90deg, rgba(235, 198, 118, 0.55) 0%, rgba(235, 198, 118, 0.18) 100%);
+  margin: 16px 0;
+}
+
+/* Open Two-Column Storybook Folio */
+.hol-christmas .xmas-folio {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: stretch;
+  align-items: stretch;
+  -webkit-flex: 1;
+  flex: 1;
+}
+.hol-christmas .xmas-page-left {
+  width: 566px;
+  padding: 22px 28px;
+  border-radius: 18px;
+  background: rgba(255, 246, 226, 0.06);
+  border: 1px solid rgba(235, 198, 118, 0.28);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+.hol-christmas .xmas-kicker {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 2.4px;
+  text-transform: uppercase;
+  color: #f3cb78;
+}
+.hol-christmas .xmas-prose-vi {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 1.42;
+  color: #fff7e7;
+  margin-top: 10px;
+}
+.hol-christmas .xmas-prose-en {
+  font-size: 19px;
+  line-height: 1.42;
+  color: #c8dfd5;
+  margin-top: 10px;
+}
+.hol-christmas .xmas-sign {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(235, 198, 118, 0.22);
+  font-size: 16px;
+  color: #f2cd7d;
+  font-weight: 600;
+}
+
+.hol-christmas .xmas-page-right {
+  width: 354px;
+  margin-left: 24px;
+  padding: 20px 24px;
+  border-radius: 18px;
+  background: rgba(12, 29, 23, 0.72);
+  border: 1px solid rgba(235, 198, 118, 0.3);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+.hol-christmas .xmas-ledger-row {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(235, 198, 118, 0.16);
+}
+.hol-christmas .xmas-ledger-row.last {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.hol-christmas .xmas-ledger-n {
+  width: 104px;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 42px;
+  font-weight: 800;
+  line-height: 1;
+  color: #f7cf7d;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+.hol-christmas .xmas-ledger-l {
+  font-size: 17px;
+  font-weight: 600;
+  color: #f7f1e3;
+  line-height: 1.3;
+}
+.hol-christmas .xmas-ledger-l span {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+  color: #b7d2c6;
+  margin-top: 2px;
+}
+
+/* Bottom Mantel Ride-Home Spark Bookmark */
+.hol-christmas .xmas-mantel-spark {
+  margin-top: 18px;
+  padding: 16px 24px;
+  border-radius: 18px;
+  background: #6d171e;
+  background-image: -webkit-linear-gradient(left, #7c1921 0%, #561117 55%, #3a1718 100%);
+  background-image: linear-gradient(90deg, #7c1921 0%, #561117 55%, #3a1718 100%);
+  border: 1px solid rgba(246, 210, 133, 0.62);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+.hol-christmas .xmas-spark-badge {
+  width: 52px;
+  height: 52px;
+  margin-right: 18px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+.hol-christmas .xmas-spark-body {
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+}
+.hol-christmas .xmas-spark-eyebrow {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #ffd98a;
+}
+.hol-christmas .xmas-spark-vi {
+  font-size: 20px;
+  font-weight: 700;
+  color: #fff8ec;
+  margin-top: 3px;
+  line-height: 1.32;
+}
+.hol-christmas .xmas-spark-en {
+  font-size: 17px;
+  color: #f6d9b8;
+  margin-top: 2px;
+  font-style: italic;
+}
+
+
+/* ==========================================================================
+   2. SOLAR NEW YEAR (.hol-solar-ny)
+   Midnight-to-Dawn Gala Chronometer & Three-Pillar Monument of Milestones
+   ========================================================================== */
+.hol-solar-ny.hol-scene {
+  width: 1792px;
+  height: 800px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.hol-solar-ny.hol-pill {
+  display: inline-block;
+  color: #e8f4ff;
+  font-size: 16px;
+  line-height: 19px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hol-solar-ny.hol-pill svg {
+  vertical-align: -3px;
+  margin-right: 6px;
+}
+.hol-solar-ny.hol-pill b {
+  color: #ffe299;
+  font-weight: 700;
+}
+
+.hol-solar-ny.hol-banner {
+  margin-top: 14px;
+  padding: 12px 24px;
+  border-radius: 18px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  background: #081838;
+  background-image: -webkit-linear-gradient(left, rgba(8, 25, 58, 0.96) 0%, rgba(17, 45, 92, 0.95) 60%, rgba(56, 45, 18, 0.94) 100%);
+  background-image: linear-gradient(90deg, rgba(8, 25, 58, 0.96) 0%, rgba(17, 45, 92, 0.95) 60%, rgba(56, 45, 18, 0.94) 100%);
+  border: 1px solid rgba(246, 214, 136, 0.58);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+}
+.hol-solar-ny .sny-ban-left {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  min-width: 0;
+  -webkit-flex: 1;
+  flex: 1;
+}
+.hol-solar-ny .sny-ban-ico {
+  width: 44px;
+  height: 44px;
+  margin-right: 16px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+.hol-solar-ny .sny-ban-ico svg {
+  margin-right: 0;
+}
+.hol-solar-ny .sny-ban-vi {
+  font-size: 21px;
+  font-weight: 700;
+  color: #fff8e7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hol-solar-ny .sny-ban-en {
+  font-size: 17px;
+  color: #9fd8ff;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hol-solar-ny .sny-ban-yr {
+  margin-left: 18px;
+  padding: 6px 18px;
+  border-radius: 999px;
+  background: rgba(246, 214, 136, 0.18);
+  border: 1px solid #f6d688;
+  color: #ffe5a3;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+
+/* Top Panoramic Horizon */
+.hol-solar-ny .sny-horizon {
+  width: 1792px;
+  height: 294px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 26px;
+  background: #06112b;
+  background-image: -webkit-linear-gradient(top, #050d24 0%, #0b214d 58%, #25365c 86%, #594633 100%);
+  background-image: linear-gradient(180deg, #050d24 0%, #0b214d 58%, #25365c 86%, #594633 100%);
+  border: 2px solid rgba(246, 214, 136, 0.52);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
+  padding: 28px 46px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+.hol-solar-ny .sny-skyline-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1792px;
+  height: 294px;
+  pointer-events: none;
+}
+.hol-solar-ny .sny-hor-copy {
+  position: relative;
+  z-index: 2;
+  width: 1210px;
+}
+.hol-solar-ny .sny-eyebrow {
+  display: inline-block;
+  padding: 5px 18px;
+  border-radius: 999px;
+  background: rgba(127, 216, 255, 0.14);
+  border: 1px solid rgba(159, 224, 255, 0.5);
+  color: #b7e6ff;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 2.6px;
+  text-transform: uppercase;
+}
+.hol-solar-ny .sny-headline {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 54px;
+  font-weight: 800;
+  line-height: 1.12;
+  color: #fff9ec;
+  margin-top: 14px;
+  text-shadow: 0 4px 24px rgba(4, 10, 28, 0.75);
+}
+.hol-solar-ny .sny-headline .gold {
+  color: #ffe094;
+}
+.hol-solar-ny .sny-hor-lead {
+  font-size: 22px;
+  line-height: 1.4;
+  color: #dcebff;
+  margin-top: 10px;
+  max-width: 1120px;
+  text-shadow: 0 2px 14px rgba(4, 10, 28, 0.8);
+}
+.hol-solar-ny .sny-hor-en {
+  display: block;
+  font-size: 18px;
+  color: #f5d896;
+  margin-top: 4px;
+}
+
+.hol-solar-ny .sny-dial-wrap {
+  position: relative;
+  z-index: 2;
+  width: 238px;
+  height: 238px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+
+/* Lower 3-Pillar Architectural Monument */
+.hol-solar-ny .sny-monument {
+  width: 1792px;
+  height: 478px;
+  margin-top: 28px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: stretch;
+  align-items: stretch;
+}
+.hol-solar-ny .sny-pillar {
+  width: 578px;
+  height: 478px;
+  margin-right: 29px;
+  border-radius: 22px;
+  background: #081533;
+  background-image: -webkit-linear-gradient(top, rgba(16, 36, 78, 0.92) 0%, rgba(7, 19, 46, 0.96) 100%);
+  background-image: linear-gradient(180deg, rgba(16, 36, 78, 0.92) 0%, rgba(7, 19, 46, 0.96) 100%);
+  border: 1px solid rgba(246, 214, 136, 0.38);
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.4);
+  padding: 24px 30px 22px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+}
+.hol-solar-ny .sny-pillar.last {
+  margin-right: 0;
+}
+.hol-solar-ny .sny-cap {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(246, 214, 136, 0.25);
+}
+.hol-solar-ny .sny-roman {
+  width: 44px;
+  height: 44px;
+  line-height: 42px;
+  border-radius: 12px;
+  background: rgba(246, 214, 136, 0.16);
+  border: 1px solid #f5d380;
+  text-align: center;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 22px;
+  font-weight: 800;
+  color: #ffe39e;
+  margin-right: 14px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+.hol-solar-ny .sny-cap-t {
+  font-size: 19px;
+  font-weight: 700;
+  color: #fff6e3;
+}
+.hol-solar-ny .sny-cap-s {
+  font-size: 14px;
+  color: #9bc8f0;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+/* Pillar I content */
+.hol-solar-ny .sny-hero-stat {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: baseline;
+  align-items: baseline;
+  margin-top: 8px;
+}
+.hol-solar-ny .sny-big-n {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 72px;
+  font-weight: 800;
+  line-height: 1;
+  color: #ffe094;
+}
+.hol-solar-ny .sny-big-u {
+  margin-left: 16px;
+  font-size: 21px;
+  font-weight: 700;
+  color: #eef5ff;
+}
+.hol-solar-ny .sny-big-u span {
+  display: block;
+  font-size: 16px;
+  font-weight: 400;
+  color: #9fc4e8;
+  margin-top: 2px;
+}
+.hol-solar-ny .sny-mini-grid {
+  display: -webkit-flex;
+  display: flex;
+  margin-top: 12px;
+}
+.hol-solar-ny .sny-mini-box {
+  -webkit-flex: 1;
+  flex: 1;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(159, 216, 255, 0.22);
+  margin-right: 14px;
+}
+.hol-solar-ny .sny-mini-box.last {
+  margin-right: 0;
+}
+.hol-solar-ny .sny-mini-n {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 36px;
+  font-weight: 800;
+  color: #9fe0ff;
+  line-height: 1.05;
+}
+.hol-solar-ny .sny-mini-l {
+  font-size: 16px;
+  color: #e4eefc;
+  margin-top: 6px;
+  line-height: 1.3;
+}
+.hol-solar-ny .sny-ela-foot {
+  margin-top: 12px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(246, 214, 136, 0.09);
+  border: 1px solid rgba(246, 214, 136, 0.28);
+  font-size: 16px;
+  color: #f6e4b8;
+  line-height: 1.38;
+}
+
+/* Pillar II student medallions */
+.hol-solar-ny .sny-stars-list {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  -webkit-flex: 1;
+  flex: 1;
+  margin-top: 14px;
+}
+.hol-solar-ny .sny-star-row {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  padding: 11px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(246, 214, 136, 0.26);
+}
+.hol-solar-ny .sny-star-row .ph {
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+  border-color: #ffe094;
+}
+.hol-solar-ny .sny-star-info {
+  margin-left: 16px;
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+}
+.hol-solar-ny .sny-star-nm {
+  font-size: 21px;
+  font-weight: 700;
+  color: #fff8eb;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hol-solar-ny .sny-star-cls {
+  font-size: 16px;
+  color: #9fd8ff;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hol-solar-ny .sny-star-pill {
+  margin-left: 10px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: rgba(246, 214, 136, 0.18);
+  border: 1px solid rgba(246, 214, 136, 0.5);
+  color: #ffe39e;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.hol-solar-ny .sny-habit-note {
+  margin-top: 12px;
+  font-size: 16px;
+  color: #b7d2f0;
+  text-align: center;
+}
+
+/* Pillar III parent quote + resolution spark */
+.hol-solar-ny .sny-quote-box {
+  margin-top: 12px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.045);
+  border-left: 4px solid #ffe094;
+}
+.hol-solar-ny .sny-quote-txt {
+  font-family: "Playfair Display", Georgia, serif;
+  font-style: italic;
+  font-size: 21px;
+  line-height: 1.38;
+  color: #fff8ea;
+  max-height: 88px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+.hol-solar-ny .sny-quote-who {
+  margin-top: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #f5d380;
+}
+.hol-solar-ny .sny-spark-card {
+  margin-top: 14px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: -webkit-linear-gradient(left, rgba(246, 214, 136, 0.18) 0%, rgba(127, 216, 255, 0.12) 100%);
+  background: linear-gradient(90deg, rgba(246, 214, 136, 0.18) 0%, rgba(127, 216, 255, 0.12) 100%);
+  border: 1px solid rgba(246, 214, 136, 0.52);
+}
+.hol-solar-ny .sny-spark-tag {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #ffe299;
+}
+.hol-solar-ny .sny-spark-vi {
+  font-size: 19px;
+  font-weight: 700;
+  color: #fff9ed;
+  margin-top: 5px;
+  line-height: 1.34;
+}
+.hol-solar-ny .sny-spark-en {
+  font-size: 16px;
+  color: #c5e6ff;
+  margin-top: 4px;
+  font-style: italic;
+}
+
+
+/* ==========================================================================
+   3. TET NGUYEN DAN & KHAI XUAN (.hol-tet)
+   Three-Act Hanoi Spring Courtyard (San Xuan Ha Noi) & Hanging Cau Doi Do
+   ========================================================================== */
+.hol-tet.hol-scene {
+  width: 1792px;
+  height: 800px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: stretch;
+  align-items: stretch;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.hol-tet.hol-pill {
+  display: inline-block;
+  color: #fff2d6;
+  font-size: 16px;
+  line-height: 19px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hol-tet.hol-pill svg {
+  vertical-align: -3px;
+  margin-right: 6px;
+}
+.hol-tet.hol-pill b {
+  color: #ffe07d;
+  font-weight: 700;
+}
+
+.hol-tet.hol-banner {
+  margin-top: 14px;
+  padding: 12px 24px;
+  border-radius: 18px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  background: #7c1112;
+  background-image: -webkit-linear-gradient(left, #8f1416 0%, #6d0e10 58%, #4b1510 100%);
+  background-image: linear-gradient(90deg, #8f1416 0%, #6d0e10 58%, #4b1510 100%);
+  border: 2px solid #f4ca6c;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+}
+.hol-tet .tet-ban-left {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  min-width: 0;
+  -webkit-flex: 1;
+  flex: 1;
+}
+.hol-tet .tet-ban-ico {
+  width: 46px;
+  height: 46px;
+  margin-right: 16px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+.hol-tet .tet-ban-ico svg {
+  margin-right: 0;
+}
+.hol-tet .tet-ban-vi {
+  font-size: 21px;
+  font-weight: 700;
+  color: #fff6df;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hol-tet .tet-ban-en {
+  font-size: 17px;
+  color: #ffd98a;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hol-tet .tet-ban-seal {
+  margin-left: 18px;
+  padding: 6px 18px;
+  border-radius: 999px;
+  background: #f5cb6e;
+  color: #6b0d0e;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  white-space: nowrap;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+
+/* Flanking Vertical Red & Gold Calligraphy Scrolls (Cau Doi Do) */
+.hol-tet .tet-scroll-col {
+  width: 222px;
+  height: 800px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+.hol-tet .tet-roller {
+  width: 222px;
+  height: 18px;
+  border-radius: 9px;
+  background: #d6a446;
+  background-image: -webkit-linear-gradient(left, #7d5316 0%, #f6d582 22%, #c9963b 50%, #f6d582 78%, #7d5316 100%);
+  background-image: linear-gradient(90deg, #7d5316 0%, #f6d582 22%, #c9963b 50%, #f6d582 78%, #7d5316 100%);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+.hol-tet .tet-scroll-body {
+  width: 196px;
+  height: 716px;
+  background: #8e1315;
+  background-image: -webkit-linear-gradient(top, #a5181a 0%, #7d0f11 52%, #680b0d 100%);
+  background-image: linear-gradient(180deg, #a5181a 0%, #7d0f11 52%, #680b0d 100%);
+  border-left: 3px solid #f4ca6c;
+  border-right: 3px solid #f4ca6c;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.48), inset 0 0 0 6px rgba(244, 202, 108, 0.16);
+  padding: 20px 14px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  text-align: center;
+  position: relative;
+}
+.hol-tet .tet-scroll-medallions {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-align-items: center;
+  align-items: center;
+}
+.hol-tet .tet-char-coin {
+  width: 76px;
+  height: 76px;
+  line-height: 72px;
+  margin-bottom: 12px;
+  border-radius: 50%;
+  background: rgba(245, 203, 110, 0.15);
+  border: 2px solid #f5cb6e;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 25px;
+  font-weight: 800;
+  color: #ffe5a1;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+}
+.hol-tet .tet-couplet-vi {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.36;
+  color: #fff5dc;
+  padding: 0 4px;
+}
+.hol-tet .tet-couplet-en {
+  font-size: 15px;
+  line-height: 1.35;
+  color: #fbd892;
+  font-style: italic;
+  margin-top: 8px;
+}
+.hol-tet .tet-tassel {
+  width: 60px;
+  height: 48px;
+}
+
+/* Central Spring Courtyard */
+.hol-tet .tet-courtyard {
+  width: 1292px;
+  height: 800px;
+  margin: 0 28px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-tet .tet-pavilion {
+  width: 1292px;
+  height: 428px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  background: #4e0c10;
+  background-image: -webkit-radial-gradient(24% 30%, circle cover, rgba(182, 27, 32, 0.92) 0%, rgba(92, 13, 17, 0.96) 56%, rgba(45, 10, 16, 0.98) 100%);
+  background-image: radial-gradient(circle at 24% 30%, rgba(182, 27, 32, 0.92) 0%, rgba(92, 13, 17, 0.96) 56%, rgba(45, 10, 16, 0.98) 100%);
+  border: 2px solid #f4ca6c;
+  box-shadow: 0 24px 66px rgba(0, 0, 0, 0.5);
+  padding: 28px 38px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+.hol-tet .tet-blossom-art {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1292px;
+  height: 428px;
+  pointer-events: none;
+}
+.hol-tet .tet-zodiac-col {
+  position: relative;
+  z-index: 2;
+  width: 226px;
+  text-align: center;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+.hol-tet .tet-zodiac-svg {
+  width: 196px;
+  height: 196px;
+  margin: 0 auto;
+}
+.hol-tet .tet-zodiac-vi {
+  margin-top: 10px;
+  display: inline-block;
+  padding: 5px 18px;
+  border-radius: 999px;
+  background: #f4ca6c;
+  color: #6a0c0f;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 20px;
+  font-weight: 800;
+}
+.hol-tet .tet-zodiac-en {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffdca0;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  margin-top: 6px;
+}
+
+.hol-tet .tet-decree {
+  position: relative;
+  z-index: 2;
+  -webkit-flex: 1;
+  flex: 1;
+  margin-left: 34px;
+}
+.hol-tet .tet-act-pill {
+  display: inline-block;
+  padding: 6px 18px;
+  border-radius: 999px;
+  background: rgba(244, 202, 108, 0.18);
+  border: 1px solid #f6d37f;
+  color: #ffe59e;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+.hol-tet .tet-headline {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 50px;
+  font-weight: 800;
+  line-height: 1.14;
+  color: #fff8e6;
+  margin-top: 14px;
+}
+.hol-tet .tet-headline .gold {
+  color: #ffe082;
+}
+.hol-tet .tet-msg-vi {
+  font-size: 23px;
+  line-height: 1.44;
+  color: #fff3db;
+  margin-top: 12px;
+  font-weight: 500;
+}
+.hol-tet .tet-msg-en {
+  font-size: 19px;
+  line-height: 1.4;
+  color: #f7d59c;
+  margin-top: 8px;
+}
+.hol-tet .tet-courtyard-proof {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(244, 202, 108, 0.28);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  font-size: 17px;
+  color: #ffe8b8;
+}
+.hol-tet .tet-courtyard-proof b {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 24px;
+  color: #ffe082;
+  margin-right: 6px;
+}
+.hol-tet .tet-dot {
+  margin: 0 18px;
+  color: rgba(244, 202, 108, 0.6);
+}
+
+/* Middle Row: 4 Glowing Li Xi Tri Thuc (Lucky Envelopes of Knowledge) */
+.hol-tet .tet-lixi-row {
+  width: 1292px;
+  height: 248px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: stretch;
+  align-items: stretch;
+}
+.hol-tet .tet-lixi {
+  width: 305px;
+  height: 248px;
+  margin-right: 24px;
+  border-radius: 20px;
+  background: #8b1215;
+  background-image: -webkit-linear-gradient(top, #ab191d 0%, #7d0f12 65%, #5f0a0d 100%);
+  background-image: linear-gradient(180deg, #ab191d 0%, #7d0f12 65%, #5f0a0d 100%);
+  border: 2px solid #f4ca6c;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
+  position: relative;
+  overflow: hidden;
+  padding: 14px 18px 14px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  text-align: center;
+}
+.hol-tet .tet-lixi.last {
+  margin-right: 0;
+}
+.hol-tet .tet-lixi-flap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 305px;
+  height: 68px;
+  pointer-events: none;
+}
+.hol-tet .tet-lixi-seal {
+  position: relative;
+  z-index: 2;
+  padding: 3px 14px;
+  border-radius: 999px;
+  background: #f6cf73;
+  color: #6d0d10;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+.hol-tet .tet-lixi-avatar {
+  position: relative;
+  z-index: 2;
+  margin-top: 6px;
+}
+.hol-tet .tet-lixi-avatar .ph {
+  margin: 0 auto;
+  border-width: 3px;
+  border-color: #ffe59e;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.hol-tet .tet-lixi-who {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+}
+.hol-tet .tet-lixi-nm {
+  font-size: 20px;
+  font-weight: 700;
+  color: #fff8e8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hol-tet .tet-lixi-cls {
+  font-size: 15px;
+  color: #ffd98e;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hol-tet .tet-lixi-wish {
+  font-size: 14px;
+  color: #ffeac0;
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(244, 202, 108, 0.28);
+}
+
+/* Bottom Jade & Gold Spring Ride-Home Spark */
+.hol-tet .tet-spark-bar {
+  width: 1292px;
+  height: 84px;
+  padding: 0 26px;
+  border-radius: 18px;
+  background: #10382c;
+  background-image: -webkit-linear-gradient(left, #123f31 0%, #174939 50%, #3d2715 100%);
+  background-image: linear-gradient(90deg, #123f31 0%, #174939 50%, #3d2715 100%);
+  border: 1px solid #f0c76e;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34);
+}
+.hol-tet .tet-spark-tag {
+  padding: 7px 16px;
+  border-radius: 12px;
+  background: rgba(244, 202, 108, 0.2);
+  border: 1px solid #f4ca6c;
+  color: #ffe39b;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  margin-right: 20px;
+  white-space: nowrap;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+.hol-tet .tet-spark-txt {
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+}
+.hol-tet .tet-spark-vi {
+  font-size: 19px;
+  font-weight: 700;
+  color: #fff8eb;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hol-tet .tet-spark-en {
+  font-size: 16px;
+  color: #cde8dc;
+  margin-top: 2px;
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+
+/* ==========================================================================
+   4. VALENTINE'S / KINDNESS & FAMILY LOVE DAY (.hol-valentines)
+   Handwritten Wax-Sealed Stationery Desk ("Letters of Kindness")
+   Child-safe family devotion, teacher patience & classmate kindness
+   ========================================================================== */
+.hol-valentines.hol-scene {
+  width: 1792px;
+  height: 800px;
+  padding: 26px 34px;
+  border-radius: 28px;
+  background: #230d1c;
+  background-image: -webkit-radial-gradient(50% 18%, ellipse cover, rgba(138, 42, 74, 0.44) 0%, rgba(44, 15, 34, 0.96) 62%, rgba(24, 8, 20, 0.99) 100%);
+  background-image: radial-gradient(ellipse at 50% 18%, rgba(138, 42, 74, 0.44) 0%, rgba(44, 15, 34, 0.96) 62%, rgba(24, 8, 20, 0.99) 100%);
+  border: 2px solid rgba(239, 184, 169, 0.46);
+  box-shadow: 0 28px 76px rgba(0, 0, 0, 0.54), inset 0 0 0 8px rgba(255, 232, 224, 0.04);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-valentines.hol-pill {
+  display: inline-block;
+  color: #ffe8e3;
+  font-size: 16px;
+  line-height: 19px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hol-valentines.hol-pill svg {
+  vertical-align: -3px;
+  margin-right: 6px;
+}
+.hol-valentines.hol-pill b {
+  color: #ffb8c6;
+  font-weight: 700;
+}
+
+.hol-valentines.hol-banner {
+  margin-top: 14px;
+  padding: 12px 24px;
+  border-radius: 18px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  background: #fbf0eb;
+  border: 2px solid #d78a94;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34);
+}
+.hol-valentines .val-ban-left {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  min-width: 0;
+  -webkit-flex: 1;
+  flex: 1;
+}
+.hol-valentines .val-ban-ico {
+  width: 44px;
+  height: 44px;
+  margin-right: 16px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+.hol-valentines .val-ban-ico svg {
+  margin-right: 0;
+}
+.hol-valentines .val-ban-vi {
+  font-size: 21px;
+  font-weight: 700;
+  color: #4d1326;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hol-valentines .val-ban-en {
+  font-size: 17px;
+  color: #872b46;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hol-valentines .val-ban-wax {
+  margin-left: 18px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: #8c1d38;
+  color: #fff3ef;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+
+/* Top Stationery Desk Masthead */
+.hol-valentines .val-desk-head {
+  height: 136px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid rgba(239, 184, 169, 0.28);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+.hol-valentines .val-head-left {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+.hol-valentines .val-crest-svg {
+  width: 92px;
+  height: 92px;
+  margin-right: 22px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+.hol-valentines .val-kicker {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 2.8px;
+  text-transform: uppercase;
+  color: #f4b8c3;
+}
+.hol-valentines .val-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1.13;
+  color: #fff5f2;
+  margin-top: 6px;
+}
+.hol-valentines .val-title .gold {
+  color: #f7cba8;
+}
+.hol-valentines .val-sub {
+  font-size: 19px;
+  color: #e6c2cb;
+  margin-top: 4px;
+}
+
+.hol-valentines .val-postmark {
+  text-align: right;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+.hol-valentines .val-stamp-pills {
+  margin-top: 8px;
+}
+.hol-valentines .val-virtue {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(244, 184, 195, 0.14);
+  border: 1px solid rgba(244, 184, 195, 0.45);
+  color: #ffdce3;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Three Tactile Stationery Artifacts on Desk */
+.hol-valentines .val-desk-body {
+  height: 586px;
+  margin-top: 22px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: stretch;
+  align-items: stretch;
+}
+.hol-valentines .val-slot-side {
+  width: 544px;
+  height: 586px;
+  padding: 6px 4px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+.hol-valentines .val-slot-mid {
+  width: 576px;
+  height: 586px;
+  margin: 0 30px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+
+/* Static tilts ONLY on inner vellum divs (never on .rise or [data-fx]!) */
+.hol-valentines .val-paper {
+  width: 100%;
+  height: 100%;
+  border-radius: 22px;
+  background: #FCF3EE;
+  background-image: -webkit-linear-gradient(top, #fffaf7 0%, #f8e8e0 100%);
+  background-image: linear-gradient(180deg, #fffaf7 0%, #f8e8e0 100%);
+  color: #461223;
+  border: 2px solid #e4b5ad;
+  box-shadow: 0 22px 52px rgba(9, 2, 8, 0.48), inset 0 0 0 6px rgba(140, 29, 56, 0.06);
+  padding: 26px 30px 24px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  position: relative;
+}
+.hol-valentines .val-tilt-left {
+  -webkit-transform: rotate(-1.2deg);
+  transform: rotate(-1.2deg);
+}
+.hol-valentines .val-tilt-right {
+  -webkit-transform: rotate(1.2deg);
+  transform: rotate(1.2deg);
+}
+
+/* Artifact 1: Wax-Sealed Parent Love Postcard */
+.hol-valentines .val-letter-top {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  padding-bottom: 14px;
+  border-bottom: 1px dashed rgba(140, 29, 56, 0.28);
+}
+.hol-valentines .val-letter-label {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #8c1d38;
+}
+.hol-valentines .val-letter-sub {
+  font-size: 15px;
+  color: #7d4352;
+  margin-top: 2px;
+}
+.hol-valentines .val-wax-svg {
+  width: 62px;
+  height: 62px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+.hol-valentines .val-salutation {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 26px;
+  font-weight: 700;
+  color: #551327;
+  margin-top: 12px;
+}
+.hol-valentines .val-devotion-vi {
+  font-size: 20px;
+  line-height: 1.44;
+  color: #4a1626;
+  margin-top: 8px;
+}
+.hol-valentines .val-devotion-en {
+  font-size: 17px;
+  line-height: 1.38;
+  color: #7c384b;
+  margin-top: 6px;
+}
+.hol-valentines .val-parent-note {
+  margin-top: 14px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: rgba(140, 29, 56, 0.065);
+  border-left: 4px solid #9e2240;
+}
+.hol-valentines .val-parent-q {
+  font-family: "Playfair Display", Georgia, serif;
+  font-style: italic;
+  font-size: 20px;
+  line-height: 1.38;
+  color: #3f0f1e;
+  max-height: 84px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+.hol-valentines .val-parent-who {
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #8c1d38;
+}
+
+/* Artifact 2: Collector Stamp Portrait Sheet of Kind Classmates */
+.hol-valentines .val-folio-sheet {
+  width: 100%;
+  height: 100%;
+  border-radius: 24px;
+  background: #361428;
+  background-image: -webkit-linear-gradient(top, #431831 0%, #2a0e1f 100%);
+  background-image: linear-gradient(180deg, #431831 0%, #2a0e1f 100%);
+  border: 2px solid rgba(244, 184, 195, 0.45);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.44);
+  padding: 24px 26px 22px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+.hol-valentines .val-sheet-head {
+  text-align: center;
+}
+.hol-valentines .val-sheet-tag {
+  display: inline-block;
+  padding: 4px 16px;
+  border-radius: 999px;
+  background: rgba(247, 203, 168, 0.16);
+  border: 1px solid rgba(247, 203, 168, 0.5);
+  color: #ffd9c2;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+.hol-valentines .val-sheet-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 27px;
+  font-weight: 700;
+  color: #fff4f0;
+  margin-top: 8px;
+}
+.hol-valentines .val-stamps-row {
+  display: -webkit-flex;
+  display: flex;
+  margin-top: 14px;
+}
+.hol-valentines .val-stamp-card {
+  width: 252px;
+  height: 184px;
+  margin-right: 16px;
+  padding: 14px 14px 12px;
+  border-radius: 16px;
+  background: #fdf3ee;
+  border: 2px dashed #c87b88;
+  color: #461223;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  text-align: center;
+}
+.hol-valentines .val-stamp-card.last {
+  margin-right: 0;
+}
+.hol-valentines .val-stamp-card .ph {
+  margin: 0 auto;
+  border-color: #9e2240;
+  background: #5b1b31;
+}
+.hol-valentines .val-stamp-nm {
+  font-size: 19px;
+  font-weight: 700;
+  color: #461223;
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hol-valentines .val-stamp-cls {
+  font-size: 14px;
+  font-weight: 600;
+  color: #8c1d38;
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hol-valentines .val-stamp-badge {
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: rgba(158, 34, 64, 0.12);
+  color: #8c1d38;
+  font-size: 13px;
+  font-weight: 700;
+}
+.hol-valentines .val-sheet-foot {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 16px;
+  color: #efd0d8;
+}
+.hol-valentines .val-sheet-foot b {
+  color: #f7cba8;
+}
+
+/* Artifact 3: Handwritten Kind English Sentences Card */
+.hol-valentines .val-env-ribbon {
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: #8c1d38;
+  color: #fff5f2;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+  display: inline-block;
+}
+.hol-valentines .val-prompt-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 27px;
+  font-weight: 800;
+  color: #4d1326;
+  margin-top: 10px;
+  line-height: 1.2;
+}
+.hol-valentines .val-lines-list {
+  margin-top: 10px;
+}
+.hol-valentines .val-kind-item {
+  padding: 12px 16px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: #fff9f6;
+  border: 1px solid rgba(158, 34, 64, 0.24);
+}
+.hol-valentines .val-kind-item.last {
+  margin-bottom: 0;
+}
+.hol-valentines .val-kind-en {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: #7d1731;
+  line-height: 1.28;
+}
+.hol-valentines .val-kind-vi {
+  font-size: 16px;
+  color: #6c3a48;
+  margin-top: 4px;
+}
+.hol-valentines .val-ride-foot {
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(140, 29, 56, 0.28);
+  font-size: 16px;
+  line-height: 1.38;
+  color: #5b1c2f;
+  font-weight: 600;
+}

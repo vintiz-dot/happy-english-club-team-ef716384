@@ -1,0 +1,1558 @@
+/* HEC Reception TV — Hanoi Autumn & Mid-Autumn Holiday Worlds (Chromium 38 / webOS 3.0 safe).
+   Strictly prefixed per holiday (.hol-natday29, .hol-khaigiang, .hol-midautumn, .hol-womens2010).
+   Flexbox + margins only; -webkit- vendor prefixes included for legacy webOS rendering. */
+
+/* ==========================================================================
+   1. VIETNAM NATIONAL DAY (2/9) — .hol-natday29
+   Hanoi Autumn Sunlight Colonnade & Golden Star Banner
+   ========================================================================== */
+.hol-natday29 {
+  position: relative;
+  width: 1792px;
+  height: 800px;
+  border-radius: 28px;
+  overflow: hidden;
+  color: #fdf5e6;
+  background-color: #4f0c13;
+  background-image:
+    -webkit-radial-gradient(12% 8%, ellipse cover, rgba(255, 214, 112, 0.34) 0%, rgba(196, 48, 34, 0.22) 38%, rgba(79, 12, 19, 0) 70%),
+    -webkit-radial-gradient(92% 90%, ellipse cover, rgba(16, 33, 74, 0.88) 0%, rgba(46, 14, 28, 0.45) 52%, rgba(79, 12, 19, 0) 80%),
+    -webkit-linear-gradient(135deg, #6b1119 0%, #4d0c14 48%, #152244 100%);
+  background-image:
+    radial-gradient(ellipse at 12% 8%, rgba(255, 214, 112, 0.34) 0%, rgba(196, 48, 34, 0.22) 38%, rgba(79, 12, 19, 0) 70%),
+    radial-gradient(ellipse at 92% 90%, rgba(16, 33, 74, 0.88) 0%, rgba(46, 14, 28, 0.45) 52%, rgba(79, 12, 19, 0) 80%),
+    linear-gradient(135deg, #6b1119 0%, #4d0c14 48%, #152244 100%);
+  border: 2px solid rgba(246, 206, 118, 0.44);
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 236, 184, 0.35);
+}
+
+.hol-natday29-sunrays {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1792px;
+  height: 800px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.hol-natday29-frieze {
+  position: relative;
+  z-index: 2;
+  width: 1792px;
+  height: 48px;
+  padding: 0 36px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  background: -webkit-linear-gradient(left, rgba(243, 201, 105, 0.22) 0%, rgba(120, 18, 26, 0.72) 50%, rgba(243, 201, 105, 0.22) 100%);
+  background: linear-gradient(90deg, rgba(243, 201, 105, 0.22) 0%, rgba(120, 18, 26, 0.72) 50%, rgba(243, 201, 105, 0.22) 100%);
+  border-bottom: 1px solid rgba(246, 206, 118, 0.42);
+}
+
+.hol-natday29-frieze-tag {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #f8d784;
+}
+
+.hol-natday29-frieze-orn {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  font-size: 15px;
+  letter-spacing: 2.5px;
+  color: #fae6b4;
+  text-transform: uppercase;
+}
+
+.hol-natday29-body {
+  position: relative;
+  z-index: 2;
+  width: 1792px;
+  height: 752px;
+  padding: 22px 34px 26px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: row;
+  flex-direction: row;
+  -webkit-align-items: stretch;
+  align-items: stretch;
+}
+
+.hol-natday29-colonnade {
+  width: 644px;
+  margin-right: 30px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-natday29-art {
+  width: 644px;
+  height: 452px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: -webkit-linear-gradient(top, rgba(255, 224, 146, 0.16) 0%, rgba(74, 12, 18, 0.58) 100%);
+  background: linear-gradient(180deg, rgba(255, 224, 146, 0.16) 0%, rgba(74, 12, 18, 0.58) 100%);
+  border: 1px solid rgba(248, 212, 126, 0.45);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.32);
+}
+
+.hol-natday29-art svg {
+  display: block;
+  width: 644px;
+  height: 452px;
+}
+
+.hol-natday29-blessing {
+  width: 644px;
+  height: 232px;
+  padding: 18px 24px;
+  border-radius: 20px;
+  background: -webkit-linear-gradient(135deg, rgba(130, 20, 28, 0.88) 0%, rgba(68, 12, 20, 0.92) 100%);
+  background: linear-gradient(135deg, rgba(130, 20, 28, 0.88) 0%, rgba(68, 12, 20, 0.92) 100%);
+  border: 1px solid rgba(246, 206, 118, 0.45);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: center;
+  justify-content: center;
+}
+
+.hol-natday29-pill {
+  display: inline-block;
+  align-self: flex-start;
+  -webkit-align-self: flex-start;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(248, 213, 126, 0.18);
+  border: 1px solid rgba(248, 213, 126, 0.52);
+  color: #ffd97d;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.hol-natday29-bless-vi {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.32;
+  color: #fff7e6;
+}
+
+.hol-natday29-bless-en {
+  font-size: 17px;
+  line-height: 1.38;
+  color: #f2d7a4;
+  margin-top: 8px;
+}
+
+.hol-natday29-ledger {
+  -webkit-flex: 1;
+  flex: 1;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-natday29-head {
+  padding: 4px 4px 0;
+}
+
+.hol-natday29-eyebrow {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd97d;
+}
+
+.hol-natday29-countdown {
+  display: inline-block;
+  margin-left: 14px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: #ffd97d;
+  color: #5b0e14;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.hol-natday29-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 52px;
+  font-weight: 800;
+  line-height: 1.14;
+  color: #fff8ea;
+  margin-top: 12px;
+}
+
+.hol-natday29-title .gold {
+  color: #ffd875;
+}
+
+.hol-natday29-lead {
+  font-size: 20px;
+  line-height: 1.38;
+  color: #f3dfc0;
+  margin-top: 10px;
+}
+
+.hol-natday29-ambassadors {
+  padding: 16px 22px 18px;
+  border-radius: 22px;
+  background: -webkit-linear-gradient(left, rgba(20, 34, 68, 0.78) 0%, rgba(72, 14, 24, 0.78) 100%);
+  background: linear-gradient(90deg, rgba(20, 34, 68, 0.78) 0%, rgba(72, 14, 24, 0.78) 100%);
+  border: 1px solid rgba(248, 212, 126, 0.36);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+}
+
+.hol-natday29-amb-hdr {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #f8d784;
+}
+
+.hol-natday29-amb-row {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: row;
+  flex-direction: row;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-natday29-medal {
+  width: 236px;
+  margin-right: 16px;
+  padding: 14px 12px;
+  border-radius: 18px;
+  background: rgba(255, 248, 230, 0.07);
+  border: 1px solid rgba(248, 212, 126, 0.32);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-align-items: center;
+  align-items: center;
+  text-align: center;
+}
+
+.hol-natday29-medal-last {
+  margin-right: 0;
+}
+
+.hol-natday29-avatar-wrap {
+  position: relative;
+  margin-bottom: 10px;
+}
+
+.hol-natday29-avatar-wrap .ph {
+  border: 3px solid #ffd875;
+  box-shadow: 0 0 18px rgba(255, 216, 117, 0.32);
+}
+
+.hol-natday29-star-pin {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #9c1620;
+  border: 2px solid #ffd875;
+  color: #ffd875;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+  font-weight: 800;
+}
+
+.hol-natday29-st-name {
+  width: 210px;
+  font-size: 19px;
+  font-weight: 700;
+  color: #fff9ec;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hol-natday29-st-cls {
+  width: 210px;
+  font-size: 15px;
+  color: #ffd875;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hol-natday29-footer {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: row;
+  flex-direction: row;
+  -webkit-align-items: stretch;
+  align-items: stretch;
+  height: 178px;
+}
+
+.hol-natday29-stats {
+  width: 426px;
+  margin-right: 20px;
+  padding: 18px 22px;
+  border-radius: 20px;
+  background: rgba(15, 27, 56, 0.82);
+  border: 1px solid rgba(248, 212, 126, 0.35);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: row;
+  flex-direction: row;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-around;
+  justify-content: space-around;
+}
+
+.hol-natday29-stat-col {
+  text-align: center;
+  padding: 0 8px;
+}
+
+.hol-natday29-stat-num {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 52px;
+  font-weight: 800;
+  line-height: 1;
+  color: #ffd875;
+}
+
+.hol-natday29-stat-lbl {
+  font-size: 15px;
+  line-height: 1.3;
+  color: #f3e4c8;
+  margin-top: 8px;
+}
+
+.hol-natday29-stat-sub {
+  display: block;
+  font-size: 13px;
+  color: #cbb894;
+  margin-top: 2px;
+}
+
+.hol-natday29-spark {
+  -webkit-flex: 1;
+  flex: 1;
+  padding: 16px 24px;
+  border-radius: 20px;
+  background: -webkit-linear-gradient(135deg, rgba(246, 206, 118, 0.18) 0%, rgba(128, 20, 28, 0.72) 100%);
+  background: linear-gradient(135deg, rgba(246, 206, 118, 0.18) 0%, rgba(128, 20, 28, 0.72) 100%);
+  border: 1px solid rgba(255, 217, 125, 0.5);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: center;
+  justify-content: center;
+}
+
+.hol-natday29-spark-kicker {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+  color: #ffd97d;
+}
+
+.hol-natday29-spark-en {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.28;
+  color: #fff9ec;
+  margin-top: 6px;
+}
+
+.hol-natday29-spark-vi {
+  font-size: 16px;
+  line-height: 1.32;
+  color: #f3dfc0;
+  margin-top: 6px;
+}
+
+.hol-natday29-ribbon {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: flex-start;
+  justify-content: flex-start;
+  padding: 10px 20px;
+  margin: 12px 0 4px;
+  border-radius: 16px;
+  background: -webkit-linear-gradient(left, rgba(138, 20, 28, 0.92) 0%, rgba(92, 14, 22, 0.88) 65%, rgba(22, 38, 76, 0.88) 100%);
+  background: linear-gradient(90deg, rgba(138, 20, 28, 0.92) 0%, rgba(92, 14, 22, 0.88) 65%, rgba(22, 38, 76, 0.88) 100%);
+  border: 1px solid rgba(255, 216, 117, 0.55);
+  color: #fff8ea;
+  font-size: 20px;
+}
+
+.hol-natday29-ribbon-ico {
+  margin-right: 14px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+
+.hol-natday29-ribbon b {
+  color: #ffd875;
+  margin-right: 6px;
+}
+
+
+/* ==========================================================================
+   2. NATIONAL SCHOOL OPENING / BACK TO SCHOOL (5/9) — .hol-khaigiang
+   Schoolhouse Slate-Green Chalkboard, Brass Bell & Chapter-One Ribbon
+   ========================================================================== */
+.hol-khaigiang {
+  position: relative;
+  width: 1792px;
+  height: 800px;
+  border-radius: 26px;
+  overflow: hidden;
+  color: #f4f6ef;
+  background-color: #16392c;
+  background-image:
+    -webkit-radial-gradient(28% 22%, ellipse cover, rgba(255, 255, 255, 0.08) 0%, rgba(28, 74, 57, 0.25) 45%, rgba(16, 43, 33, 0) 75%),
+    -webkit-radial-gradient(80% 15%, ellipse cover, rgba(235, 194, 102, 0.16) 0%, rgba(16, 43, 33, 0) 62%),
+    -webkit-linear-gradient(160deg, #1b4636 0%, #143629 56%, #0f291f 100%);
+  background-image:
+    radial-gradient(ellipse at 28% 22%, rgba(255, 255, 255, 0.08) 0%, rgba(28, 74, 57, 0.25) 45%, rgba(16, 43, 33, 0) 75%),
+    radial-gradient(ellipse at 80% 15%, rgba(235, 194, 102, 0.16) 0%, rgba(16, 43, 33, 0) 62%),
+    linear-gradient(160deg, #1b4636 0%, #143629 56%, #0f291f 100%);
+  border: 14px solid #6e4523;
+  box-shadow: inset 0 0 0 3px #a8743f, inset 0 0 55px rgba(0, 0, 0, 0.42), 0 26px 70px rgba(0, 0, 0, 0.5);
+}
+
+.hol-khaigiang-stage {
+  position: relative;
+  z-index: 2;
+  width: 1764px;
+  height: 752px;
+  padding: 22px 32px 16px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: row;
+  flex-direction: row;
+  -webkit-align-items: stretch;
+  align-items: stretch;
+}
+
+.hol-khaigiang-ledge {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1764px;
+  height: 20px;
+  z-index: 3;
+  background: -webkit-linear-gradient(top, #8e5b30 0%, #5c381a 100%);
+  background: linear-gradient(180deg, #8e5b30 0%, #5c381a 100%);
+  border-top: 2px solid #b9854d;
+}
+
+.hol-khaigiang-ledge-svg {
+  position: absolute;
+  left: 44px;
+  bottom: 14px;
+  width: 460px;
+  height: 24px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.hol-khaigiang-board {
+  width: 1012px;
+  margin-right: 30px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-khaigiang-top {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: row;
+  flex-direction: row;
+  -webkit-align-items: flex-start;
+  align-items: flex-start;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-khaigiang-copy {
+  -webkit-flex: 1;
+  flex: 1;
+  padding-right: 18px;
+}
+
+.hol-khaigiang-tag {
+  display: inline-block;
+  padding: 5px 16px;
+  border-radius: 6px;
+  background: rgba(246, 247, 242, 0.1);
+  border: 1.5px dashed rgba(244, 236, 204, 0.52);
+  color: #f4d27a;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+}
+
+.hol-khaigiang-headline {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #f8f9f4;
+  margin-top: 12px;
+}
+
+.hol-khaigiang-headline .gold {
+  color: #f5cd6e;
+}
+
+.hol-khaigiang-sub {
+  font-size: 20px;
+  line-height: 1.38;
+  color: #cde3d8;
+  margin-top: 10px;
+}
+
+.hol-khaigiang-bell-box {
+  width: 208px;
+  height: 224px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+}
+
+.hol-khaigiang-bell-box svg {
+  display: block;
+  width: 208px;
+  height: 224px;
+}
+
+.hol-khaigiang-diagram {
+  width: 1012px;
+  height: 252px;
+  border-radius: 18px;
+  background: rgba(11, 31, 23, 0.38);
+  border: 1.5px dashed rgba(240, 244, 234, 0.28);
+  overflow: hidden;
+}
+
+.hol-khaigiang-diagram svg {
+  display: block;
+  width: 1012px;
+  height: 252px;
+}
+
+.hol-khaigiang-stats {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: row;
+  flex-direction: row;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  height: 176px;
+}
+
+.hol-khaigiang-chalkbox {
+  width: 322px;
+  margin-right: 23px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 2px solid rgba(244, 245, 238, 0.32);
+  box-shadow: inset 0 0 18px rgba(255, 255, 255, 0.04);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: center;
+  justify-content: center;
+}
+
+.hol-khaigiang-chalkbox-last {
+  margin-right: 0;
+}
+
+.hol-khaigiang-num {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 54px;
+  font-weight: 800;
+  line-height: 1;
+  color: #f5cd6e;
+}
+
+.hol-khaigiang-lbl-vi {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f5f7f2;
+  margin-top: 10px;
+}
+
+.hol-khaigiang-lbl-en {
+  font-size: 15px;
+  color: #bcd7ca;
+  margin-top: 3px;
+}
+
+.hol-khaigiang-notebook {
+  position: relative;
+  width: 658px;
+  height: 708px;
+  border-radius: 18px;
+  background-color: #fbf6ea;
+  background-image: -webkit-linear-gradient(top, rgba(112, 156, 198, 0.16) 1px, rgba(251, 246, 234, 0) 1px);
+  background-image: linear-gradient(180deg, rgba(112, 156, 198, 0.16) 1px, rgba(251, 246, 234, 0) 1px);
+  background-size: 100% 42px;
+  color: #1a3329;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.38);
+  border: 1px solid #d9ccb2;
+  padding: 20px 24px 18px 26px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+.hol-khaigiang-margin-rule {
+  position: absolute;
+  left: 66px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(209, 73, 59, 0.42);
+  pointer-events: none;
+}
+
+.hol-khaigiang-nb-head {
+  position: relative;
+  z-index: 2;
+  padding-left: 52px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid rgba(26, 51, 41, 0.16);
+}
+
+.hol-khaigiang-nb-kicker {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+  color: #c23b2b;
+}
+
+.hol-khaigiang-nb-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 27px;
+  font-weight: 800;
+  color: #163529;
+  margin-top: 2px;
+}
+
+.hol-khaigiang-nb-list {
+  position: relative;
+  z-index: 2;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+}
+
+.hol-khaigiang-row {
+  height: 82px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: row;
+  flex-direction: row;
+  -webkit-align-items: center;
+  align-items: center;
+  border-bottom: 1px dashed rgba(26, 51, 41, 0.18);
+}
+
+.hol-khaigiang-idx {
+  width: 44px;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 21px;
+  font-weight: 800;
+  color: #c23b2b;
+  text-align: left;
+  margin-right: 12px;
+}
+
+.hol-khaigiang-row .ph {
+  border: 2px solid #225440;
+  background: #1a4434;
+  margin-right: 14px;
+}
+
+.hol-khaigiang-who {
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+  padding-right: 10px;
+}
+
+.hol-khaigiang-name {
+  font-size: 20px;
+  font-weight: 700;
+  color: #142e24;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hol-khaigiang-cls {
+  font-size: 15px;
+  color: #46695b;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hol-khaigiang-stamp {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(194, 59, 43, 0.1);
+  border: 1.5px solid rgba(194, 59, 43, 0.48);
+  color: #b53223;
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.hol-khaigiang-note {
+  position: relative;
+  z-index: 2;
+  margin-left: 48px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: #f3e8cf;
+  border: 1px solid #d5c097;
+}
+
+.hol-khaigiang-note-vi {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #2b473b;
+}
+
+.hol-khaigiang-note-en {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #9e2f21;
+  margin-top: 6px;
+}
+
+.hol-khaigiang-ribbon {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: flex-start;
+  justify-content: flex-start;
+  padding: 10px 20px;
+  margin: 12px 0 4px;
+  border-radius: 16px;
+  background: -webkit-linear-gradient(left, #194434 0%, #215542 68%, #6e4523 100%);
+  background: linear-gradient(90deg, #194434 0%, #215542 68%, #6e4523 100%);
+  border: 1.5px solid #f0c96d;
+  color: #f7f8f3;
+  font-size: 20px;
+}
+
+.hol-khaigiang-ribbon-ico {
+  margin-right: 14px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+
+.hol-khaigiang-ribbon b {
+  color: #f5cd6e;
+  margin-right: 6px;
+}
+
+
+/* ==========================================================================
+   3. MID-AUTUMN LANTERN FESTIVAL / TET TRUNG THU (15/8 AL) — .hol-midautumn
+   Panoramic Moonlit Hanoi Rooftops & Procession of Glowing Den Ong Sao Lanterns
+   ========================================================================== */
+.hol-midautumn {
+  position: relative;
+  width: 1792px;
+  height: 800px;
+  border-radius: 28px;
+  overflow: hidden;
+  color: #fcf6e8;
+  background-color: #070f2b;
+  background-image:
+    -webkit-radial-gradient(82% 24%, ellipse cover, rgba(255, 224, 132, 0.34) 0%, rgba(235, 148, 56, 0.14) 32%, rgba(8, 17, 48, 0) 68%),
+    -webkit-radial-gradient(24% 80%, ellipse cover, rgba(214, 66, 44, 0.18) 0%, rgba(8, 17, 48, 0) 60%),
+    -webkit-linear-gradient(top, #070f2b 0%, #0d1d4a 58%, #1a2859 100%);
+  background-image:
+    radial-gradient(ellipse at 82% 24%, rgba(255, 224, 132, 0.34) 0%, rgba(235, 148, 56, 0.14) 32%, rgba(8, 17, 48, 0) 68%),
+    radial-gradient(ellipse at 24% 80%, rgba(214, 66, 44, 0.18) 0%, rgba(8, 17, 48, 0) 60%),
+    linear-gradient(180deg, #070f2b 0%, #0d1d4a 58%, #1a2859 100%);
+  border: 2px solid rgba(255, 219, 130, 0.42);
+  box-shadow: 0 28px 75px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 238, 186, 0.3);
+}
+
+.hol-midautumn-sky {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1792px;
+  height: 800px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.hol-midautumn-sky svg {
+  display: block;
+  width: 1792px;
+  height: 800px;
+}
+
+.hol-midautumn-stage {
+  position: relative;
+  z-index: 2;
+  width: 1792px;
+  height: 800px;
+  padding: 28px 36px 26px;
+}
+
+.hol-midautumn-pavilion {
+  width: 636px;
+  height: 642px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-midautumn-pill {
+  display: inline-block;
+  align-self: flex-start;
+  -webkit-align-self: flex-start;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(227, 62, 43, 0.28);
+  border: 1px solid rgba(255, 214, 118, 0.62);
+  color: #ffe294;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+}
+
+.hol-midautumn-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 52px;
+  font-weight: 800;
+  line-height: 1.13;
+  color: #fff9eb;
+  margin-top: 12px;
+}
+
+.hol-midautumn-title .gold {
+  color: #ffd978;
+}
+
+.hol-midautumn-lead {
+  font-size: 20px;
+  line-height: 1.4;
+  color: #dce6ff;
+  margin-top: 10px;
+}
+
+.hol-midautumn-heart {
+  padding: 18px 22px;
+  border-radius: 22px;
+  background: -webkit-linear-gradient(135deg, rgba(16, 31, 74, 0.88) 0%, rgba(44, 24, 58, 0.86) 100%);
+  background: linear-gradient(135deg, rgba(16, 31, 74, 0.88) 0%, rgba(44, 24, 58, 0.86) 100%);
+  border: 1px solid rgba(255, 214, 118, 0.4);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
+}
+
+.hol-midautumn-heart-vi {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #fff7e2;
+}
+
+.hol-midautumn-heart-en {
+  font-size: 17px;
+  line-height: 1.36;
+  color: #c8d6f7;
+  margin-top: 8px;
+}
+
+.hol-midautumn-spark {
+  padding: 16px 22px;
+  border-radius: 20px;
+  background: -webkit-linear-gradient(135deg, rgba(227, 62, 43, 0.32) 0%, rgba(18, 33, 76, 0.9) 100%);
+  background: linear-gradient(135deg, rgba(227, 62, 43, 0.32) 0%, rgba(18, 33, 76, 0.9) 100%);
+  border: 1px solid rgba(255, 214, 118, 0.52);
+}
+
+.hol-midautumn-spark-kicker {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+  color: #ffd978;
+}
+
+.hol-midautumn-spark-en {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #fff9eb;
+  margin-top: 6px;
+}
+
+.hol-midautumn-spark-vi {
+  font-size: 16px;
+  line-height: 1.32;
+  color: #dbe5ff;
+  margin-top: 5px;
+}
+
+.hol-midautumn-procession {
+  position: absolute;
+  left: 690px;
+  top: 22px;
+  width: 1066px;
+  height: 660px;
+}
+
+.hol-midautumn-lantern {
+  position: absolute;
+  width: 314px;
+  height: 184px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: row;
+  flex-direction: row;
+  -webkit-align-items: center;
+  align-items: center;
+}
+
+.hol-midautumn-pos-0 { left: 688px; top: 16px; }
+.hol-midautumn-pos-1 { left: 342px; top: 52px; }
+.hol-midautumn-pos-2 { left: 6px;   top: 138px; }
+.hol-midautumn-pos-3 { left: 366px; top: 286px; }
+.hol-midautumn-pos-4 { left: 716px; top: 256px; }
+
+.hol-midautumn-star-art {
+  position: relative;
+  width: 132px;
+  height: 164px;
+  margin-right: 10px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+
+.hol-midautumn-star-art svg {
+  display: block;
+  width: 132px;
+  height: 164px;
+}
+
+.hol-midautumn-face {
+  position: absolute;
+  left: 37px;
+  top: 37px;
+  width: 58px;
+  height: 58px;
+}
+
+.hol-midautumn-face .ph {
+  border: 2.5px solid #fff2c2;
+  box-shadow: 0 0 16px rgba(255, 212, 102, 0.7);
+}
+
+.hol-midautumn-card {
+  width: 172px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(9, 20, 54, 0.86);
+  border: 1px solid rgba(255, 214, 118, 0.48);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
+}
+
+.hol-midautumn-badge {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: #ff9c6e;
+}
+
+.hol-midautumn-name {
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff9eb;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hol-midautumn-cls {
+  font-size: 14px;
+  color: #ffd978;
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hol-midautumn-bridge {
+  position: absolute;
+  left: 118px;
+  top: 508px;
+  width: 892px;
+  height: 92px;
+  padding: 0 28px;
+  border-radius: 20px;
+  background: -webkit-linear-gradient(left, rgba(14, 28, 68, 0.9) 0%, rgba(72, 26, 44, 0.88) 55%, rgba(14, 28, 68, 0.9) 100%);
+  background: linear-gradient(90deg, rgba(14, 28, 68, 0.9) 0%, rgba(72, 26, 44, 0.88) 55%, rgba(14, 28, 68, 0.9) 100%);
+  border: 1px solid rgba(255, 214, 118, 0.44);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.4);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: row;
+  flex-direction: row;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-midautumn-br-stat {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+
+.hol-midautumn-br-num {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 44px;
+  font-weight: 800;
+  color: #ffd978;
+  margin-right: 12px;
+  line-height: 1;
+}
+
+.hol-midautumn-br-txt {
+  font-size: 16px;
+  line-height: 1.3;
+  color: #eef3ff;
+}
+
+.hol-midautumn-br-sub {
+  display: block;
+  font-size: 13px;
+  color: #ffd978;
+}
+
+.hol-midautumn-ribbon {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: flex-start;
+  justify-content: flex-start;
+  padding: 10px 20px;
+  margin: 12px 0 4px;
+  border-radius: 16px;
+  background: -webkit-linear-gradient(left, #102052 0%, #3d1c47 58%, #9e2d22 100%);
+  background: linear-gradient(90deg, #102052 0%, #3d1c47 58%, #9e2d22 100%);
+  border: 1.5px solid #ffd978;
+  color: #fff9eb;
+  font-size: 20px;
+}
+
+.hol-midautumn-ribbon-ico {
+  margin-right: 14px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+
+.hol-midautumn-ribbon b {
+  color: #ffd978;
+  margin-right: 6px;
+}
+
+
+/* ==========================================================================
+   4. VIETNAMESE WOMEN'S DAY (20/10) — .hol-womens2010
+   Hanoi Autumn Silk & White-Daisy (Cuc Hoa Mi / Cuc Thu) Poetry Scroll
+   ========================================================================== */
+.hol-womens2010 {
+  position: relative;
+  width: 1792px;
+  height: 800px;
+  border-radius: 28px;
+  overflow: hidden;
+  color: #fdf6ec;
+  background-color: #3f181f;
+  background-image:
+    -webkit-radial-gradient(18% 12%, ellipse cover, rgba(246, 198, 122, 0.28) 0%, rgba(142, 58, 62, 0.2) 42%, rgba(63, 24, 31, 0) 72%),
+    -webkit-radial-gradient(88% 85%, ellipse cover, rgba(232, 168, 73, 0.22) 0%, rgba(63, 24, 31, 0) 68%),
+    -webkit-linear-gradient(145deg, #4e1f26 0%, #3a151c 54%, #2a1016 100%);
+  background-image:
+    radial-gradient(ellipse at 18% 12%, rgba(246, 198, 122, 0.28) 0%, rgba(142, 58, 62, 0.2) 42%, rgba(63, 24, 31, 0) 72%),
+    radial-gradient(ellipse at 88% 85%, rgba(232, 168, 73, 0.22) 0%, rgba(63, 24, 31, 0) 68%),
+    linear-gradient(145deg, #4e1f26 0%, #3a151c 54%, #2a1016 100%);
+  border: 2px solid rgba(245, 210, 152, 0.44);
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 242, 216, 0.32);
+}
+
+.hol-womens2010-silk-bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1792px;
+  height: 800px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.hol-womens2010-silk-bg svg {
+  display: block;
+  width: 1792px;
+  height: 800px;
+}
+
+.hol-womens2010-inner {
+  position: relative;
+  z-index: 2;
+  width: 1792px;
+  height: 800px;
+  padding: 26px 36px 26px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-womens2010-scroll-wrap {
+  width: 1720px;
+  height: 414px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: row;
+  flex-direction: row;
+  -webkit-align-items: stretch;
+  align-items: stretch;
+}
+
+.hol-womens2010-roller {
+  width: 22px;
+  border-radius: 11px;
+  background: -webkit-linear-gradient(left, #7a3b2e 0%, #c88d55 48%, #5e291f 100%);
+  background: linear-gradient(90deg, #7a3b2e 0%, #c88d55 48%, #5e291f 100%);
+  border: 1px solid #e7be82;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4);
+}
+
+.hol-womens2010-scroll {
+  -webkit-flex: 1;
+  flex: 1;
+  margin: 8px 0;
+  padding: 24px 34px;
+  background-color: #fcf6ea;
+  background-image: -webkit-linear-gradient(135deg, #fefaf2 0%, #f8ecd7 58%, #f2dfc2 100%);
+  background-image: linear-gradient(135deg, #fefaf2 0%, #f8ecd7 58%, #f2dfc2 100%);
+  border-top: 2px solid #d9ab6c;
+  border-bottom: 2px solid #d9ab6c;
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.36);
+  color: #3c161c;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: row;
+  flex-direction: row;
+  -webkit-align-items: stretch;
+  align-items: stretch;
+}
+
+.hol-womens2010-poem {
+  width: 1008px;
+  padding-right: 32px;
+  border-right: 1.5px solid rgba(138, 72, 54, 0.24);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-womens2010-eyebrow {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 2.6px;
+  text-transform: uppercase;
+  color: #9e4325;
+}
+
+.hol-womens2010-headline {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1.16;
+  color: #3b141a;
+  margin-top: 8px;
+}
+
+.hol-womens2010-headline .gold {
+  color: #b8531c;
+}
+
+.hol-womens2010-lead {
+  font-size: 20px;
+  line-height: 1.4;
+  color: #5b2b29;
+  margin-top: 10px;
+}
+
+.hol-womens2010-floralline {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(138, 72, 54, 0.25);
+  font-size: 16px;
+  font-weight: 600;
+  color: #7d3927;
+}
+
+.hol-womens2010-floralline svg {
+  margin-right: 12px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+
+.hol-womens2010-quote-col {
+  -webkit-flex: 1;
+  flex: 1;
+  padding-left: 32px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: center;
+  justify-content: center;
+}
+
+.hol-womens2010-q-kicker {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #9e4325;
+}
+
+.hol-womens2010-q-stars {
+  color: #d4881e;
+  font-size: 20px;
+  letter-spacing: 3px;
+  margin-top: 6px;
+}
+
+.hol-womens2010-q-body {
+  font-family: "Playfair Display", Georgia, serif;
+  font-style: italic;
+  font-size: 22px;
+  line-height: 1.42;
+  color: #3b141a;
+  margin-top: 10px;
+  max-height: 126px;
+  overflow: hidden;
+}
+
+.hol-womens2010-q-who {
+  font-size: 17px;
+  font-weight: 700;
+  color: #7d3522;
+  margin-top: 12px;
+}
+
+.hol-womens2010-q-rel {
+  font-weight: 500;
+  color: #8c5646;
+}
+
+.hol-womens2010-lower {
+  width: 1720px;
+  height: 312px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: row;
+  flex-direction: row;
+  -webkit-align-items: stretch;
+  align-items: stretch;
+}
+
+.hol-womens2010-cameos {
+  width: 1110px;
+  margin-right: 24px;
+  padding: 18px 24px;
+  border-radius: 24px;
+  background: rgba(42, 14, 20, 0.72);
+  border: 1px solid rgba(247, 214, 158, 0.36);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.3);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-womens2010-cam-hdr {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #f6cf86;
+}
+
+.hol-womens2010-cam-row {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: row;
+  flex-direction: row;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-womens2010-cameo {
+  width: 248px;
+  margin-right: 20px;
+  padding: 14px 12px;
+  border-radius: 20px;
+  background: -webkit-linear-gradient(top, rgba(255, 246, 232, 0.11) 0%, rgba(255, 246, 232, 0.04) 100%);
+  background: linear-gradient(180deg, rgba(255, 246, 232, 0.11) 0%, rgba(255, 246, 232, 0.04) 100%);
+  border: 1px solid rgba(247, 214, 158, 0.34);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-align-items: center;
+  align-items: center;
+  text-align: center;
+}
+
+.hol-womens2010-cameo-last {
+  margin-right: 0;
+}
+
+.hol-womens2010-cam-pic {
+  position: relative;
+  margin-bottom: 10px;
+}
+
+.hol-womens2010-cam-pic .ph {
+  border: 3px solid #f7dfad;
+  background: #5c252e;
+  box-shadow: 0 0 18px rgba(246, 205, 132, 0.28);
+}
+
+.hol-womens2010-daisy-pin {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 28px;
+  height: 28px;
+}
+
+.hol-womens2010-cam-name {
+  width: 220px;
+  font-size: 19px;
+  font-weight: 700;
+  color: #fff8ee;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hol-womens2010-cam-cls {
+  width: 220px;
+  font-size: 15px;
+  color: #f6cf86;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hol-womens2010-gift {
+  -webkit-flex: 1;
+  flex: 1;
+  padding: 20px 24px;
+  border-radius: 24px;
+  background: -webkit-linear-gradient(135deg, rgba(112, 42, 48, 0.9) 0%, rgba(62, 22, 28, 0.94) 100%);
+  background: linear-gradient(135deg, rgba(112, 42, 48, 0.9) 0%, rgba(62, 22, 28, 0.94) 100%);
+  border: 1px solid rgba(247, 214, 158, 0.52);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.32);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: row;
+  flex-direction: row;
+  -webkit-align-items: center;
+  align-items: center;
+}
+
+.hol-womens2010-basket {
+  width: 124px;
+  height: 154px;
+  margin-right: 18px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+
+.hol-womens2010-basket svg {
+  display: block;
+  width: 124px;
+  height: 154px;
+}
+
+.hol-womens2010-gift-copy {
+  -webkit-flex: 1;
+  flex: 1;
+}
+
+.hol-womens2010-gift-kicker {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #f7cf86;
+}
+
+.hol-womens2010-gift-en {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.28;
+  color: #fff9f0;
+  margin-top: 8px;
+}
+
+.hol-womens2010-gift-vi {
+  font-size: 16px;
+  line-height: 1.38;
+  color: #f2dec4;
+  margin-top: 8px;
+}
+
+.hol-womens2010-ribbon {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: flex-start;
+  justify-content: flex-start;
+  padding: 10px 20px;
+  margin: 12px 0 4px;
+  border-radius: 16px;
+  background: -webkit-linear-gradient(left, #5e242c 0%, #7d3339 60%, #965734 100%);
+  background: linear-gradient(90deg, #5e242c 0%, #7d3339 60%, #965734 100%);
+  border: 1.5px solid #f7dfad;
+  color: #fff9f0;
+  font-size: 20px;
+}
+
+.hol-womens2010-ribbon-ico {
+  margin-right: 14px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+
+.hol-womens2010-ribbon b {
+  color: #ffe09e;
+  margin-right: 6px;
+}

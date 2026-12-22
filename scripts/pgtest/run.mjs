@@ -876,6 +876,7 @@ const SUITES = [
     file: "llm-control.test.mjs",
     migrations: ["20261221163000_llm_api_control_center.sql"],
   },
+  { name: "reception holidays", file: "reception-holidays.test.mjs", migrations: [] },
 ];
 
 const run = (suite) =>

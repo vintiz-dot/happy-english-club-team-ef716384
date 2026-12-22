@@ -1,0 +1,1991 @@
+/* HEC Reception TV — Spring Cultural & Heritage Holiday Worlds (pack-spring.css)
+   WebOS 3.0 / Chromium 38 safe: strict flexbox + margins, -webkit- prefixes paired.
+   All selectors strictly prefixed with .hol-womens83, .hol-stpatricks,
+   .hol-easter, .hol-hungkings, or .hol-earthday. */
+
+/* ==========================================================================
+   1. INTERNATIONAL WOMEN'S DAY 8/3 (.hol-womens83)
+   Hanoi Botanical Flower-Salon Editorial Spread ("Gui Me, Ba va Co")
+   ========================================================================== */
+.hol-womens83.hol-w83-stage {
+  position: relative;
+  width: 1792px;
+  height: 800px;
+  padding: 24px 28px;
+  border-radius: 28px;
+  overflow: hidden;
+  background: #221028;
+  background-image:
+    -webkit-radial-gradient(16% 18%, ellipse cover, rgba(246, 173, 192, 0.28) 0%, rgba(164, 78, 118, 0.12) 44%, rgba(34, 16, 40, 0) 74%),
+    -webkit-radial-gradient(88% 82%, ellipse cover, rgba(238, 198, 112, 0.24) 0%, rgba(88, 34, 76, 0.14) 48%, rgba(24, 11, 31, 0) 78%),
+    -webkit-linear-gradient(135deg, #2b1332 0%, #1d0d24 54%, #2d1633 100%);
+  background-image:
+    radial-gradient(ellipse at 16% 18%, rgba(246, 173, 192, 0.28) 0%, rgba(164, 78, 118, 0.12) 44%, rgba(34, 16, 40, 0) 74%),
+    radial-gradient(ellipse at 88% 82%, rgba(238, 198, 112, 0.24) 0%, rgba(88, 34, 76, 0.14) 48%, rgba(24, 11, 31, 0) 78%),
+    linear-gradient(135deg, #2b1332 0%, #1d0d24 54%, #2d1633 100%);
+  border: 1px solid rgba(245, 204, 148, 0.42);
+  box-shadow: 0 26px 76px rgba(8, 3, 14, 0.62), inset 0 1px 0 rgba(255, 236, 224, 0.22);
+  display: -webkit-flex;
+  display: flex;
+  color: #fdf6f0;
+}
+
+.hol-womens83 .w83-frame-line {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  border-radius: 20px;
+  border: 1px solid rgba(244, 198, 148, 0.18);
+  pointer-events: none;
+}
+
+.hol-womens83 .w83-left {
+  position: relative;
+  width: 604px;
+  height: 750px;
+  margin-right: 28px;
+  border-radius: 230px 230px 24px 24px;
+  padding: 18px 24px 22px;
+  background: #fdf4ee;
+  background-image:
+    -webkit-radial-gradient(50% 18%, circle cover, #fffaf6 0%, #fae8df 62%, #f2d7cb 100%);
+  background-image:
+    radial-gradient(circle at 50% 18%, #fffaf6 0%, #fae8df 62%, #f2d7cb 100%);
+  border: 2px solid rgba(230, 182, 116, 0.72);
+  box-shadow: 0 20px 54px rgba(12, 4, 18, 0.46);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  color: #2f142c;
+  overflow: hidden;
+}
+
+.hol-womens83 .w83-arch-art {
+  width: 552px;
+  height: 318px;
+  margin: 0 auto;
+}
+
+.hol-womens83 .w83-arch-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hol-womens83 .w83-tribute-card {
+  background: rgba(255, 252, 249, 0.86);
+  border: 1px solid rgba(196, 128, 110, 0.36);
+  border-radius: 18px;
+  padding: 16px 20px;
+}
+
+.hol-womens83 .w83-tribute-kicker {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: #9e395b;
+}
+
+.hol-womens83 .w83-tribute-vi {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #2c1128;
+  margin-top: 6px;
+}
+
+.hol-womens83 .w83-tribute-en {
+  font-size: 18px;
+  line-height: 1.38;
+  color: #5c3450;
+  margin-top: 6px;
+}
+
+.hol-womens83 .w83-quote-box {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(186, 124, 116, 0.3);
+}
+
+.hol-womens83 .w83-quote-txt {
+  font-family: "Playfair Display", Georgia, serif;
+  font-style: italic;
+  font-size: 19px;
+  line-height: 1.36;
+  color: #3d1835;
+  max-height: 54px;
+  overflow: hidden;
+}
+
+.hol-womens83 .w83-quote-who {
+  font-size: 16px;
+  font-weight: 700;
+  color: #9e395b;
+  margin-top: 5px;
+}
+
+.hol-womens83 .w83-right {
+  -webkit-flex: 1;
+  flex: 1;
+  height: 750px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.hol-womens83 .w83-mast {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-womens83 .w83-issue {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 3.2px;
+  text-transform: uppercase;
+  color: #f4c694;
+}
+
+.hol-womens83 .w83-pill {
+  padding: 6px 18px;
+  border-radius: 999px;
+  background: rgba(246, 174, 194, 0.16);
+  border: 1px solid rgba(246, 198, 152, 0.5);
+  color: #ffe2ea;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.hol-womens83 .w83-head {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 52px;
+  font-weight: 800;
+  line-height: 1.12;
+  color: #fff7f2;
+  margin-top: 10px;
+}
+
+.hol-womens83 .w83-accent {
+  color: #f7c97e;
+}
+
+.hol-womens83 .w83-sub-vi {
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.38;
+  color: #fce4ec;
+  margin-top: 10px;
+}
+
+.hol-womens83 .w83-sub-en {
+  font-size: 20px;
+  line-height: 1.35;
+  color: #d9bdd0;
+  margin-top: 4px;
+}
+
+.hol-womens83 .w83-cameo-hed {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+
+.hol-womens83 .w83-cameo-title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 2.8px;
+  text-transform: uppercase;
+  color: #f7c97e;
+}
+
+.hol-womens83 .w83-ta-note {
+  font-size: 17px;
+  color: #f5d3df;
+}
+
+.hol-womens83 .w83-cameos {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: flex-start;
+  align-items: flex-start;
+  margin-top: 8px;
+}
+
+.hol-womens83 .w83-cameo-slot {
+  width: 260px;
+  margin-right: 18px;
+}
+
+.hol-womens83 .w83-cameo-slot.w83-last {
+  margin-right: 0;
+}
+
+.hol-womens83 .w83-cameo-slot.w83-low {
+  padding-top: 16px;
+}
+
+.hol-womens83 .w83-cameo {
+  background: rgba(255, 245, 248, 0.08);
+  background-image: -webkit-linear-gradient(top, rgba(255, 224, 234, 0.14) 0%, rgba(44, 18, 48, 0.56) 100%);
+  background-image: linear-gradient(180deg, rgba(255, 224, 234, 0.14) 0%, rgba(44, 18, 48, 0.56) 100%);
+  border: 1px solid rgba(246, 198, 152, 0.44);
+  border-radius: 120px 120px 22px 22px;
+  padding: 14px 14px 16px;
+  text-align: center;
+  box-shadow: 0 14px 34px rgba(11, 3, 16, 0.36);
+}
+
+.hol-womens83 .w83-sprig {
+  height: 26px;
+  margin-bottom: 4px;
+}
+
+.hol-womens83 .w83-sprig svg {
+  width: 96px;
+  height: 26px;
+}
+
+.hol-womens83 .w83-av {
+  width: 82px;
+  height: 82px;
+  margin: 0 auto;
+}
+
+.hol-womens83 .w83-av .ph {
+  border: 3px solid #f6c982;
+  box-shadow: 0 0 18px rgba(246, 182, 200, 0.35);
+}
+
+.hol-womens83 .w83-nm {
+  font-size: 21px;
+  font-weight: 700;
+  color: #fff8f3;
+  margin-top: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hol-womens83 .w83-cls {
+  font-size: 16px;
+  color: #ecc6d6;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hol-womens83 .w83-tag {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 3px 13px;
+  border-radius: 999px;
+  background: #f5c87e;
+  color: #291028;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.hol-womens83 .w83-prompt {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  padding: 16px 24px;
+  border-radius: 20px;
+  background: rgba(252, 224, 233, 0.11);
+  border: 1px solid rgba(247, 201, 126, 0.52);
+  box-shadow: 0 14px 36px rgba(10, 3, 15, 0.34);
+}
+
+.hol-womens83 .w83-prompt-icon {
+  width: 64px;
+  height: 64px;
+  margin-right: 20px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+
+.hol-womens83 .w83-prompt-body {
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+}
+
+.hol-womens83 .w83-prompt-kicker {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: #f7c97e;
+}
+
+.hol-womens83 .w83-prompt-say {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 25px;
+  font-weight: 700;
+  color: #fff9f4;
+  margin-top: 4px;
+}
+
+.hol-womens83 .w83-prompt-vi {
+  font-size: 19px;
+  color: #f7d6e2;
+  margin-top: 3px;
+}
+
+.hol-womens83.w83-rib {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  margin-top: 14px;
+  padding: 10px 22px;
+  border-radius: 16px;
+  background: rgba(158, 57, 91, 0.32);
+  border: 1px solid rgba(247, 201, 126, 0.55);
+}
+
+.hol-womens83 .w83-rib-badge {
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: #f6c882;
+  color: #2b1028;
+  font-size: 17px;
+  font-weight: 800;
+  margin-right: 16px;
+  white-space: nowrap;
+}
+
+.hol-womens83 .w83-rib-txt {
+  -webkit-flex: 1;
+  flex: 1;
+  font-size: 21px;
+  font-weight: 600;
+  color: #fff6f2;
+}
+
+.hol-womens83 .w83-rib-vi {
+  font-size: 19px;
+  color: #f6cedc;
+  margin-left: 12px;
+}
+
+
+/* ==========================================================================
+   2. ST. PATRICK'S LITERARY DAY (.hol-stpatricks)
+   Emerald Folklore & Idiom Curiosity Cabinet (3-Column Broadside)
+   ========================================================================== */
+.hol-stpatricks.hol-stp-stage {
+  position: relative;
+  width: 1792px;
+  height: 800px;
+  padding: 20px 26px;
+  border-radius: 26px;
+  overflow: hidden;
+  background: #072219;
+  background-image:
+    -webkit-radial-gradient(50% 35%, ellipse cover, rgba(58, 178, 115, 0.22) 0%, rgba(12, 62, 43, 0.16) 48%, rgba(5, 24, 18, 0) 78%),
+    -webkit-linear-gradient(top, #0b2e22 0%, #061b14 100%);
+  background-image:
+    radial-gradient(ellipse at 50% 35%, rgba(58, 178, 115, 0.22) 0%, rgba(12, 62, 43, 0.16) 48%, rgba(5, 24, 18, 0) 78%),
+    linear-gradient(180deg, #0b2e22 0%, #061b14 100%);
+  border: 2px solid rgba(231, 195, 106, 0.48);
+  box-shadow: 0 26px 76px rgba(0, 10, 6, 0.65), inset 0 0 0 6px rgba(231, 195, 106, 0.08);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  color: #f4efe0;
+}
+
+.hol-stpatricks .stp-topbar {
+  height: 52px;
+  padding: 0 22px;
+  margin-bottom: 16px;
+  border-radius: 14px;
+  background: rgba(231, 195, 106, 0.11);
+  border: 1px solid rgba(231, 195, 106, 0.42);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-stpatricks .stp-top-left {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #84e8b2;
+}
+
+.hol-stpatricks .stp-top-mid {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #f3d483;
+}
+
+.hol-stpatricks .stp-top-right {
+  font-size: 17px;
+  font-weight: 600;
+  color: #d9eadf;
+}
+
+.hol-stpatricks .stp-cols {
+  -webkit-flex: 1;
+  flex: 1;
+  display: -webkit-flex;
+  display: flex;
+  height: 688px;
+}
+
+.hol-stpatricks .stp-col-story {
+  width: 500px;
+  height: 688px;
+  margin-right: 20px;
+  padding: 24px 26px;
+  border-radius: 20px;
+  background: rgba(245, 236, 212, 0.06);
+  border: 1px solid rgba(231, 195, 106, 0.34);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-stpatricks .stp-kicker {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #79e5ab;
+}
+
+.hol-stpatricks .stp-head {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1.12;
+  color: #faf4e4;
+  margin-top: 12px;
+}
+
+.hol-stpatricks .stp-gold {
+  color: #f1ce74;
+}
+
+.hol-stpatricks .stp-vi-lead {
+  font-size: 23px;
+  font-weight: 500;
+  line-height: 1.42;
+  color: #e9f6ee;
+  margin-top: 16px;
+}
+
+.hol-stpatricks .stp-en-lead {
+  font-size: 19px;
+  line-height: 1.42;
+  color: #b7d6c5;
+  margin-top: 10px;
+}
+
+.hol-stpatricks .stp-stat-seal {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: rgba(16, 68, 48, 0.72);
+  border: 1px solid rgba(231, 195, 106, 0.46);
+}
+
+.hol-stpatricks .stp-stat-num {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 54px;
+  font-weight: 800;
+  line-height: 1;
+  color: #f1ce74;
+  margin-right: 18px;
+}
+
+.hol-stpatricks .stp-stat-lbl {
+  font-size: 19px;
+  line-height: 1.35;
+  color: #e8f5ed;
+}
+
+.hol-stpatricks .stp-stat-sub {
+  display: block;
+  font-size: 16px;
+  color: #9fd3b6;
+  margin-top: 3px;
+}
+
+.hol-stpatricks .stp-col-medallion {
+  width: 676px;
+  height: 688px;
+  margin-right: 20px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-stpatricks .stp-knot-box {
+  height: 368px;
+  border-radius: 22px;
+  background: rgba(7, 42, 29, 0.72);
+  border: 1px solid rgba(231, 195, 106, 0.44);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  padding: 10px;
+}
+
+.hol-stpatricks .stp-knot-box svg {
+  width: 636px;
+  height: 344px;
+  display: block;
+}
+
+.hol-stpatricks .stp-riddle {
+  height: 304px;
+  padding: 18px 24px;
+  border-radius: 22px;
+  background: #f6eed9;
+  background-image: -webkit-linear-gradient(top, #fbf5e6 0%, #efe2c2 100%);
+  background-image: linear-gradient(180deg, #fbf5e6 0%, #efe2c2 100%);
+  border: 2px solid #d9af54;
+  box-shadow: 0 18px 44px rgba(0, 12, 8, 0.46);
+  color: #102e21;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-stpatricks .stp-riddle-kicker {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: #14633f;
+}
+
+.hol-stpatricks .stp-riddle-q {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.24;
+  color: #0b261b;
+}
+
+.hol-stpatricks .stp-riddle-opts {
+  display: -webkit-flex;
+  display: flex;
+  margin-top: 4px;
+}
+
+.hol-stpatricks .stp-opt {
+  width: 292px;
+  margin-right: 16px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 18px;
+  font-weight: 600;
+  background: rgba(16, 46, 33, 0.08);
+  border: 1px solid rgba(16, 46, 33, 0.22);
+  color: #29493a;
+}
+
+.hol-stpatricks .stp-opt.stp-ans {
+  -webkit-flex: 1;
+  flex: 1;
+  margin-right: 0;
+  background: #0f4c32;
+  border: 2px solid #d8ae4f;
+  color: #fdf7e7;
+}
+
+.hol-stpatricks .stp-ans-gold {
+  color: #f6d57a;
+  font-weight: 800;
+}
+
+.hol-stpatricks .stp-riddle-vi {
+  font-size: 18px;
+  font-weight: 600;
+  color: #184d35;
+}
+
+.hol-stpatricks .stp-col-guild {
+  width: 520px;
+  height: 688px;
+  padding: 22px 22px;
+  border-radius: 20px;
+  background: rgba(245, 236, 212, 0.06);
+  border: 1px solid rgba(231, 195, 106, 0.34);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-stpatricks .stp-guild-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 28px;
+  font-weight: 800;
+  color: #f3d483;
+}
+
+.hol-stpatricks .stp-guild-sub {
+  font-size: 17px;
+  color: #b7d7c5;
+  margin-top: 3px;
+}
+
+.hol-stpatricks .stp-drawer {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(9, 46, 32, 0.85);
+  border: 1px solid rgba(231, 195, 106, 0.48);
+  box-shadow: inset 0 1px 0 rgba(255, 238, 184, 0.16);
+}
+
+.hol-stpatricks .stp-drawer-av {
+  width: 72px;
+  height: 72px;
+  margin-right: 16px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+
+.hol-stpatricks .stp-drawer-av .ph {
+  border: 3px solid #e7c36a;
+}
+
+.hol-stpatricks .stp-drawer-info {
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+}
+
+.hol-stpatricks .stp-drawer-nm {
+  font-size: 23px;
+  font-weight: 700;
+  color: #fbf5e6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hol-stpatricks .stp-drawer-cls {
+  font-size: 17px;
+  color: #9ed7b8;
+  margin-top: 2px;
+}
+
+.hol-stpatricks .stp-drawer-pt {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(231, 195, 106, 0.18);
+  border: 1px solid rgba(231, 195, 106, 0.62);
+  color: #f6d884;
+  font-size: 17px;
+  font-weight: 700;
+  white-space: nowrap;
+  margin-left: 10px;
+}
+
+.hol-stpatricks .stp-guild-foot {
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(70, 209, 143, 0.12);
+  border: 1px solid rgba(121, 229, 171, 0.36);
+  font-size: 18px;
+  color: #dff5e9;
+  text-align: center;
+}
+
+.hol-stpatricks.stp-rib {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  margin-top: 14px;
+  padding: 10px 22px;
+  border-radius: 16px;
+  background: rgba(15, 76, 50, 0.55);
+  border: 1px solid rgba(231, 195, 106, 0.58);
+}
+
+.hol-stpatricks .stp-rib-badge {
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: #e7c36a;
+  color: #09261b;
+  font-size: 17px;
+  font-weight: 800;
+  margin-right: 16px;
+  white-space: nowrap;
+}
+
+.hol-stpatricks .stp-rib-txt {
+  -webkit-flex: 1;
+  flex: 1;
+  font-size: 21px;
+  font-weight: 600;
+  color: #faf4e4;
+}
+
+.hol-stpatricks .stp-rib-vi {
+  font-size: 19px;
+  color: #9de6be;
+  margin-left: 12px;
+}
+
+
+/* ==========================================================================
+   3. EASTER & SPRING RENEWAL (.hol-easter)
+   Sunlit Conservatory Arch & Painted Story-Egg Promenade
+   ========================================================================== */
+.hol-easter.hol-est-stage {
+  position: relative;
+  width: 1792px;
+  height: 800px;
+  padding: 22px 28px;
+  border-radius: 28px;
+  overflow: hidden;
+  background: #14323d;
+  background-image:
+    -webkit-radial-gradient(50% 0%, ellipse cover, rgba(255, 229, 158, 0.34) 0%, rgba(142, 227, 208, 0.16) 44%, rgba(20, 50, 61, 0) 76%),
+    -webkit-radial-gradient(15% 100%, ellipse cover, rgba(122, 214, 168, 0.24) 0%, rgba(20, 50, 61, 0) 66%),
+    -webkit-linear-gradient(top, #1a3f4d 0%, #16383c 58%, #1c4438 100%);
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 229, 158, 0.34) 0%, rgba(142, 227, 208, 0.16) 44%, rgba(20, 50, 61, 0) 76%),
+    radial-gradient(ellipse at 15% 100%, rgba(122, 214, 168, 0.24) 0%, rgba(20, 50, 61, 0) 66%),
+    linear-gradient(180deg, #1a3f4d 0%, #16383c 58%, #1c4438 100%);
+  border: 1px solid rgba(255, 230, 168, 0.48);
+  box-shadow: 0 26px 76px rgba(4, 18, 22, 0.58), inset 0 1px 0 rgba(255, 248, 225, 0.3);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  color: #fffbf2;
+}
+
+.hol-easter .est-arch-bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1792px;
+  height: 220px;
+  pointer-events: none;
+}
+
+.hol-easter .est-arch-bg svg {
+  width: 1792px;
+  height: 220px;
+  display: block;
+}
+
+.hol-easter .est-top {
+  position: relative;
+  z-index: 2;
+  height: 168px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-easter .est-top-copy {
+  width: 1160px;
+}
+
+.hol-easter .est-kicker {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 3.2px;
+  text-transform: uppercase;
+  color: #ffe29a;
+}
+
+.hol-easter .est-head {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 50px;
+  font-weight: 800;
+  line-height: 1.12;
+  color: #fffdf7;
+  margin-top: 8px;
+}
+
+.hol-easter .est-accent {
+  color: #ffe08c;
+}
+
+.hol-easter .est-sub {
+  font-size: 22px;
+  color: #d8f4ec;
+  margin-top: 8px;
+}
+
+.hol-easter .est-stats {
+  display: -webkit-flex;
+  display: flex;
+}
+
+.hol-easter .est-stat-pill {
+  width: 258px;
+  margin-left: 18px;
+  padding: 16px 20px;
+  border-radius: 22px;
+  background: rgba(255, 251, 240, 0.12);
+  border: 1px solid rgba(255, 226, 154, 0.48);
+  text-align: center;
+}
+
+.hol-easter .est-stat-n {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 52px;
+  font-weight: 800;
+  line-height: 1;
+  color: #ffe294;
+}
+
+.hol-easter .est-stat-l {
+  font-size: 18px;
+  font-weight: 600;
+  color: #eafaf4;
+  margin-top: 6px;
+}
+
+.hol-easter .est-stat-vi {
+  display: block;
+  font-size: 16px;
+  font-weight: 400;
+  color: #bce6da;
+  margin-top: 2px;
+}
+
+.hol-easter .est-promenade {
+  position: relative;
+  z-index: 2;
+  height: 402px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: stretch;
+  align-items: stretch;
+}
+
+.hol-easter .est-egg-card {
+  width: 416px;
+  margin-right: 24px;
+  padding: 16px 20px 18px;
+  border-radius: 190px 190px 26px 26px;
+  background: #fffaf0;
+  background-image: -webkit-linear-gradient(top, #fffdf8 0%, #f9efe0 100%);
+  background-image: linear-gradient(180deg, #fffdf8 0%, #f9efe0 100%);
+  border: 2px solid rgba(235, 194, 112, 0.82);
+  box-shadow: 0 20px 46px rgba(7, 26, 28, 0.42);
+  color: #17353d;
+  text-align: center;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-align-items: center;
+  align-items: center;
+}
+
+.hol-easter .est-egg-card.est-last {
+  margin-right: 0;
+}
+
+.hol-easter .est-egg-svg {
+  width: 154px;
+  height: 184px;
+}
+
+.hol-easter .est-egg-svg svg {
+  width: 154px;
+  height: 184px;
+  display: block;
+}
+
+.hol-easter .est-word {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 31px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  color: #133942;
+  margin-top: 8px;
+}
+
+.hol-easter .est-phon {
+  font-size: 17px;
+  font-weight: 700;
+  color: #9e5a2b;
+  margin-top: 2px;
+}
+
+.hol-easter .est-meaning {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 14px;
+  border-radius: 999px;
+  background: #e5f6f0;
+  border: 1px solid #8bd4be;
+  color: #115343;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.hol-easter .est-ex {
+  font-size: 18px;
+  line-height: 1.34;
+  color: #35545c;
+  margin-top: 8px;
+}
+
+.hol-easter .est-meadow {
+  position: relative;
+  z-index: 2;
+  height: 150px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+
+.hol-easter .est-stars-strip {
+  width: 1084px;
+  height: 150px;
+  margin-right: 22px;
+  padding: 14px 22px;
+  border-radius: 22px;
+  background: rgba(12, 42, 44, 0.68);
+  border: 1px solid rgba(158, 235, 210, 0.42);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+
+.hol-easter .est-stars-lbl {
+  width: 210px;
+  margin-right: 16px;
+}
+
+.hol-easter .est-stars-kicker {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 2.4px;
+  text-transform: uppercase;
+  color: #ffe294;
+}
+
+.hol-easter .est-stars-vi {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 24px;
+  font-weight: 700;
+  color: #fffcf5;
+  margin-top: 4px;
+}
+
+.hol-easter .est-star-chip {
+  -webkit-flex: 1;
+  flex: 1;
+  margin-right: 14px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 226, 154, 0.35);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  min-width: 0;
+}
+
+.hol-easter .est-star-chip.est-last {
+  margin-right: 0;
+}
+
+.hol-easter .est-star-av {
+  width: 64px;
+  height: 64px;
+  margin-right: 12px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+
+.hol-easter .est-star-av .ph {
+  border: 2px solid #ffe294;
+}
+
+.hol-easter .est-star-info {
+  min-width: 0;
+}
+
+.hol-easter .est-star-nm {
+  font-size: 20px;
+  font-weight: 700;
+  color: #fffdf8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hol-easter .est-star-cls {
+  font-size: 16px;
+  color: #b8ebe0;
+  margin-top: 2px;
+}
+
+.hol-easter .est-star-pt {
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffe294;
+  margin-top: 3px;
+}
+
+.hol-easter .est-hunt {
+  -webkit-flex: 1;
+  flex: 1;
+  height: 150px;
+  padding: 16px 22px;
+  border-radius: 22px;
+  background: rgba(255, 232, 166, 0.16);
+  border: 1px solid rgba(255, 226, 148, 0.62);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: center;
+  justify-content: center;
+}
+
+.hol-easter .est-hunt-kicker {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 2.4px;
+  text-transform: uppercase;
+  color: #ffe294;
+}
+
+.hol-easter .est-hunt-txt {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.32;
+  color: #fffdf7;
+  margin-top: 6px;
+}
+
+.hol-easter .est-hunt-vi {
+  font-size: 17px;
+  color: #d7f5ec;
+  margin-top: 4px;
+}
+
+.hol-easter.est-rib {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  margin-top: 14px;
+  padding: 10px 22px;
+  border-radius: 16px;
+  background: rgba(24, 82, 78, 0.56);
+  border: 1px solid rgba(255, 226, 148, 0.6);
+}
+
+.hol-easter .est-rib-badge {
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: #ffe08c;
+  color: #14363d;
+  font-size: 17px;
+  font-weight: 800;
+  margin-right: 16px;
+  white-space: nowrap;
+}
+
+.hol-easter .est-rib-txt {
+  -webkit-flex: 1;
+  flex: 1;
+  font-size: 21px;
+  font-weight: 600;
+  color: #fffdf7;
+}
+
+.hol-easter .est-rib-vi {
+  font-size: 19px;
+  color: #bfeFE2;
+  margin-left: 12px;
+}
+
+
+/* ==========================================================================
+   4. HUNG KINGS' COMMEMORATION 10/3 AL (.hol-hungkings)
+   Dong Son Bronze Drum (Trong Dong) & Chim Lac Concentric Sanctuary
+   ========================================================================== */
+.hol-hungkings.hol-hk-stage {
+  position: relative;
+  width: 1792px;
+  height: 800px;
+  padding: 22px 28px;
+  border-radius: 26px;
+  overflow: hidden;
+  background: #1b100b;
+  background-image:
+    -webkit-radial-gradient(50% 48%, circle cover, rgba(224, 171, 82, 0.24) 0%, rgba(158, 42, 34, 0.16) 44%, rgba(27, 16, 11, 0) 74%),
+    -webkit-linear-gradient(135deg, #27150e 0%, #170e0a 50%, #24130d 100%);
+  background-image:
+    radial-gradient(circle at 50% 48%, rgba(224, 171, 82, 0.24) 0%, rgba(158, 42, 34, 0.16) 44%, rgba(27, 16, 11, 0) 74%),
+    linear-gradient(135deg, #27150e 0%, #170e0a 50%, #24130d 100%);
+  border: 2px solid rgba(224, 175, 92, 0.54);
+  box-shadow: 0 26px 78px rgba(8, 4, 2, 0.7), inset 0 0 0 6px rgba(186, 56, 42, 0.14);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  color: #f9f1df;
+}
+
+.hol-hungkings .hk-frieze {
+  height: 50px;
+  padding: 0 22px;
+  margin-bottom: 18px;
+  border-radius: 12px;
+  background: rgba(164, 42, 32, 0.34);
+  border: 1px solid rgba(228, 181, 98, 0.48);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-hungkings .hk-frieze-tag {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #f2cf83;
+}
+
+.hol-hungkings .hk-frieze-mid {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #fbead0;
+}
+
+.hol-hungkings .hk-frieze-rt {
+  font-size: 17px;
+  font-weight: 600;
+  color: #8adbc2;
+}
+
+.hol-hungkings .hk-sanctuary {
+  -webkit-flex: 1;
+  flex: 1;
+  height: 684px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: stretch;
+  align-items: stretch;
+}
+
+.hol-hungkings .hk-wing-left {
+  width: 556px;
+  height: 684px;
+  padding: 24px 26px;
+  border-radius: 22px;
+  background: rgba(46, 22, 16, 0.78);
+  background-image: -webkit-linear-gradient(top, rgba(146, 38, 28, 0.24) 0%, rgba(32, 16, 12, 0.88) 100%);
+  background-image: linear-gradient(180deg, rgba(146, 38, 28, 0.24) 0%, rgba(32, 16, 12, 0.88) 100%);
+  border: 1px solid rgba(226, 178, 94, 0.44);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-hungkings .hk-seal {
+  display: inline-block;
+  padding: 5px 16px;
+  border-radius: 999px;
+  background: rgba(186, 48, 36, 0.45);
+  border: 1px solid rgba(240, 201, 125, 0.6);
+  color: #f7d996;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+}
+
+.hol-hungkings .hk-head-vi {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #fff6e5;
+  margin-top: 14px;
+}
+
+.hol-hungkings .hk-gold {
+  color: #f2cb76;
+}
+
+.hol-hungkings .hk-head-en {
+  font-family: "Playfair Display", Georgia, serif;
+  font-style: italic;
+  font-size: 23px;
+  line-height: 1.32;
+  color: #f0d8a8;
+  margin-top: 10px;
+}
+
+.hol-hungkings .hk-prose-vi {
+  font-size: 21px;
+  line-height: 1.42;
+  color: #f5ead6;
+  margin-top: 14px;
+}
+
+.hol-hungkings .hk-prose-en {
+  font-size: 18px;
+  line-height: 1.38;
+  color: #cbbba0;
+  margin-top: 8px;
+}
+
+.hol-hungkings .hk-note-box {
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: rgba(38, 92, 78, 0.34);
+  border: 1px solid rgba(110, 206, 176, 0.46);
+}
+
+.hol-hungkings .hk-note-title {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #8ee3c8;
+}
+
+.hol-hungkings .hk-note-body {
+  font-size: 19px;
+  line-height: 1.38;
+  color: #f5efe2;
+  margin-top: 6px;
+}
+
+.hol-hungkings .hk-drum-col {
+  width: 584px;
+  height: 684px;
+  margin: 0 20px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-hungkings .hk-drum-wrap {
+  position: relative;
+  width: 504px;
+  height: 504px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+}
+
+.hol-hungkings .hk-drum-wrap svg {
+  width: 500px;
+  height: 500px;
+  display: block;
+  position: relative;
+  z-index: 2;
+}
+
+.hol-hungkings .hk-drum-plaque {
+  width: 564px;
+  padding: 16px 22px;
+  border-radius: 18px;
+  background: rgba(154, 40, 30, 0.36);
+  border: 1px solid rgba(236, 192, 110, 0.56);
+  text-align: center;
+}
+
+.hol-hungkings .hk-plaque-vi {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 23px;
+  font-weight: 700;
+  color: #fbe5b4;
+}
+
+.hol-hungkings .hk-plaque-en {
+  font-size: 17px;
+  color: #e6d4b7;
+  margin-top: 4px;
+}
+
+.hol-hungkings .hk-wing-right {
+  width: 556px;
+  height: 684px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-hungkings .hk-amb-box {
+  height: 432px;
+  padding: 20px 22px;
+  border-radius: 22px;
+  background: rgba(46, 22, 16, 0.78);
+  border: 1px solid rgba(226, 178, 94, 0.44);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-hungkings .hk-amb-hdr {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 27px;
+  font-weight: 800;
+  color: #f3ce7b;
+}
+
+.hol-hungkings .hk-amb-sub {
+  font-size: 17px;
+  color: #d4c2a6;
+  margin-top: 2px;
+}
+
+.hol-hungkings .hk-amb-row {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  padding: 11px 14px;
+  border-radius: 16px;
+  background: rgba(24, 14, 10, 0.72);
+  border: 1px solid rgba(226, 178, 94, 0.36);
+}
+
+.hol-hungkings .hk-amb-av {
+  width: 66px;
+  height: 66px;
+  margin-right: 14px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+
+.hol-hungkings .hk-amb-av .ph {
+  border: 3px solid #e3b660;
+}
+
+.hol-hungkings .hk-amb-info {
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+}
+
+.hol-hungkings .hk-amb-nm {
+  font-size: 22px;
+  font-weight: 700;
+  color: #fff6e6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hol-hungkings .hk-amb-cls {
+  font-size: 16px;
+  color: #ccb99c;
+  margin-top: 2px;
+}
+
+.hol-hungkings .hk-amb-badge {
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: rgba(45, 110, 94, 0.45);
+  border: 1px solid rgba(114, 212, 182, 0.58);
+  color: #9ef0d5;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  margin-left: 8px;
+}
+
+.hol-hungkings .hk-spark-box {
+  height: 234px;
+  padding: 20px 24px;
+  border-radius: 22px;
+  background: rgba(154, 40, 30, 0.28);
+  background-image: -webkit-linear-gradient(135deg, rgba(168, 44, 34, 0.38) 0%, rgba(36, 82, 70, 0.38) 100%);
+  background-image: linear-gradient(135deg, rgba(168, 44, 34, 0.38) 0%, rgba(36, 82, 70, 0.38) 100%);
+  border: 1px solid rgba(236, 192, 110, 0.55);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-hungkings .hk-spark-kicker {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: #f3ce7b;
+}
+
+.hol-hungkings .hk-spark-say {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.28;
+  color: #fff8eb;
+}
+
+.hol-hungkings .hk-spark-vi {
+  font-size: 18px;
+  line-height: 1.35;
+  color: #dfd0b8;
+}
+
+.hol-hungkings.hk-rib {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  margin-top: 14px;
+  padding: 10px 22px;
+  border-radius: 16px;
+  background: rgba(142, 36, 26, 0.48);
+  border: 1px solid rgba(236, 192, 110, 0.62);
+}
+
+.hol-hungkings .hk-rib-badge {
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: #e6b85c;
+  color: #21110b;
+  font-size: 17px;
+  font-weight: 800;
+  margin-right: 16px;
+  white-space: nowrap;
+}
+
+.hol-hungkings .hk-rib-txt {
+  -webkit-flex: 1;
+  flex: 1;
+  font-size: 21px;
+  font-weight: 600;
+  color: #fff6e5;
+}
+
+.hol-hungkings .hk-rib-vi {
+  font-size: 19px;
+  color: #f3d28e;
+  margin-left: 12px;
+}
+
+
+/* ==========================================================================
+   5. EARTH DAY 22/4 (.hol-earthday)
+   Orbital Blue-Marble Observatory & Young Naturalists' Field Journal
+   ========================================================================== */
+.hol-earthday.hol-ed-stage {
+  position: relative;
+  width: 1792px;
+  height: 800px;
+  padding: 22px 28px;
+  border-radius: 28px;
+  overflow: hidden;
+  background: #041322;
+  background-image:
+    -webkit-radial-gradient(82% 92%, circle cover, rgba(46, 198, 246, 0.34) 0%, rgba(44, 186, 132, 0.18) 36%, rgba(4, 19, 34, 0) 70%),
+    -webkit-linear-gradient(160deg, #041120 0%, #072236 56%, #072a2a 100%);
+  background-image:
+    radial-gradient(circle at 82% 92%, rgba(46, 198, 246, 0.34) 0%, rgba(44, 186, 132, 0.18) 36%, rgba(4, 19, 34, 0) 70%),
+    linear-gradient(160deg, #041120 0%, #072236 56%, #072a2a 100%);
+  border: 1px solid rgba(98, 224, 255, 0.44);
+  box-shadow: 0 26px 80px rgba(1, 8, 16, 0.68), inset 0 1px 0 rgba(164, 240, 255, 0.24);
+  color: #eef9fc;
+}
+
+.hol-earthday .ed-planet-bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1792px;
+  height: 800px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.hol-earthday .ed-planet-bg svg {
+  width: 1792px;
+  height: 800px;
+  display: block;
+}
+
+.hol-earthday .ed-fg {
+  position: relative;
+  z-index: 2;
+  width: 1736px;
+  height: 754px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-earthday .ed-top {
+  height: 214px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: stretch;
+  align-items: stretch;
+}
+
+.hol-earthday .ed-mast {
+  width: 1120px;
+  padding-right: 24px;
+}
+
+.hol-earthday .ed-coords {
+  display: inline-block;
+  padding: 5px 16px;
+  border-radius: 999px;
+  background: rgba(59, 224, 255, 0.14);
+  border: 1px solid rgba(98, 224, 255, 0.48);
+  color: #7ef0ff;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2.6px;
+  text-transform: uppercase;
+}
+
+.hol-earthday .ed-head {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 52px;
+  font-weight: 800;
+  line-height: 1.12;
+  color: #f4fcff;
+  margin-top: 10px;
+}
+
+.hol-earthday .ed-cyan {
+  color: #79f2c0;
+}
+
+.hol-earthday .ed-sub-vi {
+  font-size: 23px;
+  font-weight: 500;
+  color: #d6f6f0;
+  margin-top: 10px;
+}
+
+.hol-earthday .ed-sub-en {
+  font-size: 19px;
+  color: #9ecad8;
+  margin-top: 4px;
+}
+
+.hol-earthday .ed-telemetry {
+  -webkit-flex: 1;
+  flex: 1;
+  padding: 18px 22px;
+  border-radius: 22px;
+  background: rgba(5, 28, 46, 0.78);
+  border: 1px solid rgba(98, 224, 255, 0.42);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-earthday .ed-tel-hdr {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 2.6px;
+  text-transform: uppercase;
+  color: #7ef0ff;
+}
+
+.hol-earthday .ed-tel-row {
+  display: -webkit-flex;
+  display: flex;
+}
+
+.hol-earthday .ed-tel-cell {
+  -webkit-flex: 1;
+  flex: 1;
+  margin-right: 14px;
+}
+
+.hol-earthday .ed-tel-cell.ed-last {
+  margin-right: 0;
+}
+
+.hol-earthday .ed-tel-n {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1;
+  color: #79f2c0;
+}
+
+.hol-earthday .ed-tel-l {
+  font-size: 17px;
+  color: #d6eef6;
+  margin-top: 4px;
+}
+
+.hol-earthday .ed-tel-club {
+  padding-top: 10px;
+  border-top: 1px solid rgba(98, 224, 255, 0.24);
+  font-size: 17px;
+  color: #b4e8dc;
+}
+
+.hol-earthday .ed-journal-row {
+  height: 328px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: flex-start;
+  align-items: flex-start;
+}
+
+.hol-earthday .ed-slot {
+  width: 416px;
+  margin-right: 24px;
+}
+
+.hol-earthday .ed-slot.ed-last {
+  margin-right: 0;
+}
+
+.hol-earthday .ed-slot.ed-s1 {
+  padding-top: 18px;
+}
+
+.hol-earthday .ed-slot.ed-s2 {
+  padding-top: 26px;
+}
+
+.hol-earthday .ed-slot.ed-s3 {
+  padding-top: 8px;
+}
+
+.hol-earthday .ed-card {
+  height: 296px;
+  padding: 18px 20px;
+  border-radius: 22px;
+  background: rgba(7, 34, 52, 0.84);
+  background-image: -webkit-linear-gradient(top, rgba(59, 224, 255, 0.12) 0%, rgba(6, 26, 40, 0.9) 100%);
+  background-image: linear-gradient(180deg, rgba(59, 224, 255, 0.12) 0%, rgba(6, 26, 40, 0.9) 100%);
+  border: 1px solid rgba(121, 242, 192, 0.44);
+  box-shadow: 0 18px 42px rgba(1, 10, 18, 0.48);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-earthday .ed-card-top {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-earthday .ed-biome-tag {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(60, 214, 144, 0.18);
+  border: 1px solid rgba(121, 242, 192, 0.5);
+  color: #93f7cc;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+
+.hol-earthday .ed-biome-ico {
+  width: 38px;
+  height: 38px;
+}
+
+.hol-earthday .ed-explorer {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+
+.hol-earthday .ed-exp-av {
+  width: 72px;
+  height: 72px;
+  margin-right: 14px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+
+.hol-earthday .ed-exp-av .ph {
+  border: 3px solid #63e6ff;
+}
+
+.hol-earthday .ed-exp-info {
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+}
+
+.hol-earthday .ed-exp-nm {
+  font-size: 22px;
+  font-weight: 700;
+  color: #f4fcff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hol-earthday .ed-exp-cls {
+  font-size: 16px;
+  color: #9ad8e8;
+  margin-top: 2px;
+}
+
+.hol-earthday .ed-exp-pt {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 2px 11px;
+  border-radius: 999px;
+  background: rgba(99, 230, 255, 0.18);
+  color: #84efff;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.hol-earthday .ed-note-vi {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.34;
+  color: #e2faf4;
+}
+
+.hol-earthday .ed-note-en {
+  font-size: 16px;
+  line-height: 1.32;
+  color: #9dc8d6;
+  margin-top: 3px;
+}
+
+.hol-earthday .ed-bottom {
+  height: 172px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: stretch;
+  align-items: stretch;
+}
+
+.hol-earthday .ed-inquiry {
+  width: 1110px;
+  margin-right: 24px;
+  padding: 18px 24px;
+  border-radius: 22px;
+  background: rgba(6, 36, 48, 0.86);
+  border: 1px solid rgba(99, 230, 255, 0.52);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+
+.hol-earthday .ed-inq-icon {
+  width: 68px;
+  height: 68px;
+  margin-right: 20px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+
+.hol-earthday .ed-inq-body {
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+}
+
+.hol-earthday .ed-inq-kicker {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: #79f2c0;
+}
+
+.hol-earthday .ed-inq-q {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.26;
+  color: #f5fdff;
+  margin-top: 4px;
+}
+
+.hol-earthday .ed-inq-vi {
+  font-size: 18px;
+  color: #bdebe2;
+  margin-top: 4px;
+}
+
+.hol-earthday .ed-beacon {
+  -webkit-flex: 1;
+  flex: 1;
+  padding: 18px 22px;
+  border-radius: 22px;
+  background: rgba(12, 56, 54, 0.72);
+  border: 1px solid rgba(121, 242, 192, 0.5);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: center;
+  justify-content: center;
+}
+
+.hol-earthday .ed-beacon-kicker {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 2.4px;
+  text-transform: uppercase;
+  color: #f3cf7a;
+}
+
+.hol-earthday .ed-beacon-vi {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 23px;
+  font-weight: 700;
+  color: #f4fdf9;
+  margin-top: 6px;
+}
+
+.hol-earthday .ed-beacon-en {
+  font-size: 17px;
+  color: #b7e8dc;
+  margin-top: 4px;
+}
+
+.hol-earthday.ed-rib {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  margin-top: 14px;
+  padding: 10px 22px;
+  border-radius: 16px;
+  background: rgba(8, 56, 74, 0.62);
+  border: 1px solid rgba(99, 230, 255, 0.58);
+}
+
+.hol-earthday .ed-rib-badge {
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: #63e6ff;
+  color: #041928;
+  font-size: 17px;
+  font-weight: 800;
+  margin-right: 16px;
+  white-space: nowrap;
+}
+
+.hol-earthday .ed-rib-txt {
+  -webkit-flex: 1;
+  flex: 1;
+  font-size: 21px;
+  font-weight: 600;
+  color: #f4fcff;
+}
+
+.hol-earthday .ed-rib-vi {
+  font-size: 19px;
+  color: #96f4cd;
+  margin-left: 12px;
+}

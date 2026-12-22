@@ -1,0 +1,268 @@
+/* HEC reception display: base holiday stage overlay, header pill & utilities.
+   Written for LG 43UH610T webOS 3.0 (Chromium 38): flexbox + margins only,
+   paired -webkit- prefixes, transform & opacity per-frame motion. */
+
+/* ------------------------------------------------------------ stage ambient layer */
+#fx-holiday {
+  position: absolute;
+  left: 0;
+  top: 120px;
+  width: 1920px;
+  height: 880px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 12;
+}
+
+#fx-holiday .hol-tint {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 880px;
+  pointer-events: none;
+}
+
+#fx-holiday .hol-decor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 880px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0.88;
+}
+
+#fx-holiday .hol-motes {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 880px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#fx-holiday .hol-mote {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  pointer-events: none;
+  opacity: 0;
+}
+
+#fx-holiday .hol-mote.sm {
+  width: 20px;
+  height: 20px;
+}
+
+#fx-holiday .hol-mote.lg {
+  width: 38px;
+  height: 38px;
+}
+
+#fx-holiday .hol-mote svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ------------------------------------------------------------ header pill & weather coexistence */
+#top #section-title {
+  min-width: 0;
+  padding: 0 18px;
+}
+
+#hol-pill {
+  position: absolute;
+  right: 218px;
+  top: 44px;
+  max-width: 386px;
+  padding: 4px 16px;
+  border-radius: 999px;
+  font-size: 16px;
+  line-height: 19px;
+  font-weight: 600;
+  color: #f7f1e3;
+  background: rgba(11, 27, 58, 0.78);
+  background: -webkit-linear-gradient(left, rgba(16, 36, 76, 0.88) 0%, rgba(11, 27, 58, 0.78) 100%);
+  background: linear-gradient(90deg, rgba(16, 36, 76, 0.88) 0%, rgba(11, 27, 58, 0.78) 100%);
+  border: 1px solid rgba(226, 192, 120, 0.52);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 6;
+}
+
+#hol-pill b,
+#hol-pill strong,
+#hol-pill .hol-pill-accent {
+  color: #e2c078;
+  font-weight: 700;
+}
+
+#hol-pill svg {
+  display: inline-block;
+  width: 17px;
+  height: 17px;
+  vertical-align: -3px;
+  margin-right: 7px;
+}
+
+/* When a holiday pill is active, tuck #wx-pill onto the upper rail (top: 12px)
+   and #hol-pill onto the lower rail (top: 44px) right beside #clock-time (x >= 1720)
+   and cleanly above #clock-date (y >= 77) with zero overlap anywhere. */
+#top.hol-top-on #wx-pill {
+  right: 218px;
+  top: 12px;
+  padding: 4px 15px;
+  font-size: 16px;
+  line-height: 18px;
+}
+
+/* ------------------------------------------------------------ drop-off / pick-up class ribbon */
+.hol-class-ribbon {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  margin-top: 16px;
+  padding: 12px 22px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.06);
+  background: -webkit-linear-gradient(left, rgba(226, 192, 120, 0.16) 0%, rgba(255, 255, 255, 0.05) 55%, rgba(226, 192, 120, 0.10) 100%);
+  background: linear-gradient(90deg, rgba(226, 192, 120, 0.16) 0%, rgba(255, 255, 255, 0.05) 55%, rgba(226, 192, 120, 0.10) 100%);
+  border: 1px solid rgba(226, 192, 120, 0.42);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.24);
+  color: #f7f1e3;
+  font-size: 22px;
+  line-height: 1.32;
+}
+
+.hol-class-ribbon svg {
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+  margin-right: 16px;
+}
+
+.hol-class-ribbon b,
+.hol-class-ribbon strong {
+  color: #e2c078;
+  font-weight: 700;
+}
+
+.hol-class-ribbon .hol-cr-vi {
+  font-weight: 600;
+  color: #f7f1e3;
+}
+
+.hol-class-ribbon .hol-cr-en {
+  font-size: 19px;
+  color: #cbd7ee;
+  margin-top: 2px;
+}
+
+.classcard .hol-class-ribbon + .cc-kids,
+.classcard .cc-kids {
+  margin-top: 24px;
+}
+
+/* ------------------------------------------------------------ shared holiday typography & badge utilities */
+.hol-scene {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 26px;
+  overflow: hidden;
+}
+
+.hol-row {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+
+.hol-col {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+}
+
+.hol-between {
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+}
+
+.hol-grow {
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+}
+
+.hol-badge {
+  display: inline-block;
+  padding: 6px 18px;
+  border-radius: 999px;
+  font-size: 18px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #0b1b3a;
+  background: #e2c078;
+}
+
+.hol-badge-outline {
+  display: inline-block;
+  padding: 6px 18px;
+  border-radius: 999px;
+  font-size: 18px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #e2c078;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(226, 192, 120, 0.48);
+}
+
+.hol-title-serif {
+  font-family: "Playfair Display", Georgia, "Times New Roman", serif;
+  font-weight: 700;
+  line-height: 1.14;
+  color: #f7f1e3;
+}
+
+.hol-sub-vi {
+  font-size: 26px;
+  line-height: 1.42;
+  color: #f7f1e3;
+  font-weight: 500;
+}
+
+.hol-sub-en {
+  font-size: 22px;
+  line-height: 1.4;
+  color: #cbd7ee;
+}
+
+.hol-spark-prompt {
+  padding: 16px 24px;
+  border-radius: 18px;
+  background: rgba(7, 19, 48, 0.56);
+  border: 1px solid rgba(226, 192, 120, 0.36);
+}
+
+.hol-truncate {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
