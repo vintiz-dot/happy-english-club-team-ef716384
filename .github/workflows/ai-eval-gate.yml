@@ -1,0 +1,59 @@
+name: ai-eval-gate
+
+# Layer 9: Hard CI Deployment Gate (No Unverified Prompt, RAG, Tool, or Guardrail Tweaks).
+# Triggers automatically whenever any file in prompts/, rag/, tools/, guardrails/,
+# supabase/functions/chat/, supabase/functions/_lib/chat-*, or scripts/ai-eval/ changes.
+# Blocks merge and deployment if any golden or adversarial eval metric drops below threshold.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "prompts/**"
+      - "rag/**"
+      - "tools/**"
+      - "guardrails/**"
+      - "supabase/functions/chat/**"
+      - "supabase/functions/_lib/chat-*"
+      - "supabase/functions/_lib/hec-kb*"
+      - "scripts/ai-eval/**"
+      - ".github/workflows/ai-eval-gate.yml"
+  pull_request:
+    paths:
+      - "prompts/**"
+      - "rag/**"
+      - "tools/**"
+      - "guardrails/**"
+      - "supabase/functions/chat/**"
+      - "supabase/functions/_lib/chat-*"
+      - "supabase/functions/_lib/hec-kb*"
+      - "scripts/ai-eval/**"
+      - ".github/workflows/ai-eval-gate.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-eval-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval-gate:
+    name: AI Architecture 9-Layer Eval Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+      - name: Run Golden & Adversarial AI Evaluation Suite
+        run: npm run eval -- --ci
+      - name: Run Edge Function Typecheck & Chat Schema Regression
+        run: |
+          node scripts/pgtest/edge-functions.test.mjs
+          node scripts/pgtest/chat-assistant.test.mjs

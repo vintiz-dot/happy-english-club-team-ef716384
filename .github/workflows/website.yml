@@ -36,6 +36,8 @@ jobs:
         run: node scripts/lesson-decks/build-catalog.mjs --check
       - name: Type-check the app
         run: npx tsc --noEmit -p tsconfig.app.json
+      - name: AI assistant evaluation gate
+        run: npm run eval -- --ci
       - name: Unit tests
         run: node scripts/run-bun-tests.mjs
       - name: Build the site

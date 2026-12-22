@@ -1647,6 +1647,7 @@ console.log("=== every tool, against the real schema ===");
   db = makeDb(school());
   const r = await ask("tok-admin", [
     call(
+      ["search_school_handbook", { query: "opening hours and lesson fees" }],
       ["find_students", { name: "an" }],
       ["get_student_overview", { student_id: S.an }],
       ["get_recent_lessons", { student_id: S.an }],
@@ -1679,9 +1680,11 @@ console.log("=== every tool, against the real schema ===");
     answer(),
   ]);
   clean("every tool", r);
-  eq("every tool ran", r.json.tools_used?.length, 27);
+  eq("every tool ran", r.json.tools_used?.length, 28);
   // The two cards have their own scenarios above: a card ends the turn.
   eq("and every tool on offer was called", r.offered.filter((t) => !["propose_changes", "propose_money_change"].includes(t) && !r.json.tools_used.includes(t)), []);
+  eq("handbook search grounds verified HEC facts", r.result("search_school_handbook")?.status, "VERIFIED_CONTEXT");
+  ok("every response carries a distributed trace_id", typeof r.json.trace_id === "string" && r.json.trace_id.startsWith("trc_"));
   eq("the schedule uses An's current class only", r.result("get_schedule")?.upcoming?.map((s) => s.class_name), ["Sunflower"]);
   eq("attendance hangs off the lesson's date", r.result("get_attendance")?.records?.map((x) => x.status), ["Present", "Present"]);
   eq("an archived class opens by id", r.result("get_class_details")?.classes?.[0]?.archived, true);

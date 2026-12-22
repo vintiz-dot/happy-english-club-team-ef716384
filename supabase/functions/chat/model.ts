@@ -1,22 +1,20 @@
 /**
- * chat/model.ts - the assistant's model loop.
+ * chat/model.ts - the assistant's model loop (Tiered Routing + Project Aurelia LLM Router + Token Observability).
  *
- * Owner, 5 Dec 2026: "the current version is dumb". The saved conversations
- * showed gpt-4o-mini misreading plain questions (a month's bill given as the
- * price of one lesson, children who owe money listed as "on 0 tuition", a
- * child's name looked up as a class). The assistant now runs on Claude Opus
- * (the house pattern of _lib/claude-json.ts: the beta endpoint with the
- * server-side refusal fallback), with thinking on, more tool rounds and the
- * tools run side by side.
+ * Owner, 5 Dec 2026: "the current version is dumb". The assistant runs on Claude
+ * (routed by Layer 6 between fast low-cost Claude Haiku for simple FAQs/lookups
+ * and primary frontier Claude Opus for multi-step reasoning, money/policy
+ * synthesis, and admin work, with dynamic mid-flight escalation — while respecting
+ * any live Admin > LLM Models override from `_lib/llm-router.ts`).
  *
- * The old OpenAI loop is kept as the fallback: if the Claude call cannot be
- * made (no key, an API error, a timeout), the same question is answered by
- * gpt-4o-mini rather than failing. The response says which model answered
- * (`model`, and `fallback_reason` when it was not Claude), so a silent
- * fallback is visible in the browser and the logs.
+ * The OpenAI-compatible loop is kept as the fallback (and for cross-provider
+ * overrides): if the primary Claude call cannot be made (no key, an API error,
+ * a timeout), the same question is answered by the configured fallback rather
+ * than failing. The response says which model answered (`model`, and
+ * `fallback_reason` when it fell back).
  *
- * Nothing here reads or writes the database. The caller hands in `runTool`,
- * which is where every permission check lives.
+ * Nothing here reads or writes the school's operational tables. The caller hands
+ * in `runTool`, which is where every permission check lives.
  */
 import Anthropic from "npm:@anthropic-ai/sdk@0.136.0";
 import {
@@ -28,6 +26,7 @@ import {
   type LlmMode,
   type LlmProvider,
 } from "../_lib/llm-router.ts";
+import type { TokenUsage } from "../_lib/chat-tracing.ts";
 
 export const CHAT_CLAUDE_MODEL = Deno.env.get("CHAT_CLAUDE_MODEL") || "claude-opus-5-5";
 export const CHAT_OPENAI_MODEL = "gpt-4o-mini";
@@ -70,6 +69,15 @@ export interface RunOptions {
   runTool: (name: string, args: unknown) => Promise<ToolOutcome>;
   /** True once a tool produced something that ends the turn (a card to confirm). */
   finished: () => boolean;
+  /** Selected model from the Layer 6 Tiered Model Router (defaults to CHAT_CLAUDE_MODEL). */
+  model?: string;
+  /** Max output tokens for this tier (defaults to 16000). */
+  maxTokens?: number;
+  /** Optional mid-flight escalation hook after a tool round completes. */
+  checkEscalation?: (
+    round: number,
+    calledTools: string[],
+  ) => { model: string; effort: "low" | "medium"; maxTokens: number } | null;
   /** How hard the model thinks: staff questions cross more data than a child's. */
   effort: "low" | "medium";
   /** Wall-clock time (ms since epoch) by which the reply must be on its way. */
@@ -80,6 +88,8 @@ export interface RunResult {
   reply: string;
   model: string;
   rounds: number;
+  declined?: boolean;
+  usage: TokenUsage;
 }
 
 /** What a declined request says to the person; never the classifier's words. */
@@ -88,8 +98,7 @@ const DECLINED =
 
 /**
  * A conversation the Messages API accepts: it must open with the user, and
- * no turn may be empty. The browser sends its last N messages, which can
- * begin with one of the assistant's.
+ * no turn may be empty.
  */
 export function claudeHistory(history: ChatTurn[]): ChatTurn[] {
   const turns = history.filter((m) => m.content.trim().length > 0);
@@ -99,9 +108,7 @@ export function claudeHistory(history: ChatTurn[]): ChatTurn[] {
 
 /**
  * The assistant turn to send back. After a server-side fallback the blocks
- * before the last `fallback` block belong to the model that declined: its
- * thinking and tool calls are left out, and the `fallback` block stays where
- * it was (the API checks the thinking around it by its position).
+ * before the last `fallback` block belong to the model that declined.
  */
 export function echoContent(content: any[]): { echo: any[]; live: any[] } {
   let boundary = -1;
@@ -116,9 +123,10 @@ export function echoContent(content: any[]): { echo: any[]; live: any[] } {
 }
 
 export async function runClaude(o: RunOptions): Promise<RunResult> {
+  const routedDefaultModel = o.model || CHAT_CLAUDE_MODEL;
   const cfg = await resolveTaskConfig("chat", {
     provider: "anthropic",
-    modelId: CHAT_CLAUDE_MODEL,
+    modelId: routedDefaultModel,
     mode: o.effort === "low" ? "fast" : "balanced",
     fallbackProvider: "openai",
     fallbackModelId: CHAT_OPENAI_MODEL,
@@ -136,18 +144,21 @@ export async function runClaude(o: RunOptions): Promise<RunResult> {
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
   if (!apiKey) throw new ModelUnavailable("ANTHROPIC_API_KEY is not set");
   const client = new Anthropic({ apiKey, maxRetries: 1, timeout: CLAUDE_CALL_TIMEOUT_MS });
-  const chosenModel = cfg.hasOverride ? cfg.modelId : CHAT_CLAUDE_MODEL;
-  const chosenMode = cfg.hasOverride ? cfg.mode : (o.effort === "low" ? "fast" : "balanced");
-  const chosenEffort: "low" | "medium" | "high" = cfg.hasOverride ? modeToEffort(chosenMode) : o.effort;
-  const isHaiku = /haiku/i.test(chosenModel);
-  const disableThinking = isHaiku || (cfg.hasOverride && chosenMode === "instant");
-  const startedAt = Date.now();
-  let totalIn = 0;
-  let totalOut = 0;
 
-  // The tool list is the same for everyone with the same role, so it is
-  // cached on its own; the top-level cache_control then carries the rest of
-  // the request (who is asking, the conversation so far) from round to round.
+  let activeModel = cfg.hasOverride ? cfg.modelId : routedDefaultModel;
+  const chosenMode = cfg.hasOverride ? cfg.mode : o.effort === "low" ? "fast" : "balanced";
+  let activeEffort: "low" | "medium" | "high" = cfg.hasOverride ? modeToEffort(chosenMode) : o.effort;
+  let activeMaxTokens = cfg.hasOverride && cfg.maxTokens ? cfg.maxTokens : (o.maxTokens ?? 16_000);
+  let lastReportedModel = activeModel;
+  const startedAt = Date.now();
+
+  const usage: TokenUsage = {
+    input_tokens: 0,
+    output_tokens: 0,
+    cache_read_input_tokens: 0,
+    cache_creation_input_tokens: 0,
+  };
+
   const tools = o.tools.map((t, i) => ({
     name: t.name,
     description: t.description,
@@ -157,21 +168,35 @@ export async function runClaude(o: RunOptions): Promise<RunResult> {
   const messages: any[] = claudeHistory(o.history).map((m) => ({ role: m.role, content: m.content }));
   if (!messages.length) throw new Error("no user message to answer");
 
-  let model = chosenModel;
+  const logUsage = () => {
+    recordLlmUsage({
+      taskKey: "chat",
+      provider: "anthropic",
+      modelId: lastReportedModel,
+      mode: chosenMode,
+      inputTokens: usage.input_tokens,
+      outputTokens: usage.output_tokens,
+      latencyMs: Date.now() - startedAt,
+      status: "ok",
+    });
+  };
+
   for (let round = 0; ; round++) {
     const remaining = o.deadline - Date.now();
     if (remaining < 5_000) throw new Error("out of time before the model could answer");
-    // The last round answers from what is already in hand.
     const mustAnswer = round >= MAX_TOOL_ROUNDS || remaining < FINAL_ANSWER_RESERVE_MS;
+
+    const isHaiku = /haiku/i.test(activeModel);
+    const disableThinking = isHaiku || (cfg.hasOverride && chosenMode === "instant");
 
     const response: any = await (client.beta.messages as any).create(
       {
-        model: chosenModel,
-        max_tokens: 16000,
+        model: activeModel,
+        max_tokens: activeMaxTokens,
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
         thinking: disableThinking ? { type: "disabled" } : { type: "adaptive" },
-        output_config: { effort: chosenEffort },
+        output_config: { effort: activeEffort },
         cache_control: { type: "ephemeral" },
         system: o.system,
         tools,
@@ -180,13 +205,18 @@ export async function runClaude(o: RunOptions): Promise<RunResult> {
       },
       { timeout: Math.min(CLAUDE_CALL_TIMEOUT_MS, remaining) },
     );
-    model = String(response.model ?? model);
-    totalIn += Number(response.usage?.input_tokens ?? 0);
-    totalOut += Number(response.usage?.output_tokens ?? 0);
+    lastReportedModel = String(response.model ?? activeModel);
+
+    if (response.usage) {
+      usage.input_tokens += Number(response.usage.input_tokens ?? 0);
+      usage.output_tokens += Number(response.usage.output_tokens ?? 0);
+      usage.cache_read_input_tokens += Number(response.usage.cache_read_input_tokens ?? 0);
+      usage.cache_creation_input_tokens += Number(response.usage.cache_creation_input_tokens ?? 0);
+    }
 
     if (response.stop_reason === "refusal") {
-      recordLlmUsage({ taskKey: "chat", provider: "anthropic", modelId: model, mode: chosenMode, inputTokens: totalIn, outputTokens: totalOut, latencyMs: Date.now() - startedAt, status: "ok" });
-      return { reply: DECLINED, model, rounds: round + 1 };
+      logUsage();
+      return { reply: DECLINED, model: lastReportedModel, rounds: round + 1, declined: true, usage };
     }
 
     const { echo, live } = echoContent(Array.isArray(response.content) ? response.content : []);
@@ -199,15 +229,17 @@ export async function runClaude(o: RunOptions): Promise<RunResult> {
 
     if (response.stop_reason !== "tool_use" || !calls.length || mustAnswer) {
       if (!text && response.stop_reason === "max_tokens") throw new Error("the model ran out of room");
-      recordLlmUsage({ taskKey: "chat", provider: "anthropic", modelId: model, mode: chosenMode, inputTokens: totalIn, outputTokens: totalOut, latencyMs: Date.now() - startedAt, status: "ok" });
-      return { reply: text, model, rounds: round + 1 };
+      logUsage();
+      return { reply: text, model: lastReportedModel, rounds: round + 1, usage };
     }
 
-    // Thinking blocks go back exactly as they came.
     messages.push({ role: "assistant", content: echo });
+    const calledNames: string[] = [];
     const results = await Promise.all(
       calls.map(async (c: any) => {
-        const out = await o.runTool(String(c.name), c.input ?? {});
+        const name = String(c.name);
+        calledNames.push(name);
+        const out = await o.runTool(name, c.input ?? {});
         return {
           type: "tool_result",
           tool_use_id: c.id,
@@ -216,27 +248,46 @@ export async function runClaude(o: RunOptions): Promise<RunResult> {
         };
       }),
     );
-    // Every result in ONE user message, or the model stops calling tools side by side.
     messages.push({ role: "user", content: results });
 
     if (o.finished()) {
-      recordLlmUsage({ taskKey: "chat", provider: "anthropic", modelId: model, mode: chosenMode, inputTokens: totalIn, outputTokens: totalOut, latencyMs: Date.now() - startedAt, status: "ok" });
-      return { reply: "", model, rounds: round + 1 };
+      logUsage();
+      return { reply: "", model: lastReportedModel, rounds: round + 1, usage };
+    }
+
+    // Mid-flight router escalation hook (only when no explicit admin override locks the model)
+    if (!cfg.hasOverride && o.checkEscalation) {
+      const upgraded = o.checkEscalation(round, calledNames);
+      if (upgraded) {
+        activeModel = upgraded.model;
+        activeEffort = upgraded.effort;
+        activeMaxTokens = upgraded.maxTokens;
+      }
     }
   }
 }
 
 function chatEndpointFor(provider: LlmProvider): string {
   switch (provider) {
-    case "google": return "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
-    case "deepseek": return "https://api.deepseek.com/chat/completions";
-    case "xai": return "https://api.x.ai/v1/chat/completions";
-    case "openrouter": return "https://openrouter.ai/api/v1/chat/completions";
-    default: return "https://api.openai.com/v1/chat/completions";
+    case "google":
+      return "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+    case "deepseek":
+      return "https://api.deepseek.com/chat/completions";
+    case "xai":
+      return "https://api.x.ai/v1/chat/completions";
+    case "openrouter":
+      return "https://openrouter.ai/api/v1/chat/completions";
+    default:
+      return "https://api.openai.com/v1/chat/completions";
   }
 }
 
-async function openaiChat(key: string, body: Record<string, unknown>, timeoutMs: number, endpoint = "https://api.openai.com/v1/chat/completions"): Promise<any> {
+async function openaiChat(
+  key: string,
+  body: Record<string, unknown>,
+  timeoutMs: number,
+  endpoint = "https://api.openai.com/v1/chat/completions",
+): Promise<any> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
@@ -271,8 +322,26 @@ async function runOpenAICompatible(
   const messages: any[] = [{ role: "system", content: o.system }, ...o.history];
   const maxRounds = target.isFallback ? OPENAI_MAX_TOOL_ROUNDS : MAX_TOOL_ROUNDS;
   const startedAt = Date.now();
-  let totalIn = 0;
-  let totalOut = 0;
+  const usage: TokenUsage = {
+    input_tokens: 0,
+    output_tokens: 0,
+    cache_read_input_tokens: 0,
+    cache_creation_input_tokens: 0,
+  };
+
+  const logCompatUsage = () => {
+    recordLlmUsage({
+      taskKey: "chat",
+      provider: target.provider,
+      modelId: target.modelId,
+      mode: target.mode,
+      inputTokens: usage.input_tokens,
+      outputTokens: usage.output_tokens,
+      latencyMs: Date.now() - startedAt,
+      isFallback: target.isFallback,
+      status: "ok",
+    });
+  };
 
   for (let round = 0; round <= maxRounds; round++) {
     const remaining = o.deadline - Date.now();
@@ -291,25 +360,17 @@ async function runOpenAICompatible(
       reqBody.max_tokens = target.isFallback ? 1200 : 2500;
     }
     const data = await openaiChat(key, reqBody, Math.min(OPENAI_TIMEOUT_MS, remaining), endpoint);
-    totalIn += Number(data.usage?.prompt_tokens ?? 0);
-    totalOut += Number(data.usage?.completion_tokens ?? 0);
+    if (data?.usage) {
+      usage.input_tokens += Number(data.usage.prompt_tokens ?? 0);
+      usage.output_tokens += Number(data.usage.completion_tokens ?? 0);
+    }
     const msg = data.choices?.[0]?.message;
     if (!msg) throw new Error("empty model response");
 
     const calls: any[] = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
     if (!calls.length) {
-      recordLlmUsage({
-        taskKey: "chat",
-        provider: target.provider,
-        modelId: target.modelId,
-        mode: target.mode,
-        inputTokens: totalIn,
-        outputTokens: totalOut,
-        latencyMs: Date.now() - startedAt,
-        isFallback: target.isFallback,
-        status: "ok",
-      });
-      return { reply: String(msg.content || "").trim(), model: target.modelId, rounds: round + 1 };
+      logCompatUsage();
+      return { reply: String(msg.content || "").trim(), model: target.modelId, rounds: round + 1, usage };
     }
 
     messages.push(msg);
@@ -324,21 +385,11 @@ async function runOpenAICompatible(
       messages.push({ role: "tool", tool_call_id: call.id, content: out.text });
     }
     if (o.finished()) {
-      recordLlmUsage({
-        taskKey: "chat",
-        provider: target.provider,
-        modelId: target.modelId,
-        mode: target.mode,
-        inputTokens: totalIn,
-        outputTokens: totalOut,
-        latencyMs: Date.now() - startedAt,
-        isFallback: target.isFallback,
-        status: "ok",
-      });
-      return { reply: "", model: target.modelId, rounds: round + 1 };
+      logCompatUsage();
+      return { reply: "", model: target.modelId, rounds: round + 1, usage };
     }
   }
-  return { reply: "", model: target.modelId, rounds: maxRounds + 1 };
+  return { reply: "", model: target.modelId, rounds: maxRounds + 1, usage };
 }
 
 /** The assistant as it ran before 5 Dec 2026, kept for when the primary model cannot be reached. */

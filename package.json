@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:dev": "vite build --mode development",
+    "eval": "node scripts/ai-eval/run-eval.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "test:bun": "node scripts/run-bun-tests.mjs",
