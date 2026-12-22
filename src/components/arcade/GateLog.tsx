@@ -25,7 +25,7 @@ export interface VoiceTurnReport {
   together: boolean;
   tryNo: number;
   matched: boolean;
-  outcome: "matched" | "teacher_right" | "teacher_miss" | "skipped" | "unheard" | "time";
+  outcome: "matched" | "teacher_right" | "teacher_miss" | "skipped" | "unheard" | "time" | "tap";
   why: string;
   utterances: number;
   heardWords: number;

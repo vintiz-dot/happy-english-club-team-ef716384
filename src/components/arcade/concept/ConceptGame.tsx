@@ -86,6 +86,8 @@ export function ConceptGame(p: ConceptScreenProps) {
   const [sound, setSound] = useState<SoundMode>("all");
   const [saved, setSaved] = useState<"" | "saving" | "saved" | string>("");
   const [liveHeard, setLiveHeard] = useState("");
+  const [voiceHeardIdx, setVoiceHeardIdx] = useState<number | null>(null);
+  const [voiceNote, setVoiceNote] = useState("");
   const [listening, setListening] = useState(false);
   const [hearNonce, setHearNonce] = useState(0);
 
@@ -219,6 +221,8 @@ export function ConceptGame(p: ConceptScreenProps) {
       const promptSnap = ap.prompt;
       const ear = p.ear;
       setLiveHeard("");
+      setVoiceHeardIdx(null);
+      setVoiceNote("");
       setListening(false);
       prefetchGameSpeech([promptSnap.explanation, ...promptSnap.options]);
 
@@ -246,27 +250,11 @@ export function ConceptGame(p: ConceptScreenProps) {
           by: "tap",
         };
         const hp = arcadeMcqHearPlan(conceptQ, p.plan, promptSnap.options);
-        const phrases = Array.from(
-          new Set([
-            "A",
-            "B",
-            "C",
-            "Option A",
-            "Option B",
-            "Option C",
-            "Letter A",
-            "Letter B",
-            "Letter C",
-            ...promptSnap.options,
-            ...hp.phrases,
-          ]),
-        ).slice(0, 24);
+        const phrases = hp.phrases;
 
-        const isCorrectVoice = (text: string): boolean => {
-          const letterIdx = spokenMcqLetterIndex(promptSnap.options, text);
-          if (letterIdx != null) return letterIdx === promptSnap.correctIndex;
-          return judgeSpokenMcq(conceptQ, promptSnap.options, { text }, p.plan).ok;
-        };
+        const checkVoice = (text: string, isPartial = false) =>
+          judgeSpokenMcq(conceptQ, promptSnap.options, { text }, p.plan, [], { partial: isPartial });
+        const isCorrectVoice = (text: string, isPartial = false): boolean => checkVoice(text, isPartial).ok;
 
         const since = Date.now();
         let tries = 0;
@@ -280,13 +268,17 @@ export function ConceptGame(p: ConceptScreenProps) {
             scripted: false,
             seconds: 14,
             onPartial: (text) => {
-              if (!signal.aborted) setLiveHeard(text);
+              if (signal.aborted) return;
+              setLiveHeard(text);
+              const pv = checkVoice(text, true);
+              if (pv.letterIndex != null && pv.letterIndex <= 2) setVoiceHeardIdx(pv.letterIndex);
             },
             enough: isCorrectVoice,
             signal,
           });
           if (signal.aborted) break;
-          if (isCorrectVoice(got.text)) {
+          const v = checkVoice(got.text, false);
+          if (v.ok) {
             audioRef.current?.tap();
             setListening(false);
             audioRef.current?.duck(false);
@@ -297,6 +289,14 @@ export function ConceptGame(p: ConceptScreenProps) {
           if (got.text.trim()) {
             tries += 1;
             setLiveHeard(got.text);
+            if (!v.ok && v.picked) {
+              const idx = v.letterIndex ?? promptSnap.options.indexOf(v.picked);
+              if (idx >= 0 && idx <= 2) {
+                setVoiceHeardIdx(idx);
+                const L = CONCEPT_LETTERS[idx as OptionSlot];
+                setVoiceNote(`Heard ${L} — try another option, or tap ${L} to lock it in`);
+              }
+            }
           }
           if (tries >= 6 || Date.now() - since > 35_000) break;
         }
@@ -306,6 +306,8 @@ export function ConceptGame(p: ConceptScreenProps) {
         }
       })();
     } else if (run.phase === "feedback" && ap) {
+      setVoiceHeardIdx(null);
+      setVoiceNote("");
       setListening(false);
       void (async () => {
         audioRef.current?.duck(true);
@@ -313,6 +315,8 @@ export function ConceptGame(p: ConceptScreenProps) {
         audioRef.current?.duck(false);
       })();
     } else {
+      setVoiceHeardIdx(null);
+      setVoiceNote("");
       setListening(false);
     }
 
@@ -395,6 +399,7 @@ export function ConceptGame(p: ConceptScreenProps) {
 
   const voicePickedIdx =
     run.phase === "concept" && ap && liveHeard ? spokenMcqLetterIndex(ap.prompt.options, liveHeard) : null;
+  const activeVoiceIdx = voiceHeardIdx ?? voicePickedIdx;
   const bridgeLine = ap ? linkConceptToQuestion(ap.prompt, t?.q.q) : "";
 
   return (
@@ -559,7 +564,7 @@ export function ConceptGame(p: ConceptScreenProps) {
                   gameId={spec.id}
                   prompt={ap.prompt}
                   mechanic={mechanic}
-                  voiceIndex={voicePickedIdx}
+                  voiceIndex={activeVoiceIdx}
                   onPick={pickOption}
                   disabled={paused}
                 />
@@ -569,13 +574,13 @@ export function ConceptGame(p: ConceptScreenProps) {
                     <div className="cg-voice-left">
                       <MicDot off={!listening} />
                       <span className="cg-voice-status">
-                        {listening ? "Voice on · say A, B, or C (or tap)" : "Listening after read-aloud"}
+                        {voiceNote || (listening ? "Voice on · say A, B, or C (or tap)" : "Listening after read-aloud")}
                       </span>
                     </div>
                     <div className="cg-heard" aria-live="polite">
                       {liveHeard
-                        ? voicePickedIdx != null && voicePickedIdx <= 2
-                          ? `“${liveHeard}” → ${CONCEPT_LETTERS[voicePickedIdx as OptionSlot]}`
+                        ? activeVoiceIdx != null && activeVoiceIdx <= 2
+                          ? `“${liveHeard}” → ${CONCEPT_LETTERS[activeVoiceIdx as OptionSlot]}`
                           : `“${liveHeard}”`
                         : ""}
                     </div>

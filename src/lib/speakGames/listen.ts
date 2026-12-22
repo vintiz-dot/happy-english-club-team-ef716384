@@ -42,7 +42,7 @@ export interface HearOptions {
   /** words so far, while the child is still talking */
   onPartial?: (text: string) => void;
   /** asked with the words so far after each phrase: true ends the listening early (the answer is already in) */
-  enough?: (text: string) => boolean;
+  enough?: (text: string, isPartial?: boolean) => boolean;
   /** ends the listening at once (the child tapped "done", the timer ran out, the game was left) */
   signal?: AbortSignal;
 }
@@ -281,39 +281,48 @@ async function azureEar(mic: Mic): Promise<Ear | null> {
       let done = false;
       let settle: ReturnType<typeof setTimeout> | null = null;
       let partialTimer: ReturnType<typeof setTimeout> | null = null;
-      const finish = () => {
+      const finish = (overrideText?: string) => {
         if (done) return;
         done = true;
         if (settle) clearTimeout(settle);
         if (partialTimer) clearTimeout(partialTimer);
         clearTimeout(limit);
-        o.signal?.removeEventListener("abort", finish);
-        const text = [...finals, lastPartial.trim()].filter(Boolean).join(" ");
+        o.signal?.removeEventListener("abort", onAbort);
+        const text = (overrideText ?? [...finals, lastPartial.trim()].filter(Boolean).join(" ")).trim();
         const out: Heard = scripted && lastJson
           ? { ...scriptedHeard(lastJson), ...(cancelError ? { error: cancelError } : {}) }
           : { text, seconds: spoke || null, ...(cancelError ? { error: cancelError } : {}) };
-        const close = () => { try { recognizer.close(); } catch { /* closed */ } };
+        const close = () => {
+          try { recognizer.close(); } catch { /* closed */ }
+          try { audioConfig.close(); } catch { /* closed */ }
+        };
         if (scripted) close();
         else { try { recognizer.stopContinuousRecognitionAsync(close, close); } catch { close(); } }
         resolve(out);
       };
+      const onAbort = () => finish();
       // A little past the task's time, so a sentence begun in time can end.
-      const limit = setTimeout(finish, o.seconds * 1000 + 1500);
-      o.signal?.addEventListener("abort", finish);
+      const limit = setTimeout(() => finish(), o.seconds * 1000 + 1500);
+      o.signal?.addEventListener("abort", onAbort);
       if (o.signal?.aborted) { finish(); return; }
 
       recognizer.recognizing = (_s, e) => {
         if (settle) { clearTimeout(settle); settle = null; }
-        lastPartial = e.result.text ?? "";
+        const seg = e.result.text ?? "";
+        lastPartial = seg;
         const liveText = [...finals, lastPartial].filter(Boolean).join(" ");
-        o.onPartial?.(liveText);
+        o.onPartial?.(o.kind === "name" && seg.trim() ? seg : liveText);
         if (mic.classroom && !scripted && o.kind === "name") {
-          if (o.enough?.(liveText)) {
+          const segTrim = seg.trim();
+          const matchedNow = (segTrim && o.enough?.(segTrim, true)) || o.enough?.(liveText, true);
+          if (matchedNow) {
             if (!partialTimer) {
               partialTimer = setTimeout(() => {
                 partialTimer = null;
-                const currentText = [...finals, lastPartial].filter(Boolean).join(" ");
-                if (o.enough?.(currentText)) finish();
+                const curSeg = lastPartial.trim();
+                const curFull = [...finals, curSeg].filter(Boolean).join(" ");
+                if (curSeg && o.enough?.(curSeg, true)) finish(curSeg);
+                else if (o.enough?.(curFull, true)) finish(curFull);
               }, 450);
             }
           } else if (partialTimer) {
@@ -324,17 +333,19 @@ async function azureEar(mic: Mic): Promise<Ear | null> {
       };
       recognizer.recognized = (_s, e) => {
         if (e.result.reason !== sdk.ResultReason.RecognizedSpeech || !e.result.text) return;
+        const seg = e.result.text.trim();
         lastPartial = "";
         if (partialTimer) { clearTimeout(partialTimer); partialTimer = null; }
         finals.push(e.result.text);
         spoke += Number(e.result.duration ?? 0) / 10_000_000;
         try { lastJson = JSON.parse(e.result.properties.getProperty(sdk.PropertyId.SpeechServiceResponse_JsonResult)); } catch { lastJson = null; }
         const text = finals.join(" ");
-        o.onPartial?.(text);
+        o.onPartial?.(o.kind === "name" && seg ? seg : text);
         // A scripted line is one phrase. An open answer ends when it is already enough, or after a quiet moment;
         // a long talk runs to its time (or the child's "done").
-        if (scripted || o.enough?.(text)) { finish(); return; }
-        if (o.kind !== "talk") settle = setTimeout(finish, SETTLE_MS);
+        if (o.kind === "name" && seg && o.enough?.(seg, false)) { finish(seg); return; }
+        if (scripted || o.enough?.(text, false)) { finish(text); return; }
+        if (o.kind !== "talk") settle = setTimeout(() => finish(), SETTLE_MS);
       };
       recognizer.canceled = (_s, e) => {
         if (e?.reason === sdk.CancellationReason?.Error) {
@@ -389,34 +400,43 @@ function browserEar(mic: Mic | null): Ear | null {
       rec.interimResults = true;
       rec.maxAlternatives = 1;
       let finals = "";
+      let latestFinal = "";
       let lastInterim = "";
       let done = false;
       let settle: ReturnType<typeof setTimeout> | null = null;
       const started = Date.now();
-      const finish = () => {
+      const finish = (overrideText?: string) => {
         if (done) return;
         done = true;
         if (settle) clearTimeout(settle);
         clearTimeout(limit);
-        o.signal?.removeEventListener("abort", finish);
+        o.signal?.removeEventListener("abort", onAbort);
         try { rec.abort(); } catch { /* stopped */ }
-        const text = (finals + " " + lastInterim).trim();
+        const text = (overrideText ?? finals + " " + lastInterim).trim();
         resolve({ text, seconds: text ? (Date.now() - started) / 1000 : null });
       };
-      const limit = setTimeout(finish, o.seconds * 1000 + 1500);
-      o.signal?.addEventListener("abort", finish);
+      const onAbort = () => finish();
+      const limit = setTimeout(() => finish(), o.seconds * 1000 + 1500);
+      o.signal?.addEventListener("abort", onAbort);
       rec.onresult = (e) => {
         let interim = "";
         for (let i = e.resultIndex; i < e.results.length; i++) {
           const r = e.results[i];
-          if (r.isFinal) finals += " " + r[0].transcript; else interim += " " + r[0].transcript;
+          if (r.isFinal) {
+            latestFinal = r[0].transcript;
+            finals += " " + latestFinal;
+          } else {
+            interim += " " + r[0].transcript;
+          }
         }
         lastInterim = interim;
         if (settle) { clearTimeout(settle); settle = null; }
-        o.onPartial?.((finals + interim).trim());
+        const seg = latestFinal.trim();
+        o.onPartial?.(o.kind === "name" && !interim.trim() && seg ? seg : (finals + interim).trim());
         if (!interim.trim() && finals.trim()) {
-          if (o.enough?.(finals.trim())) { finish(); return; }
-          if (o.kind !== "talk") settle = setTimeout(finish, SETTLE_MS);
+          if (o.kind === "name" && seg && o.enough?.(seg, false)) { finish(seg); return; }
+          if (o.enough?.(finals.trim(), false)) { finish(finals.trim()); return; }
+          if (o.kind !== "talk") settle = setTimeout(() => finish(), SETTLE_MS);
         }
       };
       rec.onerror = () => finish();

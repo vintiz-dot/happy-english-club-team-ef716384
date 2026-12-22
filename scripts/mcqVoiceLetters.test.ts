@@ -166,4 +166,103 @@ describe("MCQ voice letter selection (A, B, C, D)", () => {
     expect(panelSrc).toContain("arcadeMcqHearPlan");
     expect(panelSrc).toContain("data-voice-picked");
   });
+
+  it("matches natural classroom answers: keywords, multi-word sentences, numbers, repeats, and chatter", () => {
+    // Short article-prefixed options: keyword matches right & wrong with letterIndex
+    const petQ = Q({
+      q: "What animal is it?",
+      answer: "a dog",
+      options: ["a cat", "a dog", "a bird", "a pig"],
+    });
+    expect(judgeSpokenMcq(petQ, petQ.options, { text: "dog" }, young)).toMatchObject({
+      ok: true,
+      picked: "a dog",
+      letterIndex: 1,
+    });
+    expect(judgeSpokenMcq(petQ, petQ.options, { text: "pig" }, young)).toMatchObject({
+      ok: false,
+      why: "other-option",
+      picked: "a pig",
+      letterIndex: 3,
+    });
+    expect(spokenMcqLetterIndex(petQ.options, "A, dog")).toBeNull();
+    expect(spokenMcqLetterIndex(["a dog", "a cat"], "A, dog")).toBe(0);
+
+    // Multi-word / sentence options with minor omission
+    const sentOpts = [
+      "Yes, friends care about each other.",
+      "No, we should stay alone all day.",
+      "Maybe tomorrow is sunny outside.",
+    ];
+    const sentQ = Q({
+      q: "Should friends help each other?",
+      answer: sentOpts[0],
+      options: sentOpts,
+    });
+    expect(judgeSpokenMcq(sentQ, sentOpts, { text: "Yes friends care each other" }, older)).toMatchObject({
+      ok: true,
+      picked: sentOpts[0],
+      letterIndex: 0,
+    });
+
+    // "The answer is A" works on final, blocked on partial
+    const opts = ["go", "goes", "going", "gone"];
+    expect(spokenMcqLetterIndex(opts, "The answer is A", { partial: false })).toBe(0);
+    expect(spokenMcqLetterIndex(opts, "The answer is A", { partial: true })).toBeNull();
+    expect(spokenMcqLetterIndex(opts, "My answer is A")).toBe(0);
+    expect(spokenMcqLetterIndex(opts, "My answer is A", { partial: true })).toBeNull();
+
+    // Natural phrases, repeats, "eh", numbers/ordinals, classroom chatter
+    expect(spokenMcqLetterIndex(opts, "I think it's B")).toBe(1);
+    expect(spokenMcqLetterIndex(opts, "B, B")).toBe(1);
+    expect(spokenMcqLetterIndex(opts, "A A A")).toBe(0);
+    expect(spokenMcqLetterIndex(opts, "eh")).toBe(0);
+    expect(spokenMcqLetterIndex(opts, "eh", { partial: true })).toBeNull();
+    expect(spokenMcqLetterIndex(opts, "Option eh")).toBe(0);
+    expect(spokenMcqLetterIndex(opts, "Number 2")).toBe(1);
+    expect(spokenMcqLetterIndex(opts, "Second one")).toBe(1);
+    expect(spokenMcqLetterIndex(opts, "Yes, C")).toBe(2);
+    expect(spokenMcqLetterIndex(opts, "Teacher, D")).toBe(3);
+    expect(spokenMcqLetterIndex(opts, "B is right")).toBe(1);
+    expect(spokenMcqLetterIndex(opts, "Anna, what is it? Option C")).toBe(2);
+
+    // Safety guards still hold
+    expect(spokenMcqLetterIndex(["a cat", "a dog", "a bird"], "It's a")).toBeNull();
+    expect(spokenMcqLetterIndex(["a cat", "a dog", "a bird"], "a dog")).toBeNull();
+    expect(spokenMcqLetterIndex(["a cat", "a dog", "a bird"], "I think it is a")).toBeNull();
+    expect(spokenMcqLetterIndex(["go", "goes", "going"], "A or B")).toBeNull();
+    expect(spokenMcqLetterIndex(["two", "one", "three"], "one")).toBeNull();
+    expect(spokenMcqLetterIndex(["two", "one", "three"], "first one")).toBeNull();
+
+    // Exact endings still enforced on verb forms
+    const verbQ = Q({ q: "Yesterday I ___ soccer.", answer: "played", options: ["play", "played", "plays"] });
+    expect(judgeSpokenMcq(verbQ, verbQ.options, { text: "play" }, older)).toMatchObject({
+      ok: false,
+      picked: "play",
+      letterIndex: 0,
+    });
+    expect(judgeSpokenMcq(verbQ, verbQ.options, { text: "plays" }, older)).toMatchObject({
+      ok: false,
+      picked: "plays",
+      letterIndex: 2,
+    });
+    expect(judgeSpokenMcq(verbQ, verbQ.options, { text: "played" }, older)).toMatchObject({
+      ok: true,
+      picked: "played",
+      letterIndex: 1,
+    });
+
+    // Hear plan includes keyword + Number 1 cues
+    const petPlan = arcadeMcqHearPlan(petQ, young, petQ.options);
+    expect(petPlan.phrases).toContain("Number 1");
+    expect(petPlan.phrases).toContain("dog");
+    expect(petPlan.phrases).toContain("cat");
+
+    // listen.ts closes audioConfig and checks latest segment first for kind === "name"
+    const listenSrc = readFileSync(resolve(REPO, "src/lib/speakGames/listen.ts"), "utf8");
+    expect(listenSrc).toContain("audioConfig.close()");
+    expect(listenSrc).toContain('o.kind === "name" && seg && o.enough?.(seg, false)');
+    expect(listenSrc).toContain('if (!o.preview) {');
+    expect(listenSrc).toContain('o.kind !== "fix" && o.kind !== "join"');
+  });
 });

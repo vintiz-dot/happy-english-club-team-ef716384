@@ -160,6 +160,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
   const [thinkLeft, setThinkLeft] = useState(0);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [heard, setHeard] = useState("");
+  const [voicePickIdx, setVoicePickIdx] = useState<number | null>(null);
   const [note, setNote] = useState("");
   const [typed, setTyped] = useState("");
   const [placed, setPlaced] = useState<number[]>([]);
@@ -197,7 +198,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
     const { signal } = ac;
     const q = t.q;
     const ear = p.ear;
-    setOpen(false); setListening(false); setHeard(""); setTyped(""); setPlaced([]); setTimeLeft(null);
+    setOpen(false); setListening(false); setHeard(""); setVoicePickIdx(null); setTyped(""); setPlaced([]); setTimeLeft(null);
     voiceRef.current = null;
     setNote(t.together ? "" : t.tryNo > 1 ? t.note ?? "Not yet. One more try!" : "");
     fx?.hush?.(true);
@@ -206,7 +207,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
     const listen = async (
       hp: ArcadeHearPlan,
       seconds: number,
-      accept: (text: string) => boolean,
+      accept: (text: string, isPartial?: boolean) => boolean,
       onMatch: () => void,
       opts?: { tapAlso?: boolean; mcqOptions?: readonly string[] },
     ) => {
@@ -237,7 +238,9 @@ export function QuestionPanel(p: QuestionPanelProps) {
           kind: hp.kind, say: hp.say, phrases: hp.phrases, scripted: hp.scripted, seconds,
           onPartial: (text) => {
             setHeard(text);
-            const v = mcqOpts ? judgeSpokenMcq(q, mcqOpts, { text }, plan, t.struck) : judgeSaid(q, { text }, plan);
+            const mcqV = mcqOpts ? judgeSpokenMcq(q, mcqOpts, { text }, plan, t.struck, { partial: true }) : null;
+            const v = mcqV ?? judgeSaid(q, { text }, plan);
+            if (mcqV?.letterIndex != null) setVoicePickIdx(mcqV.letterIndex);
             fx?.charge?.(
               v.ok
                 ? 1
@@ -256,23 +259,42 @@ export function QuestionPanel(p: QuestionPanelProps) {
           if (wordsNow > vState.heardWords) vState.heardWords = wordsNow;
           if (got.error) vState.lastError = got.error;
         }
+        const mcqV = !t.together && mcqOpts
+          ? judgeSpokenMcq(q, mcqOpts, got, plan, t.struck, { partial: false })
+          : null;
         const v = t.together
           ? { ok: spokenWords(got.text).length > 0, why: spokenWords(got.text).length > 0 ? "ok" : "silent" }
-          : mcqOpts
-            ? judgeSpokenMcq(q, mcqOpts, got, plan, t.struck)
-            : judgeSaid(q, got, plan);
+          : (mcqV ?? judgeSaid(q, got, plan));
         if (vState) vState.lastWhy = got.error ? `error:${got.error}` : v.why;
-        if (accept(got.text) || (hp.kind === "talk" && v.ok)) {
+        if (accept(got.text, false) || (hp.kind === "talk" && v.ok)) {
           reportVoice("matched");
           onMatch();
           break;
         }
-        if (got.text.trim()) { tries++; setHeard(got.text); }
+        if (got.text.trim()) {
+          tries++;
+          setHeard(got.text);
+          if (mcqOpts && mcqV && !mcqV.ok && mcqV.picked) {
+            const idx = mcqV.letterIndex ?? mcqOpts.indexOf(mcqV.picked);
+            if (idx >= 0) {
+              setVoicePickIdx(idx);
+              fx?.pulse?.();
+              const L = LETTERS[idx] ?? "";
+              setNote(
+                isSolo
+                  ? L ? `Heard ${L} (“${mcqV.picked}”) — try another one!` : `Heard “${mcqV.picked}” — try another one!`
+                  : L ? `Heard ${L} (“${mcqV.picked}”) — try again! (Teacher: tap ${L} or press X)` : `Heard “${mcqV.picked}” — try again!`,
+              );
+            }
+          }
+        }
         // the microphone never marks a child wrong: after two goes at home (or once a class turn settles) it steps back and the teacher decides
         // (alone at home it says so, and the rules bring the question back in a way the game can check)
         if (tries >= maxTries || hp.kind === "talk" || Date.now() - since > maxListenMs) {
           if (isSolo && !tapAlso) { reportVoice("unheard"); setListening(false); fx?.duck?.(false); submit({ ok: false, by: "say", unheard: true }); return; }
-          if (!live.current.plan.solo && !tapAlso) setNote("Teacher decides: SPACE = right, X = not yet");
+          if (!live.current.plan.solo) {
+            setNote(tapAlso ? "Tap an answer, or Teacher decides: SPACE = right, X = not yet" : "Teacher decides: SPACE = right, X = not yet");
+          }
           break;
         }
       }
@@ -334,8 +356,8 @@ export function QuestionPanel(p: QuestionPanelProps) {
             : null;
       if (activeMcqOptions && (t.way.by === "tap" || judged)) {
         let voicePicked: string | undefined;
-        const accept = (text: string) => {
-          const v = judgeSpokenMcq(q, activeMcqOptions, { text }, plan, t.struck);
+        const accept = (text: string, isPartial = false) => {
+          const v = judgeSpokenMcq(q, activeMcqOptions, { text }, plan, t.struck, { partial: isPartial });
           if (v.ok) voicePicked = v.picked;
           return v.ok;
         };
@@ -383,6 +405,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
 
   const tap = (option: string) => {
     if (!open || t.struck.includes(option)) return;
+    reportVoice("tap");
     fx?.tap?.(); fx?.pulse?.();
     submit({ ok: judgeTap(t.q, option).ok, picked: option });
   };
@@ -453,6 +476,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
     : null;
   const mcqLettersLabel = mcqOptions ? LETTERS.slice(0, mcqOptions.length).join(", ") : "";
   const heardLetterIdx = mcqOptions && heard ? spokenMcqLetterIndex(mcqOptions, heard) : null;
+  const activeVoiceIdx = voicePickIdx ?? heardLetterIdx;
   return (
     <div className={`hb-glass hb-panel${p.shake ? " hb-shake" : ""}`} style={tint(p.who.colour)} data-ask={p.phase}>
       <WeatherCardAccent variant="arcade" />
@@ -528,7 +552,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
                       className="hb-opt"
                       disabled={!open || !canTap || t.struck.includes(o)}
                       data-struck={t.struck.includes(o) ? "true" : "false"}
-                      data-voice-picked={heardLetterIdx === i ? "true" : undefined}
+                      data-voice-picked={activeVoiceIdx === i ? "true" : undefined}
                       onClick={() => { if (canTap) tap(o); }}
                     >
                       <b className="hb-d">{LETTERS[i]}</b>
@@ -605,8 +629,8 @@ export function QuestionPanel(p: QuestionPanelProps) {
                 </div>
                 <div className="hb-heard" aria-live="polite">
                   {heard
-                    ? heardLetterIdx != null
-                      ? `“${heard}” → ${LETTERS[heardLetterIdx]}`
+                    ? activeVoiceIdx != null
+                      ? `“${heard}” → ${LETTERS[activeVoiceIdx]}`
                       : `“${heard}”`
                     : ""}
                 </div>
