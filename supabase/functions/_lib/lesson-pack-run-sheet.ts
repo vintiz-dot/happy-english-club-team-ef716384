@@ -39,6 +39,17 @@ export interface PackQuizQuestion {
   picture?: string | null;
   word?: string | null;
 }
+export interface PackAssignedHomework {
+  id: string;
+  title: string;
+  body?: string | null;
+  due_date?: string | null;
+  /** null = assigned to the whole class; otherwise only these student IDs. */
+  student_ids?: string[] | null;
+  /** Student IDs who already submitted/completed this homework on the app. */
+  done?: string[];
+  files?: { file_name: string; storage_key: string }[];
+}
 export type PrevWhy = "no_previous_lesson" | "report_not_approved" | "no_quiz" | null;
 export interface PackPrev {
   session_id?: string;
@@ -53,6 +64,7 @@ export interface PackPrev {
   homework?: { id: string; title?: string | null; due_date?: string | null } | null;
   quiz?: PackQuizQuestion[] | null;
   done?: string[];
+  assigned_homeworks?: PackAssignedHomework[];
 }
 export interface PackDeckFacts {
   chosen?: string | null;
@@ -65,6 +77,7 @@ export type PrintState = "none" | "claimed" | "printed" | "nothing" | "skipped" 
 export interface PrintDetail {
   printer?: string;
   sheets?: number; // named sheets, one per child
+  homework_sheets?: number; // optional unsubmitted homework sheets (at most 1 per child)
   spare?: number;
   key?: boolean;
   run_sheet?: boolean;
@@ -357,6 +370,67 @@ export function prevWhyWords(why: PrevWhy | string | null | undefined, prevDate?
 }
 
 /** `was`: the minutes on the slides, when the step was made shorter to make room for the review. */
+/** Assigned written homeworks for a child that have NOT been submitted on the app yet. */
+export function unsubmittedHomeworksForStudent(data: Pick<PackData, "prev">, studentId: string): PackAssignedHomework[] {
+  const list = data.prev?.assigned_homeworks ?? [];
+  return list.filter((hw) => {
+    if (!hw || !hw.id) return false;
+    if (Array.isArray(hw.student_ids) && !hw.student_ids.includes(studentId)) return false;
+    const done = hw.done ?? [];
+    return !done.includes(studentId);
+  });
+}
+
+function decodeHtmlEntities(s: string): string {
+  return s
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&bull;/gi, "·")
+    .replace(/&ndash;/gi, "–")
+    .replace(/&mdash;/gi, "—")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const cp = parseInt(hex, 16);
+      return Number.isFinite(cp) && cp > 0 ? String.fromCodePoint(cp) : "";
+    })
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const cp = parseInt(dec, 10);
+      return Number.isFinite(cp) && cp > 0 ? String.fromCodePoint(cp) : "";
+    })
+    .replace(/&amp;/gi, "&");
+}
+
+/** Pure HTML-to-clean-lines extractor for homework bodies (zero DOM, runs identically in browser and Deno). */
+export function htmlToHomeworkParts(html: string | null | undefined): { paragraphs: string[]; bullets: string[] } {
+  const raw = String(html ?? "").trim();
+  if (!raw) return { paragraphs: [], bullets: [] };
+  const stripped = raw
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "");
+
+  const bullets: string[] = [];
+  const withoutLis = stripped.replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, (_, inner) => {
+    const line = one(decodeHtmlEntities(String(inner).replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " ")), 240);
+    if (line && bullets.length < 14) bullets.push(line);
+    return "\n";
+  });
+
+  const blockBroken = withoutLis
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|h[1-6]|tr|blockquote|section|article|ul|ol|table)>/gi, "\n")
+    .replace(/<\/(td|th)>/gi, "  ")
+    .replace(/<[^>]+>/g, "");
+
+  const paragraphs: string[] = [];
+  for (const rawLine of decodeHtmlEntities(blockBroken).split(/\r?\n/)) {
+    const clean = one(rawLine, 320);
+    if (clean && paragraphs.length < 12) paragraphs.push(clean);
+  }
+  return { paragraphs, bullets };
+}
+
 export interface RunSheetRow { at: string; m: number; t: string; g: string; w: string; was?: number }
 export interface RunSheet {
   className: string;
@@ -371,6 +445,8 @@ export interface RunSheet {
   last: { day: string; title: string; mistakes: { issue: string; fix: string }[]; homework: string; note: string };
   /** minutes: the children writing; goOver: the answers gone over straight after (0 when there is no quiz). */
   recall: { on: boolean; minutes: number; goOver: number; questions: number; why: string };
+  /** Optional unsubmitted homework sheets included in the pile (at most 1 per child). */
+  homeworkSheets?: number;
   timeline: RunSheetRow[];
   /** Minutes taken off the book stages to make room for the review (0 when none were needed). */
   shortened: number;
@@ -402,6 +478,26 @@ export function buildRunSheet(data: PackData, outline: DeckOutline | null, sugge
     else if (missing.length === n) homework = "Review quiz in the app: nobody has done it yet.";
     else if (missing.length === 0) homework = `Review quiz in the app: all ${n} have done it.`;
     else homework = stop(`Review quiz in the app: ${n - missing.length} of ${n} done. Not yet: ${missing.join(", ")}`);
+  }
+  const assignedList = Array.isArray(prev.assigned_homeworks) ? prev.assigned_homeworks : [];
+  let homeworkSheets = 0;
+  if (assignedList.length > 0 && (data.roster ?? []).length > 0) {
+    const assignedTargets = (data.roster ?? []).filter((r) =>
+      assignedList.some((hw) => !Array.isArray(hw.student_ids) || hw.student_ids.includes(r.id))
+    );
+    const missingHwNames: string[] = [];
+    (data.roster ?? []).forEach((r, i) => {
+      if (unsubmittedHomeworksForStudent(data, r.id).length > 0) {
+        homeworkSheets++;
+        missingHwNames.push(short[i]);
+      }
+    });
+    if (assignedTargets.length > 0) {
+      const hwLine = missingHwNames.length === 0
+        ? `Written homework in the app: all ${assignedTargets.length} submitted.`
+        : stop(`Written homework not submitted (printed in pack): ${missingHwNames.join(", ")}`);
+      homework = homework ? `${homework} ${hwLine}` : hwLine;
+    }
   }
 
   const timeline: RunSheetRow[] = [];
@@ -445,6 +541,7 @@ export function buildRunSheet(data: PackData, outline: DeckOutline | null, sugge
       note: prev.why && prev.why !== "no_quiz" ? prevWhyWords(prev.why, prev.date) : "",
     },
     recall: { on: recallOn, minutes: recallOn ? recallMinutes(quiz.length) : 0, goOver: recallOn ? GO_OVER_MINUTES : 0, questions: quiz.length, why: recallOn ? "" : prevWhyWords(prev.why ?? "no_quiz", prev.date) },
+    ...(homeworkSheets > 0 ? { homeworkSheets } : {}),
     timeline,
     shortened: fit.cut,
     over: length > 0 && planned > length ? planned - length : 0,
@@ -461,10 +558,16 @@ export interface TextOptions { link: string; printMode: "off" | "ask" | "auto"; 
 /** When the papers come out, in words; "" when printing is switched off. */
 export function printPlanWords(rs: RunSheet, o: Pick<TextOptions, "printMode" | "printMinutesBefore">): string {
   if (o.printMode === "off") return "";
-  if (!rs.recall.on) return `On paper: no quiz sheets. ${rs.recall.why}`.trim();
+  const hw = Number(rs.homeworkSheets ?? 0);
+  if (!rs.recall.on && hw <= 0) return `On paper: no quiz sheets. ${rs.recall.why}`.trim();
   const start = clockMinutes(rs.time.split("-")[0]);
   const at = start == null ? "" : ` at ${clockLabel(start - o.printMinutesBefore)}`;
-  const what = `${rs.people.expected} named quiz sheets and the answer key`;
+  const hwPart = hw > 0 ? `${hw} unsubmitted homework ${hw === 1 ? "sheet" : "sheets"}` : "";
+  const what = rs.recall.on
+    ? hwPart
+      ? `${rs.people.expected} named quiz sheets, ${hwPart} and the answer key`
+      : `${rs.people.expected} named quiz sheets and the answer key`
+    : hwPart;
   return o.printMode === "auto"
     ? `On paper: ${what} print${at} on the school laptop.`
     : `On paper: the school laptop asks${at} before it prints ${what}. Press Print there.`;
@@ -522,8 +625,9 @@ export function runSheetText(rs: RunSheet, o: TextOptions): string {
 /** What was put on paper, as a phrase: "11 named quiz sheets, 1 spare, the answer key and the run sheet". */
 export function pileWords(d: PrintDetail | null | undefined): string {
   const parts: string[] = [];
-  const sheets = Number(d?.sheets ?? 0), spare = Number(d?.spare ?? 0);
+  const sheets = Number(d?.sheets ?? 0), hw = Number(d?.homework_sheets ?? 0), spare = Number(d?.spare ?? 0);
   if (sheets > 0) parts.push(`${sheets} named quiz ${sheets === 1 ? "sheet" : "sheets"}`);
+  if (hw > 0) parts.push(`${hw} unsubmitted homework ${hw === 1 ? "sheet" : "sheets"}`);
   if (spare > 0) parts.push(`${spare} spare`);
   if (d?.key) parts.push("the answer key");
   if (d?.run_sheet) parts.push("the run sheet");

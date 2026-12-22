@@ -56,7 +56,7 @@ export function TeacherZaloCard({ eveningTime }: { eveningTime?: string }) {
       {c.linked ? (
         <>
           <p className="text-hec-small text-hec-ink-soft">
-            {c.bot_name || "The school's bot"} sends you each lesson's run sheet at {at} the evening before, a note when papers are printed, confirmation when lesson recordings or Lark mic uploads reach the server, and a link as soon as each lesson report is ready to review. Send STOP to the bot to turn it off.
+            {c.bot_name || "The school's bot"} sends you each lesson's ready-to-print pack PDF and run sheet at {at} the evening before, a note when papers are printed (with the PDF attached if printing was missed), confirmation when lesson recordings or Lark mic uploads reach the server, and a link as soon as each lesson report is ready to review. Send STOP to the bot to turn it off.
           </p>
           <Button size="sm" variant="outline" className="min-h-hec-target" onClick={async () => {
             try { await unlinkZalo(); setNote("Disconnected. Your code below connects it again."); } catch (e) { setNote(packError(e)); }

@@ -56,6 +56,8 @@ import {
   buildRunSheet, packLink, printNoteText, runSheetText, staffReplyText, suggestDeck,
   type DeckOutline, type PackCatalog, type PackData, type Suggestion,
 } from "../_lib/lesson-pack-run-sheet.ts";
+import { buildPile, runSheetDoc } from "../_lib/lesson-pack-paper.ts";
+import { buildLessonPackPdf, type BuiltPackPdf } from "../_lib/lesson-pack-pdf.ts";
 
 const API = "https://bot-api.zaloplatforms.com/bot";
 
@@ -103,6 +105,37 @@ async function noteError(sb: SupabaseClient, bot: number, why: string | null) {
     : { last_error: null, last_error_at: null }).eq("id", bot);
 }
 
+/** Upload and send a document (such as a ready-to-print lesson pack PDF) via Zalo Bot Platform sendFile. */
+async function zaloFile(
+  token: string,
+  chatId: string,
+  fileBytes: Uint8Array,
+  fileName: string,
+  caption: string,
+): Promise<ZaloAnswer> {
+  try {
+    const form = new FormData();
+    form.append("chat_id", chatId);
+    form.append("file", new Blob([fileBytes], { type: "application/pdf" }), fileName);
+    form.append("file_name", fileName.slice(0, 250));
+    if (caption) form.append("caption", caption.slice(0, 2000));
+    const res = await fetch(`${API}${token}/sendFile`, {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(25000),
+    });
+    const body = await res.json().catch(() => null);
+    const ok = res.ok && body?.ok === true;
+    return {
+      status: res.status, ok, result: body?.result ?? null,
+      code: typeof body?.error_code === "number" ? body.error_code : null,
+      why: ok ? "" : String(body?.description ?? `Zalo answered ${res.status}`).slice(0, 200),
+    };
+  } catch (e) {
+    return { status: 0, ok: false, result: null, code: null, why: `Zalo could not be reached (${String((e as Error)?.name ?? "network")})` };
+  }
+}
+
 /** Send one text; counts it against the month when Zalo took it. */
 async function say(sb: SupabaseClient, bot: Bot, chatId: string, text: string) {
   const a = await zalo(bot.token!, "sendMessage", { chat_id: chatId, text });
@@ -111,6 +144,30 @@ async function say(sb: SupabaseClient, bot: Bot, chatId: string, text: string) {
   else if (outcome === "quota") await noteError(sb, bot.id, "Zalo refused a message: this month's free messages are used up, or too many were sent at once.");
   else if (outcome === "token") await noteError(sb, bot.id, "Zalo no longer accepts this bot's token. Connect the bot again with a new token.");
   return { outcome, why: a.why };
+}
+
+/**
+ * Send a printable PDF directly in Zalo with a caption; counts 1 message when accepted. If Zalo rejects the file call
+ * for a format/feature error (outcome === "bad", not blocked/quota/token), falls back to plain text so the teacher
+ * never misses the notification.
+ */
+async function sayPdf(sb: SupabaseClient, bot: Bot, chatId: string, pdf: BuiltPackPdf, caption: string) {
+  const a = await zaloFile(bot.token!, chatId, pdf.bytes, pdf.fileName, caption);
+  const outcome = sendOutcome(a.status, a.ok, a.code);
+  if (outcome === "ok") {
+    await sb.rpc("zalo_bot_count", { p_bot: bot.id, p_n: 1 });
+    return { outcome, why: "" };
+  }
+  if (outcome === "quota") {
+    await noteError(sb, bot.id, "Zalo refused a message: this month's free messages are used up, or too many were sent at once.");
+    return { outcome, why: a.why };
+  }
+  if (outcome === "token") {
+    await noteError(sb, bot.id, "Zalo no longer accepts this bot's token. Connect the bot again with a new token.");
+    return { outcome, why: a.why };
+  }
+  if (outcome === "gone") return { outcome, why: a.why };
+  return await say(sb, bot, chatId, caption);
 }
 
 // ------------------------------------------------------------------ Zalo -> us
@@ -182,24 +239,54 @@ async function siteJson<T>(base: string, path: string): Promise<T | null> {
 
 interface StaffJob { id: string; kind: "evening" | "print"; session_id: string; bot: number; chat: string; chat_id: string; data: PackData | null }
 
-async function staffText(j: StaffJob, catalogs: Map<string, PackCatalog | null>): Promise<string> {
+interface PreparedStaffSend {
+  text: string;
+  pdf: BuiltPackPdf | null;
+}
+
+async function prepareStaffSend(j: StaffJob, catalogs: Map<string, PackCatalog | null>): Promise<PreparedStaffSend> {
   const d = j.data!;
   const base = String(d.settings?.site_base || "https://user.hanoienglish.com").replace(/\/+$/, "");
   const link = packLink(base, j.session_id);
-  if (j.kind === "print") return printNoteText(d, link);
+
   if (!catalogs.has(base)) catalogs.set(base, await siteJson<PackCatalog>(base, "/lesson-pack/catalog.json"));
   const catalog = catalogs.get(base) ?? null;
   const suggestion: Suggestion = suggestDeck(d.deck, catalog);
   const outline = suggestion.deckId && /^[a-z0-9-]{1,80}$/.test(suggestion.deckId)
     ? await siteJson<DeckOutline>(base, `/lesson-pack/decks/${suggestion.deckId}.json`) : null;
   const usable = outline && outline.id === suggestion.deckId && Array.isArray(outline.steps) ? outline : null;
-  // No outline: the sheet has no plan. Its reason is the rule's own (end of the book, nothing known) unless the site's
-  // files simply could not be read, which is said as that and not as "the app cannot tell which lesson comes next".
   const unread = !usable && (!catalog || !!suggestion.deckId);
   const shown: Suggestion = usable ? suggestion : { deckId: null, why: suggestion.why === "book_end" ? "book_end" : "none", after: suggestion.after };
   const sheet = buildRunSheet(d, usable, shown);
   if (unread) sheet.lessonNote = "The lesson's plan could not be read just now. It is on the page.";
-  return runSheetText(sheet, { link, printMode: d.settings.print_mode, printMinutesBefore: d.settings.print_minutes_before });
+
+  const wantPdf =
+    j.kind === "evening" ||
+    (j.kind === "print" && (d.print?.state === "missed" || d.print?.state === "failed"));
+
+  let pdf: BuiltPackPdf | null = null;
+  if (wantPdf) {
+    try {
+      // On Zalo, always include the 1-sheet run sheet in the printable pack PDF so the teacher can print everything
+      // in one tap without visiting the web app. When there are no student papers to print, send the 1-sheet run sheet PDF.
+      const pile = buildPile(d, sheet, { spare: d.settings?.spare_copies ?? 0, runSheetOnPaper: true });
+      const docs = pile ? pile.docs : j.kind === "evening" ? [runSheetDoc(sheet)] : [];
+      if (docs.length > 0) {
+        pdf = await buildLessonPackPdf(
+          docs,
+          { className: d.session.class_name, date: d.session.date, kind: pile ? "pack" : "run-sheet" },
+          { twoSided: d.settings?.two_sided !== false, siteBase: base },
+        );
+      }
+    } catch {
+      pdf = null;
+    }
+  }
+
+  const text = j.kind === "print"
+    ? printNoteText(d, link)
+    : runSheetText(sheet, { link, printMode: d.settings.print_mode, printMinutesBefore: d.settings.print_minutes_before });
+  return { text, pdf };
 }
 
 /** What waits for teachers. Before the lesson packs migration is in there is nothing to do. */
@@ -208,6 +295,7 @@ async function runStaff(sb: SupabaseClient, byId: Map<number, Bot>) {
   if (error) return { claimed: 0, sent: 0, failed: 0 };
   const jobs = (data ?? []) as StaffJob[];
   const catalogs = new Map<string, PackCatalog | null>();
+  const preparedCache = new Map<string, PreparedStaffSend>();
   let sent = 0, failed = 0;
   for (const j of jobs) {
     let outcome = "bad", why: string | null = null;
@@ -216,7 +304,15 @@ async function runStaff(sb: SupabaseClient, byId: Map<number, Bot>) {
       if (!bot?.token) why = "The bot is not connected";
       else if (!j.data?.session) why = "The lesson is not in the timetable any more";
       else {
-        const r = await say(sb, bot, String(j.chat_id), await staffText(j, catalogs));
+        const cacheKey = `${j.session_id}:${j.kind}`;
+        let prep = preparedCache.get(cacheKey);
+        if (!prep) {
+          prep = await prepareStaffSend(j, catalogs);
+          preparedCache.set(cacheKey, prep);
+        }
+        const r = prep.pdf
+          ? await sayPdf(sb, bot, String(j.chat_id), prep.pdf, prep.text)
+          : await say(sb, bot, String(j.chat_id), prep.text);
         outcome = r.outcome === "ok" ? "ok" : r.outcome === "gone" ? "gone" : r.outcome === "retry" || r.outcome === "quota" ? "retry" : "bad";
         why = r.outcome === "ok" ? null : r.outcome === "gone" ? "Zalo will not deliver: the teacher removed or blocked the bot"
           : r.outcome === "quota" ? "This month's free messages are used up, or too many at once" : r.why;

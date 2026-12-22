@@ -27,7 +27,8 @@ const ZALO = MIGS.find((f) => f.includes("zalo_lesson_reports"));
 const PUSH = MIGS.find((f) => f.includes("parent_push_alerts"));
 const SIGNUP = MIGS.find((f) => f.includes("parent_link_signup"));
 const BOT = MIGS.find((f) => f.includes("zalo_bot_reports"));
-const MINE_FILE = MIGS.find((f) => f.includes("lesson_packs"));
+const MINE_FILE = MIGS.find((f) => f.endsWith("20261210200000_lesson_packs.sql") || (f.includes("lesson_packs") && !f.includes("unsubmitted")));
+const UNSUB_HW_FILE = MIGS.find((f) => f.includes("lesson_pack_unsubmitted_homework"));
 if (!ZALO || !PUSH || !SIGNUP || !BOT || !MINE_FILE) {
   console.log("usage: lesson-packs.test.mjs <zalo_lesson_reports.sql> <parent_push_alerts.sql> <parent_link_signup.sql> <zalo_bot_reports.sql> <lesson_packs.sql>");
   console.log("0 passed, 1 failed");
@@ -485,6 +486,49 @@ console.log("\n7. admin");
   const d = (await callAs(U_VIC, `SELECT public.lesson_pack_days(NULL, NULL) j`)).j;
   eq("the laptop's list carries them", d.settings, { print_mode: "auto", print_minutes_before: 45, spare_copies: 0, two_sided: false, run_sheet_on_paper: false, evening_time: "00:00", teacher_zalo: true });
   ok("the list's own day is today, with the Hanoi clock", d.today === today && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(d.now));
+}
+
+// ---------------------------------------------------------------- unsubmitted written homework in the pack
+if (UNSUB_HW_FILE) {
+  console.log("\n8. unsubmitted written homework");
+  const UNSUB_SQL = readFileSync(UNSUB_HW_FILE, "utf8");
+  let a = null, b = null;
+  try { await db.exec(UNSUB_SQL); } catch (e) { a = e.message; }
+  try { await db.exec(UNSUB_SQL); } catch (e) { b = e.message; }
+  ok("unsubmitted-homework migration installs", a === null, a ?? "");
+  ok("unsubmitted-homework migration installs a second time", b === null, b ?? "");
+
+  // Before any written homework is set, assigned_homeworks is omitted (backwards-compatible).
+  eq("no written homework yet: assigned_homeworks omitted", (await data(U_VIC, S_TODAY)).prev.assigned_homeworks, undefined);
+
+  // Video homework is excluded (cannot be completed on paper).
+  await q(
+    `INSERT INTO public.homeworks (class_id, title, body, due_date, submission_type) VALUES ($1, 'Recorded talk', '<p>Record 1 min</p>', $2, 'video')`,
+    [VENUS, today],
+  );
+  eq("video homework is excluded from paper pack", (await data(U_VIC, S_TODAY)).prev.assigned_homeworks, undefined);
+
+  // Standard written homework targeted to AN and BAO (CHI was absent when set).
+  const [{ id: HW_WRITTEN }] = await q(
+    `INSERT INTO public.homeworks (class_id, title, body, due_date, submission_type, student_ids)
+     VALUES ($1, 'Workbook Unit 5', '<p>Write 5 sentences about animal homes.</p>', $2, 'standard', $3)
+     RETURNING id`,
+    [VENUS, today, [AN, BAO]],
+  );
+  // AN submitted on the app; BAO only has a pending row.
+  await q(
+    `INSERT INTO public.homework_submissions (homework_id, student_id, status, submitted_at) VALUES ($1, $2, 'submitted', now())`,
+    [HW_WRITTEN, AN],
+  );
+  await q(
+    `INSERT INTO public.homework_submissions (homework_id, student_id, status) VALUES ($1, $2, 'pending')`,
+    [HW_WRITTEN, BAO],
+  );
+
+  const pAfter = (await data(U_VIC, S_TODAY)).prev;
+  eq("written homework is included with title, body, targets and done list",
+    pAfter.assigned_homeworks.map((h) => [h.id, h.title, h.body, h.due_date, h.student_ids, h.done]),
+    [[HW_WRITTEN, "Workbook Unit 5", "<p>Write 5 sentences about animal homes.</p>", today, [AN, BAO], [AN]]]);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

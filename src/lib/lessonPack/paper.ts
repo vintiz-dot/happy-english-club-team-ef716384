@@ -14,12 +14,15 @@
 // pure): scripts/lessonPack.test.ts loads this file alone.
 import type { DocBlock, DocItem, LessonMaterial } from "@/lib/lessonDecks/docBlocks";
 import { quizPictureFile } from "@/lib/lessonQuizPictures";
-import { dayLabel, pileWords, recallWords, shortenedWords, stop, type PackData, type PackQuizQuestion, type RunSheet } from "./runSheet";
+import {
+  dayLabel, htmlToHomeworkParts, pileWords, recallWords, shortenedWords, stop, unsubmittedHomeworksForStudent,
+  type PackAssignedHomework, type PackData, type PackQuizQuestion, type RunSheet,
+} from "./runSheet";
 
 export type PaperDoc = {
   /** What the print queue and the record call it. */
   title: string;
-  role: "cover" | "run-sheet" | "key" | "sheet" | "spare";
+  role: "cover" | "run-sheet" | "key" | "sheet" | "homework" | "spare";
   variant: "teacher" | "student";
   material: LessonMaterial;
 };
@@ -234,6 +237,52 @@ export function quizSheet(data: PackData, studentName: string | null): PaperDoc 
   };
 }
 
+/**
+ * Optional second sheet for a child who did not submit their assigned written homework on the app (owner, 22 Dec 2026:
+ * maximum two sheets per student — 1 recall check + 1 optional homework sheet when not submitted at home).
+ */
+export function homeworkSheet(data: PackData, studentName: string, homeworks: PackAssignedHomework[]): PaperDoc {
+  const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n).replace(/\s+\S*$/, "").replace(/[\s,;:.]+$/, "")}…` : t);
+  const items = homeworks.slice(0, 3);
+  const single = items.length === 1;
+  const blocks: DocBlock[] = items.map((hw, idx) => {
+    const parsed = htmlToHomeworkParts(hw.body);
+    const paragraphs = parsed.paragraphs.slice(0, single ? 10 : 4);
+    const bullets = parsed.bullets.slice(0, single ? 10 : 4);
+    if ((hw.files ?? []).length) {
+      paragraphs.push(`Attached in app: ${hw.files!.map((f) => f.file_name).join(", ").slice(0, 220)}.`);
+    }
+    if (!paragraphs.length && !bullets.length) {
+      paragraphs.push("Complete this homework neatly on the lines below.");
+    }
+    const textWeight = paragraphs.length + bullets.length;
+    const linesBudget = single
+      ? Math.max(5, Math.min(12, 16 - Math.ceil(textWeight * 0.7)))
+      : Math.max(3, Math.min(5, 7 - Math.ceil(textWeight * 0.5)));
+    const dueChip = hw.due_date ? `Due ${dayLabel(hw.due_date) || hw.due_date}` : "";
+    return {
+      heading: single ? "Homework instructions" : cut(`${idx + 1}. ${hw.title}`, 140),
+      ...(dueChip ? { chips: [dueChip] } : {}),
+      ...(paragraphs.length ? { paragraphs } : {}),
+      ...(bullets.length ? { lists: [{ style: "bullets" as const, items: bullets }] } : {}),
+      writingLines: linesBudget,
+    };
+  });
+  return {
+    title: `${data.session.class_name} homework · ${studentName}`,
+    role: "homework",
+    variant: "student",
+    material: {
+      kind: "homework",
+      title: single ? cut(items[0].title || "Homework", 140) : "Homework to complete",
+      course: `${data.session.class_name} · for ${dayLabel(data.session.date) || "class"}`,
+      subtitle: "Not submitted in the app — complete on this sheet",
+      studentName,
+      blocks,
+    },
+  };
+}
+
 export function answerKey(data: PackData): PaperDoc {
   const questions = data.prev.quiz ?? [];
   return {
@@ -306,8 +355,9 @@ export function runSheetDoc(rs: RunSheet): PaperDoc {
 }
 
 /** The page that lies on top: whose pile this is and what is in it, with a tick list of the children. */
-export function coverDoc(data: PackData, rs: RunSheet, pile: { sheets: number; spare: number; key: boolean; run_sheet: boolean }): PaperDoc {
-  const names = data.roster.map((r) => r.name);
+export function coverDoc(data: PackData, rs: RunSheet, pile: { sheets: number; homework_sheets?: number; spare: number; key: boolean; run_sheet: boolean }): PaperDoc {
+  const hasHw = Number(pile.homework_sheets ?? 0) > 0;
+  const names = data.roster.map((r) => (hasHw && unsubmittedHomeworksForStudent(data, r.id).length > 0 ? `${r.name} (+HW)` : r.name));
   const rows: string[][] = [];
   const half = Math.ceil(names.length / 2);
   for (let i = 0; i < half; i++) rows.push([names[i] ?? "", "", names[i + half] ?? "", ""]);
@@ -329,21 +379,33 @@ export function coverDoc(data: PackData, rs: RunSheet, pile: { sheets: number; s
 }
 
 export interface PileOptions { spare: number; runSheetOnPaper: boolean }
-export interface Pile { docs: PaperDoc[]; detail: { sheets: number; spare: number; key: boolean; run_sheet: boolean } }
+export interface Pile { docs: PaperDoc[]; detail: { sheets: number; homework_sheets?: number; spare: number; key: boolean; run_sheet: boolean } }
 
 /**
- * Everything one lesson prints, in printing order; null when there is no quiz to print (the caller records why:
- * data.prev.why). A lesson with no child on its list prints nothing either.
+ * Everything one lesson prints, in printing order; null when there is neither a quiz nor unsubmitted homework to print
+ * (the caller records why: data.prev.why). A lesson with no child on its list prints nothing either.
  */
 export function buildPile(data: PackData, rs: RunSheet, o: PileOptions): Pile | null {
   const quiz = data.prev.quiz ?? [];
-  if (!quiz.length || !data.roster.length) return null;
-  const spare = Math.max(0, Math.min(5, Math.round(o.spare)));
-  const detail = { sheets: data.roster.length, spare, key: true, run_sheet: o.runSheetOnPaper };
+  if (!data.roster.length) return null;
+  const perStudent = data.roster.map((r) => ({ student: r, homeworks: unsubmittedHomeworksForStudent(data, r.id) }));
+  const homeworkCount = perStudent.filter((x) => x.homeworks.length > 0).length;
+  if (!quiz.length && homeworkCount === 0) return null;
+  const spare = quiz.length ? Math.max(0, Math.min(5, Math.round(o.spare))) : 0;
+  const detail = {
+    sheets: quiz.length ? data.roster.length : 0,
+    ...(homeworkCount > 0 ? { homework_sheets: homeworkCount } : {}),
+    spare,
+    key: quiz.length > 0,
+    run_sheet: o.runSheetOnPaper,
+  };
   const docs: PaperDoc[] = [coverDoc(data, rs, detail)];
   if (o.runSheetOnPaper) docs.push(runSheetDoc(rs));
-  docs.push(answerKey(data));
-  for (const r of data.roster) docs.push(quizSheet(data, r.name));
+  if (quiz.length) docs.push(answerKey(data));
+  for (const { student, homeworks } of perStudent) {
+    if (quiz.length) docs.push(quizSheet(data, student.name));
+    if (homeworks.length) docs.push(homeworkSheet(data, student.name, homeworks));
+  }
   for (let i = 0; i < spare; i++) docs.push(quizSheet(data, null));
   return { docs, detail };
 }

@@ -131,7 +131,7 @@ export default function LessonPack() {
           ) : null}
         </Surface>
 
-        <Section title="On paper" description="The recall check for the start of class: last lesson's review quiz, one named sheet for each child, and the answer key for you." size="md">
+        <Section title="On paper" description="Eco-friendly A4 duplex pack (maximum 2 papers per child): last lesson's recall check on 1 sheet (front & back), plus an optional homework sheet only for children who have not submitted in the app." size="md">
           <Surface padding="sm" className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge tone={TONE[state] ?? "neutral"} nowrap={false}>{printStateWords(state, d.print.detail, d.prev.date)}</StatusBadge>

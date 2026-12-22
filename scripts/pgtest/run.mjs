@@ -670,7 +670,8 @@ const SUITES = [
   { name: "zalo homework notices", file: "zalo-homework-notices.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql", "20261217004500_zalo_homework_notices.sql"] },
   // Lesson packs: what a lesson needs on paper and in the teacher's hand, the laptop's print
   // claim and record, the 20:00 message to a teacher's Zalo (owner, 10 Dec 2026).
-  { name: "lesson packs", file: "lesson-packs.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql", "20261210200000_lesson_packs.sql"] },
+  { name: "lesson packs", file: "lesson-packs.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql", "20261210200000_lesson_packs.sql", "20261222143000_lesson_pack_unsubmitted_homework.sql"] },
+  { name: "lesson pack zalo pdf", file: "lesson-pack-pdf.test.mjs", migrations: [] },
   // Calendar sync (owner, 11 Dec 2026): secret links Google, Apple and Outlook calendars read; what each link shows
   // and to whom; the site's /cal/<token> function.
   { name: "calendar feeds", file: "calendar-feeds.test.mjs", migrations: ["20261212030000_calendar_feeds.sql"] },
@@ -798,6 +799,7 @@ const SUITES = [
       "20261210170000_parent_link_signup.sql",
       "20261210180000_zalo_bot_reports.sql",
       "20261210200000_lesson_packs.sql",
+      "20261222143000_lesson_pack_unsubmitted_homework.sql",
       "20261214150000_zalo_teacher_upload_report_alerts.sql",
     ],
   },

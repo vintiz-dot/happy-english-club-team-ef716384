@@ -10,7 +10,8 @@ import {
   pileWords, prevWhyWords, printNoteText, printPlanWords, printStateWords, recallMinutes, recallWords, runSheetText, shortenedWords, shortNames, fitSteps, GO_OVER_MINUTES, GO_OVER_STEP,
   staffReplyText, suggestDeck, suggestWords, timeRange, type DeckOutline, type PackCatalog, type PackData,
 } from "../src/lib/lessonPack/runSheet.ts";
-import { answerKey, buildPile, paperOptions, quizBlocks, quizSheet, runSheetDoc, studentQuestion } from "../src/lib/lessonPack/paper.ts";
+import { answerKey, buildPile, homeworkSheet, paperOptions, quizBlocks, quizSheet, runSheetDoc, studentQuestion } from "../src/lib/lessonPack/paper.ts";
+import { htmlToHomeworkParts, unsubmittedHomeworksForStudent } from "../src/lib/lessonPack/runSheet.ts";
 import { duePrints, hanoiMs, hanoiMsFromUtc, lessonStartMs, type DayLesson, type PackDays } from "../src/lib/lessonPack/autopilot.ts";
 // @ts-expect-error a plain .mjs build helper
 import { lessonPackFiles } from "./vite/lesson-pack-outlines.mjs";
@@ -388,6 +389,52 @@ describe("the pile of paper", () => {
   test("no quiz or no child: no pile at all", () => {
     expect(buildPile({ ...DATA, prev: { why: "no_quiz" } }, rs, { spare: 1, runSheetOnPaper: true })).toBeNull();
     expect(buildPile({ ...DATA, roster: [] }, rs, { spare: 1, runSheetOnPaper: true })).toBeNull();
+  });
+  test("unsubmitted written homework adds an optional 2nd sheet only for children who did not submit on the app (max 2 papers/student)", () => {
+    const withHw: PackData = {
+      ...DATA,
+      prev: {
+        ...DATA.prev,
+        assigned_homeworks: [
+          {
+            id: "hw-1",
+            title: "Workbook Unit 12: Instruments",
+            body: "<p>Write 4 comparisons with <strong>as ... as</strong>.</p><ul><li>Check spelling</li><li>Use full stops</li></ul>",
+            due_date: "2026-12-11",
+            // Targeted to s1 and s2 only (s3 was absent when set); s1 already submitted on the app, s2 did not.
+            student_ids: ["s1", "s2"],
+            done: ["s1"],
+          },
+        ],
+      },
+    };
+    expect(unsubmittedHomeworksForStudent(withHw, "s1")).toEqual([]);
+    expect(unsubmittedHomeworksForStudent(withHw, "s2").map((h) => h.id)).toEqual(["hw-1"]);
+    expect(unsubmittedHomeworksForStudent(withHw, "s3")).toEqual([]);
+    expect(htmlToHomeworkParts(withHw.prev.assigned_homeworks![0].body)).toEqual({
+      paragraphs: ["Write 4 comparisons with as ... as."],
+      bullets: ["Check spelling", "Use full stops"],
+    });
+
+    const hwRs = buildRunSheet(withHw, OUTLINE, suggestDeck(withHw.deck, CATALOG));
+    expect(hwRs.homeworkSheets).toBe(1);
+    expect(hwRs.last.homework).toContain("Written homework not submitted (printed in pack): Linh T.");
+    const pile = buildPile(withHw, hwRs, { spare: 0, runSheetOnPaper: false })!;
+    expect(pile.detail).toEqual({ sheets: 3, homework_sheets: 1, spare: 0, key: true, run_sheet: false });
+    expect(pileWords(pile.detail)).toBe("3 named quiz sheets, 1 unsubmitted homework sheet and the answer key");
+    // Exact order: cover, key, s1 quiz (1 sheet), s2 quiz + s2 homework (2 sheets), s3 quiz (1 sheet).
+    expect(pile.docs.map((d) => `${d.role}:${d.material.studentName ?? ""}`)).toEqual([
+      "cover:",
+      "key:",
+      "sheet:Linh Nguyen",
+      "sheet:Linh Tran",
+      "homework:Linh Tran",
+      "sheet:Bao Chau",
+    ]);
+    const hwDoc = homeworkSheet(withHw, "Linh Tran", unsubmittedHomeworksForStudent(withHw, "s2"));
+    expect([hwDoc.role, hwDoc.variant, hwDoc.material.kind, hwDoc.material.studentName]).toEqual([
+      "homework", "student", "homework", "Linh Tran",
+    ]);
   });
   test("the run sheet page fits the document's own limits", () => {
     const doc = runSheetDoc(rs);
