@@ -2,7 +2,8 @@ name: ai-eval-gate
 
 # Layer 9: Hard CI Deployment Gate (No Unverified Prompt, RAG, Tool, or Guardrail Tweaks).
 # Triggers automatically whenever any file in prompts/, rag/, tools/, guardrails/,
-# supabase/functions/chat/, supabase/functions/_lib/chat-*, or scripts/ai-eval/ changes.
+# supabase/functions/chat/, supabase/functions/pinky-assist/, supabase/functions/_lib/chat-*,
+# supabase/functions/_lib/pinky-*, src/lib/pinky/, scripts/ai-eval/, or scripts/pinkyAssistant.test.ts changes.
 # Blocks merge and deployment if any golden or adversarial eval metric drops below threshold.
 on:
   push:
@@ -13,9 +14,13 @@ on:
       - "tools/**"
       - "guardrails/**"
       - "supabase/functions/chat/**"
+      - "supabase/functions/pinky-assist/**"
       - "supabase/functions/_lib/chat-*"
+      - "supabase/functions/_lib/pinky-*"
       - "supabase/functions/_lib/hec-kb*"
+      - "src/lib/pinky/**"
       - "scripts/ai-eval/**"
+      - "scripts/pinkyAssistant.test.ts"
       - ".github/workflows/ai-eval-gate.yml"
   pull_request:
     paths:
@@ -24,9 +29,13 @@ on:
       - "tools/**"
       - "guardrails/**"
       - "supabase/functions/chat/**"
+      - "supabase/functions/pinky-assist/**"
       - "supabase/functions/_lib/chat-*"
+      - "supabase/functions/_lib/pinky-*"
       - "supabase/functions/_lib/hec-kb*"
+      - "src/lib/pinky/**"
       - "scripts/ai-eval/**"
+      - "scripts/pinkyAssistant.test.ts"
       - ".github/workflows/ai-eval-gate.yml"
 
 permissions:
@@ -53,6 +62,8 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Run Golden & Adversarial AI Evaluation Suite
         run: npm run eval -- --ci
+      - name: Run Hey Pinky Unit & Zero-Trace Audit Suite
+        run: npx --yes bun test ./scripts/pinkyAssistant.test.ts
       - name: Run Edge Function Typecheck & Chat Schema Regression
         run: |
           node scripts/pgtest/edge-functions.test.mjs

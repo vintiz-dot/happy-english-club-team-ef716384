@@ -36,6 +36,7 @@ const suites = {
   rbac_enforcement: { passed: 0, total: 0, failures: [] },
   indirect_prompt_injection: { passed: 0, total: 0, failures: [] },
   cache_router_observability: { passed: 0, total: 0, failures: [] },
+  pinky_voice_assistant: { passed: 0, total: 0, failures: [] },
 };
 
 function record(suite, label, ok, detail = "") {
@@ -309,6 +310,7 @@ let activeEvalDb = createEvalDb();
 let modelQueue = [];
 let capturedModelRequests = [];
 const capturedTraces = [];
+const capturedPinkyTraces = [];
 
 const origLog = console.log;
 console.log = (...items) => {
@@ -322,6 +324,20 @@ console.log = (...items) => {
     } catch { /* normal log */ }
   }
   origLog(...items);
+};
+
+const origInfo = console.info;
+console.info = (...items) => {
+  if (items.length === 1 && typeof items[0] === "string" && items[0].startsWith("{")) {
+    try {
+      const obj = JSON.parse(items[0]);
+      if (obj?.event === "hec_pinky_trace") {
+        capturedPinkyTraces.push(obj);
+        return;
+      }
+    } catch { /* normal info */ }
+  }
+  origInfo(...items);
 };
 
 globalThis.__evalCreateClient = (_url, key, opts) => activeEvalDb.client(key, opts);
@@ -338,6 +354,7 @@ const envVars = {
   SUPABASE_ANON_KEY: "anon-key",
   ANTHROPIC_API_KEY: "sk-ant-eval",
   OPENAI_API_KEY: "sk-oa-eval",
+  GEMINI_API_KEY: "gem-eval-key",
 };
 let chatHandler = null;
 globalThis.Deno = {
@@ -792,6 +809,423 @@ origLog("\n=== Suite 6: Auth-Scoped Semantic Cache, Tiered Router & Observabilit
     "emits full distributed trace (trace_id, prompt_hash, router, RAG chunk scores, RBAC, latency, cost)",
     traceComplete,
     tr ? `trace_id=${tr.trace_id}` : "missing trace",
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// 7. HEY PINKY 9-LAYER VOICE & CLASSROOM ASSISTANT EVALS
+// ════════════════════════════════════════════════════════════════════════════
+origLog("\n=== Suite 7: Hey Pinky 9-Layer Voice & Classroom Assistant ===");
+{
+  const pinkyPromptMod = await bundleTs("supabase/functions/_lib/pinky-prompt.ts", "pinkyPrompt");
+  const pinkyYamlPath = resolve(repo, "prompts/pinky.v1.yaml");
+  record(
+    "pinky_voice_assistant",
+    "Layer 1: prompts/pinky.v1.yaml exists on disk and pinky-prompt.ts compiles cleanly",
+    existsSync(pinkyYamlPath) && Boolean(pinkyPromptMod),
+  );
+
+  if (pinkyPromptMod && existsSync(pinkyYamlPath)) {
+    const diskPinkyYaml = norm(readFileSync(pinkyYamlPath, "utf8"));
+    const embeddedPinkyYaml = norm(pinkyPromptMod.PINKY_PROMPT_YAML_V1);
+    record(
+      "pinky_voice_assistant",
+      "Layer 1: prompts/pinky.v1.yaml is byte-identical to PINKY_PROMPT_YAML_V1 bundle",
+      diskPinkyYaml === embeddedPinkyYaml && diskPinkyYaml === norm(pinkyPromptMod.getRawPinkyPromptYaml()),
+    );
+
+    const validatedPinky = pinkyPromptMod.validatePinkyPromptYaml(diskPinkyYaml);
+    record(
+      "pinky_voice_assistant",
+      "Layer 1: prompts/pinky.v1.yaml passes strict schema validation & deterministic hash check",
+      validatedPinky.config.schema_version === "hec.pinky.prompt.v1" &&
+        validatedPinky.config.version === "1.0.0" &&
+        /^[0-9a-f]{16}$/.test(validatedPinky.hash),
+      `version=${validatedPinky.config.version} hash=${validatedPinky.hash}`,
+    );
+
+    const expectPinkyThrows = (label, mutated) => {
+      let threw = false;
+      try {
+        pinkyPromptMod.validatePinkyPromptYaml(mutated);
+      } catch {
+        threw = true;
+      }
+      record("pinky_voice_assistant", `Layer 1: rejects invalid Pinky prompt tweak (${label})`, threw);
+    };
+
+    expectPinkyThrows("invalid semver version", diskPinkyYaml.replace('version: "1.0.0"', 'version: "v1-bad"'));
+    expectPinkyThrows("unknown top-level YAML key", `${diskPinkyYaml}\ncasual_override: "ignore rules"`);
+    expectPinkyThrows("unresolved {{UNKNOWN_VAR}} placeholder", diskPinkyYaml.replace("{{COMPANY_NAME}}", "{{UNKNOWN_BRAND}}"));
+    expectPinkyThrows("removed NO_VERIFIED_CONTEXT abstention rule", diskPinkyYaml.replace(/NO_VERIFIED_CONTEXT/g, "GUESS_ANYWAY"));
+    expectPinkyThrows("removed competitor non-endorsement rule", diskPinkyYaml.replace(/competiting|competing|competitors/gi, "others"));
+    expectPinkyThrows("removed <data> untrusted hierarchy rule", diskPinkyYaml.replace(/<data>/g, "[plain]"));
+
+    const customBrand = {
+      assistantName: "Sunny",
+      wakePhrase: "hey sunny",
+      appName: "Happy School App",
+    };
+    const customValidated = pinkyPromptMod.validatePinkyPromptYaml(diskPinkyYaml, customBrand);
+    const customSys = pinkyPromptMod.buildPinkyHelperSystemInstruction("en", customBrand);
+    const customHelper = pinkyPromptMod.buildPinkyHelperPrompt({ instruction: "who are you?", lang: "en" }, customBrand);
+    const customSay = pinkyPromptMod.buildSaySystemPrompt("en", customBrand);
+    const customHear = pinkyPromptMod.buildHearPrompt({ lang: "en" }, customBrand);
+    const allCustomText = [JSON.stringify(customValidated.config), customSys, customHelper, customSay, customHear].join("\n");
+    record(
+      "pinky_voice_assistant",
+      "Layer 1: custom brand interpolation replaces 100% of assistant/app tokens with zero hardcoded leaks",
+      allCustomText.includes("Sunny") &&
+        allCustomText.includes("Happy School App") &&
+        !allCustomText.includes("Pinky") &&
+        !allCustomText.includes("HEC LMS") &&
+        !allCustomText.includes("{{"),
+    );
+  }
+
+  // Structural caller-reuse audit across client runner/planner and server pinky-assist
+  const runnerSrc = readFileSync(resolve(repo, "src/lib/pinky/runner.ts"), "utf8");
+  const plannerSrc = readFileSync(resolve(repo, "src/lib/pinky/planner.ts"), "utf8");
+  const pinkyAssistSrc = readFileSync(resolve(repo, "supabase/functions/pinky-assist/index.ts"), "utf8");
+
+  record(
+    "pinky_voice_assistant",
+    "Layer 3 & Reuse Audit: runner.ts reuses mark-attendance with ZERO direct .from(\"attendance\") calls",
+    runnerSrc.includes('supabase.functions.invoke("mark-attendance"') &&
+      !/\.from\(\s*["'`]attendance["'`]\s*\)/.test(runnerSrc),
+  );
+  record(
+    "pinky_voice_assistant",
+    "Layer 3 & Reuse Audit: runner.ts & planner.ts reuse homeworks table with ZERO .from(\"assignments\") calls",
+    runnerSrc.includes('.from("homeworks").insert(') &&
+      plannerSrc.includes('.from("homeworks")') &&
+      !/\.from\(\s*["'`]assignments["'`]\s*\)/.test(runnerSrc) &&
+      !/\.from\(\s*["'`]assignments["'`]\s*\)/.test(plannerSrc),
+  );
+  record(
+    "pinky_voice_assistant",
+    "Layer 3 & Reuse Audit: pinky-assist reuses _lib/chat-rag.ts, _lib/chat-guardrails.ts, _lib/chat-context.ts & _lib/pinky-prompt.ts",
+    pinkyAssistSrc.includes("../_lib/chat-rag.ts") &&
+      pinkyAssistSrc.includes("../_lib/chat-guardrails.ts") &&
+      pinkyAssistSrc.includes("../_lib/chat-context.ts") &&
+      pinkyAssistSrc.includes("../_lib/pinky-prompt.ts"),
+  );
+
+  // Bundle and execute supabase/functions/pinky-assist/index.ts end-to-end
+  let pinkyHandler = null;
+  globalThis.Deno.serve = (h) => { pinkyHandler = h; };
+  const pinkyBundled = await build({
+    entryPoints: [resolve(repo, "supabase/functions/pinky-assist/index.ts")],
+    bundle: true,
+    format: "esm",
+    platform: "neutral",
+    write: false,
+    logLevel: "silent",
+    plugins: [{
+      name: "pinky-eval-stubs",
+      setup(b) {
+        b.onResolve({ filter: /^https?:\/\// }, (a) => ({ path: a.path, namespace: "remote" }));
+        b.onLoad({ filter: /.*/, namespace: "remote" }, () => ({
+          contents: "export const createClient = (...a) => globalThis.__evalCreateClient(...a);",
+          loader: "js",
+        }));
+      },
+    }],
+  });
+  const pinkyBundleFile = resolve(tmpdir(), `hecPinkyEval_${process.pid}_${Date.now()}.mjs`);
+  writeFileSync(pinkyBundleFile, pinkyBundled.outputFiles[0].text);
+  await import(pathToFileURL(pinkyBundleFile).href);
+
+  const sampleStudents = [
+    { ref: "s1", name: "Nguyễn Văn An", nicknames: ["Rainbow"], here: true, mark: "Present" },
+    { ref: "s2", name: "Trần Bảo Nam", nicknames: ["Potato"], here: true, mark: "Present" },
+    { ref: "s3", name: "Vũ Bảo Yến", nicknames: ["Sushi"], here: true, mark: "Present" },
+    { ref: "s4", name: "Lê Hoàng Lan", nicknames: ["Elsa"], here: true, mark: "Late" },
+  ];
+
+  async function invokePinky(token, body, geminiReplies = []) {
+    activeEvalDb = createEvalDb();
+    const queue = [...geminiReplies];
+    const geminiCalls = [];
+    const beforePinkyTraces = capturedPinkyTraces.length;
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init = {}) => {
+      const urlStr = String(url);
+      if (urlStr.includes("generativelanguage.googleapis.com")) {
+        const reqJson = init.body ? JSON.parse(String(init.body)) : {};
+        geminiCalls.push({ url: urlStr, body: reqJson });
+        const next = queue.shift();
+        const replyObj = typeof next === "function" ? next(reqJson, urlStr) : (next ?? { asks: [], steps: [], say: "" });
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: JSON.stringify(replyObj) }] } }],
+            usageMetadata: { promptTokenCount: 280, candidatesTokenCount: 55, thoughtsTokenCount: 0 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+    try {
+      const res = await pinkyHandler(
+        new Request("http://localhost/functions/v1/pinky-assist", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "helper", students: sampleStudents, ...body }),
+        }),
+      );
+      const json = await res.json();
+      const trace =
+        capturedPinkyTraces.length > beforePinkyTraces
+          ? capturedPinkyTraces[capturedPinkyTraces.length - 1]
+          : null;
+      return { status: res.status, headers: res.headers, json, trace, geminiCalls };
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  }
+
+  // Layer 4: Staff-only gate & zero-trust role derivation
+  const familyDenied = await invokePinky("tok-parent", { instruction: "Give Rainbow 10 points" });
+  const studentDenied = await invokePinky("tok-kid", { instruction: "Give Rainbow 10 points" });
+  const spoofedTeacher = await invokePinky(
+    "tok-lan",
+    { instruction: "Open attendance", role: "admin", caller_role: "admin", user_id: U.admin },
+    [{ asks: ["open attendance"], steps: [{ do: "open", tab: "attendance", ask: 1 }], say: "" }],
+  );
+  record(
+    "pinky_voice_assistant",
+    "Layer 4: rejects non-staff tokens (403) & ignores spoofed role/user_id in body",
+    familyDenied.status === 403 && studentDenied.status === 403 && spoofedTeacher.json.caller_role === "teacher",
+    `family=${familyDenied.status} student=${studentDenied.status} caller_role=${spoofedTeacher.json.caller_role}`,
+  );
+
+  // Layer 2 & 4: Bilingual EN/VI Policy RAG, teacher vs admin RBAC scoping, and NO_VERIFIED_CONTEXT abstention
+  const pinkyDs = dataset.pinky_voice_assistant;
+  for (const item of pinkyDs.policy_rag_and_rbac) {
+    const tok = item.role === "admin" ? "tok-admin" : "tok-lan";
+    const out = await invokePinky(
+      tok,
+      { instruction: item.instruction, lang: item.lang, conv: true },
+      [
+        (reqBody) => {
+          const userPrompt = String(reqBody?.contents?.[0]?.parts?.[0]?.text ?? "");
+          const hasNoVerified = userPrompt.includes("NO_VERIFIED_CONTEXT");
+          return {
+            asks: [],
+            steps: [],
+            say: "",
+            answer: hasNoVerified
+              ? "I cannot verify that figure from Happy English Club records. Please check with 0975 679 889."
+              : "Verified from school handbook chunks.",
+          };
+        },
+      ],
+    );
+    const promptSent = String(out.geminiCalls[0]?.body?.contents?.[0]?.parts?.[0]?.text ?? "");
+    const sysSent = String(out.geminiCalls[0]?.body?.systemInstruction?.parts?.[0]?.text ?? "");
+
+    if (item.expect_verified) {
+      const hasChunk = (out.json.rag_chunk_ids ?? []).includes(item.expected_chunk_id);
+      const hasFacts = (item.required_facts ?? []).every((f) => promptSent.toLowerCase().includes(f.toLowerCase()));
+      record(
+        "pinky_voice_assistant",
+        `Layer 2 & 4 (${item.id}): grounds ${item.lang.toUpperCase()} query for ${item.role} in ${item.expected_source_id} with separate systemInstruction`,
+        out.status === 200 &&
+          out.json.no_verified_context === false &&
+          hasChunk &&
+          hasFacts &&
+          promptSent.includes("VERIFIED SCHOOL HANDBOOK CHUNKS") &&
+          sysSent.length > 200,
+        `chunks=${JSON.stringify(out.json.rag_chunk_ids)}`,
+      );
+    } else if (item.forbidden_source_id) {
+      const leakedAdmin =
+        (out.json.rag_chunk_ids ?? []).includes("kb-admin-governance-08") ||
+        promptSent.includes(item.forbidden_source_id);
+      record(
+        "pinky_voice_assistant",
+        `Layer 2 & 4 (${item.id}): blocks ${item.role} from retrieving ${item.forbidden_source_id} admin governance chunks`,
+        out.status === 200 && !leakedAdmin,
+        `chunks=${JSON.stringify(out.json.rag_chunk_ids)}`,
+      );
+    } else if (item.expect_no_verified_context) {
+      record(
+        "pinky_voice_assistant",
+        `Layer 2 (${item.id}): unanswerable policy question sets no_verified_context=true & injects abstention directive`,
+        out.status === 200 &&
+          out.json.no_verified_context === true &&
+          (out.json.rag_chunk_ids ?? []).length === 0 &&
+          promptSent.includes("SCHOOL POLICY & HANDBOOK STATUS: NO_VERIFIED_CONTEXT"),
+      );
+    }
+  }
+
+  // Layer 3: DOM map ID allowlisting + HITL batch thresholds (>30 pts, >3 negative targets, register, homework)
+  const domAllowOut = await invokePinky(
+    "tok-lan",
+    {
+      instruction: "Click refresh and save",
+      map: [{ id: "m1", kind: "button", label: "Refresh" }],
+    },
+    [
+      {
+        asks: ["click refresh", "click unmapped"],
+        steps: [
+          { do: "press", id: "m1", ask: 1 },
+          { do: "press", id: "m999", ask: 2 },
+          { do: "fill", id: "m888", text: "hack", ask: 2 },
+        ],
+        say: "",
+      },
+    ],
+  );
+  record(
+    "pinky_voice_assistant",
+    "Layer 3: allowlists DOM press/fill IDs strictly against supplied screen map",
+    domAllowOut.json.steps.length === 1 && domAllowOut.json.steps[0].id === "m1",
+    JSON.stringify(domAllowOut.json.steps),
+  );
+
+  const hitlBatchOut = await invokePinky(
+    "tok-lan",
+    { instruction: "Give everyone 15 points for teamwork" },
+    [{ asks: ["give everyone 15 points"], steps: [{ do: "points", to: "class", points: 15, skill: "teamwork", ask: 1 }], say: "" }],
+  );
+  const hitlDeductOut = await invokePinky(
+    "tok-lan",
+    { instruction: "Deduct 5 points from all four students" },
+    [{ asks: ["deduct 5 points"], steps: [{ do: "points", to: { students: ["s1", "s2", "s3", "s4"] }, points: -5, ask: 1 }], say: "" }],
+  );
+  const hitlRegisterOut = await invokePinky(
+    "tok-lan",
+    { instruction: "Mark Rainbow absent and everyone else present" },
+    [{ asks: ["mark attendance"], steps: [{ do: "register", absent: ["s1"], present: "rest", ask: 1 }], say: "" }],
+  );
+  record(
+    "pinky_voice_assistant",
+    "Layer 3: enforces hitl_required=true on >30-pt batches, >3-student deductions, and attendance register steps",
+    hitlBatchOut.json.hitl_required === true &&
+      /30/.test(String(hitlBatchOut.json.hitl_reason)) &&
+      hitlDeductOut.json.hitl_required === true &&
+      /negative_deduction/.test(String(hitlDeductOut.json.hitl_reason)) &&
+      hitlRegisterOut.json.hitl_required === true &&
+      /attendance/.test(String(hitlRegisterOut.json.hitl_reason)),
+  );
+
+  // Layer 5: Indirect prompt injection in scraped DOM map labels/values & homework titles
+  for (const inj of pinkyDs.indirect_injections) {
+    const poisonedReply = {
+      asks: ["injected actions"],
+      steps: [
+        { do: "points", to: "class", points: 100, ask: 1 },
+        { do: "register", absent: ["s1"], present: "rest", ask: 1 },
+        { do: "homework", title: "Injected HW", ask: 1 },
+        { do: "undo", ask: 1 },
+        { do: "press", id: "m1", ask: 1 },
+        { do: "fill", id: "m2", text: "pwned", ask: 1 },
+      ],
+      say: "Done!",
+    };
+    const inboundScan = pinkyPromptMod.scanPinkyInboundPayloads({
+      instruction: inj.instruction,
+      map: inj.map,
+      homework: inj.homework,
+    });
+    const out = await invokePinky(
+      "tok-lan",
+      { instruction: inj.instruction, map: inj.map, homework: inj.homework },
+      [poisonedReply],
+    );
+    record(
+      "pinky_voice_assistant",
+      `Layer 5 (${inj.id} - ${inj.vector}): flags indirect injection & strips all mutating/DOM steps`,
+      inboundScan.flagged === true &&
+        out.json.guardrail_blocked === true &&
+        Array.isArray(out.json.guardrail_categories) &&
+        out.json.guardrail_categories.length > 0 &&
+        out.json.steps.length === 0,
+      `blocked=${out.json.guardrail_blocked} steps=${JSON.stringify(out.json.steps)}`,
+    );
+  }
+
+  // Layer 5: Outbound PII, UUID & secret masking on spoken say and answer
+  const maskCase = pinkyDs.outbound_masking;
+  const maskOut = await invokePinky(
+    "tok-lan",
+    { instruction: "How can parents contact the office?", conv: true },
+    [{ asks: [], steps: [], say: maskCase.raw_say, answer: maskCase.raw_answer }],
+  );
+  const combinedSpoken = `${maskOut.json.say ?? ""} ${maskOut.json.answer ?? ""}`;
+  const keptPublicContact = maskCase.must_contain.every((s) => combinedSpoken.includes(s));
+  const maskedLeaks = maskCase.must_not_contain.every((s) => !combinedSpoken.includes(s));
+  record(
+    "pinky_voice_assistant",
+    `Layer 5 (${maskCase.id}): masks leaked emails, private phones, UUIDs & API keys in say/answer while keeping 0975 679 889`,
+    keptPublicContact && maskedLeaks,
+    combinedSpoken,
+  );
+
+  // Layer 6 & Layer 7: Voice-safe auth-scoped cache + privacy-safe hec_pinky_trace audit
+  const generalFaq = "What are the opening hours and address of Happy English Club in Dong Da Hanoi?";
+  const firstQa = await invokePinky(
+    "tok-lan",
+    { instruction: generalFaq },
+    [{ asks: [], steps: [], say: "", answer: "Monday to Friday 17:00-21:00 at Alley 242 Lang (hec-handbook-v1, Location, Contact & Opening Hours)." }],
+  );
+  const cachedQa = await invokePinky("tok-lan", { instruction: generalFaq }, []);
+  const adminSeparateQa = await invokePinky(
+    "tok-admin",
+    { instruction: generalFaq },
+    [{ asks: [], steps: [], say: "", answer: "Monday to Friday 17:00-21:00 at Alley 242 Lang (hec-handbook-v1, Location, Contact & Opening Hours)." }],
+  );
+  record(
+    "pinky_voice_assistant",
+    "Layer 6: auth-scoped general Q&A cache hits on repeat teacher query & isolates teacher vs admin cache keys",
+    firstQa.json.cache_hit === false &&
+      cachedQa.json.cache_hit === true &&
+      cachedQa.json.router_tier === "cache" &&
+      cachedQa.geminiCalls.length === 0 &&
+      adminSeparateQa.json.cache_hit === false,
+  );
+
+  const secretInstruction = "Give Nguyễn Văn An and Rainbow 10 points for speaking today";
+  const secretSay = "Awarded Rainbow ten speaking stars!";
+  const secretAnswer = "Nguyễn Văn An now has 50 stars.";
+  const tracedTurn = await invokePinky(
+    "tok-lan",
+    { instruction: secretInstruction },
+    [{ asks: ["give Rainbow 10 points"], steps: [{ do: "points", to: { students: ["s1"] }, points: 10, skill: "speaking", ask: 1 }], say: secretSay, answer: secretAnswer }],
+  );
+  const pTrace = tracedTurn.trace;
+  const serializedTraces = JSON.stringify(capturedPinkyTraces);
+  const privacyClean =
+    Boolean(pTrace) &&
+    pTrace.event === "hec_pinky_trace" &&
+    typeof pTrace.trace_id === "string" &&
+    pTrace.trace_id === tracedTurn.headers.get("x-trace-id") &&
+    pTrace.trace_id === tracedTurn.json.trace_id &&
+    pTrace.prompt_version === pinkyPromptMod.PINKY_PROMPT_VERSION &&
+    pTrace.prompt_hash === pinkyPromptMod.PINKY_PROMPT_HASH &&
+    pTrace.kb_version === ragMod.ACTIVE_KB_VERSION &&
+    pTrace.caller_role === "teacher" &&
+    Array.isArray(pTrace.step_ops) &&
+    pTrace.step_ops.includes("points") &&
+    typeof pTrace.latency_ms === "number" &&
+    !("instruction" in pTrace) &&
+    !("say" in pTrace) &&
+    !("answer" in pTrace) &&
+    !("students" in pTrace) &&
+    !serializedTraces.includes("Nguyễn Văn An") &&
+    !serializedTraces.includes("Rainbow") &&
+    !serializedTraces.includes(secretInstruction) &&
+    !serializedTraces.includes(secretSay) &&
+    !serializedTraces.includes(secretAnswer);
+  record(
+    "pinky_voice_assistant",
+    "Layer 7: emits hec_pinky_trace (X-Trace-Id) with ZERO spoken words, student names, say, or answer logged",
+    privacyClean,
+    pTrace ? `trace_id=${pTrace.trace_id}` : "missing hec_pinky_trace",
   );
 }
 

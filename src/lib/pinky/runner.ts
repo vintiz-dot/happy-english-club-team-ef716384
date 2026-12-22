@@ -7,8 +7,11 @@
  */
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import type { TablesInsert } from "@/integrations/supabase/types";
 import { playChime } from "@/components/classroom-tools/audio";
 import { music, type Mood } from "@/components/classroom-tools/generativeMusic";
+import { refusedBatchText, refusedStudentIds } from "@/lib/attendanceProof";
+import { functionRefusalText } from "@/lib/moneyGuard";
 import { awardPoints } from "@/lib/pointsHelper";
 import { announceVoiceAward } from "@/lib/voiceAward/events";
 import { formatNote, saveKey, signed, skillLabel } from "@/lib/voiceAward/flow";
@@ -196,10 +199,254 @@ export function isSimplePinkyStep(step: unknown): boolean {
   return SIMPLE_PINKY_STEPS.has(action);
 }
 
-/** True only when a plan contains at least one non-simple (DB-mutating or unknown) step. */
-export function planNeedsConfirmation(steps: unknown[]): boolean {
+export const PINKY_HITL_MAX_TURN_POINTS = 30;
+export const PINKY_HITL_MAX_DEDUCT_TARGETS = 3;
+
+export interface PinkyHitlCheckOptions {
+  /** When true, routine single-turn points within HITL bounds and undo may auto-run; batch bounds, register, homework, and unknown steps still require confirmation. */
+  autoDo?: boolean;
+  roster?: PinkyRosterStudent[];
+  teams?: PinkyTeamGroup[];
+  pickedRef?: string | null;
+  defaultClassSize?: number;
+}
+
+function estimatePointsStepTargetCount(
+  to: any,
+  opts?: Omit<PinkyHitlCheckOptions, "autoDo">,
+): number {
+  if (to === "picked") {
+    if (opts?.roster?.length) {
+      const resolved = resolvePointsTargets(to, opts.roster, opts.teams ?? [], opts.pickedRef ?? null);
+      return resolved.length || 1;
+    }
+    return 1;
+  }
+  if (to && typeof to === "object" && Array.isArray(to.students)) {
+    const explicitCount = to.students.length;
+    if (opts?.roster?.length) {
+      const resolvedCount = resolvePointsTargets(
+        to,
+        opts.roster,
+        opts.teams ?? [],
+        opts.pickedRef ?? null,
+      ).length;
+      return Math.max(explicitCount, resolvedCount);
+    }
+    return explicitCount;
+  }
+  if (opts?.roster && opts.roster.length > 0) {
+    const resolved = resolvePointsTargets(to, opts.roster, opts.teams ?? [], opts.pickedRef ?? null);
+    if (resolved.length > 0) return resolved.length;
+  }
+  const classFallback = Math.max(1, opts?.defaultClassSize ?? 10);
+  if (to === "class" || to === "teams") return classFallback;
+  if (to && typeof to === "object" && to.team) {
+    if (opts?.teams?.length) {
+      const low = String(to.team).toLowerCase();
+      const hit = opts.teams.find(
+        (t) => t.label.toLowerCase() === low || t.label.toLowerCase().endsWith(low),
+      );
+      if (hit) return Math.max(1, hit.refs.length);
+    }
+    return 4;
+  }
+  if (to && typeof to === "object" && to.group) {
+    const cap = Number(to.group.top || to.group.bottom || 0);
+    return cap > 0 ? cap : classFallback;
+  }
+  return 1;
+}
+
+/**
+ * Deterministic Layer-3 client HITL bounds check:
+ * requires confirmation when total points impact exceeds 30, negative deductions target > 3 students,
+ * or any attendance register, homework assignment, points set-override, or unknown action is present.
+ */
+export function evaluatePinkyHitlBounds(
+  steps: unknown[],
+  opts?: Omit<PinkyHitlCheckOptions, "autoDo">,
+): { hitlRequired: boolean; hitlReason?: string } {
+  if (!Array.isArray(steps) || steps.length === 0) return { hitlRequired: false };
+
+  let totalPointsImpact = 0;
+  let totalDeductTargets = 0;
+  let deductOverLimit = false;
+  let hasPointsOverride = false;
+  let hasRegister = false;
+  let hasHomework = false;
+  let hasUnknown = false;
+
+  for (const raw of steps) {
+    if (!raw || typeof raw !== "object") {
+      hasUnknown = true;
+      continue;
+    }
+    const st = raw as Record<string, any>;
+    const action = String(st.do ?? "");
+    if (action === "register") {
+      hasRegister = true;
+      continue;
+    }
+    if (action === "homework") {
+      hasHomework = true;
+      continue;
+    }
+    if (action === "points") {
+      if (st.set != null && st.set !== "" && Number.isFinite(Number(st.set))) {
+        hasPointsOverride = true;
+      }
+      const pts = Number(st.points ?? 0);
+      const count = estimatePointsStepTargetCount(st.to, opts);
+      if (Number.isFinite(pts) && pts !== 0) {
+        totalPointsImpact += Math.abs(pts) * count;
+        if (pts < 0) {
+          totalDeductTargets += count;
+          if (count > PINKY_HITL_MAX_DEDUCT_TARGETS) deductOverLimit = true;
+        }
+      }
+      continue;
+    }
+    if (!isSimplePinkyStep(st) && !MUTATING_PINKY_STEPS.has(action)) {
+      hasUnknown = true;
+    }
+  }
+
+  if (totalDeductTargets > PINKY_HITL_MAX_DEDUCT_TARGETS) {
+    deductOverLimit = true;
+  }
+
+  if (totalPointsImpact > PINKY_HITL_MAX_TURN_POINTS) {
+    return { hitlRequired: true, hitlReason: "points_batch_exceeds_30" };
+  }
+  if (deductOverLimit) {
+    return { hitlRequired: true, hitlReason: "negative_deduction_exceeds_3_students" };
+  }
+  if (hasPointsOverride) {
+    return { hitlRequired: true, hitlReason: "points_set_override" };
+  }
+  if (hasRegister) {
+    return { hitlRequired: true, hitlReason: "attendance_mutation" };
+  }
+  if (hasHomework) {
+    return { hitlRequired: true, hitlReason: "homework_mutation" };
+  }
+  if (hasUnknown) {
+    return { hitlRequired: true, hitlReason: "unknown_step" };
+  }
+  return { hitlRequired: false };
+}
+
+/**
+ * True when a plan requires confirmation:
+ * - Always false for minor/simple classroom actions (`open`, `close`, `timer`, `pick`, etc.).
+ * - Always true when Layer-3 HITL bounds trigger (`sum(|points| * refs) > 30`, negative deduction on `> 3` refs, `register`, `homework`, or unknown steps).
+ * - When `opts?.autoDo` is not `true` (default), true whenever any non-simple (DB-mutating or unknown) step is present.
+ */
+export function planNeedsConfirmation(
+  steps: unknown[],
+  opts?: PinkyHitlCheckOptions,
+): boolean {
   if (!Array.isArray(steps) || steps.length === 0) return false;
+  const hitl = evaluatePinkyHitlBounds(steps, opts);
+  if (hitl.hitlRequired) return true;
+  if (opts?.autoDo === true) return false;
   return steps.some((step) => !isSimplePinkyStep(step));
+}
+
+type ExplicitAttendanceStatus = "Present" | "Late" | "Absent" | "Excused";
+
+function isExplicitAttendanceStatus(value: unknown): value is ExplicitAttendanceStatus {
+  return value === "Present" || value === "Late" || value === "Absent" || value === "Excused";
+}
+
+interface RegisterUndoSnapshot {
+  userId: string;
+  sessionId: string;
+  classId: string | null;
+  at: number;
+  restorable: Array<{ studentId: string; status: ExplicitAttendanceStatus; name: string }>;
+  skippedNoPrior: string[];
+}
+
+let lastRegisterUndo: RegisterUndoSnapshot | null = null;
+
+export function getLastPinkyRegisterUndoMeta(
+  userId: string | null | undefined,
+  sessionId: string | null | undefined,
+): { at: number } | null {
+  if (
+    !lastRegisterUndo ||
+    !userId ||
+    !sessionId ||
+    lastRegisterUndo.userId !== userId ||
+    lastRegisterUndo.sessionId !== sessionId
+  ) {
+    return null;
+  }
+  return { at: lastRegisterUndo.at };
+}
+
+/**
+ * Restores prior explicit attendance marks for the last Pinky `register` step in the active session
+ * exclusively through `mark-attendance` (never writing or deleting `attendance` rows from the browser),
+ * skipping and noting any students that had no prior mark.
+ */
+export async function undoLastPinkyRegister(bridge: PinkyRunnerBridge): Promise<string | null> {
+  if (
+    !lastRegisterUndo ||
+    !bridge.sessionId ||
+    lastRegisterUndo.sessionId !== bridge.sessionId ||
+    lastRegisterUndo.userId !== bridge.userId
+  ) {
+    return null;
+  }
+  const snap = lastRegisterUndo;
+  lastRegisterUndo = null;
+  const vi = bridge.lang === "vi";
+
+  if (snap.restorable.length === 0) {
+    return vi
+      ? "Các học sinh vừa điểm danh chưa có trạng thái trước đó để hoàn tác tự động. Vui lòng kiểm tra trên trang Điểm danh."
+      : "Those students had no prior attendance status to restore automatically. Please review and update marks on the Attendance page.";
+  }
+
+  const { data, error } = await supabase.functions.invoke("mark-attendance", {
+    body: {
+      sessionId: snap.sessionId,
+      batch: snap.restorable.map((r) => ({ studentId: r.studentId, status: r.status })),
+    },
+  });
+
+  if (error || (data && typeof data === "object" && typeof (data as { error?: unknown }).error === "string")) {
+    const fallback = vi ? "Không thể hoàn tác điểm danh" : "Could not undo attendance";
+    const refusal = error
+      ? await functionRefusalText(error, fallback)
+      : String(
+          (data as { message?: unknown; error?: unknown }).message ||
+            (data as { error?: unknown }).error ||
+            fallback,
+        );
+    const cleanRefusal = refusal.replace(/[.\s]+$/, "");
+    return vi
+      ? `Chưa hoàn tác được điểm danh: ${cleanRefusal}. Vui lòng kiểm tra và xác nhận trên trang Điểm danh.`
+      : `${cleanRefusal}. Please review and confirm on the Attendance page.`;
+  }
+
+  invalidatePinkyRosterCache();
+  if (bridge.classId) bridge.invalidateClassQueries(bridge.classId);
+  await bridge.recheckRegisterWaiting();
+
+  const skipNote =
+    snap.skippedNoPrior.length > 0
+      ? vi
+        ? ` Giữ nguyên ${snap.skippedNoPrior.length} học sinh chưa có điểm danh trước đó.`
+        : ` Skipped ${snap.skippedNoPrior.length} student${snap.skippedNoPrior.length === 1 ? "" : "s"} with no prior mark.`
+      : "";
+
+  return vi
+    ? `Đã khôi phục điểm danh trước đó cho ${snap.restorable.length} học sinh.${skipNote}`
+    : `Restored previous attendance for ${snap.restorable.length} student${snap.restorable.length === 1 ? "" : "s"}.${skipNote}`;
 }
 
 /** Human-readable preview of a planned turn (used when mutating plans need confirmation). */
@@ -234,6 +481,9 @@ export function summarizePinkyPlan(
       parts.push(vi ? `Hẹn giờ ${dur}` : `Timer ${dur}`);
     } else if (st.do === "register") {
       parts.push(vi ? "Cập nhật điểm danh" : "Update attendance");
+    } else if (st.do === "homework") {
+      const title = st.title ? ` “${String(st.title).slice(0, 60)}”` : "";
+      parts.push(vi ? `Giao bài tập${title}` : `Create homework${title}`);
     } else if (st.do === "open") {
       parts.push(vi ? `Mở ${st.tab}` : `Open ${st.tab}`);
     } else if (st.do === "pick") {
@@ -321,9 +571,15 @@ export async function executePinkySteps(opts: {
         outcomes.push(copy.cancelledSpoken);
         return;
 
-      case "undo":
+      case "undo": {
+        const regUndone = await undoLastPinkyRegister(bridge);
+        if (regUndone) {
+          outcomes.push(regUndone);
+          return;
+        }
         await bridge.undoLastAward();
         return;
+      }
 
       case "points": {
         if (!bridge.classId || !bridge.sessionId) {
@@ -422,53 +678,120 @@ export async function executePinkySteps(opts: {
           return;
         }
         const byRef = new Map(bridge.roster.map((s) => [s.ref, s]));
+        const byId = new Map(bridge.roster.map((s) => [s.id, s]));
         const absentSet = new Set<string>(Array.isArray(st.absent) ? st.absent.map(String) : []);
+        const excusedSet = new Set<string>(Array.isArray(st.excused) ? st.excused.map(String) : []);
         const lateSet = new Set<string>(Array.isArray(st.late) ? st.late.map(String) : []);
         const presentRefs: string[] =
           st.present === "rest"
             ? bridge.roster
                 .map((s) => s.ref)
-                .filter((r) => !absentSet.has(r) && !lateSet.has(r))
+                .filter((r) => !absentSet.has(r) && !excusedSet.has(r) && !lateSet.has(r))
             : Array.isArray(st.present)
               ? st.present.map(String)
               : [];
 
-        const rows: Array<{
-          session_id: string;
-          student_id: string;
-          status: string;
-          marked_by: string;
-          marked_at: string;
-        }> = [];
-        const nowIso = new Date().toISOString();
-
+        const plannedMarks = new Map<
+          string,
+          { student: PinkyRosterStudent; status: ExplicitAttendanceStatus }
+        >();
         for (const r of presentRefs) {
           const s = byRef.get(r);
-          if (s) rows.push({ session_id: bridge.sessionId, student_id: s.id, status: "Present", marked_by: bridge.userId, marked_at: nowIso });
+          if (s) plannedMarks.set(s.id, { student: s, status: "Present" });
         }
         for (const r of lateSet) {
           const s = byRef.get(r);
-          if (s) rows.push({ session_id: bridge.sessionId, student_id: s.id, status: "Late", marked_by: bridge.userId, marked_at: nowIso });
+          if (s) plannedMarks.set(s.id, { student: s, status: "Late" });
+        }
+        for (const r of excusedSet) {
+          const s = byRef.get(r);
+          if (s) plannedMarks.set(s.id, { student: s, status: "Excused" });
         }
         for (const r of absentSet) {
           const s = byRef.get(r);
-          if (s) rows.push({ session_id: bridge.sessionId, student_id: s.id, status: "Absent", marked_by: bridge.userId, marked_at: nowIso });
+          if (s) plannedMarks.set(s.id, { student: s, status: "Absent" });
         }
 
-        if (rows.length > 0) {
-          const { error } = await supabase
-            .from("attendance")
-            .upsert(rows, { onConflict: "session_id,student_id" });
-          if (!error) {
-            invalidatePinkyRosterCache();
-            if (bridge.classId) bridge.invalidateClassQueries(bridge.classId);
-            await bridge.recheckRegisterWaiting();
-            outcomes.push(
-              vi
-                ? `Đã cập nhật điểm danh (${rows.length} học sinh).`
-                : `Updated attendance (${rows.length} student${rows.length === 1 ? "" : "s"}).`,
-            );
+        if (plannedMarks.size === 0) return;
+
+        const batch = Array.from(plannedMarks.values()).map(({ student, status }) => ({
+          studentId: student.id,
+          status,
+        }));
+
+        const { data, error } = await supabase.functions.invoke("mark-attendance", {
+          body: {
+            sessionId: bridge.sessionId,
+            batch,
+          },
+        });
+
+        if (
+          error ||
+          (data && typeof data === "object" && typeof (data as { error?: unknown }).error === "string")
+        ) {
+          const fallback = vi ? "Điểm danh chưa được lưu" : "Attendance was not saved";
+          const refusal = error
+            ? await functionRefusalText(error, fallback)
+            : String(
+                (data as { message?: unknown; error?: unknown }).message ||
+                  (data as { error?: unknown }).error ||
+                  fallback,
+              );
+          const cleanRefusal = refusal.replace(/[.\s]+$/, "");
+          outcomes.push(
+            vi
+              ? `Điểm danh chưa được lưu: ${cleanRefusal}. Vui lòng kiểm tra và xác nhận trên trang Điểm danh.`
+              : `${cleanRefusal}. Please review and confirm on the Attendance page.`,
+          );
+          return;
+        }
+
+        const refusedIds = new Set(refusedStudentIds(data));
+        const applied = Array.from(plannedMarks.values()).filter(
+          ({ student }) => !refusedIds.has(student.id),
+        );
+
+        if (applied.length > 0) {
+          const restorable: RegisterUndoSnapshot["restorable"] = [];
+          const skippedNoPrior: string[] = [];
+          for (const { student } of applied) {
+            if (isExplicitAttendanceStatus(student.mark)) {
+              restorable.push({ studentId: student.id, status: student.mark, name: student.name });
+            } else {
+              skippedNoPrior.push(student.name);
+            }
           }
+          lastRegisterUndo = {
+            userId: bridge.userId,
+            sessionId: bridge.sessionId,
+            classId: bridge.classId,
+            at: Date.now(),
+            restorable,
+            skippedNoPrior,
+          };
+          invalidatePinkyRosterCache();
+          if (bridge.classId) bridge.invalidateClassQueries(bridge.classId);
+          await bridge.recheckRegisterWaiting();
+        }
+
+        if (refusedIds.size > 0) {
+          const enPartial = refusedBatchText(data, (id) => byId.get(id)?.name);
+          const refusedNames = [...refusedIds]
+            .map((id) => byId.get(id)?.name || (vi ? "Học sinh" : "Student"))
+            .join(", ");
+          outcomes.push(
+            vi
+              ? `Đã lưu ${applied.length} học sinh; giữ nguyên ${refusedNames} vì có bằng chứng có mặt trong lớp. Vui lòng kiểm tra và xác nhận trên trang Điểm danh.`
+              : `${(enPartial || `Saved ${applied.length} mark(s); kept ${refusedNames}`).replace(/[.\s]+$/, "")}. Please review and confirm on the Attendance page.`,
+          );
+        } else {
+          const savedCount = applied.length;
+          outcomes.push(
+            vi
+              ? `Đã cập nhật điểm danh (${savedCount} học sinh).`
+              : `Updated attendance (${savedCount} student${savedCount === 1 ? "" : "s"}).`,
+          );
         }
         return;
       }
@@ -655,20 +978,42 @@ export async function executePinkySteps(opts: {
           outcomes.push(vi ? "Đã mở trang bài tập." : "Opened Assignments.");
           return;
         }
+        const homeworkTitle = String(st.title || "").trim().slice(0, 140);
+        if (!homeworkTitle) {
+          bridge.navigate("/teacher/assignments");
+          outcomes.push(vi ? "Đã mở trang bài tập." : "Opened Assignments.");
+          return;
+        }
         const dueDate =
           typeof st.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(st.due)
             ? st.due
             : new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10);
-        const { error } = await (supabase as any).from("assignments").insert({
+        const bodyText = st.details ? String(st.details).trim().slice(0, 1200) || null : null;
+        const byRef = new Map(bridge.roster.map((s) => [s.ref, s.id]));
+        const scopedStudentIds =
+          st.for && typeof st.for === "object" && Array.isArray(st.for.students)
+            ? st.for.students
+                .map((r: unknown) => byRef.get(String(r)))
+                .filter((id: string | undefined): id is string => typeof id === "string" && id.length > 0)
+            : [];
+
+        const basePayload: TablesInsert<"homeworks"> = {
           class_id: bridge.classId,
-          title: String(st.title).slice(0, 140),
-          description: st.details ? String(st.details).slice(0, 1200) : null,
+          title: homeworkTitle,
+          body: bodyText,
           due_date: dueDate,
-          created_by: bridge.userId,
-        });
+          created_by: bridge.userId || null,
+        };
+        const insertPayload: TablesInsert<"homeworks"> =
+          scopedStudentIds.length > 0
+            ? ({ ...basePayload, student_ids: scopedStudentIds } as TablesInsert<"homeworks">)
+            : basePayload;
+
+        const { error } = await supabase.from("homeworks").insert(insertPayload);
         if (!error) {
+          bridge.invalidateClassQueries(bridge.classId);
           outcomes.push(
-            vi ? `Đã tạo bài tập “${st.title}”.` : `Created homework “${st.title}”.`,
+            vi ? `Đã tạo bài tập “${homeworkTitle}”.` : `Created homework “${homeworkTitle}”.`,
           );
         } else {
           bridge.navigate("/teacher/assignments");

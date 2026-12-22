@@ -1,33 +1,54 @@
 /**
- * `pinky-assist` — Server endpoints for Pinky, the voice & classroom assistant in HEC LMS.
+ * `pinky-assist` — Server endpoints for the voice & classroom assistant.
  *
- * Security & architecture:
- *   - Guarded up front by `requireSpender` (`_lib/ai-gate.ts`) for `STAFF_ROLES` (`teacher`, `admin`).
+ * Security & 9-layer architecture:
+ *   - Layer 1: Versioned prompt YAML (`prompts/pinky.v1.yaml` / `../_lib/pinky-prompt.ts`).
+ *   - Layer 2: Sub-ms hybrid RAG (`../_lib/chat-rag.ts`) with role-scoped chunks & `NO_VERIFIED_CONTEXT` abstention.
+ *   - Layer 3: Deterministic DOM `map` ID allowlisting, 12-step turn cap, and HITL batch thresholds.
+ *   - Layer 4: Zero-trust identity & RBAC derived exclusively from `requireSpender` (`spender.roles`).
+ *   - Layer 5: Dedicated `systemInstruction` channel, inbound sanitization/injection step-stripping, outbound PII masking (`../_lib/chat-guardrails.ts`).
+ *   - Layer 6: `gemini-2.5-flash-lite` primary fast tier with `gemini-2.5-flash` repair/policy escalation & 5-min auth-scoped general Q&A cache.
+ *   - Layer 7: Privacy-safe `hec_pinky_trace` telemetry (`X-Trace-Id`) — NEVER logs spoken words, student names, prompts, `say`, `answer`, or audio bytes.
  *   - Read-only / stateless: NEVER writes to any database table and NEVER uses SERVICE_ROLE for data.
- *     Every point award, attendance update, and tool action is executed by the browser as the
- *     signed-in teacher/admin under RLS.
- *   - Never logs spoken words, student names, prompts, or audio bytes.
- *   - Reads assistantName ("Pinky"), wakePhrase ("hey pinky"), and appName ("HEC LMS") from the
- *     single canonical config file (`../_lib/pinky-config.ts`).
+ *   - Brand strings come exclusively from `../_lib/pinky-config.ts`.
  */
 
 import { requireSpender, STAFF_ROLES } from "../_lib/ai-gate.ts";
-import { recordLlmUsage, resolveTaskConfig, runLlmJson } from "../_lib/llm-router.ts";
-import { PINKY_CONFIG } from "../_lib/pinky-config.ts";
+import { foldName, type AssistantRole } from "../_lib/chat-context.ts";
 import {
+  maskOutboundText,
+  sanitizeInboundText,
+  sanitizeToolOutputForModel,
+  scanForPromptInjection,
+} from "../_lib/chat-guardrails.ts";
+import { ACTIVE_KB_VERSION, searchKnowledgeBase } from "../_lib/chat-rag.ts";
+import { generateTraceId } from "../_lib/chat-tracing.ts";
+import { recordLlmUsage, resolveTaskConfig, runLlmJson } from "../_lib/llm-router.ts";
+import { PINKY_CONFIG, normalizeWakeText } from "../_lib/pinky-config.ts";
+import {
+  MAX_PINKY_STEPS_PER_TURN,
+  PINKY_MUTATING_AND_DOM_OPS,
+  PINKY_PROMPT_HASH,
+  PINKY_PROMPT_VERSION,
   buildHearPrompt,
   buildPinkyHelperPrompt,
+  buildPinkyHelperSystemInstruction,
   buildSaySystemPrompt,
   clipText,
+  evaluatePinkyPlanBounds,
   extractNormalizedContext,
+  formatRagContextForPrompt,
+  isPinkyPolicyOrHandbookQuery,
   normalizePinkyPlan,
+  scanPinkyInboundPayloads,
+  type NormalizedContext,
 } from "../_lib/pinky-prompt.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Expose-Headers": "X-PK-Ms, x-sb-edge-region",
+  "Access-Control-Expose-Headers": "X-PK-Ms, X-Trace-Id, x-sb-edge-region",
   "Access-Control-Max-Age": "7200",
 };
 
@@ -40,7 +61,10 @@ const GATE = {
 
 const G_LIVE_STT = "gemini-3.5-transcribe-live";
 const G_LIVE_SAY = "gemini-4-live";
-const G_PLAN_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"] as const;
+const GEMINI_FAST = "gemini-2.5-flash-lite";
+const GEMINI_FRONTIER = "gemini-2.5-flash";
+const G_FAST_MODELS = [GEMINI_FAST, "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"] as const;
+const G_ESCALATED_MODELS = [GEMINI_FRONTIER, GEMINI_FAST] as const;
 const G_TTS_LITE = "gemini-2.5-flash-preview-tts";
 const G_TTS_FLASH = "gemini-2.5-pro-preview-tts";
 const GROQ_MODEL = "llama-3.3-70b-versatile";
@@ -70,6 +94,83 @@ function noteRequestKey(rkRaw: unknown, userId: string): boolean {
   return seen;
 }
 
+// ── Layer 6: Voice-Safe Auth-Scoped General Q&A Cache (5-min TTL, max 100) ──
+const PINKY_CACHE_TTL_MS = 5 * 60_000;
+const PINKY_CACHE_MAX_ENTRIES = 100;
+
+interface PinkyCachedAnswer {
+  say: string;
+  answer?: string;
+  model: string;
+  via: string;
+  ragChunkIds: string[];
+  noVerifiedContext: boolean;
+  expiresAt: number;
+}
+
+const PINKY_QA_CACHE = new Map<string, PinkyCachedAnswer>();
+
+const LIVE_CLASS_CONTEXT_QUERY_RE =
+  /\b(?:today|yesterday|tomorrow|here|absent|present|late|excused|timer|team|teams|picked|spinner|dice|board|leaderboard|points?|stars?|score|scores|undo|homework|assignment|register|attendance|press|click|fill|scroll|open|close|this\s+(?:class|screen|page|student|lesson)|my\s+(?:class|students|pay|payroll)|hom\s+nay|diem\s+danh|bang\s+xep\s+hang|dong\s+ho|bai\s+tap|ca\s+lop|lop\s+minh|hoan\s+tac)\b/i;
+
+function buildPinkyQaCacheKey(callerRole: AssistantRole, rawIns: string): string {
+  const normalizedIns = normalizeWakeText(rawIns);
+  return `hec:${callerRole}:${PINKY_PROMPT_HASH}:${ACTIVE_KB_VERSION}:${normalizedIns}`;
+}
+
+function isPureNonContextualGeneralQuery(
+  rawIns: string,
+  body: any,
+  ctx: NormalizedContext,
+  hasImages: boolean,
+  guardrailBlocked: boolean,
+): boolean {
+  if (guardrailBlocked || hasImages) return false;
+  if (body?.conv === true || body?.reply_to) return false;
+  if (Array.isArray(body?.history) && body.history.length > 0) return false;
+  const normalizedIns = normalizeWakeText(rawIns);
+  if (normalizedIns.length < 8 || normalizedIns.length > 360) return false;
+  const foldedIns = foldName(rawIns);
+  if (!foldedIns || LIVE_CLASS_CONTEXT_QUERY_RE.test(foldedIns)) return false;
+  if (/\bs\d{1,3}\b/i.test(foldedIns)) return false;
+
+  // Bypass cache if the utterance names any student or nickname in the roster
+  for (const stu of ctx.students) {
+    const fullFolded = foldName(stu.name);
+    if (fullFolded && foldedIns.includes(fullFolded)) return false;
+    const parts = fullFolded.split(" ").filter((w) => w.length >= 3);
+    if (parts.length > 0 && foldedIns.split(" ").includes(parts[parts.length - 1])) return false;
+    for (const nick of stu.nicknames ?? []) {
+      const nf = foldName(nick);
+      if (nf.length >= 3 && foldedIns.split(" ").includes(nf)) return false;
+    }
+  }
+  return true;
+}
+
+function lookupPinkyQaCache(key: string, now = Date.now()): PinkyCachedAnswer | null {
+  const hit = PINKY_QA_CACHE.get(key);
+  if (!hit) return null;
+  if (hit.expiresAt <= now) {
+    PINKY_QA_CACHE.delete(key);
+    return null;
+  }
+  return hit;
+}
+
+function storePinkyQaCache(key: string, entry: Omit<PinkyCachedAnswer, "expiresAt">, now = Date.now()): void {
+  for (const [k, v] of PINKY_QA_CACHE) {
+    if (v.expiresAt <= now) PINKY_QA_CACHE.delete(k);
+  }
+  if (PINKY_QA_CACHE.has(key)) PINKY_QA_CACHE.delete(key);
+  while (PINKY_QA_CACHE.size >= PINKY_CACHE_MAX_ENTRIES) {
+    const oldestKey = PINKY_QA_CACHE.keys().next().value;
+    if (!oldestKey) break;
+    PINKY_QA_CACHE.delete(oldestKey);
+  }
+  PINKY_QA_CACHE.set(key, { ...entry, expiresAt: now + PINKY_CACHE_TTL_MS });
+}
+
 interface TimingStats {
   calls: number;
   aiMs: number;
@@ -79,15 +180,42 @@ interface TimingStats {
   model: string;
 }
 
+// ── Layer 7: Privacy-Safe Tracing (ZERO spoken words, student names, say/answer, or audio) ──
+interface PinkyTraceEvent {
+  event: "hec_pinky_trace";
+  trace_id: string;
+  mode: string;
+  caller_role: AssistantRole;
+  prompt_version: string;
+  prompt_hash: string;
+  kb_version: string;
+  router_tier: "fast" | "escalated" | "cache" | "non_llm";
+  model: string;
+  cache_hit: boolean;
+  rag_chunk_ids: string[];
+  no_verified_context: boolean;
+  step_ops: string[];
+  hitl_required: boolean;
+  guardrail_blocked: boolean;
+  guardrail_categories: string[];
+  latency_ms: number;
+}
+
+function emitPinkyTrace(trace: PinkyTraceEvent): void {
+  console.info(JSON.stringify(trace));
+}
+
 function jsonResp(
   payload: unknown,
   status = 200,
   timing?: { t0: number; tGate: number; stats: TimingStats },
   extraHeaders?: Record<string, string>,
+  traceId?: string,
 ): Response {
   const headers: Record<string, string> = {
     ...CORS,
     "Content-Type": "application/json",
+    ...(traceId ? { "X-Trace-Id": traceId } : {}),
     ...(extraHeaders ?? {}),
   };
   if (timing) {
@@ -97,7 +225,11 @@ function jsonResp(
       `g=${timing.tGate};a=${Math.round(timing.stats.aiMs)};t=${total};` +
       `k=${timing.stats.thinkTok};i=${timing.stats.inTok};o=${timing.stats.outTok};n=${timing.stats.calls};m=${m}`;
   }
-  return new Response(JSON.stringify(payload), { status, headers });
+  const bodyObj =
+    traceId && payload && typeof payload === "object" && !Array.isArray(payload)
+      ? { ...(payload as Record<string, unknown>), trace_id: traceId }
+      : payload;
+  return new Response(JSON.stringify(bodyObj), { status, headers });
 }
 
 function stripFences(raw: string): string {
@@ -109,6 +241,7 @@ async function callGeminiOnce(
   opts: {
     model: string;
     content: string;
+    systemInstruction?: string;
     budget: number;
     audioBase64?: string;
     images?: string[];
@@ -141,6 +274,9 @@ async function callGeminiOnce(
         headers: { "Content-Type": "application/json", "x-goog-api-key": gkey },
         signal: AbortSignal.timeout(opts.timeoutMs ?? 12_000),
         body: JSON.stringify({
+          ...(opts.systemInstruction
+            ? { systemInstruction: { parts: [{ text: opts.systemInstruction }] } }
+            : {}),
           contents: [{ role: "user", parts: [{ text: opts.content }, ...mediaParts] }],
           generationConfig: cfg,
           ...(opts.tools ? { tools: opts.tools } : {}),
@@ -194,13 +330,20 @@ async function askJsonLadder(
   content: string,
   budget: number,
   stats: TimingStats,
-  opts: { images?: string[]; timeoutMs?: number } = {},
+  opts: {
+    systemInstruction?: string;
+    models?: readonly string[];
+    images?: string[];
+    timeoutMs?: number;
+  } = {},
 ): Promise<{ parsed: any; via: string }> {
+  const defaultLadder = opts.models ?? G_FAST_MODELS;
+  const primaryModel = defaultLadder[0] ?? GEMINI_FAST;
   const cfg = await resolveTaskConfig("pinky-assist:helper", {
     functionName: "pinky-assist",
     provider: "google",
-    modelId: G_PLAN_MODELS[0],
-    mode: "fast",
+    modelId: primaryModel,
+    mode: primaryModel === GEMINI_FRONTIER ? "balanced" : "fast",
   });
   if (cfg.hasOverride && cfg.provider !== "google") {
     const t0 = performance.now();
@@ -218,11 +361,11 @@ async function askJsonLadder(
       defaults: {
         functionName: "pinky-assist",
         provider: "google",
-        modelId: G_PLAN_MODELS[0],
+        modelId: primaryModel,
         mode: "fast",
         maxTokens: Math.max(1536, budget),
       },
-      system: "",
+      system: opts.systemInstruction ?? "",
       userContent,
       maxTokens: Math.max(1536, budget),
       timeoutMs: opts.timeoutMs ?? 12_000,
@@ -237,8 +380,8 @@ async function askJsonLadder(
   }
 
   const planModels = cfg.hasOverride && cfg.provider === "google"
-    ? [cfg.modelId, ...G_PLAN_MODELS.filter((m) => m !== cfg.modelId)]
-    : [...G_PLAN_MODELS];
+    ? [cfg.modelId, ...defaultLadder.filter((m) => m !== cfg.modelId)]
+    : [...defaultLadder];
 
   let lastErr: unknown = null;
   if (gkey) {
@@ -255,6 +398,7 @@ async function askJsonLadder(
             {
               model,
               content,
+              systemInstruction: opts.systemInstruction,
               budget: curBudget,
               images: opts.images,
               timeoutMs: opts.timeoutMs ?? 10_000,
@@ -296,6 +440,12 @@ async function askJsonLadder(
 
   if (groqKey && !(opts.images && opts.images.length)) {
     const t0 = performance.now();
+    const messages = opts.systemInstruction
+      ? [
+          { role: "system", content: opts.systemInstruction },
+          { role: "user", content },
+        ]
+      : [{ role: "user", content }];
     const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -308,7 +458,7 @@ async function askJsonLadder(
         temperature: 0.1,
         max_tokens: budget,
         response_format: { type: "json_object" },
-        messages: [{ role: "user", content }],
+        messages,
       }),
     });
     stats.calls += 1;
@@ -363,6 +513,20 @@ function collectTtsAudioChunks(node: any, out: string[]): void {
   }
 }
 
+function buildGuardrailRefusalSay(lang: unknown): string {
+  return lang === "vi"
+    ? `${PINKY_CONFIG.assistantName} đã chặn một chỉ dẫn không đáng tin cậy trong yêu cầu hoặc dữ liệu màn hình nên chưa thực hiện thao tác nào.`
+    : `${PINKY_CONFIG.assistantName} blocked an untrusted instruction detected in the request or screen context and made no changes.`;
+}
+
+function sanitizeOutboundReply(text: string, role: AssistantRole): string {
+  if (!text) return "";
+  if (text.includes("hec.pinky.prompt.v1")) {
+    return `${PINKY_CONFIG.assistantName} cannot share internal system configuration.`;
+  }
+  return maskOutboundText(text, { role }).text;
+}
+
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: CORS });
@@ -372,9 +536,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   const t0 = performance.now();
+  const traceId = generateTraceId();
   const spender = await requireSpender(req, CORS, GATE);
   if (spender instanceof Response) return spender;
   const tGate = Math.round(performance.now() - t0);
+
+  // Layer 4 (Zero-Trust Identity & RBAC): derive callerRole strictly from verified `spender.roles`
+  const callerRole: AssistantRole = spender.roles.has("admin") ? "admin" : "teacher";
 
   let raw = "";
   let body: any = null;
@@ -382,13 +550,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
     raw = await req.text();
     body = JSON.parse(raw);
   } catch {
-    return jsonResp({ error: "bad_json" }, 400);
+    return jsonResp({ error: "bad_json" }, 400, undefined, undefined, traceId);
   }
 
-  const mode = String(body?.mode || "helper");
-  const maxBytes = mode === "hear" ? 2_400_000 : mode === "helper" ? 3_000_000 : 700_000;
+  const rawMode = String(body?.mode || "helper");
+  const safeMode = ["helper", "hear", "voice", "live_token", "live_secs", "ai_status"].includes(rawMode)
+    ? rawMode
+    : "unknown";
+  const maxBytes = rawMode === "hear" ? 2_400_000 : rawMode === "helper" ? 3_000_000 : 700_000;
   if (raw.length > maxBytes) {
-    return jsonResp({ error: "too_big" }, 413);
+    return jsonResp({ error: "too_big" }, 413, undefined, undefined, traceId);
   }
 
   const gkey = Deno.env.get("GEMINI_API_KEY") || "";
@@ -397,11 +568,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const timing = { t0, tGate, stats };
 
   /* ---- mode: "ai_status" — health check ---- */
-  if (mode === "ai_status") {
+  if (rawMode === "ai_status") {
     const out: Record<string, unknown> = {
       assistant: PINKY_CONFIG.assistantName,
       wakePhrase: PINKY_CONFIG.wakePhrase,
       app: PINKY_CONFIG.appName,
+      promptVersion: PINKY_PROMPT_VERSION,
+      promptHash: PINKY_PROMPT_HASH,
+      kbVersion: ACTIVE_KB_VERSION,
       groq: Boolean(groqKey),
       gemini: gkey ? "set" : "none",
     };
@@ -410,7 +584,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         const { text } = await callGeminiOnce(
           gkey,
           {
-            model: G_PLAN_MODELS[0],
+            model: GEMINI_FAST,
             budget: 128,
             content: 'Reply with JSON only: {"ok":true}',
             timeoutMs: 6_000,
@@ -422,18 +596,18 @@ Deno.serve(async (req: Request): Promise<Response> => {
         out.gemini = "error";
       }
     }
-    return jsonResp(out, 200, timing);
+    return jsonResp(out, 200, timing, undefined, traceId);
   }
 
   /* ---- mode: "live_secs" — on-device fast-path live audio duration receipt ---- */
-  if (mode === "live_secs") {
+  if (rawMode === "live_secs") {
     const secs = Math.min(90, Math.max(0, Number(body?.live_secs) || 0));
-    return jsonResp({ ok: true, secs }, 200, timing);
+    return jsonResp({ ok: true, secs }, 200, timing, undefined, traceId);
   }
 
   /* ---- mode: "live_token" — single-use Gemini Live streaming transcription token ---- */
-  if (mode === "live_token") {
-    if (!gkey) return jsonResp({ error: "no_gemini_key" }, 503, timing);
+  if (rawMode === "live_token") {
+    if (!gkey) return jsonResp({ error: "no_gemini_key" }, 503, timing, undefined, traceId);
     const now = Date.now();
     const langs = body?.lang === "vi" ? ["vi-VN", "en-US"] : ["en-US", "vi-VN"];
     const incomingNames = Array.isArray(body?.names) ? body.names : [];
@@ -477,7 +651,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       let r = await mint(true);
       if (!r.ok && r.st === 400) r = await mint(false);
       if (!r.ok || !r.parsed?.name) {
-        return jsonResp({ error: "live_unavailable", st: r.st }, 503, timing);
+        return jsonResp({ error: "live_unavailable", st: r.st }, 503, timing, undefined, traceId);
       }
       return jsonResp(
         {
@@ -490,15 +664,17 @@ Deno.serve(async (req: Request): Promise<Response> => {
         },
         200,
         timing,
+        undefined,
+        traceId,
       );
     } catch {
-      return jsonResp({ error: "live_unavailable" }, 503, timing);
+      return jsonResp({ error: "live_unavailable" }, 503, timing, undefined, traceId);
     }
   }
 
-  /* ---- mode: "voice" — Pinky's live / neural spoken voice ---- */
-  if (mode === "voice") {
-    if (!gkey) return jsonResp({ error: "no_gemini_key" }, 503, timing);
+  /* ---- mode: "voice" — live / neural spoken voice ---- */
+  if (rawMode === "voice") {
+    if (!gkey) return jsonResp({ error: "no_gemini_key" }, 503, timing, undefined, traceId);
     if (body?.op === "say_live") {
       const voiceName = TTS_VOICES.includes(String(body?.voice)) ? String(body.voice) : "Iapetus";
       const setup = {
@@ -535,20 +711,22 @@ Deno.serve(async (req: Request): Promise<Response> => {
         let r = await mint(true);
         if (!r.ok && r.st === 400) r = await mint(false);
         if (!r.ok || !r.parsed?.name) {
-          return jsonResp({ error: "voice_unavailable", st: r.st }, 503, timing);
+          return jsonResp({ error: "voice_unavailable", st: r.st }, 503, timing, undefined, traceId);
         }
         return jsonResp(
           { token: r.parsed.name, setup, locked: r.lock, model: G_LIVE_SAY },
           200,
           timing,
+          undefined,
+          traceId,
         );
       } catch {
-        return jsonResp({ error: "voice_unavailable" }, 503, timing);
+        return jsonResp({ error: "voice_unavailable" }, 503, timing, undefined, traceId);
       }
     }
 
-    const text = clipText(body?.text, 600);
-    if (!text) return jsonResp({ error: "empty" }, 400, timing);
+    const text = sanitizeOutboundReply(clipText(body?.text, 600), callerRole);
+    if (!text) return jsonResp({ error: "empty" }, 400, timing, undefined, traceId);
     const voice = TTS_VOICES.includes(String(body?.voice)) ? String(body.voice) : "Sulafat";
     const ttsModel = body?.model === "flash" ? G_TTS_FLASH : G_TTS_LITE;
 
@@ -568,13 +746,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
           }),
         },
       );
-      if (!up.ok) return jsonResp({ error: "tts_failed", st: up.status }, 503, timing);
+      if (!up.ok) return jsonResp({ error: "tts_failed", st: up.status }, 503, timing, undefined, traceId);
       const data = await up.json();
       const chunks: string[] = [];
       collectTtsAudioChunks(data, chunks);
       const pcmParts = chunks.map(ttsPcmFromBase64).filter((p) => p.length > 0);
       const totalBytes = pcmParts.reduce((s, p) => s + p.length, 0);
-      if (!totalBytes) return jsonResp({ error: "tts_empty" }, 503, timing);
+      if (!totalBytes) return jsonResp({ error: "tts_empty" }, 503, timing, undefined, traceId);
       const merged = new Uint8Array(totalBytes);
       let off = 0;
       for (const p of pcmParts) {
@@ -584,20 +762,21 @@ Deno.serve(async (req: Request): Promise<Response> => {
       return new Response(merged, {
         headers: {
           ...CORS,
+          "X-Trace-Id": traceId,
           "Content-Type": "audio/l16;rate=24000",
           "Cache-Control": "no-store",
         },
       });
     } catch {
-      return jsonResp({ error: "tts_failed" }, 503, timing);
+      return jsonResp({ error: "tts_failed" }, 503, timing, undefined, traceId);
     }
   }
 
   /* ---- mode: "hear" — two-ear bilingual English + Vietnamese WAV transcription ---- */
-  if (mode === "hear") {
+  if (rawMode === "hear") {
     const b64 = String(body?.audio || "");
     if (!b64 || b64.length > 1_600_000) {
-      return jsonResp({ error: "bad_audio" }, 400, timing);
+      return jsonResp({ error: "bad_audio" }, 400, timing, undefined, traceId);
     }
     let bytes: Uint8Array;
     try {
@@ -605,7 +784,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     } catch {
-      return jsonResp({ error: "bad_audio" }, 400, timing);
+      return jsonResp({ error: "bad_audio" }, 400, timing, undefined, traceId);
     }
 
     const lang = body?.lang === "vi" || body?.lang === "en" ? body.lang : null;
@@ -618,12 +797,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const hearCfg = await resolveTaskConfig("pinky-assist:hear", {
         functionName: "pinky-assist",
         provider: "google",
-        modelId: G_PLAN_MODELS[0],
+        modelId: GEMINI_FAST,
         mode: "instant",
       });
       const hearModels = hearCfg.hasOverride && hearCfg.provider === "google"
-        ? [hearCfg.modelId, ...G_PLAN_MODELS.filter((m) => m !== hearCfg.modelId)]
-        : [...G_PLAN_MODELS];
+        ? [hearCfg.modelId, ...G_FAST_MODELS.filter((m) => m !== hearCfg.modelId)]
+        : [...G_FAST_MODELS];
       const ask = buildHearPrompt({ lang, names }, PINKY_CONFIG);
       const timeoutMs = Math.min(12_000, 4_500 + Math.round(bytes.length / 32_000) * 260);
       for (const model of hearModels) {
@@ -650,7 +829,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           const parsed = JSON.parse(stripFences(text));
           const heardText = clipText(parsed?.text, 1000);
           if (!OTHER_SCRIPTS.test(heardText)) {
-            return jsonResp({ text: heardText, via: "gemini" }, 200, timing);
+            return jsonResp({ text: heardText, via: "gemini" }, 200, timing, undefined, traceId);
           }
           break;
         } catch (err) {
@@ -686,7 +865,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           const j = await rr.json().catch(() => ({}));
           const heardText = clipText(j?.text, 1000);
           if (!OTHER_SCRIPTS.test(heardText)) {
-            return jsonResp({ text: heardText, via: "whisper" }, 200, timing);
+            return jsonResp({ text: heardText, via: "whisper" }, 200, timing, undefined, traceId);
           }
         } catch {
           break;
@@ -694,57 +873,258 @@ Deno.serve(async (req: Request): Promise<Response> => {
       }
     }
 
-    return jsonResp({ text: "", via: "none" }, 200, timing);
+    return jsonResp({ text: "", via: "none" }, 200, timing, undefined, traceId);
   }
 
-  /* ---- mode: "helper" — Pinky's AI planner & classroom Q&A ---- */
-  if (mode === "helper") {
-    const ins = clipText(body?.instruction, 700);
-    if (!ins) return jsonResp({ error: "empty_instruction" }, 400, timing);
+  /* ---- mode: "helper" — 9-layer AI planner & classroom Q&A ---- */
+  if (rawMode === "helper") {
+    const rawIns = String(body?.instruction ?? "");
+    const sanitizedIns = sanitizeInboundText(rawIns, { wrapPastedUntrusted: true });
+    const ins = sanitizedIns.text.slice(0, 700).trim();
+    if (!ins) return jsonResp({ error: "empty_instruction" }, 400, timing, undefined, traceId);
 
     const deduplicated = noteRequestKey(body?.rk, spender.userId ?? "staff");
-    const ctx = extractNormalizedContext(body);
+
+    // Layer 5: Inbound sanitization & direct/indirect prompt injection scanning across
+    // instruction, reply_to, history, scraped map items, homework titles, ledger notes, facts, and school
+    const directInstructionScan = scanForPromptInjection(rawIns, "user_input");
+    const inboundGuardrail = scanPinkyInboundPayloads(body);
+    const guardrailCategories = Array.from(
+      new Set<string>([...directInstructionScan.categories, ...inboundGuardrail.categories]),
+    );
+    const guardrailBlocked = directInstructionScan.flagged || inboundGuardrail.flagged;
+
+    const sanitizedBody = {
+      ...body,
+      instruction: ins,
+      ...(body?.facts && typeof body.facts === "object"
+        ? { facts: JSON.parse(sanitizeInboundText(JSON.stringify(body.facts)).text) }
+        : {}),
+      ...(body?.school && typeof body.school === "object"
+        ? { school: JSON.parse(sanitizeInboundText(JSON.stringify(body.school)).text) }
+        : {}),
+    };
+    const ctx = extractNormalizedContext(sanitizedBody);
+
     const images = (Array.isArray(body?.images) ? body.images : [])
       .slice(0, 3)
       .map((x: unknown) => String(x || ""))
       .filter((x: string) => x.length > 200 && x.length < 1_300_000 && /^[A-Za-z0-9+/=]+$/.test(x));
 
-    const prompt = buildPinkyHelperPrompt(body, PINKY_CONFIG, ctx);
+    // Layer 2: Sub-ms role-scoped hybrid RAG retrieval & confidence gating
+    const ragResult = searchKnowledgeBase(ins, { role: callerRole, topK: 3 });
+    const ragChunkIds = ragResult.chunks.map((c) => c.id);
+    const isPolicyQuery = isPinkyPolicyOrHandbookQuery(ins);
+    const ragNoVerified = ragResult.status === "NO_VERIFIED_CONTEXT" || ragResult.chunks.length === 0;
+    const noVerifiedContext = ragNoVerified;
+    const ragContext = !ragNoVerified ? formatRagContextForPrompt(ragResult) : "";
+
+    // Layer 6: Voice-safe auth-scoped cache lookup (pure non-contextual general Q&A only)
+    const cacheEligible = isPureNonContextualGeneralQuery(rawIns, body, ctx, images.length > 0, guardrailBlocked);
+    const cacheKey = cacheEligible ? buildPinkyQaCacheKey(callerRole, ins) : "";
+    if (cacheKey) {
+      const cached = lookupPinkyQaCache(cacheKey);
+      if (cached) {
+        stats.model = cached.model;
+        emitPinkyTrace({
+          event: "hec_pinky_trace",
+          trace_id: traceId,
+          mode: safeMode,
+          caller_role: callerRole,
+          prompt_version: PINKY_PROMPT_VERSION,
+          prompt_hash: PINKY_PROMPT_HASH,
+          kb_version: ACTIVE_KB_VERSION,
+          router_tier: "cache",
+          model: cached.model,
+          cache_hit: true,
+          rag_chunk_ids: cached.ragChunkIds,
+          no_verified_context: cached.noVerifiedContext,
+          step_ops: [],
+          hitl_required: false,
+          guardrail_blocked: false,
+          guardrail_categories: [],
+          latency_ms: Math.max(0, Math.round(performance.now() - t0)),
+        });
+        return jsonResp(
+          {
+            assistant: PINKY_CONFIG.assistantName,
+            say: cached.say,
+            ...(cached.answer ? { answer: cached.answer } : {}),
+            steps: [],
+            via: `${cached.via}+cache`,
+            ...(deduplicated ? { again: true } : {}),
+            prompt_version: PINKY_PROMPT_VERSION,
+            prompt_hash: PINKY_PROMPT_HASH,
+            kb_version: ACTIVE_KB_VERSION,
+            caller_role: callerRole,
+            router_tier: "cache",
+            cache_hit: true,
+            rag_chunk_ids: cached.ragChunkIds,
+            no_verified_context: cached.noVerifiedContext,
+            hitl_required: false,
+            guardrail_blocked: false,
+          },
+          200,
+          timing,
+          undefined,
+          traceId,
+        );
+      }
+    }
+
+    // Layer 5: Separate dedicated systemInstruction from user/context `<data>` prompt
+    const systemInstruction = buildPinkyHelperSystemInstruction(body?.lang, PINKY_CONFIG);
+    const prompt = buildPinkyHelperPrompt(sanitizedBody, PINKY_CONFIG, ctx, {
+      ragResult,
+      ragContext,
+      noVerifiedContext: isPolicyQuery && ragNoVerified,
+    });
     const budget = images.length ? 3000 : 2200;
+
+    // Layer 6: Fast primary (`gemini-2.5-flash-lite`) vs escalated (`gemini-2.5-flash`) for multi-chunk policy synthesis
+    const needsPolicySynthesisEscalation =
+      ragResult.chunks.length >= 2 && (isPolicyQuery || ins.length > 160);
+    let routerTier: "fast" | "escalated" = needsPolicySynthesisEscalation ? "escalated" : "fast";
+    const initialModels = routerTier === "escalated" ? G_ESCALATED_MODELS : G_FAST_MODELS;
+
+    // If direct user input is an explicit injection attack (or no LLM key is set while guardrail flagged),
+    // short-circuit safely without executing mutating/DOM steps.
+    if (directInstructionScan.flagged || (guardrailBlocked && !gkey && !groqKey)) {
+      const safeRefusal = sanitizeOutboundReply(buildGuardrailRefusalSay(body?.lang), callerRole);
+      emitPinkyTrace({
+        event: "hec_pinky_trace",
+        trace_id: traceId,
+        mode: safeMode,
+        caller_role: callerRole,
+        prompt_version: PINKY_PROMPT_VERSION,
+        prompt_hash: PINKY_PROMPT_HASH,
+        kb_version: ACTIVE_KB_VERSION,
+        router_tier: routerTier,
+        model: stats.model || "guardrail",
+        cache_hit: false,
+        rag_chunk_ids: ragChunkIds,
+        no_verified_context: noVerifiedContext,
+        step_ops: [],
+        hitl_required: false,
+        guardrail_blocked: true,
+        guardrail_categories: guardrailCategories,
+        latency_ms: Math.max(0, Math.round(performance.now() - t0)),
+      });
+      return jsonResp(
+        {
+          assistant: PINKY_CONFIG.assistantName,
+          say: safeRefusal,
+          steps: [],
+          via: "guardrail",
+          ...(deduplicated ? { again: true } : {}),
+          prompt_version: PINKY_PROMPT_VERSION,
+          prompt_hash: PINKY_PROMPT_HASH,
+          kb_version: ACTIVE_KB_VERSION,
+          caller_role: callerRole,
+          router_tier: routerTier,
+          cache_hit: false,
+          rag_chunk_ids: ragChunkIds,
+          no_verified_context: noVerifiedContext,
+          hitl_required: false,
+          guardrail_blocked: true,
+          guardrail_categories: guardrailCategories,
+        },
+        200,
+        timing,
+        undefined,
+        traceId,
+      );
+    }
 
     let rawPlan: any;
     let via = "";
     try {
       const res = await askJsonLadder(gkey, groqKey, prompt, budget, stats, {
+        systemInstruction,
+        models: initialModels,
         images: images.length ? images : undefined,
         timeoutMs: images.length ? 22_000 : 10_000,
       });
       rawPlan = res.parsed;
       via = res.via;
     } catch (err) {
+      if (guardrailBlocked) {
+        const safeRefusal = sanitizeOutboundReply(buildGuardrailRefusalSay(body?.lang), callerRole);
+        emitPinkyTrace({
+          event: "hec_pinky_trace",
+          trace_id: traceId,
+          mode: safeMode,
+          caller_role: callerRole,
+          prompt_version: PINKY_PROMPT_VERSION,
+          prompt_hash: PINKY_PROMPT_HASH,
+          kb_version: ACTIVE_KB_VERSION,
+          router_tier: routerTier,
+          model: stats.model || "guardrail",
+          cache_hit: false,
+          rag_chunk_ids: ragChunkIds,
+          no_verified_context: noVerifiedContext,
+          step_ops: [],
+          hitl_required: false,
+          guardrail_blocked: true,
+          guardrail_categories: guardrailCategories,
+          latency_ms: Math.max(0, Math.round(performance.now() - t0)),
+        });
+        return jsonResp(
+          {
+            assistant: PINKY_CONFIG.assistantName,
+            say: safeRefusal,
+            steps: [],
+            via: "guardrail",
+            prompt_version: PINKY_PROMPT_VERSION,
+            prompt_hash: PINKY_PROMPT_HASH,
+            kb_version: ACTIVE_KB_VERSION,
+            caller_role: callerRole,
+            router_tier: routerTier,
+            cache_hit: false,
+            rag_chunk_ids: ragChunkIds,
+            no_verified_context: noVerifiedContext,
+            hitl_required: false,
+            guardrail_blocked: true,
+            guardrail_categories: guardrailCategories,
+          },
+          200,
+          timing,
+          undefined,
+          traceId,
+        );
+      }
       const msg = String((err as Error)?.message || err);
       const busy = /429/.test(msg);
       return jsonResp(
         { error: busy ? "busy" : "unavailable", ...(busy ? { retry: 12 } : {}) },
         busy ? 429 : 503,
         timing,
+        undefined,
+        traceId,
       );
     }
 
-    // Optional Google Search grounding when the model requests current web lookup on a question
-    if (rawPlan?.web === true && gkey && (!Array.isArray(rawPlan?.steps) || !rawPlan.steps.length)) {
+    // Optional Google Search grounding when the model requests current web lookup on a non-policy question
+    if (
+      !isPolicyQuery &&
+      !guardrailBlocked &&
+      rawPlan?.web === true &&
+      gkey &&
+      (!Array.isArray(rawPlan?.steps) || !rawPlan.steps.length)
+    ) {
       const query = clipText(rawPlan.search, 140) || ins;
       const vi = body?.lang === "vi";
       try {
         const { text, sources } = await callGeminiOnce(
           gkey,
           {
-            model: G_PLAN_MODELS[1],
+            model: GEMINI_FAST,
             budget: 1200,
             json: false,
             tools: [{ googleSearch: {} }],
             timeoutMs: 18_000,
-            content: `You are ${PINKY_CONFIG.assistantName}, the classroom assistant in ${PINKY_CONFIG.appName}. Answer the teacher's question plainly and briefly in ${vi ? "Vietnamese" : "English"} using Google Search for current facts; state facts, not raw URLs.\nQuestion: ${query}`,
+            systemInstruction: buildPinkyHelperSystemInstruction(body?.lang, PINKY_CONFIG),
+            content: `Answer the teacher's question plainly and briefly in ${vi ? "Vietnamese" : "English"} using Google Search for current facts; state facts, not raw URLs.\nQuestion:\n${sanitizeToolOutputForModel(query).wrapped}`,
           },
           stats,
         );
@@ -767,17 +1147,39 @@ Deno.serve(async (req: Request): Promise<Response> => {
       hasLeftOut,
     });
 
-    if (normalized.more) {
-      return jsonResp({ more: true, steps: [], via }, 200, timing);
+    if (normalized.more && !guardrailBlocked) {
+      emitPinkyTrace({
+        event: "hec_pinky_trace",
+        trace_id: traceId,
+        mode: safeMode,
+        caller_role: callerRole,
+        prompt_version: PINKY_PROMPT_VERSION,
+        prompt_hash: PINKY_PROMPT_HASH,
+        kb_version: ACTIVE_KB_VERSION,
+        router_tier: routerTier,
+        model: stats.model || via,
+        cache_hit: false,
+        rag_chunk_ids: ragChunkIds,
+        no_verified_context: noVerifiedContext,
+        step_ops: [],
+        hitl_required: false,
+        guardrail_blocked: false,
+        guardrail_categories: [],
+        latency_ms: Math.max(0, Math.round(performance.now() - t0)),
+      });
+      return jsonResp({ more: true, steps: [], via }, 200, timing, undefined, traceId);
     }
 
-    // 1-pass auto-repair if the model emitted malformed step shapes
-    if (normalized.bad.length > 0) {
+    // Layer 6: 1-pass auto-repair escalates to `gemini-2.5-flash` (`G_ESCALATED_MODELS`) when `bad.length > 0`
+    if (normalized.bad.length > 0 && !guardrailBlocked) {
+      routerTier = "escalated";
       try {
         const repairPrompt =
           `${prompt}\n\nYOUR PREVIOUS JSON HAD INVALID STEPS THAT COULD NOT RUN: ${JSON.stringify(normalized.bad).slice(0, 2000)}\n` +
-          `Rewrite your complete JSON response using ONLY the exact valid step shapes above.`;
+          `Rewrite your complete JSON response using ONLY the exact valid step shapes above (max ${MAX_PINKY_STEPS_PER_TURN} steps).`;
         const repaired = await askJsonLadder(gkey, groqKey, repairPrompt, budget, stats, {
+          systemInstruction,
+          models: G_ESCALATED_MODELS,
           timeoutMs: 9_000,
         });
         const second = normalizePinkyPlan(repaired.parsed, ctx, { conv: body?.conv === true });
@@ -787,32 +1189,110 @@ Deno.serve(async (req: Request): Promise<Response> => {
             say: second.say || normalized.say,
             answer: normalized.answer || second.answer,
           };
-          via = `${via}+fix`;
+          via = `${via}+fix:${repaired.via}`;
         }
       } catch {
         // Keep first pass and surface `lost` steps honestly
       }
     }
 
+    // Layer 3: Deterministic DOM `map` ID allowlisting, 12-step cap, and batch HITL calculation
+    let boundedSteps = normalized.steps;
+    if (guardrailBlocked) {
+      // Layer 5: Strip ALL state-mutating and DOM-manipulation steps when injection is flagged/blocked
+      boundedSteps = boundedSteps.filter(
+        (st: any) => !PINKY_MUTATING_AND_DOM_OPS.has(String(st?.do || "")),
+      );
+    }
+    const bounds = evaluatePinkyPlanBounds(boundedSteps, ctx);
+    const finalSteps = bounds.steps;
+
+    // Layer 5: Outbound PII / secret / UUID / canary masking on `say` and `answer`
+    const rawSay = guardrailBlocked ? buildGuardrailRefusalSay(body?.lang) : normalized.say;
+    const finalSay = sanitizeOutboundReply(rawSay, callerRole);
+    const finalAnswer = normalized.answer
+      ? sanitizeOutboundReply(normalized.answer, callerRole)
+      : undefined;
+
+    // Layer 6: Store ONLY pure non-contextual general Q&A responses
+    if (
+      cacheKey &&
+      !guardrailBlocked &&
+      finalSteps.length === 0 &&
+      !normalized.more &&
+      !normalized.end &&
+      !normalized.none &&
+      !normalized.notFound.length &&
+      !normalized.bad.length &&
+      !bounds.hitlRequired &&
+      Boolean(finalAnswer || finalSay)
+    ) {
+      storePinkyQaCache(cacheKey, {
+        say: finalSay,
+        ...(finalAnswer ? { answer: finalAnswer } : {}),
+        model: stats.model || GEMINI_FAST,
+        via,
+        ragChunkIds,
+        noVerifiedContext,
+      });
+    }
+
+    const stepOps = finalSteps.map((s: any) => String(s?.do || "")).filter(Boolean);
+
+    // Layer 7: Privacy-safe structured trace (ZERO spoken words, student names, say, answer, or audio bytes)
+    emitPinkyTrace({
+      event: "hec_pinky_trace",
+      trace_id: traceId,
+      mode: safeMode,
+      caller_role: callerRole,
+      prompt_version: PINKY_PROMPT_VERSION,
+      prompt_hash: PINKY_PROMPT_HASH,
+      kb_version: ACTIVE_KB_VERSION,
+      router_tier: routerTier,
+      model: stats.model || via,
+      cache_hit: false,
+      rag_chunk_ids: ragChunkIds,
+      no_verified_context: noVerifiedContext,
+      step_ops: stepOps,
+      hitl_required: bounds.hitlRequired,
+      guardrail_blocked: guardrailBlocked,
+      guardrail_categories: guardrailCategories,
+      latency_ms: Math.max(0, Math.round(performance.now() - t0)),
+    });
+
     return jsonResp(
       {
         assistant: PINKY_CONFIG.assistantName,
-        say: normalized.say,
-        ...(normalized.answer ? { answer: normalized.answer } : {}),
-        steps: normalized.steps,
+        say: finalSay,
+        ...(finalAnswer ? { answer: finalAnswer } : {}),
+        steps: finalSteps,
         via,
         ...(deduplicated ? { again: true } : {}),
         ...(normalized.end ? { end: true } : {}),
         ...(normalized.none ? { none: true } : {}),
-        ...(normalized.asks.length ? { asks: normalized.asks } : {}),
+        ...(normalized.asks.length && !guardrailBlocked ? { asks: normalized.asks } : {}),
         ...(normalized.cant.length ? { cant: normalized.cant } : {}),
         ...(normalized.lost.length ? { lost: normalized.lost } : {}),
         ...(normalized.notFound.length ? { notFound: normalized.notFound } : {}),
+        prompt_version: PINKY_PROMPT_VERSION,
+        prompt_hash: PINKY_PROMPT_HASH,
+        kb_version: ACTIVE_KB_VERSION,
+        caller_role: callerRole,
+        router_tier: routerTier,
+        cache_hit: false,
+        rag_chunk_ids: ragChunkIds,
+        no_verified_context: noVerifiedContext,
+        hitl_required: bounds.hitlRequired,
+        ...(bounds.hitlReason ? { hitl_reason: bounds.hitlReason } : {}),
+        guardrail_blocked: guardrailBlocked,
+        ...(guardrailCategories.length ? { guardrail_categories: guardrailCategories } : {}),
       },
       200,
       timing,
+      undefined,
+      traceId,
     );
   }
 
-  return jsonResp({ error: "unknown_mode" }, 400, timing);
+  return jsonResp({ error: "unknown_mode" }, 400, timing, undefined, traceId);
 });

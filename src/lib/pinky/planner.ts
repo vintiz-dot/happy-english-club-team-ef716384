@@ -9,6 +9,7 @@ import { PINKY_CONFIG, stripWakePrefix } from "./brand";
 import type { PinkyRosterStudent } from "./names";
 import { recordPinkyServerMs, type PinkyLang } from "./prefs";
 import { parseQuickCommand } from "./quick";
+import { evaluatePinkyHitlBounds } from "./runner";
 import { buildCatalogSummary, buildScreenMap } from "./screenMap";
 
 export interface PinkyHistoryTurn {
@@ -45,6 +46,10 @@ export interface PinkyPlannedTurn {
   none?: boolean;
   ms: number;
   model?: string;
+  hitlRequired?: boolean;
+  hitlReason?: string;
+  guardrailBlocked?: boolean;
+  traceId?: string;
 }
 
 function makeRequestKey(): string {
@@ -92,6 +97,11 @@ export async function planPinkyInstruction(
         };
       }
       if (quick.steps.length > 0) {
+        const hitl = evaluatePinkyHitlBounds(quick.steps, {
+          roster: input.roster,
+          teams: input.teams,
+          pickedRef: input.pickedStudentRef,
+        });
         return {
           source: "quick",
           cleanedText: quick.cleanedText,
@@ -101,6 +111,8 @@ export async function planPinkyInstruction(
           cant: [],
           notFound: [],
           ms: Math.round(performance.now() - t0),
+          hitlRequired: hitl.hitlRequired,
+          ...(hitl.hitlReason ? { hitlReason: hitl.hitlReason } : {}),
         };
       }
     }
@@ -157,17 +169,26 @@ export async function planPinkyInstruction(
     body: baseBody,
   });
 
-  // If the AI requested omitted recent ledger data (`{ more: true }`), fetch recent transactions and re-invoke
+  // If the AI requested omitted recent ledger/homework data (`{ more: true }`), fetch recent transactions & homeworks and re-invoke
   if (!error && data?.more === true) {
     const currentClass = input.classes.find((c) => c.now);
     let ledger: any[] = [];
+    let homework: Array<{ ref: string; title: string; due?: string }> = [];
     if (currentClass) {
-      const { data: txRows } = await supabase
-        .from("point_transactions")
-        .select("id, student_id, points_earned, type, notes, created_at")
-        .eq("class_id", currentClass.id)
-        .order("created_at", { ascending: false })
-        .limit(25);
+      const [{ data: txRows }, { data: hwRows }] = await Promise.all([
+        supabase
+          .from("point_transactions")
+          .select("id, student_id, points_earned, type, notes, created_at")
+          .eq("class_id", currentClass.id)
+          .order("created_at", { ascending: false })
+          .limit(25),
+        supabase
+          .from("homeworks")
+          .select("id, title, due_date")
+          .eq("class_id", currentClass.id)
+          .order("created_at", { ascending: false })
+          .limit(10),
+      ]);
       const refByStudentId = new Map(input.roster.map((s) => [s.id, s.ref]));
       ledger = (txRows ?? []).map((tx: any, idx: number) => ({
         ref: `p${idx + 1}`,
@@ -177,12 +198,18 @@ export async function planPinkyInstruction(
         why: String(tx.notes || "").slice(0, 60),
         when: String(tx.created_at || "").slice(0, 19),
       }));
+      homework = (hwRows ?? []).map((hw, idx) => ({
+        ref: `h${idx + 1}`,
+        title: String(hw.title || "").slice(0, 100),
+        ...(hw.due_date ? { due: String(hw.due_date).slice(0, 10) } : {}),
+      }));
     }
     const second = await supabase.functions.invoke("pinky-assist", {
       body: {
         ...baseBody,
         rk: `${rk}_more`,
         ledger,
+        ...(homework.length ? { homework } : {}),
         left: [],
       },
     });
@@ -210,10 +237,24 @@ export async function planPinkyInstruction(
     };
   }
 
+  const guardrailBlocked = data.guardrail_blocked === true;
+  const steps = guardrailBlocked ? [] : Array.isArray(data.steps) ? data.steps : [];
+  const localHitl = evaluatePinkyHitlBounds(steps, {
+    roster: input.roster,
+    teams: input.teams,
+    pickedRef: input.pickedStudentRef,
+  });
+  const hitlRequired = data.hitl_required === true || localHitl.hitlRequired;
+  const hitlReason =
+    typeof data.hitl_reason === "string" && data.hitl_reason
+      ? data.hitl_reason
+      : localHitl.hitlReason;
+  const traceId = typeof data.trace_id === "string" && data.trace_id ? data.trace_id : undefined;
+
   return {
     source: "ai",
     cleanedText,
-    steps: Array.isArray(data.steps) ? data.steps : [],
+    steps,
     say: typeof data.say === "string" ? data.say : "",
     answer: typeof data.answer === "string" ? data.answer : "",
     cant: Array.isArray(data.cant) ? data.cant : [],
@@ -221,6 +262,10 @@ export async function planPinkyInstruction(
     end: data.end === true,
     none: data.none === true,
     ms,
-    model: typeof data._m === "string" ? data._m : undefined,
+    model: typeof data._m === "string" ? data._m : typeof data.via === "string" ? data.via : undefined,
+    hitlRequired,
+    ...(hitlReason ? { hitlReason } : {}),
+    guardrailBlocked,
+    ...(traceId ? { traceId } : {}),
   };
 }

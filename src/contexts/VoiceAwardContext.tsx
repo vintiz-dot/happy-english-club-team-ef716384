@@ -154,6 +154,7 @@ import { getPinkyPrefs } from "@/lib/pinky/prefs";
 import { loadPinkyClassRoster } from "@/lib/pinky/roster";
 import {
   executePinkySteps,
+  getLastPinkyRegisterUndoMeta,
   planNeedsConfirmation,
   resolvePointsTargets,
   summarizePinkyPlan,
@@ -415,6 +416,12 @@ const QUERY_KEYS_AFTER_SAVE = [
   "available-months",
   "live-assessment-students",
   "leaderboard",
+  "teacher-homeworks",
+  "teacher-assignments",
+  "class-homeworks",
+  "session-students",
+  "attendance-proof",
+  "attendance-tool-counts",
 ];
 /** Pages that use the microphone for themselves: voice points stands aside there (no edit to those pages). */
 const ROUTE_CLAIMS: { prefix: string; owner: string }[] = [
@@ -1690,6 +1697,15 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       if (pendingPlan) {
         const trimmed = opts.text.trim().toLowerCase();
         if (/^(yes|do it|confirm|go ahead|ok|đồng ý|làm đi|làm luôn|xác nhận)$/iu.test(trimmed)) {
+          if (opts.unsure) {
+            const msg =
+              prefs.lang === "vi"
+                ? "Chưa chắc đó là giọng của thầy cô, vui lòng bấm Làm luôn để xác nhận."
+                : "I could not be sure it was your voice, so please tap Do it to confirm.";
+            say(msg);
+            log("ignored", msg, opts.mine);
+            return true;
+          }
           patchPinkyUiState({ pendingPlan: null });
           const bridge = makePinkyBridge(opts.cid, opts.sid, opts.roster, opts.mine);
           const done = await executePinkySteps({
@@ -1741,10 +1757,43 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
 
       pinkyReplyToRef.current = null;
 
+      if (planned.guardrailBlocked) {
+        const blockedMsg =
+          planned.say ||
+          (prefs.lang === "vi"
+            ? `${PINKY_CONFIG.assistantName} không thể thực hiện yêu cầu này.`
+            : `${PINKY_CONFIG.assistantName} cannot run that request.`);
+        if (opts.mine) {
+          track(
+            "answer",
+            {
+              ok: true,
+              intent: "none",
+              confidence: "high",
+              ms: planned.ms,
+              waitedMs: Date.now() - opts.sentAt,
+              guardrailBlocked: true,
+              ...(planned.traceId ? { traceId: planned.traceId } : {}),
+            },
+            opts.mine,
+          );
+        }
+        say(blockedMsg, "error");
+        log("ignored", blockedMsg, opts.mine);
+        void speakPinkyReply(blockedMsg, { lang: prefs.lang });
+        return true;
+      }
+
       // Single-student points award, confirm, cancel, or undo during an open lesson -> route through handleResponse
       if (opts.fromVoice && opts.cid && opts.sid && opts.mine && planned.steps.length === 1 && !planned.answer) {
         const only = planned.steps[0];
-        if (only.do === "confirm_card" || only.do === "cancel_card" || only.do === "undo") {
+        const regUndo = only.do === "undo" ? getLastPinkyRegisterUndoMeta(userId, opts.sid) : null;
+        const routeUndoToPoints = !regUndo || Boolean(lastSaved && lastSaved.savedAt >= regUndo.at);
+        if (
+          only.do === "confirm_card" ||
+          only.do === "cancel_card" ||
+          (only.do === "undo" && routeUndoToPoints)
+        ) {
           const intent = only.do === "confirm_card" ? "confirm" : only.do === "cancel_card" ? "cancel" : "undo";
           const synth: VoiceAwardResponse = {
             ok: true,
@@ -1790,6 +1839,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
               target.mark === "Absent" || target.mark === "Excused"
                 ? { mark: target.mark as "Absent" | "Excused" }
                 : undefined;
+            const autoConfirmSingle = prefs.autoDo && !planned.hitlRequired;
             const synth: VoiceAwardResponse = {
               ok: true,
               parse: {
@@ -1798,9 +1848,9 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
                 studentName: target.name,
                 points: Number(only.points),
                 skill: only.skill ?? null,
-                confidence: prefs.autoDo ? "high" : "low",
+                confidence: autoConfirmSingle ? "high" : "low",
                 heard: planned.cleanedText,
-                reason: prefs.autoDo ? null : copy.waitingConfirmHint,
+                reason: autoConfirmSingle ? null : copy.waitingConfirmHint,
                 ...(waitingMark ? { waiting: waitingMark } : {}),
               },
               ms: planned.ms,
@@ -1870,7 +1920,15 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       }
 
       if (planned.steps.length > 0) {
-        if (planNeedsConfirmation(planned.steps) && (!prefs.autoDo || opts.unsure)) {
+        const forceHitl =
+          planned.hitlRequired === true ||
+          planNeedsConfirmation(planned.steps, {
+            autoDo: true,
+            roster: opts.roster,
+            teams: pinkyTeamsRef.current,
+            pickedRef: pinkyPickedRef.current,
+          });
+        if (forceHitl || (planNeedsConfirmation(planned.steps) && (!prefs.autoDo || opts.unsure))) {
           const preview = summarizePinkyPlan(planned.steps, opts.roster, prefs.lang);
           patchPinkyUiState({
             pendingPlan: {
