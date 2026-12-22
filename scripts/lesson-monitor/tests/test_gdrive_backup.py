@@ -157,6 +157,52 @@ def test_upload_and_verify_roundtrip(tmp_path):
     assert "SHA-256" in bad["error"]
 
 
+def test_verify_restore_uses_host_visible_dir_when_configured(tmp_path):
+    host_dir = tmp_path / "standby-host"
+    seen_dirs: list[Path] = []
+    arc = tmp_path / "2026-12-22.tar.gz"
+    _make_archive(arc)
+    remote_store: dict[str, bytes] = {}
+
+    def fake_run(cmd, capture_output=True, text=True, timeout=60):
+        if cmd[0] == "age" and "-r" in cmd:
+            Path(cmd[cmd.index("-o") + 1]).write_bytes(b"AGE:" + Path(cmd[-1]).read_bytes())
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        if cmd[0] == "age" and "-d" in cmd:
+            Path(cmd[cmd.index("-o") + 1]).write_bytes(Path(cmd[-1]).read_bytes()[4:])
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        if cmd[0] == "rclone":
+            sub = [a for a in cmd[1:] if not a.startswith("--") and not a.endswith(".conf")]
+            if sub[0] == "copyto":
+                if sub[2].startswith(f"{gdrive_backup.REMOTE_NAME}:"):
+                    remote_store[sub[2].split(":", 1)[1]] = Path(sub[1]).read_bytes()
+                else:
+                    Path(sub[2]).write_bytes(remote_store[sub[1].split(":", 1)[1]])
+            elif sub[0] == "lsjson":
+                return subprocess.CompletedProcess(cmd, 0, "[]", "")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        raise AssertionError(cmd)
+
+    env = {**OAUTH_ENV, "HEC_GDRIVE_VERIFY_DIR": str(host_dir)}
+    up = gdrive_backup.upload_backup(arc, "2026-12-22", env=env, run_cmd=fake_run)
+    assert up["ok"] is True
+
+    def fake_restore(sql_dir: Path):
+        seen_dirs.append(sql_dir)
+        return {"ok": True, "tables": 10, "rows": 50}
+
+    ver = gdrive_backup.verify_restore(
+        day="2026-12-22",
+        env=env,
+        run_restore=fake_restore,
+        run_unpack=lambda _dec, dest: [((dest / f"{n}.sql").write_text("-- ok\n"), n)[1] for n in ("roles", "schema", "data")],
+        run_cmd=fake_run,
+    )
+    assert ver["ok"] is True
+    assert len(seen_dirs) == 1
+    assert host_dir in seen_dirs[0].parents
+
+
 def test_backup_hook_records_gdrive_and_swallows_missing_rpc(tmp_path):
     d = tmp_path / "backup"
     d.mkdir()

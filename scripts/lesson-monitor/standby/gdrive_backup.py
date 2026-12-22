@@ -399,6 +399,19 @@ def upload_backup(
         shutil.rmtree(work, ignore_errors=True)
 
 
+def _verify_base_dir(env: Mapping[str, str]) -> Path | None:
+    """Use a host-visible directory (not systemd PrivateTmp /tmp) when running on the lesson server for Docker mounts."""
+    explicit = (env.get("HEC_GDRIVE_VERIFY_DIR") or "").strip()
+    if explicit:
+        p = Path(explicit)
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+    standby_dir = Path("/var/lib/hec-standby")
+    if standby_dir.is_dir() and os.access(standby_dir, os.W_OK | os.X_OK):
+        return standby_dir
+    return None
+
+
 def verify_restore(
     day: str | None = None,
     env: Mapping[str, str] | None = None,
@@ -420,7 +433,8 @@ def verify_restore(
             "error": "BACKUP_AGE_KEY or Google Drive credentials are missing for Drive restore verification",
         }
 
-    work = Path(tempfile.mkdtemp(prefix="hec-gdrive-verify-"))
+    verify_base = _verify_base_dir(e)
+    work = Path(tempfile.mkdtemp(prefix="hec-gdrive-verify-", dir=str(verify_base) if verify_base else None))
     os.chmod(work, 0o700)
     try:
         if run_cmd is subprocess.run and (not shutil.which("age") or not shutil.which("rclone")):
