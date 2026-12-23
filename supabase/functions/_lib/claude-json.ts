@@ -56,6 +56,8 @@ export async function askClaudeJson<T>(opts: {
   task?: string;
   /** True when the caller explicitly requested an exact dry-run model that must not be overridden by DB config. */
   lockModel?: boolean;
+  /** Safety wall-clock deadline (ms) so edge callers can record a timeout error before hard kill. */
+  timeoutMs?: number;
 }): Promise<ClaudeJsonResult<T>> {
   const defaultModel = opts.model || CLAUDE_MODEL;
   const defaultMode = effortToMode(opts.effort);
@@ -85,7 +87,7 @@ export async function askClaudeJson<T>(opts: {
         jsonSchema: opts.schema,
         strictJsonSchema: opts.strict,
         maxTokens: opts.maxTokens ?? 16000,
-        timeoutMs: 115_000,
+        timeoutMs: opts.timeoutMs ?? 115_000,
       });
       return {
         data: routed.data,
@@ -115,7 +117,7 @@ export async function askClaudeJson<T>(opts: {
   const client = new Anthropic({ apiKey });
   const system = strict ? opts.system
     : `${opts.system}\n\nReply with ONE JSON object and nothing else (no prose, no code fences), shaped as this JSON schema:\n${JSON.stringify(opts.schema)}`;
-  const response = await client.beta.messages.create({
+  const createPromise = client.beta.messages.create({
     model: chosenModel,
     max_tokens: cfg?.maxTokens ?? opts.maxTokens ?? 16000,
     betas: ["server-side-fallback-2026-07-01"],
@@ -127,6 +129,17 @@ export async function askClaudeJson<T>(opts: {
     system,
     messages: [{ role: "user", content: opts.content }],
   });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const response = opts.timeoutMs && opts.timeoutMs > 0
+    ? await Promise.race([
+        createPromise,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error(`Anthropic ${chosenModel} timed out after ${Math.round(opts.timeoutMs! / 1000)}s (mode: ${chosenMode}). Switch lesson-report-draft to Fast mode or click Build again.`));
+          }, opts.timeoutMs);
+        }),
+      ]).finally(() => { if (timer) clearTimeout(timer); })
+    : await createPromise;
 
   if (response.stop_reason === "refusal") {
     throw new Error(`The model declined this request (${response.stop_details?.category ?? "no category"})`);

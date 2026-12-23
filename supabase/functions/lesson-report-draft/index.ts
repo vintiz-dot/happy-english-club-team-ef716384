@@ -582,6 +582,7 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     : joined ? joinedTranscriptText(activeTranscript, joined.before, joined.lateBy) : transcriptText(activeTranscript);
   const intro = `EVIDENCE (JSON):\n${JSON.stringify(evidence)}\n\nTRANSCRIPT:\n${transcriptForPrompt}`;
 
+  const draftTimeoutMs = Math.max(15_000, CHILD_DEADLINE_MS - (Date.now() - startedAt));
   const reply = await askClaudeJson<unknown>({
     system: DRAFT_SYSTEM,
     content: [{ type: "text", text: intro }, ...content, { type: "text", text: "Write the draft lesson report now, as the schema says." }],
@@ -591,6 +592,7 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     maxTokens: 20000,
     effort: draftEffort(),
     task: "lesson-report-draft",
+    timeoutMs: draftTimeoutMs,
   });
   const kids = await childJob;
   return { body: applyChildParts(cleanDraft(reply.data, ctx, workText), kids.parts, kids.meta), model: reply.model, usage: reply.usage, children: kids };

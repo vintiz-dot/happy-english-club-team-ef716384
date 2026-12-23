@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 import { addLine, readChildrenMeta, staleReasons } from "@/lib/childPartEvidence";
 import { mmss } from "@/lib/lessonMonitor";
 import {
-  FAMILY_PARTS, REPLACE_WORDS, approvalReplaces, approvalSummary, approvedMeanwhileWords, approvedNote, backTargetOf, hanoiDateTime, lessonDay,
+  FAMILY_PARTS, REPLACE_WORDS, approvalReplaces, approvalSummary, approvedMeanwhileWords, approvedNote, backTargetOf, hanoiDateTime, isDraftBuildStale, lessonDay,
   meanwhileNotice, parseDraftError, problemTarget, reportReadiness, sameMoment, serverDetail, uncheckedWords, workspaceRegionOf, type ClassListState,
   type ReportFixTarget,
 } from "@/lib/lessonWorkspace";
@@ -758,7 +758,8 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   }
 
   const L = lesson.data;
-  const building = buildDraft.isPending || writeChildren.isPending || row?.status === "building";
+  const draftStale = row?.status === "building" && isDraftBuildStale(row.started_at);
+  const building = buildDraft.isPending || writeChildren.isPending || (row?.status === "building" && !draftStale);
   // The run under way is the children's parts only (started from this page), so the page says that and not "the draft".
   const childrenRunning = writeChildren.isPending || (row?.status === "building" && childrenRun !== null && row.run === childrenRun);
   // How the children's parts were written, and what the recording has learnt since (voices named, mics added, the mic
@@ -850,6 +851,22 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
       ) : draftRow.error ? (
         <ErrorState title="The lesson draft could not be loaded" body="Nothing was changed. The report families see is not affected."
           onRetry={() => void draftRow.refetch()} retrying={draftRow.isFetching} />
+      ) : row?.status === "building" && draftStale ? (
+        <ErrorState title="The draft timed out"
+          body={(
+            <>
+              <p className="text-hec-danger">The previous build did not finish within 10 minutes (likely killed by the server's 150-second limit).</p>
+              <p>Nothing reached families. {canEdit ? "Click Build again to start a fresh draft." : "The class's teacher can build it again."}</p>
+              {isAdmin ? (
+                <div className="pt-1">
+                  <Button asChild variant="outline" size="sm" className="min-h-hec-target">
+                    <Link to="/admin?tab=llm-models">Open LLM models</Link>
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          )}
+          onRetry={canEdit ? onBuild : undefined} retrying={buildDraft.isPending} retryLabel="Build again" retryingLabel="Starting the draft…" />
       ) : row?.status === "building" ? (
         <div role="status" aria-live="polite" aria-busy="true"
           className="flex items-start gap-3 rounded-hec-md border border-hec-line bg-hec-sunken p-4 text-hec-small text-hec-ink">

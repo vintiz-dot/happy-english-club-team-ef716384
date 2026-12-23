@@ -90,6 +90,10 @@ export interface LifecycleInput {
   draft: "building" | "ready" | "failed" | null;
   /** lesson_report_drafts.error when status is "failed" (staff only). */
   draftError?: string | null;
+  /** lesson_report_drafts.started_at, so a run stuck in "building" past 10 minutes is shown as timed out. */
+  draftStartedAt?: string | null;
+  /** Optional clock override for pure unit tests. */
+  nowMs?: number;
   /** lesson_reports.approved_at, or null. */
   approvedAt: string | null;
   /** The caller could read the processing runs (only an admin can): without them a refusal reads as waiting. */
@@ -171,6 +175,15 @@ const PROVIDER_DISPLAY: Record<string, string> = {
   xai: "xAI",
   openrouter: "OpenRouter",
 };
+
+/** Matches lesson_report_claim's 10-minute stale window: after this, a "building" row was killed or timed out. */
+export const DRAFT_STALE_MS = 10 * 60_000;
+
+export function isDraftBuildStale(startedAt: string | null | undefined, nowMs = Date.now()): boolean {
+  if (!startedAt) return false;
+  const t = Date.parse(startedAt);
+  return Number.isFinite(t) && nowMs - t > DRAFT_STALE_MS;
+}
 
 /**
  * Turns a stored `lesson_report_drafts.error` string (including older raw/truncated JSON blobs like
@@ -564,7 +577,23 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
   const draftUnread = i.draftRead === "failed";
   const approvalUnread = i.approvalRead === "failed";
   const approvedAt = approvalUnread ? null : i.approvedAt;
-  if (!draftUnread && i.draft === "building") steps.push(step("draft", STEP_TITLE.draft, "current", "The draft is being written.", "It appears on this page when it is ready."));
+  const draftStale = !draftUnread && i.draft === "building" && isDraftBuildStale(i.draftStartedAt, i.nowMs);
+  if (!draftUnread && i.draft === "building" && !draftStale) steps.push(step("draft", STEP_TITLE.draft, "current", "The draft is being written.", "It appears on this page when it is ready."));
+  else if (draftStale) {
+    steps.push({
+      ...step(
+        "draft",
+        STEP_TITLE.draft,
+        "failed",
+        "Writing the draft timed out (it stayed in progress for more than 10 minutes without finishing).",
+        "Click Build again to start a fresh draft. If it keeps timing out, switch lesson-report-draft to Fast mode in Admin → LLM models.",
+      ),
+      errorReason: "Writing the draft timed out before finishing (over 10 minutes elapsed).",
+      errorAction: "Click Build again to start a fresh draft. If it keeps timing out, switch lesson-report-draft to Fast mode in Admin → LLM models.",
+      errorKind: "timeout",
+      errorRaw: null,
+    });
+  }
   else if (!draftUnread && i.draft === "ready") steps.push(step("draft", STEP_TITLE.draft, "done", "A draft is ready to review."));
   else if (approvedAt && (draftUnread || i.draft !== "failed")) steps.push(step("draft", STEP_TITLE.draft, "done", "A draft is ready to review."));
   else if (!draftUnread && i.draft === "failed") {

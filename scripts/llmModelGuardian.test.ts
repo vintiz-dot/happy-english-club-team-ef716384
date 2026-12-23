@@ -7,7 +7,7 @@ import {
   rankReplacementCandidates,
   type GuardianModel,
 } from "../supabase/functions/_lib/llm-model-guardian";
-import { parseDraftError, lessonLifecycle } from "../src/lib/lessonWorkspace";
+import { isDraftBuildStale, parseDraftError, lessonLifecycle } from "../src/lib/lessonWorkspace";
 
 const SAMPLE_CATALOG: GuardianModel[] = [
   {
@@ -194,5 +194,28 @@ describe("lessonWorkspace parseDraftError & lifecycle failure details", () => {
     expect(life.current?.errorReason).toContain("gpt-5");
     expect(life.current?.errorKind).toBe("deprecated_model");
     expect(life.current?.detail).toContain("gpt-5");
+  });
+
+  test("marks a draft stuck in building for >10 minutes as timed out instead of spinning forever", () => {
+    const nowMs = Date.parse("2026-12-23T07:00:00Z");
+    expect(isDraftBuildStale("2026-12-23T06:55:00Z", nowMs)).toBe(false);
+    expect(isDraftBuildStale("2026-12-23T03:11:06Z", nowMs)).toBe(true);
+
+    const staleLife = lessonLifecycle({
+      recording: null,
+      recordingRead: "none",
+      canListen: "yes",
+      recordedS: null,
+      lark: null,
+      draft: "building",
+      draftStartedAt: "2026-12-23T03:11:06Z",
+      nowMs,
+      approvedAt: null,
+      runsVisible: true,
+    });
+    expect(staleLife.current?.id).toBe("draft");
+    expect(staleLife.current?.state).toBe("failed");
+    expect(staleLife.current?.errorKind).toBe("timeout");
+    expect(staleLife.current?.errorReason).toContain("10 minutes");
   });
 });
