@@ -23,6 +23,33 @@ export const LLM_CATALOG_KEY = ["admin", "llm", "catalog"] as const;
 export const LLM_CONFIGS_KEY = ["admin", "llm", "configs"] as const;
 export const LLM_COST_KEY = ["admin", "llm", "cost"] as const;
 export const LLM_STATUS_KEY = ["admin", "llm", "status"] as const;
+export const LLM_LIFECYCLE_KEY = ["admin", "llm", "lifecycle"] as const;
+
+export interface LlmModelReplacementRow {
+  id: string;
+  ran_at: string;
+  trigger: "cron" | "admin" | "manual";
+  action: "removed_model" | "replaced_primary" | "replaced_fallback" | "added_fallback" | "probe_failed";
+  provider: string;
+  old_model_id: string;
+  new_provider: string | null;
+  new_model_id: string | null;
+  task_key: string | null;
+  reason: string;
+  old_cost_in: number | null;
+  old_cost_out: number | null;
+  new_cost_in: number | null;
+  new_cost_out: number | null;
+}
+
+export interface LlmLifecycleStatusResponse {
+  migrationMissing?: boolean;
+  last_replacement_at: string | null;
+  last_synced_at: string | null;
+  unavailable_catalog_count: number;
+  unavailable_task_count: number;
+  recent: LlmModelReplacementRow[];
+}
 
 export interface LlmProviderStatusMap {
   [provider: string]: {
@@ -180,6 +207,44 @@ export async function syncLiveProviderModels(): Promise<{
   if (error) throw new Error(error.message || "Live model sync could not reach llm-control.");
   if (!data?.ok) throw new Error(data?.error || "Live model sync failed.");
   return data;
+}
+
+export async function runLlmModelMaintenance(): Promise<{
+  ok: boolean;
+  trigger: string;
+  ranAt: string;
+  upserted: number;
+  removedCount: number;
+  removed: { id: string; reason: string }[];
+  replacedCount: number;
+  replaced: { task_key: string; role: string; from: string; to: string; reason: string }[];
+  authoritativeProviders: string[];
+  providerResults: Record<string, { configured: boolean; ok: boolean; count: number; note?: string }>;
+}> {
+  const { data, error } = await supabase.functions.invoke("llm-control", {
+    body: { action: "maintain_models" },
+  });
+  if (error) throw new Error(error.message || "Model maintenance worker could not reach llm-control.");
+  if (!data?.ok) throw new Error(data?.error || "Model maintenance failed.");
+  return data;
+}
+
+export async function readLlmModelLifecycleStatus(): Promise<LlmLifecycleStatusResponse> {
+  const { data, error } = await db.rpc("llm_admin_model_lifecycle_status");
+  if (error) {
+    if (isSchemaMissing(error)) {
+      return {
+        migrationMissing: true,
+        last_replacement_at: null,
+        last_synced_at: null,
+        unavailable_catalog_count: 0,
+        unavailable_task_count: 0,
+        recent: [],
+      };
+    }
+    throw new Error(error.message || "Could not load model lifecycle status.");
+  }
+  return data as LlmLifecycleStatusResponse;
 }
 
 export async function testLlmModelConnection(input: {

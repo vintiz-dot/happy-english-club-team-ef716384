@@ -170,7 +170,7 @@ export function useLessonWorkspace(sessionId: string | undefined) {
           .order("started_at", { ascending: false }).limit(5)),
         // Readable by the lesson's own teacher only (RLS). More than one when a lesson was recorded twice.
         soft<any[]>(db.from("lesson_monitor_reports").select("*").eq("session_id", sid).order("made_at", { ascending: false }).limit(5)),
-        soft<any>(db.from("lesson_report_drafts").select("status").eq("session_id", sid).maybeSingle()),
+        soft<any>(db.from("lesson_report_drafts").select("status, error").eq("session_id", sid).maybeSingle()),
         soft<any>(db.from("lesson_reports").select("approved_at").eq("session_id", sid).maybeSingle()),
       ]);
       const reportDays = reportDaysOf(settings);
@@ -257,6 +257,7 @@ export function useLessonWorkspace(sessionId: string | undefined) {
         runReason: run?.reason ?? null,
         lark,
         draft: draftStatus === "building" || draftStatus === "ready" || draftStatus === "failed" ? draftStatus : null,
+        draftError: typeof draft.data?.error === "string" ? draft.data.error : null,
         approvedAt: approved.data?.approved_at ?? null,
         // A failed read is carried, never turned into "no draft" / "not approved" (LI r3, ruling 4).
         draftRead: draft.ok ? "ok" : "failed",

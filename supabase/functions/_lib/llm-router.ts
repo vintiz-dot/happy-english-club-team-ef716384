@@ -21,6 +21,8 @@
  *   5. Appends exact token, audio/image unit, latency, and USD cost records to `public.llm_usage_events`.
  */
 
+import { formatErrorMessage, formatProviderError } from "./llm-model-guardian.ts";
+
 export type LlmProvider = "anthropic" | "openai" | "google" | "deepseek" | "xai" | "openrouter";
 export type LlmMode = "off" | "instant" | "fast" | "balanced" | "deep";
 
@@ -470,7 +472,7 @@ export function recordLlmUsage(ev: LlmUsageEventInput): void {
         latency_ms: ev.latencyMs != null ? Math.max(0, Math.round(ev.latencyMs)) : null,
         is_fallback: Boolean(ev.isFallback),
         status: ev.status === "error" ? "error" : "ok",
-        error_code: ev.errorCode ? String(ev.errorCode).slice(0, 120) : null,
+        error_code: ev.errorCode ? formatErrorMessage(ev.errorCode, 500) : null,
       }),
     }),
   );
@@ -674,8 +676,8 @@ export async function callProviderChat(req: ProviderCallRequest): Promise<Provid
       }
 
       if (!res.ok) {
-        const errTxt = (await res.text().catch(() => "")).slice(0, 300);
-        throw new Error(`Anthropic error (${res.status}): ${errTxt}`);
+        const errTxt = (await res.text().catch(() => "")).slice(0, 1500);
+        throw new Error(formatProviderError("anthropic", res.status, errTxt, 600));
       }
       const data = await res.json();
       if (data.stop_reason === "refusal") {
@@ -765,8 +767,8 @@ export async function callProviderChat(req: ProviderCallRequest): Promise<Provid
         });
       }
       if (!res.ok) {
-        const errTxt = (await res.text().catch(() => "")).slice(0, 300);
-        throw new Error(`Gemini error (${res.status}): ${errTxt}`);
+        const errTxt = (await res.text().catch(() => "")).slice(0, 1500);
+        throw new Error(formatProviderError("google", res.status, errTxt, 600));
       }
       const out = await res.json();
       const cand = out?.candidates?.[0];
@@ -862,8 +864,8 @@ export async function callProviderChat(req: ProviderCallRequest): Promise<Provid
       });
     }
     if (!res.ok) {
-      const errTxt = (await res.text().catch(() => "")).slice(0, 300);
-      throw new Error(`${req.provider} error (${res.status}): ${errTxt}`);
+      const errTxt = (await res.text().catch(() => "")).slice(0, 1500);
+      throw new Error(formatProviderError(req.provider, res.status, errTxt, 600));
     }
     const data = await res.json();
     const choice = data?.choices?.[0];
@@ -1018,7 +1020,7 @@ export async function runLlmJson<T = any>(opts: RunLlmOptions): Promise<RunLlmJs
       mode: effectiveMode,
       latencyMs: Date.now() - t0,
       status: "error",
-      errorCode: primaryErr instanceof Error ? primaryErr.message.slice(0, 100) : "failed",
+      errorCode: formatErrorMessage(primaryErr, 500),
     });
     throw primaryErr;
   }
@@ -1125,7 +1127,7 @@ export async function runLlmText(opts: RunLlmOptions): Promise<{
       mode: effectiveMode,
       latencyMs: Date.now() - t0,
       status: "error",
-      errorCode: primaryErr instanceof Error ? primaryErr.message.slice(0, 100) : "failed",
+      errorCode: formatErrorMessage(primaryErr, 500),
     });
     throw primaryErr;
   }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { useLocation, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowUp, Check, CheckCircle2, CircleAlert, Download, Hourglass, Lock, Plus, RefreshCw, Sparkles, Trash2, TriangleAlert, X,
 } from "lucide-react";
@@ -30,7 +30,7 @@ import { addLine, readChildrenMeta, staleReasons } from "@/lib/childPartEvidence
 import { mmss } from "@/lib/lessonMonitor";
 import {
   FAMILY_PARTS, REPLACE_WORDS, approvalReplaces, approvalSummary, approvedMeanwhileWords, approvedNote, backTargetOf, hanoiDateTime, lessonDay,
-  meanwhileNotice, problemTarget, reportReadiness, sameMoment, serverDetail, uncheckedWords, workspaceRegionOf, type ClassListState,
+  meanwhileNotice, parseDraftError, problemTarget, reportReadiness, sameMoment, serverDetail, uncheckedWords, workspaceRegionOf, type ClassListState,
   type ReportFixTarget,
 } from "@/lib/lessonWorkspace";
 import {
@@ -316,8 +316,17 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   const level = useMotionLevel();
   // Build and Download are the Report region's actions (C3, R5/R6 Minor 9): on the other regions the header carries
   // none, so on a phone Play is the first control under it.
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const onReport = workspaceRegionOf(params.get("view"), params.get("t")) === "report";
+  const { role } = useAuth();
+  const isAdmin = role === "admin";
+  const openProcessing = () => {
+    setParams((prev) => {
+      const p = new URLSearchParams(prev);
+      p.set("view", "processing");
+      return p;
+    }, { replace: true });
+  };
 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [review, setReview] = useState<Review>({ comments: {}, excluded: [], quiz: { include: true, due_date: null, points: 10, body: null } });
@@ -849,25 +858,59 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
             ? "Writing the children's parts again from the lesson's voices, taps and mics. This takes about a minute; this page updates by itself."
             : "Building the draft from the lesson's transcript, photos, work and records. This takes a minute or two; this page updates by itself."}</span>
         </div>
-      ) : row?.status === "failed" && !draft ? (
-        <ErrorState title="The draft could not be built"
-          body={<><p>Nothing reached families. {canEdit ? "Build it again; if it keeps failing, tell the office." : "The class's teacher can build it again."}</p><ServerDetails detail={row.error} /></>}
-          onRetry={canEdit ? onBuild : undefined} retrying={building} retryLabel="Build again" retryingLabel="Starting the draft…" />
-      ) : !row ? (
+      ) : row?.status === "failed" && !draft ? (() => {
+        const parsed = parseDraftError(row.error);
+        const showLlmLink = isAdmin && !!parsed && (
+          parsed.kind === "deprecated_model" || parsed.kind === "auth" || parsed.kind === "no_key" || parsed.kind === "rate_limit" || parsed.kind === "timeout"
+        );
+        return (
+          <ErrorState title="The draft could not be built"
+            body={(
+              <>
+                {parsed ? <p className="text-hec-danger">{parsed.summary}</p> : null}
+                <p>Nothing reached families. {parsed ? parsed.action : canEdit ? "Build it again; if it keeps failing, tell the office." : "The class's teacher can build it again."}</p>
+                {showLlmLink ? (
+                  <div className="pt-1">
+                    <Button asChild variant="outline" size="sm" className="min-h-hec-target">
+                      <Link to="/admin?tab=llm-models">Open LLM models</Link>
+                    </Button>
+                  </div>
+                ) : null}
+                <ServerDetails detail={row.error} />
+              </>
+            )}
+            onRetry={canEdit ? onBuild : undefined} retrying={building} retryLabel="Build again" retryingLabel="Starting the draft…" />
+        );
+      })() : !row ? (
         <p className="border-t border-hec-line pt-6 text-hec-small text-hec-ink-soft">
           {canEdit ? "No draft yet. Add photos of the board and materials, then press Build report." : "No draft yet. The class's teacher builds and approves the report."}
         </p>
       ) : null}
 
-      {draft && row?.status === "failed" && (
-        <div role="alert" className="flex items-start gap-3 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small text-hec-ink">
-          <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" />
-          <div className="min-w-0 space-y-1">
-            <p>The last rebuild failed. This is the earlier draft, with your edits.</p>
-            <ServerDetails detail={row.error} />
+      {draft && row?.status === "failed" && (() => {
+        const parsed = parseDraftError(row.error);
+        const showLlmLink = isAdmin && !!parsed && (
+          parsed.kind === "deprecated_model" || parsed.kind === "auth" || parsed.kind === "no_key" || parsed.kind === "rate_limit" || parsed.kind === "timeout"
+        );
+        return (
+          <div role="alert" className="flex items-start gap-3 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small text-hec-ink">
+            <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" />
+            <div className="min-w-0 space-y-1">
+              <p className="font-medium">The last rebuild failed. This is the earlier draft, with your edits.</p>
+              {parsed ? <p className="text-hec-danger">{parsed.summary}</p> : null}
+              {parsed?.action ? <p>{parsed.action}</p> : null}
+              {showLlmLink ? (
+                <div className="pt-1">
+                  <Button asChild variant="outline" size="sm" className="min-h-hec-target">
+                    <Link to="/admin?tab=llm-models">Open LLM models</Link>
+                  </Button>
+                </div>
+              ) : null}
+              <ServerDetails detail={row.error} />
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {draft && (
         <fieldset disabled={!canEdit || approve.isPending} aria-label="The lesson report draft" className="min-w-0 space-y-8">
@@ -1341,7 +1384,14 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
               : lesson.isLoading ? "Loading…" : lesson.isError ? undefined : "Lesson not found"}
             meta={(
               <>
-                <LessonLifecycleChip sessionId={sessionId} approvalUnchecked={approvalUnchecked} />
+                <LessonLifecycleChip
+                  sessionId={sessionId}
+                  approvalUnchecked={approvalUnchecked}
+                  onRebuild={canEdit ? onBuild : undefined}
+                  rebuilding={building}
+                  isAdmin={isAdmin}
+                  onOpenProcessing={openProcessing}
+                />
                 {approved.data && (
                   // Green only while the report is approved with nothing new: beside "Rebuilt" or "Changed" it is the
                   // plain fact of when families' version was approved (C7, R10 craft).
@@ -1389,7 +1439,12 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           ) : null}
         </div>
 
-        <LessonWorkspace sessionId={sessionId} report={editor} />
+        <LessonWorkspace
+          sessionId={sessionId}
+          report={editor}
+          onRebuildDraft={canEdit ? onBuild : undefined}
+          rebuildingDraft={building}
+        />
 
         <ConfirmDestructiveDialog
           open={buildOpen}

@@ -9,9 +9,24 @@
  *                    frontier models) and upserts discovered models into `public.llm_model_catalog`.
  *   - `test_model`:  Sends a tiny ~15-token JSON health ping to any chosen provider + model + mode and returns
  *                    real round-trip latency and token usage.
+ *   - `maintain_models`: Autonomous model lifecycle guardian (called by pg_cron every 6 h with
+ *                    `x-schedule-runner-secret`, or manually by an admin). Re-syncs all live provider
+ *                    `/models` endpoints, probes models with recent deprecation errors, deletes stale/deprecated
+ *                    models from `public.llm_model_catalog`, and automatically replaces deprecated primaries
+ *                    and missing/deprecated fallbacks in `public.llm_task_configs` with the lowest-cost,
+ *                    maximum-capability live verified alternative (logging every action to `llm_model_replacements`).
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
+import { runnerSecretMatches } from "../_lib/runner-secret.ts";
+import {
+  formatErrorMessage,
+  isDeprecatedModelError,
+  pickBestFallback,
+  rankReplacementCandidates,
+  type GuardianModel,
+  type GuardianProvider,
+} from "../_lib/llm-model-guardian.ts";
 import {
   callProviderChat,
   clearLlmConfigCache,
@@ -29,7 +44,7 @@ const GATE: SpendGate = { name: "llm-control", roles: ["admin"], limit: 40, wind
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+    "authorization, x-client-info, apikey, content-type, x-schedule-runner-secret, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
 const json = (body: unknown, status = 200) =>
@@ -208,9 +223,13 @@ async function fetchWithTimeout(url: string, init: RequestInit, ms = 7500): Prom
 async function discoverLiveModels(): Promise<{
   models: DiscoveredModel[];
   providerResults: Record<string, { configured: boolean; ok: boolean; count: number; note?: string }>;
+  authoritativeProviders: Set<LlmProvider>;
+  directLiveIds: Set<string>;
 }> {
   const discovered = new Map<string, DiscoveredModel>();
   const providerResults: Record<string, { configured: boolean; ok: boolean; count: number; note?: string }> = {};
+  const authoritativeProviders = new Set<LlmProvider>();
+  const directLiveIds = new Set<string>();
 
   // 0. OpenRouter public catalog — works without an API key and gives live market pricing & context windows!
   const openRouterPricing = new Map<string, { in1m: number; out1m: number; ctx: number | null; maxOut: number | null; name: string; vision: boolean }>();
@@ -319,9 +338,11 @@ async function discoverLiveModels(): Promise<{
         });
         if (d) {
           discovered.set(d.id, d);
+          directLiveIds.add(d.id.toLowerCase());
           count++;
         }
       }
+      if (count > 0) authoritativeProviders.add("anthropic");
       providerResults.anthropic = { configured: true, ok: true, count };
     } catch (e) {
       providerResults.anthropic = {
@@ -361,9 +382,11 @@ async function discoverLiveModels(): Promise<{
         });
         if (d) {
           discovered.set(d.id, d);
+          directLiveIds.add(d.id.toLowerCase());
           count++;
         }
       }
+      if (count > 0) authoritativeProviders.add("openai");
       providerResults.openai = { configured: true, ok: true, count };
     } catch (e) {
       providerResults.openai = {
@@ -404,9 +427,11 @@ async function discoverLiveModels(): Promise<{
         });
         if (d) {
           discovered.set(d.id, d);
+          directLiveIds.add(d.id.toLowerCase());
           count++;
         }
       }
+      if (count > 0) authoritativeProviders.add("google");
       providerResults.google = { configured: true, ok: true, count };
     } catch (e) {
       providerResults.google = {
@@ -445,9 +470,11 @@ async function discoverLiveModels(): Promise<{
         });
         if (d) {
           discovered.set(d.id, d);
+          directLiveIds.add(d.id.toLowerCase());
           count++;
         }
       }
+      if (count > 0) authoritativeProviders.add(prov);
       providerResults[prov] = { configured: true, ok: true, count };
     } catch (e) {
       providerResults[prov] = {
@@ -459,14 +486,339 @@ async function discoverLiveModels(): Promise<{
     }
   }
 
-  return { models: [...discovered.values()], providerResults };
+  return { models: [...discovered.values()], providerResults, authoritativeProviders, directLiveIds };
+}
+
+async function probeCandidate(provider: LlmProvider, modelId: string, mode: LlmMode): Promise<{ ok: boolean; error?: string }> {
+  if (!getProviderApiKey(provider)) return { ok: false, error: `${providerSecretName(provider)} not configured` };
+  try {
+    await callProviderChat({
+      provider,
+      modelId,
+      mode: mode === "off" ? "fast" : "fast",
+      system: "Health check.",
+      userContent: 'Reply {"ok":true}',
+      jsonMode: true,
+      maxTokens: 128,
+      timeoutMs: 15_000,
+    });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: formatErrorMessage(e, 300) };
+  }
+}
+
+async function runModelGuardian(sb: SupabaseClient, trigger: "cron" | "admin" | "manual") {
+  const ranAt = new Date().toISOString();
+  const { models, providerResults, authoritativeProviders, directLiveIds } = await discoverLiveModels();
+  const configuredProviders = new Set<GuardianProvider>(ALL_PROVIDERS.filter((p) => Boolean(getProviderApiKey(p))));
+
+  // 1. Upsert newly discovered live models
+  let upserted = 0;
+  if (models.length > 0) {
+    const { error } = await sb.from("llm_model_catalog").upsert(models, { onConflict: "id" });
+    if (error) throw new Error(`Catalog upsert failed: ${error.message}`);
+    upserted = models.length;
+  }
+
+  // 2. Read current catalog + task configs + recent deprecation errors (24h)
+  const sinceIso = new Date(Date.now() - 24 * 3600_000).toISOString();
+  const [catRes, cfgRes, errRes] = await Promise.all([
+    sb.from("llm_model_catalog").select("*"),
+    sb.from("llm_task_configs").select("*"),
+    sb.from("llm_usage_events").select("provider, model_id, error_code").eq("status", "error").gte("created_at", sinceIso).limit(200),
+  ]);
+  if (catRes.error) throw new Error(`Catalog read failed: ${catRes.error.message}`);
+  if (cfgRes.error) throw new Error(`Task config read failed: ${cfgRes.error.message}`);
+
+  const catalogRows: GuardianModel[] = (catRes.data ?? []).map((r: any) => ({
+    id: String(r.id),
+    provider: r.provider as GuardianProvider,
+    model_id: String(r.model_id),
+    display_name: r.display_name ? String(r.display_name) : String(r.model_id),
+    family: r.family ?? null,
+    modality: (r.modality ?? "chat") as GuardianModel["modality"],
+    capabilities: Array.isArray(r.capabilities) ? r.capabilities : ["text", "json"],
+    supported_modes: Array.isArray(r.supported_modes) ? r.supported_modes : ["fast", "balanced"],
+    input_usd_per_1m: Number(r.input_usd_per_1m ?? 0),
+    output_usd_per_1m: Number(r.output_usd_per_1m ?? 0),
+    unit_usd: r.unit_usd != null ? Number(r.unit_usd) : null,
+    unit_kind: (r.unit_kind ?? "tokens") as GuardianModel["unit_kind"],
+    context_window: r.context_window != null ? Number(r.context_window) : null,
+    max_output_tokens: r.max_output_tokens != null ? Number(r.max_output_tokens) : null,
+    speed_tier: r.speed_tier ?? "balanced",
+    quality_tier: r.quality_tier ?? "high",
+    source: r.source ?? "builtin",
+    is_available: r.is_available !== false,
+  }));
+
+  const byId = new Map<string, GuardianModel>();
+  for (const m of catalogRows) byId.set(m.id.toLowerCase(), m);
+
+  // 3. Identify deprecated/stale models:
+  //    (a) Missing from their own provider's authoritative live `/models` response
+  //    (b) Returned a deprecation/404 error in the last 24h AND confirmed failing on a live probe
+  const staleReasons = new Map<string, string>();
+  for (const m of catalogRows) {
+    if (authoritativeProviders.has(m.provider) && !directLiveIds.has(m.id.toLowerCase())) {
+      staleReasons.set(m.id.toLowerCase(), `Not returned by live ${m.provider} /models endpoint`);
+    }
+  }
+
+  const seenErrModels = new Set<string>();
+  const auditRows: Record<string, unknown>[] = [];
+  for (const e of errRes.data ?? []) {
+    if (!isDeprecatedModelError(e.error_code)) continue;
+    const key = `${e.provider}/${e.model_id}`.toLowerCase();
+    if (seenErrModels.has(key) || staleReasons.has(key)) continue;
+    seenErrModels.add(key);
+    const modelMeta = byId.get(key);
+    if (modelMeta && modelMeta.modality !== "chat") continue;
+    const check = await probeCandidate(e.provider as LlmProvider, String(e.model_id), "fast");
+    if (!check.ok && isDeprecatedModelError(check.error)) {
+      staleReasons.set(key, formatErrorMessage(check.error ?? e.error_code, 400));
+    }
+  }
+
+  // Also exclude unconfigured providers from being chosen, while keeping unconfigured catalog entries intact
+  const badProbeIds = new Set<string>(staleReasons.keys());
+  const probeCache = new Map<string, { ok: boolean; error?: string }>();
+  const verifyModel = async (m: GuardianModel): Promise<boolean> => {
+    const key = m.id.toLowerCase();
+    if (badProbeIds.has(key)) return false;
+    if (m.modality !== "chat") return directLiveIds.size === 0 || !authoritativeProviders.has(m.provider) || directLiveIds.has(key);
+    if (probeCache.has(key)) return probeCache.get(key)!.ok;
+    const res = await probeCandidate(m.provider, m.model_id, "fast");
+    probeCache.set(key, res);
+    if (!res.ok) {
+      badProbeIds.add(key);
+      if (isDeprecatedModelError(res.error)) {
+        staleReasons.set(key, formatErrorMessage(res.error, 400));
+      } else {
+        auditRows.push({
+          ran_at: ranAt,
+          trigger,
+          action: "probe_failed",
+          provider: m.provider,
+          old_model_id: m.model_id,
+          reason: formatErrorMessage(res.error ?? "probe failed", 400),
+        });
+      }
+    }
+    return res.ok;
+  };
+
+  // Mark stale models unavailable in our in-memory pool before picking replacements
+  const livePool = catalogRows.map((m) =>
+    staleReasons.has(m.id.toLowerCase()) ? { ...m, is_available: false } : m,
+  );
+
+  // 4. Replace deprecated/unavailable primaries & fallbacks in `llm_task_configs`
+  const replaced: {
+    task_key: string;
+    role: "primary" | "fallback";
+    from: string;
+    to: string;
+    reason: string;
+  }[] = [];
+  const keptForTask = new Set<string>();
+
+  for (const tc of cfgRes.data ?? []) {
+    const primaryKey = `${tc.provider}/${tc.model_id}`.toLowerCase();
+    const oldPrimary = byId.get(primaryKey) ?? null;
+    const primaryMissing = !oldPrimary || staleReasons.has(primaryKey) || !oldPrimary.is_available;
+    const primaryUnconfigured = !configuredProviders.has(tc.provider as GuardianProvider) && configuredProviders.size > 0;
+
+    let effProv = tc.provider as GuardianProvider;
+    let effModel = String(tc.model_id);
+    let dirty = false;
+    let primaryReason = "";
+
+    if (primaryMissing || primaryUnconfigured) {
+      primaryReason = staleReasons.get(primaryKey)
+        ?? (primaryUnconfigured ? `${providerSecretName(tc.provider)} not configured` : "Model not present in live catalog");
+      const candidates = rankReplacementCandidates({
+        taskKey: String(tc.task_key),
+        catalog: livePool,
+        configuredProviders,
+        oldProvider: tc.provider as GuardianProvider,
+        oldModelId: String(tc.model_id),
+        oldModel: oldPrimary,
+        excludeIds: badProbeIds,
+      });
+      let picked: GuardianModel | null = null;
+      for (const c of candidates.slice(0, 5)) {
+        if (await verifyModel(c)) {
+          picked = c;
+          break;
+        }
+      }
+      if (picked) {
+        effProv = picked.provider;
+        effModel = picked.model_id;
+        dirty = true;
+        replaced.push({
+          task_key: String(tc.task_key),
+          role: "primary",
+          from: `${tc.provider}/${tc.model_id}`,
+          to: `${picked.provider}/${picked.model_id}`,
+          reason: primaryReason,
+        });
+        auditRows.push({
+          ran_at: ranAt,
+          trigger,
+          action: "replaced_primary",
+          provider: tc.provider,
+          old_model_id: tc.model_id,
+          new_provider: picked.provider,
+          new_model_id: picked.model_id,
+          task_key: tc.task_key,
+          reason: primaryReason.slice(0, 480),
+          old_cost_in: oldPrimary?.input_usd_per_1m ?? null,
+          old_cost_out: oldPrimary?.output_usd_per_1m ?? null,
+          new_cost_in: picked.input_usd_per_1m,
+          new_cost_out: picked.output_usd_per_1m,
+        });
+      } else {
+        keptForTask.add(primaryKey);
+      }
+    }
+
+    // Check fallback
+    let effFbProv: GuardianProvider | null = tc.fallback_provider ? (tc.fallback_provider as GuardianProvider) : null;
+    let effFbModel: string | null = tc.fallback_model_id ? String(tc.fallback_model_id) : null;
+    const fbKey = effFbProv && effFbModel ? `${effFbProv}/${effFbModel}`.toLowerCase() : null;
+    const oldFb = fbKey ? (byId.get(fbKey) ?? null) : null;
+    const fbBad = fbKey ? (!oldFb || staleReasons.has(fbKey) || !oldFb.is_available || fbKey === `${effProv}/${effModel}`.toLowerCase()) : false;
+    const needNewFallback = fbBad || (dirty && !fbKey && (oldPrimary?.modality ?? "chat") === "chat");
+
+    if (needNewFallback) {
+      const fbReason = fbKey
+        ? (staleReasons.get(fbKey) ?? (fbKey === `${effProv}/${effModel}`.toLowerCase() ? "Matches primary model" : "Fallback model unavailable"))
+        : "Auto-added cross-provider fallback for replaced primary";
+      const fbPick = pickBestFallback({
+        taskKey: String(tc.task_key),
+        catalog: livePool,
+        configuredProviders,
+        oldProvider: effProv,
+        oldModelId: effModel,
+        oldModel: byId.get(`${effProv}/${effModel}`.toLowerCase()) ?? oldPrimary,
+        excludeIds: new Set([...badProbeIds, `${effProv}/${effModel}`.toLowerCase()]),
+      });
+      if (fbPick && await verifyModel(fbPick)) {
+        const hadOld = Boolean(fbKey);
+        effFbProv = fbPick.provider;
+        effFbModel = fbPick.model_id;
+        dirty = true;
+        replaced.push({
+          task_key: String(tc.task_key),
+          role: "fallback",
+          from: fbKey ?? "(none)",
+          to: `${fbPick.provider}/${fbPick.model_id}`,
+          reason: fbReason,
+        });
+        auditRows.push({
+          ran_at: ranAt,
+          trigger,
+          action: hadOld ? "replaced_fallback" : "added_fallback",
+          provider: tc.fallback_provider ?? effProv,
+          old_model_id: tc.fallback_model_id ?? "(none)",
+          new_provider: fbPick.provider,
+          new_model_id: fbPick.model_id,
+          task_key: tc.task_key,
+          reason: fbReason.slice(0, 480),
+          old_cost_in: oldFb?.input_usd_per_1m ?? null,
+          old_cost_out: oldFb?.output_usd_per_1m ?? null,
+          new_cost_in: fbPick.input_usd_per_1m,
+          new_cost_out: fbPick.output_usd_per_1m,
+        });
+      } else if (fbBad) {
+        effFbProv = null;
+        effFbModel = null;
+        dirty = true;
+      }
+    }
+
+    if (dirty) {
+      const noteBits = [
+        typeof tc.notes === "string" && tc.notes.trim() ? tc.notes.trim() : "",
+        `Auto-updated ${ranAt.slice(0, 10)} (${primaryReason || "fallback refreshed"})`,
+      ].filter(Boolean).join(" · ").slice(0, 400);
+      await sb.from("llm_task_configs").update({
+        provider: effProv,
+        model_id: effModel,
+        fallback_provider: effFbProv,
+        fallback_model_id: effFbModel,
+        notes: noteBits,
+        updated_at: ranAt,
+      }).eq("task_key", tc.task_key);
+    }
+  }
+
+  // 5. Remove stale/deprecated models from `llm_model_catalog` (mark unavailable if still referenced without replacement)
+  const removed: { id: string; reason: string }[] = [];
+  for (const [idKey, reason] of staleReasons.entries()) {
+    const row = byId.get(idKey);
+    if (!row) continue;
+    if (keptForTask.has(idKey)) {
+      await sb.from("llm_model_catalog").update({ is_available: false, updated_at: ranAt }).eq("id", row.id);
+      continue;
+    }
+    const { error: delErr } = await sb.from("llm_model_catalog").delete().eq("id", row.id);
+    if (!delErr) {
+      removed.push({ id: row.id, reason });
+      auditRows.push({
+        ran_at: ranAt,
+        trigger,
+        action: "removed_model",
+        provider: row.provider,
+        old_model_id: row.model_id,
+        reason: reason.slice(0, 480),
+        old_cost_in: row.input_usd_per_1m,
+        old_cost_out: row.output_usd_per_1m,
+      });
+    }
+  }
+
+  if (auditRows.length > 0) {
+    try {
+      await sb.from("llm_model_replacements").insert(auditRows);
+    } catch {
+      /* audit table may not be migrated yet in older environments */
+    }
+  }
+
+  clearLlmConfigCache();
+  return {
+    ok: true,
+    trigger,
+    ranAt,
+    upserted,
+    removedCount: removed.length,
+    removed,
+    replacedCount: replaced.length,
+    replaced,
+    authoritativeProviders: [...authoritativeProviders],
+    providerResults,
+  };
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
-  const spender = await requireSpender(req, corsHeaders, GATE);
-  if (spender instanceof Response) return spender;
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
+
+  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const isTimer = Boolean(req.headers.get("x-schedule-runner-secret"));
+  let trigger: "cron" | "admin" = "admin";
+  if (isTimer) {
+    if (!(await runnerSecretMatches(req, sb))) {
+      return json({ error: "Invalid schedule runner secret" }, 401);
+    }
+    trigger = "cron";
+  } else {
+    const spender = await requireSpender(req, corsHeaders, GATE);
+    if (spender instanceof Response) return spender;
+  }
 
   let body: Record<string, unknown>;
   try {
@@ -476,7 +828,9 @@ Deno.serve(async (req) => {
   }
 
   const action = String(body.action ?? "status");
-  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  if (isTimer && action !== "maintain_models") {
+    return json({ error: "Timer may only invoke maintain_models" }, 403);
+  }
 
   if (action === "status") {
     const providers = Object.fromEntries(
@@ -526,6 +880,15 @@ Deno.serve(async (req) => {
       upserted,
       providerResults,
     });
+  }
+
+  if (action === "maintain_models") {
+    try {
+      const report = await runModelGuardian(sb, trigger);
+      return json(report);
+    } catch (e) {
+      return json({ ok: false, error: formatErrorMessage(e, 400) }, 500);
+    }
   }
 
   if (action === "test_model") {
@@ -587,7 +950,7 @@ Deno.serve(async (req) => {
       return json({
         ok: false,
         latencyMs,
-        error: e instanceof Error ? e.message.slice(0, 240) : "Model test failed",
+        error: formatErrorMessage(e, 500),
       }, 200);
     }
   }

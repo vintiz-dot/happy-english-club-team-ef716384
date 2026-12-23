@@ -1,9 +1,11 @@
-import { Ban, CircleAlert, CircleCheck, CircleDashed, CircleDot, CircleStop, CircleX, EyeOff, Hourglass, RotateCw, ShieldCheck, type LucideIcon } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Ban, CircleAlert, CircleCheck, CircleDashed, CircleDot, CircleStop, CircleX, EyeOff, Hourglass, RefreshCw, RotateCw, ShieldCheck, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
 import { MONITOR_PRIVACY } from "@/lib/lessonMonitor";
 import { audioPrivacyOf, nowWords, type Lifecycle, type LifecycleStep, type StepState, type Tri } from "@/lib/lessonWorkspace";
+import { ServerDetails } from "./ServerDetails";
 
 /**
  * Where the lesson stands: recorded, uploaded, (Lark mics), transcribed, draft, approved. The steps and
@@ -28,6 +30,13 @@ export interface ProcessingLifecycleProps {
   /** Retry for a step whose read failed ("Could not be loaded"). Omit to hide the button. */
   onRetry?: () => void;
   retrying?: boolean;
+  /** Direct rebuild action when the lesson report draft failed. */
+  onRebuildDraft?: () => void;
+  rebuildingDraft?: boolean;
+  /** Jump back to the Report tab from Processing. */
+  onOpenReport?: () => void;
+  /** Show Admin > LLM models shortcut when a failure is caused by a deprecated model, auth, key, or quota error. */
+  isAdmin?: boolean;
   /** Default "Processing". */
   title?: string;
   headingAs?: HeadingLevel;
@@ -67,7 +76,7 @@ const AUDIO_WORD = {
   none: "Audio: no recording for this lesson.",
 } as const;
 
-export function ProcessingLifecycle({ lifecycle, audio, monitorOn = "unknown", onPaste, onRetry, retrying = false, title = "Processing", headingAs = "h3", divided = true, className, showChip = true }: ProcessingLifecycleProps) {
+export function ProcessingLifecycle({ lifecycle, audio, monitorOn = "unknown", onPaste, onRetry, retrying = false, onRebuildDraft, rebuildingDraft = false, onOpenReport, isAdmin = false, title = "Processing", headingAs = "h3", divided = true, className, showChip = true }: ProcessingLifecycleProps) {
   const cur = lifecycle.current;
   const unread = lifecycle.steps.some((s) => s.state === "unread");
   const privacy = audioPrivacyOf(audio ?? null, lifecycle, monitorOn);
@@ -113,6 +122,34 @@ export function ProcessingLifecycle({ lifecycle, audio, monitorOn = "unknown", o
                   <span className={cn("text-hec-caption font-medium", M.cls)}>{s.stateWord}</span>
                 </div>
                 <p className="text-hec-small text-hec-ink-soft">{s.detail}</p>
+                {s.state === "failed" && s.errorReason ? (
+                  <div role="alert" className="mt-2 space-y-2 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-ink">
+                    <p className="font-medium text-hec-danger">{s.errorReason}</p>
+                    {s.errorAction ? <p className="text-hec-small text-hec-ink">{s.errorAction}</p> : null}
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {s.id === "draft" && onRebuildDraft ? (
+                        <button type="button" onClick={onRebuildDraft} disabled={rebuildingDraft} aria-busy={rebuildingDraft || undefined}
+                          className={cn("inline-flex min-h-hec-target items-center gap-2 rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken disabled:cursor-not-allowed disabled:opacity-60", FOCUS)}>
+                          <RefreshCw aria-hidden="true" className="h-4 w-4" />
+                          {rebuildingDraft ? "Starting the draft…" : "Build again"}
+                        </button>
+                      ) : null}
+                      {s.id === "draft" && onOpenReport ? (
+                        <button type="button" onClick={onOpenReport}
+                          className={cn("inline-flex min-h-hec-target items-center rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken", FOCUS)}>
+                          Open Report tab
+                        </button>
+                      ) : null}
+                      {isAdmin && (s.errorKind === "deprecated_model" || s.errorKind === "auth" || s.errorKind === "no_key" || s.errorKind === "rate_limit" || s.errorKind === "timeout") ? (
+                        <Link to="/admin?tab=llm-models"
+                          className={cn("inline-flex min-h-hec-target items-center rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken", FOCUS)}>
+                          Open LLM models
+                        </Link>
+                      ) : null}
+                    </div>
+                    {s.errorRaw && s.errorRaw !== s.errorReason ? <ServerDetails label="Technical details" detail={s.errorRaw} /> : null}
+                  </div>
+                ) : null}
                 {s.state === "current" && !s.waiting && s.percent === null ? (
                   // Not a bar: nothing measures how far along a step is, so nothing looks like it does. A step that only
                   // waits (queued, or for the next run) has nothing under way, so no line at all (C7, R10 Minor 3).

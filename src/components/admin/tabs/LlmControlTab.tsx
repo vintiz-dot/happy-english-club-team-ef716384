@@ -91,12 +91,15 @@ import {
   LLM_CATALOG_KEY,
   LLM_CONFIGS_KEY,
   LLM_COST_KEY,
+  LLM_LIFECYCLE_KEY,
   LLM_STATUS_KEY,
   readLlmCostSummary,
   readLlmModelCatalog,
+  readLlmModelLifecycleStatus,
   readLlmProviderStatus,
   readLlmTaskConfigs,
   resetLlmTaskConfig,
+  runLlmModelMaintenance,
   saveLlmTaskConfig,
   syncLiveProviderModels,
   testLlmModelConnection,
@@ -206,6 +209,11 @@ export default function LlmControlTab() {
     retry: false,
     staleTime: 60_000,
   });
+  const lifecycleQueryRes = useQuery({
+    queryKey: LLM_LIFECYCLE_KEY,
+    queryFn: readLlmModelLifecycleStatus,
+    retry: false,
+  });
 
   // Auto-sync live models once per browser session if keys are configured and no live_api rows exist yet
   const [autoSyncTried, setAutoSyncTried] = useState(false);
@@ -222,9 +230,13 @@ export default function LlmControlTab() {
     }
   }, [autoSyncTried, catalogQueryRes.isLoading, catalogQueryRes.data, statusQueryRes.isLoading, statusQueryRes.data, qc]);
 
-  const models = useMemo(
-    () => mergeModelCatalog(catalogQueryRes.data?.rows ?? []),
+  const hasLiveSyncedRows = useMemo(
+    () => (catalogQueryRes.data?.rows ?? []).some((r) => r.source === "live_api"),
     [catalogQueryRes.data?.rows],
+  );
+  const models = useMemo(
+    () => mergeModelCatalog(catalogQueryRes.data?.rows ?? [], { liveOnly: hasLiveSyncedRows }),
+    [catalogQueryRes.data?.rows, hasLiveSyncedRows],
   );
 
   const dbConfigMap = useMemo(() => {
@@ -291,7 +303,18 @@ export default function LlmControlTab() {
       dbRow ? dbRow.fallback_provider : t.defaultFallbackProvider,
       dbRow ? dbRow.fallback_model_id : t.defaultFallbackModelId,
     );
-    return (
+    const staleTaskCount = useMemo(() => {
+    if (!hasLiveSyncedRows) return 0;
+    return (configsQueryRes.data?.rows ?? []).filter(
+      (r) => !models.some((m) => m.provider === r.provider && m.model_id === r.model_id),
+    ).length;
+  }, [hasLiveSyncedRows, configsQueryRes.data?.rows, models]);
+  const recentErrors = useMemo(
+    () => (costData?.recent_events ?? []).filter((ev) => ev.status === "error"),
+    [costData?.recent_events],
+  );
+
+  return (
       draft.provider !== baseProv ||
       draft.modelId !== baseMod ||
       draft.mode !== baseMode ||
@@ -347,14 +370,29 @@ export default function LlmControlTab() {
   const handleSyncModels = async () => {
     setSyncingModels(true);
     try {
-      const res = await syncLiveProviderModels();
+      const res = await runLlmModelMaintenance();
       await Promise.all([
         qc.invalidateQueries({ queryKey: LLM_CATALOG_KEY }),
+        qc.invalidateQueries({ queryKey: LLM_CONFIGS_KEY }),
         qc.invalidateQueries({ queryKey: LLM_STATUS_KEY }),
+        qc.invalidateQueries({ queryKey: LLM_LIFECYCLE_KEY }),
       ]);
-      toast.success(`Synced ${res.upserted} live models across provider APIs.`);
+      const parts = [`${res.upserted} live models synced`];
+      if (res.removedCount > 0) parts.push(`${res.removedCount} deprecated removed`);
+      if (res.replacedCount > 0) parts.push(`${res.replacedCount} task route${res.replacedCount === 1 ? "" : "s"} auto-replaced`);
+      toast.success(parts.join(" · ") + ".");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not sync live models.");
+      // Fallback to basic sync if the worker action is not yet deployed
+      try {
+        const res = await syncLiveProviderModels();
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: LLM_CATALOG_KEY }),
+          qc.invalidateQueries({ queryKey: LLM_STATUS_KEY }),
+        ]);
+        toast.success(`Synced ${res.upserted} live models across provider APIs.`);
+      } catch {
+        toast.error(e instanceof Error ? e.message : "Could not sync live models.");
+      }
     } finally {
       setSyncingModels(false);
     }
@@ -526,7 +564,18 @@ export default function LlmControlTab() {
         if (delta <= 0.5) return false;
       }
       if (!q) return true;
-      return (
+      const staleTaskCount = useMemo(() => {
+    if (!hasLiveSyncedRows) return 0;
+    return (configsQueryRes.data?.rows ?? []).filter(
+      (r) => !models.some((m) => m.provider === r.provider && m.model_id === r.model_id),
+    ).length;
+  }, [hasLiveSyncedRows, configsQueryRes.data?.rows, models]);
+  const recentErrors = useMemo(
+    () => (costData?.recent_events ?? []).filter((ev) => ev.status === "error"),
+    [costData?.recent_events],
+  );
+
+  return (
         t.title.toLowerCase().includes(q) ||
         t.functionName.toLowerCase().includes(q) ||
         t.taskKey.toLowerCase().includes(q) ||
@@ -552,7 +601,18 @@ export default function LlmControlTab() {
     return models.filter((m) => {
       if (catalogProvider !== "all" && m.provider !== catalogProvider) return false;
       if (!q) return true;
-      return (
+      const staleTaskCount = useMemo(() => {
+    if (!hasLiveSyncedRows) return 0;
+    return (configsQueryRes.data?.rows ?? []).filter(
+      (r) => !models.some((m) => m.provider === r.provider && m.model_id === r.model_id),
+    ).length;
+  }, [hasLiveSyncedRows, configsQueryRes.data?.rows, models]);
+  const recentErrors = useMemo(
+    () => (costData?.recent_events ?? []).filter((ev) => ev.status === "error"),
+    [costData?.recent_events],
+  );
+
+  return (
         m.display_name.toLowerCase().includes(q) ||
         m.model_id.toLowerCase().includes(q) ||
         m.provider.toLowerCase().includes(q) ||
@@ -663,7 +723,18 @@ export default function LlmControlTab() {
           const isSaving = savingTask === task.taskKey;
           const isTesting = testingKey === task.taskKey;
 
-          return (
+          const staleTaskCount = useMemo(() => {
+    if (!hasLiveSyncedRows) return 0;
+    return (configsQueryRes.data?.rows ?? []).filter(
+      (r) => !models.some((m) => m.provider === r.provider && m.model_id === r.model_id),
+    ).length;
+  }, [hasLiveSyncedRows, configsQueryRes.data?.rows, models]);
+  const recentErrors = useMemo(
+    () => (costData?.recent_events ?? []).filter((ev) => ev.status === "error"),
+    [costData?.recent_events],
+  );
+
+  return (
             <Surface key={task.taskKey} tone="plain" padding="md" className="space-y-4">
               {/* Header row: Title, edge function name, status badges, and recorded/projected cost */}
               <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
@@ -749,7 +820,18 @@ export default function LlmControlTab() {
                       {providerChoices.map((p) => {
                         const st = providerStatus[p.id];
                         const tag = st ? (st.configured ? "Key active" : "No key") : "";
-                        return (
+                        const staleTaskCount = useMemo(() => {
+    if (!hasLiveSyncedRows) return 0;
+    return (configsQueryRes.data?.rows ?? []).filter(
+      (r) => !models.some((m) => m.provider === r.provider && m.model_id === r.model_id),
+    ).length;
+  }, [hasLiveSyncedRows, configsQueryRes.data?.rows, models]);
+  const recentErrors = useMemo(
+    () => (costData?.recent_events ?? []).filter((ev) => ev.status === "error"),
+    [costData?.recent_events],
+  );
+
+  return (
                           <SelectItem key={p.id} value={p.id}>
                             {p.name}{tag ? ` · ${tag}` : ""}
                           </SelectItem>
@@ -869,7 +951,18 @@ export default function LlmControlTab() {
                         eff.provider === rec.provider &&
                         eff.modelId === rec.modelId &&
                         eff.mode === rec.mode;
-                      return (
+                      const staleTaskCount = useMemo(() => {
+    if (!hasLiveSyncedRows) return 0;
+    return (configsQueryRes.data?.rows ?? []).filter(
+      (r) => !models.some((m) => m.provider === r.provider && m.model_id === r.model_id),
+    ).length;
+  }, [hasLiveSyncedRows, configsQueryRes.data?.rows, models]);
+  const recentErrors = useMemo(
+    () => (costData?.recent_events ?? []).filter((ev) => ev.status === "error"),
+    [costData?.recent_events],
+  );
+
+  return (
                         <button
                           key={`${rec.badge}-${rec.provider}-${rec.modelId}-${rec.mode}`}
                           type="button"
@@ -976,6 +1069,17 @@ export default function LlmControlTab() {
     );
   }
 
+  const staleTaskCount = useMemo(() => {
+    if (!hasLiveSyncedRows) return 0;
+    return (configsQueryRes.data?.rows ?? []).filter(
+      (r) => !models.some((m) => m.provider === r.provider && m.model_id === r.model_id),
+    ).length;
+  }, [hasLiveSyncedRows, configsQueryRes.data?.rows, models]);
+  const recentErrors = useMemo(
+    () => (costData?.recent_events ?? []).filter((ev) => ev.status === "error"),
+    [costData?.recent_events],
+  );
+
   return (
     <Page variant="wide" enter={false}>
       <PageHeader
@@ -1000,7 +1104,7 @@ export default function LlmControlTab() {
               className="min-h-hec-target"
             >
               <RefreshCw aria-hidden="true" className={cn("h-4 w-4", syncingModels && "animate-spin")} />
-              {syncingModels ? "Syncing APIs…" : "Sync live models"}
+              {syncingModels ? "Checking & replacing…" : "Sync & replace deprecated"}
             </Button>
           </div>
         }
@@ -1020,6 +1124,40 @@ export default function LlmControlTab() {
                 Every discovered LLM function, built-in model catalog entry, and cost estimate is visible below. Applying migration{" "}
                 <code className="font-mono">20261221163000_llm_api_control_center.sql</code> (automatic on merge to main) unlocks persistent live model switching and token telemetry.
               </p>
+            </div>
+          </div>
+        </Surface>
+      ) : null}
+
+      {!migrationMissing && (staleTaskCount > 0 || recentErrors.length > 0) ? (
+        <Surface tone="raised" role="alert" className="border-hec-danger/30 bg-hec-danger-tint">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex min-w-0 items-start gap-3">
+              <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-hec-danger" />
+              <div className="min-w-0 space-y-1">
+                <p className="font-medium text-hec-danger">
+                  {staleTaskCount > 0
+                    ? `${staleTaskCount} task route${staleTaskCount === 1 ? "" : "s"} point to unavailable or deprecated models`
+                    : `${recentErrors.length} recent LLM call error${recentErrors.length === 1 ? "" : "s"} recorded`}
+                </p>
+                {recentErrors[0]?.error_code ? (
+                  <p className="break-words text-hec-small text-hec-ink">
+                    Latest error ({recentErrors[0].task_key} · {recentErrors[0].model_id}): {recentErrors[0].error_code}
+                  </p>
+                ) : (
+                  <p className="text-hec-small text-hec-ink">
+                    Run Sync &amp; replace deprecated to verify every provider and automatically move affected tasks to the lowest-cost live alternative.
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <Button variant="outline" size="sm" className="min-h-hec-target" onClick={() => setView("costs")}>
+                View call errors
+              </Button>
+              <Button size="sm" className="min-h-hec-target" disabled={syncingModels} onClick={handleSyncModels}>
+                {syncingModels ? "Replacing…" : "Replace now"}
+              </Button>
             </div>
           </div>
         </Surface>
@@ -1068,7 +1206,18 @@ export default function LlmControlTab() {
             {LLM_PROVIDERS.map((p) => {
               const st = providerStatus[p.id];
               const count = models.filter((m) => m.provider === p.id).length;
-              return (
+              const staleTaskCount = useMemo(() => {
+    if (!hasLiveSyncedRows) return 0;
+    return (configsQueryRes.data?.rows ?? []).filter(
+      (r) => !models.some((m) => m.provider === r.provider && m.model_id === r.model_id),
+    ).length;
+  }, [hasLiveSyncedRows, configsQueryRes.data?.rows, models]);
+  const recentErrors = useMemo(
+    () => (costData?.recent_events ?? []).filter((ev) => ev.status === "error"),
+    [costData?.recent_events],
+  );
+
+  return (
                 <div
                   key={p.id}
                   className="inline-flex items-center gap-2 rounded-hec-md border border-hec-line bg-hec-surface px-3 py-2 text-hec-caption"
@@ -1418,7 +1567,14 @@ export default function LlmControlTab() {
                             <TdNum>{formatUsd(ev.cost_usd)}</TdNum>
                             <Td>
                               {ev.status === "error" ? (
-                                <StatusBadge tone="danger">Failed</StatusBadge>
+                                <div className="space-y-1">
+                                  <StatusBadge tone="danger">Failed</StatusBadge>
+                                  {ev.error_code ? (
+                                    <p className="max-w-xs break-words text-hec-caption text-hec-danger">
+                                      {ev.error_code}
+                                    </p>
+                                  ) : null}
+                                </div>
                               ) : ev.is_fallback ? (
                                 <StatusBadge tone="warn">Fallback</StatusBadge>
                               ) : (
@@ -1454,6 +1610,9 @@ export default function LlmControlTab() {
                                 <StatusBadge tone="success">OK</StatusBadge>
                               ),
                           },
+                          ...(ev.status === "error" && ev.error_code
+                            ? [{ label: "Error", value: <span className="break-words text-hec-danger">{ev.error_code}</span> }]
+                            : []),
                         ]}
                       />
                     ))}
@@ -1540,7 +1699,18 @@ export default function LlmControlTab() {
                       const usedCount = activeUsageCountByModel.get(m.id.toLowerCase()) ?? 0;
                       const tKey = `cat:${m.id}`;
                       const ping = testResults[tKey];
-                      return (
+                      const staleTaskCount = useMemo(() => {
+    if (!hasLiveSyncedRows) return 0;
+    return (configsQueryRes.data?.rows ?? []).filter(
+      (r) => !models.some((m) => m.provider === r.provider && m.model_id === r.model_id),
+    ).length;
+  }, [hasLiveSyncedRows, configsQueryRes.data?.rows, models]);
+  const recentErrors = useMemo(
+    () => (costData?.recent_events ?? []).filter((ev) => ev.status === "error"),
+    [costData?.recent_events],
+  );
+
+  return (
                         <Tr key={m.id}>
                           <Td className="font-medium">
                             {PROVIDER_BY_ID[m.provider]?.shortName ?? m.provider}
@@ -1631,7 +1801,18 @@ export default function LlmControlTab() {
                 {filteredCatalog.map((m) => {
                   const usedCount = activeUsageCountByModel.get(m.id.toLowerCase()) ?? 0;
                   const tKey = `cat:${m.id}`;
-                  return (
+                  const staleTaskCount = useMemo(() => {
+    if (!hasLiveSyncedRows) return 0;
+    return (configsQueryRes.data?.rows ?? []).filter(
+      (r) => !models.some((m) => m.provider === r.provider && m.model_id === r.model_id),
+    ).length;
+  }, [hasLiveSyncedRows, configsQueryRes.data?.rows, models]);
+  const recentErrors = useMemo(
+    () => (costData?.recent_events ?? []).filter((ev) => ev.status === "error"),
+    [costData?.recent_events],
+  );
+
+  return (
                     <RowItem
                       key={m.id}
                       title={m.display_name}
@@ -1663,6 +1844,61 @@ export default function LlmControlTab() {
               </RowList>
             </>
           )}
+
+          {(lifecycleQueryRes.data?.recent ?? []).length > 0 ? (
+            <Section
+              title="Automatic model replacements"
+              description="Recent deprecations removed and routes auto-updated by the 6-hour model guardian worker (lowest cost meeting required capability)."
+            >
+              <div className="hidden sm:block">
+                <Table caption="Automatic LLM model replacements">
+                  <Thead>
+                    <tr>
+                      <Th>When (Hanoi)</Th>
+                      <Th>Action</Th>
+                      <Th>Task</Th>
+                      <Th>Change</Th>
+                      <Th>Reason</Th>
+                    </tr>
+                  </Thead>
+                  <Tbody>
+                    {(lifecycleQueryRes.data?.recent ?? []).map((r) => (
+                      <Tr key={r.id}>
+                        <Td className="whitespace-nowrap tabular-nums text-hec-ink-soft">
+                          {dateTimeText(r.ran_at)}
+                        </Td>
+                        <Td>
+                          <StatusBadge tone={r.action === "removed_model" ? "neutral" : r.action === "probe_failed" ? "warn" : "success"}>
+                            {r.action.replace(/_/g, " ")}
+                          </StatusBadge>
+                        </Td>
+                        <Td className="font-mono text-hec-caption">{r.task_key ?? "catalog"}</Td>
+                        <Td className="font-mono text-hec-caption">
+                          {r.new_model_id ? `${r.old_model_id} → ${r.new_model_id}` : r.old_model_id}
+                        </Td>
+                        <Td className="max-w-xs break-words text-hec-caption text-hec-ink-soft">
+                          {r.reason}
+                        </Td>
+                      </Tr>
+                    ))}
+                  </Tbody>
+                </Table>
+              </div>
+              <RowList className="sm:hidden" aria-label="Automatic LLM model replacements">
+                {(lifecycleQueryRes.data?.recent ?? []).slice(0, 15).map((r) => (
+                  <RowItem
+                    key={r.id}
+                    title={r.new_model_id ? `${r.old_model_id} → ${r.new_model_id}` : r.old_model_id}
+                    description={`${r.task_key ?? "catalog"} · ${dateTimeText(r.ran_at)}`}
+                    fields={[
+                      { label: "Action", value: r.action.replace(/_/g, " ") },
+                      { label: "Reason", value: r.reason },
+                    ]}
+                  />
+                ))}
+              </RowList>
+            </Section>
+          ) : null}
         </UnderlineTabsContent>
       </UnderlineTabs>
 

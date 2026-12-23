@@ -40,6 +40,7 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
 import { askClaudeJson, ClaudeUnavailable } from "../_lib/claude-json.ts";
 import { resolveTaskConfig } from "../_lib/llm-router.ts";
+import { formatErrorMessage } from "../_lib/llm-model-guardian.ts";
 import { requireSpender, STAFF_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
 import { DEFAULT_FILES_WORKER } from "../_lib/file-store.ts";
 import { cleanNicknames, officialName } from "../_lib/student-name.ts";
@@ -661,7 +662,7 @@ Deno.serve(async (req) => {
       else console.log("lesson-report-draft: saved", JSON.stringify({ run, children_only: !!keep, students: body.students?.length ?? 0, quiz: body.quiz?.questions?.length ?? 0, level: body.quiz?.level?.level ?? null, left_out: body.quiz?.level?.left_out?.length ?? 0, children: out.children.meta }));
     } catch (e) {
       const message = e instanceof ClaudeUnavailable ? "The AI service is not set up"
-        : e instanceof Error ? e.message.slice(0, 180) : "The draft could not be built";
+        : e instanceof Error ? formatErrorMessage(e, 900) : "The draft could not be built";
       console.error("lesson-report-draft: failed", e instanceof ClaudeUnavailable ? "no_key" : "build_error");
       await asCaller.rpc("lesson_report_finish", { p_session: sessionId, p_run: run, p_body: null, p_error: message });
     }

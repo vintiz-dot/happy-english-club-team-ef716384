@@ -88,6 +88,8 @@ export interface LifecycleInput {
   lark: ({ importing: number; complete: number } & LarkProgress) | null;
   /** lesson_report_drafts.status, or null when there is none or it is unreadable. */
   draft: "building" | "ready" | "failed" | null;
+  /** lesson_report_drafts.error when status is "failed" (staff only). */
+  draftError?: string | null;
   /** lesson_reports.approved_at, or null. */
   approvedAt: string | null;
   /** The caller could read the processing runs (only an admin can): without them a refusal reads as waiting. */
@@ -131,6 +133,166 @@ export interface LifecycleStep {
    * stop, said in quiet ink, never the warn of a refusal or of a class switched off.
    */
   quiet?: boolean;
+  /** Human-readable failure reason parsed from the stored error (shown directly, never buried behind Details). */
+  errorReason?: string | null;
+  /** Concrete next step / fix action matching `errorKind`. */
+  errorAction?: string | null;
+  /** Error class so the UI can show the right direct link (e.g. Admin > LLM models). */
+  errorKind?: DraftErrorKind | null;
+  /** Raw stored error string for optional developer inspection. */
+  errorRaw?: string | null;
+}
+
+export type DraftErrorKind =
+  | "deprecated_model"
+  | "auth"
+  | "no_key"
+  | "rate_limit"
+  | "overloaded"
+  | "timeout"
+  | "generic";
+
+export interface DraftErrorInfo {
+  kind: DraftErrorKind;
+  summary: string;
+  action: string;
+  provider: string | null;
+  status: number | null;
+  model: string | null;
+  raw: string;
+}
+
+const PROVIDER_DISPLAY: Record<string, string> = {
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+  google: "Google Gemini",
+  gemini: "Google Gemini",
+  deepseek: "DeepSeek",
+  xai: "xAI",
+  openrouter: "OpenRouter",
+};
+
+/**
+ * Turns a stored `lesson_report_drafts.error` string (including older raw/truncated JSON blobs like
+ * `openai error (404): { "error": { "message": "The model \`gpt-5\` has been deprecated...`) into a
+ * plain summary and actionable fix step. Pure: zero imports.
+ */
+export function parseDraftError(raw: string | null | undefined): DraftErrorInfo | null {
+  const input = String(raw ?? "").trim();
+  if (!input) return null;
+
+  let provider: string | null = null;
+  let status: number | null = null;
+  let detail = input;
+
+  const prefixOld = /^([a-z0-9_-]+)\s+error\s*\((\d{3})\)\s*:\s*([\s\S]+)$/i.exec(input);
+  const prefixClean = /^([a-z0-9_-]+)\s+(\d{3})(?:\s*\([^)]*\))?\s*:\s*([\s\S]+)$/i.exec(input);
+  const matched = prefixOld ?? prefixClean;
+  if (matched) {
+    provider = matched[1].toLowerCase();
+    status = Number(matched[2]);
+    detail = matched[3].trim();
+  }
+
+  // Extract inner message from full or truncated JSON error bodies
+  if (detail.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(detail);
+      const msg = parsed?.error?.message ?? parsed?.message;
+      if (typeof msg === "string" && msg.trim()) detail = msg;
+    } catch {
+      const msgMatch = /"message"\s*:\s*"((?:[^"\\]|\\.)*)/i.exec(detail);
+      if (msgMatch?.[1]) {
+        detail = msgMatch[1].replace(/\\"/g, '"').replace(/\\n/g, " ");
+      }
+    }
+  }
+  detail = detail.replace(/\s+/g, " ").trim();
+  const modelMatch = /(?:model\s+['"`]?([a-z0-9._:/-]+)['"`]?)/i.exec(detail);
+  const model = modelMatch?.[1] ?? null;
+  const provName = provider ? (PROVIDER_DISPLAY[provider] ?? provider) : "the AI provider";
+  const statusTag = status ? ` (${provName} ${status})` : provider ? ` (${provName})` : "";
+  const low = `${detail} ${input}`.toLowerCase();
+
+  if (
+    /has been deprecated|is deprecated|decommissioned|no longer available|model_not_found|model not found|retired model|unknown model|invalid model|not found for api version/.test(low) ||
+    (status === 404 && /model/.test(low))
+  ) {
+    const modelLabel = model ? `“${model}”` : "configured for lesson reports";
+    return {
+      kind: "deprecated_model",
+      summary: `The AI model ${modelLabel} is no longer available${statusTag}.`,
+      action: "Switch lesson-report-draft to an available model in Admin → LLM models, then click Build again.",
+      provider,
+      status,
+      model,
+      raw: input,
+    };
+  }
+  if (/ai service is not set up|not configured|api_key is not set/.test(low)) {
+    return {
+      kind: "no_key",
+      summary: `The AI API key for ${provName} is missing on the server.`,
+      action: "Set the provider key in Supabase secrets or switch to a configured provider in Admin → LLM models.",
+      provider,
+      status,
+      model,
+      raw: input,
+    };
+  }
+  if (status === 401 || status === 403 || /invalid api key|unauthorized|authentication|permission/.test(low)) {
+    return {
+      kind: "auth",
+      summary: `${provName} rejected the server's API key${statusTag}.`,
+      action: "Check the API key or switch to another active provider in Admin → LLM models, then click Build again.",
+      provider,
+      status,
+      model,
+      raw: input,
+    };
+  }
+  if (status === 429 || /rate limit|quota|insufficient_quota|credit balance|billing/.test(low)) {
+    return {
+      kind: "rate_limit",
+      summary: `${provName} hit a rate limit or quota error${statusTag}.`,
+      action: "Wait a minute and click Build again, or switch to another provider in Admin → LLM models.",
+      provider,
+      status,
+      model,
+      raw: input,
+    };
+  }
+  if (status === 529 || /overloaded|service unavailable|bad gateway|502|503/.test(low)) {
+    return {
+      kind: "overloaded",
+      summary: `${provName} was temporarily overloaded${statusTag}.`,
+      action: "Wait a moment and click Build again.",
+      provider,
+      status,
+      model,
+      raw: input,
+    };
+  }
+  if (/timed? ?out|abort|deadline/.test(low)) {
+    return {
+      kind: "timeout",
+      summary: `Writing the draft timed out${statusTag}.`,
+      action: "Click Build again, or choose a faster model in Admin → LLM models.",
+      provider,
+      status,
+      model,
+      raw: input,
+    };
+  }
+  return {
+    kind: "generic",
+    summary: `${detail}${statusTag && !detail.includes(String(status ?? "")) ? statusTag : ""}`.slice(0, 260),
+    action: "Build it again from the lesson report. If it keeps failing, check Admin → LLM models.",
+    provider,
+    status,
+    model,
+    raw: input,
+  };
 }
 
 export interface Lifecycle {
@@ -405,7 +567,24 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
   if (!draftUnread && i.draft === "building") steps.push(step("draft", STEP_TITLE.draft, "current", "The draft is being written.", "It appears on this page when it is ready."));
   else if (!draftUnread && i.draft === "ready") steps.push(step("draft", STEP_TITLE.draft, "done", "A draft is ready to review."));
   else if (approvedAt && (draftUnread || i.draft !== "failed")) steps.push(step("draft", STEP_TITLE.draft, "done", "A draft is ready to review."));
-  else if (!draftUnread && i.draft === "failed") steps.push(step("draft", STEP_TITLE.draft, "failed", "Writing the draft failed.", "Build it again from the lesson report."));
+  else if (!draftUnread && i.draft === "failed") {
+    const parsed = parseDraftError(i.draftError);
+    steps.push({
+      ...step(
+        "draft",
+        STEP_TITLE.draft,
+        "failed",
+        parsed ? `Writing the draft failed: ${parsed.summary}` : "Writing the draft failed.",
+        parsed ? parsed.action : "Build it again from the lesson report.",
+      ),
+      ...(parsed ? {
+        errorReason: parsed.summary,
+        errorAction: parsed.action,
+        errorKind: parsed.kind,
+        errorRaw: parsed.raw,
+      } : {}),
+    });
+  }
   else if (draftUnread) steps.push(step("draft", STEP_TITLE.draft, "unread", "This page could not read the lesson report draft, so whether one exists is not known here."));
   else steps.push(step("draft", STEP_TITLE.draft, "later", "No draft yet."));
 

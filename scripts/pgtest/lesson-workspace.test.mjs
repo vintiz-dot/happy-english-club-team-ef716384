@@ -1751,7 +1751,7 @@ console.log("=== C8 LI (R11-LI-AUTH): the approval read again before Approve, wh
   const chipPage = read2("src/pages/TeacherLessonReportReview.tsx");
   const chipWs = read2("src/components/lessonWorkspace/LessonWorkspace.tsx");
   ok("C9 Minor 3: the page tells the chip when its check failed; the chip draws lifecycleChip",
-    /<LessonLifecycleChip sessionId=\{sessionId\} approvalUnchecked=\{approvalUnchecked\} \/>/.test(chipPage)
+    /<LessonLifecycleChip\b[\s\S]*?sessionId=\{sessionId\}[\s\S]*?approvalUnchecked=\{approvalUnchecked\}/.test(chipPage)
       && /const approvalUnchecked = \(canEdit && checkFailed\) \|\| \(approvalRead === "failed" && !approvedAtNow\);/.test(chipPage)
       && /const chip = lifecycleChip\(life, approvalUnchecked\);/.test(chipWs));
 

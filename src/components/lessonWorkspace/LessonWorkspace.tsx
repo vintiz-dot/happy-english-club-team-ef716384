@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { Ban, CircleHelp, CircleStop, CircleX, EyeOff, Hourglass } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Ban, CircleHelp, CircleStop, CircleX, EyeOff, Hourglass, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   EmptyState, ErrorState, FOCUS, Section, SkeletonCard, StatusBadge, TextLink, UnderlineTabs, UnderlineTabsContent,
@@ -120,13 +120,82 @@ function CrossFade({ active, fadeOnMount = true, children }: { active: boolean; 
  * workspace read it, so the chip says the approval could not be checked, as the strip does, never "not yet" beside it
  * (lifecycleChip).
  */
-export function LessonLifecycleChip({ sessionId, approvalUnchecked = false }: { sessionId: string; approvalUnchecked?: boolean }) {
+export function LessonLifecycleChip({
+  sessionId,
+  approvalUnchecked = false,
+  onRebuild,
+  rebuilding = false,
+  isAdmin = false,
+  onOpenProcessing,
+}: {
+  sessionId: string;
+  approvalUnchecked?: boolean;
+  onRebuild?: () => void;
+  rebuilding?: boolean;
+  isAdmin?: boolean;
+  onOpenProcessing?: () => void;
+}) {
   const ws = useLessonWorkspace(sessionId);
   const life = ws.data?.lifecycle;
   if (!life || !ws.data?.lesson) return null;
   // Every step done: the Approved badge beside it already says so; one badge, not two saying the same.
   const chip = lifecycleChip(life, approvalUnchecked);
-  return chip ? <StatusBadge tone={chip.tone}>{chip.headline}</StatusBadge> : null;
+  if (!chip) return null;
+  const failed = life.current?.state === "failed" ? life.current : null;
+  const showLlmLink = isAdmin && !!failed && (
+    failed.errorKind === "deprecated_model" ||
+    failed.errorKind === "auth" ||
+    failed.errorKind === "no_key" ||
+    failed.errorKind === "rate_limit" ||
+    failed.errorKind === "timeout"
+  );
+  if (!failed || (!failed.errorReason && !failed.detail)) {
+    return <StatusBadge tone={chip.tone}>{chip.headline}</StatusBadge>;
+  }
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusBadge tone={chip.tone}>{chip.headline}</StatusBadge>
+        {onOpenProcessing ? (
+          <button
+            type="button"
+            onClick={onOpenProcessing}
+            className={cn("inline-flex min-h-hec-target items-center rounded-hec-md px-2 text-hec-small font-medium text-hec-ink underline underline-offset-4 hover:text-hec-ink-soft", FOCUS)}
+          >
+            View in Processing
+          </button>
+        ) : null}
+      </div>
+      <div role="alert" className="flex flex-col gap-2 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-ink sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+        <div className="min-w-0 space-y-0.5">
+          <p className="font-medium text-hec-danger">{failed.errorReason ?? failed.detail}</p>
+          {failed.errorAction ? <p className="text-hec-small text-hec-ink">{failed.errorAction}</p> : null}
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          {failed.id === "draft" && onRebuild ? (
+            <button
+              type="button"
+              onClick={onRebuild}
+              disabled={rebuilding}
+              aria-busy={rebuilding || undefined}
+              className={cn("inline-flex min-h-hec-target items-center gap-2 rounded-hec-md border border-hec-line-strong bg-hec-raised px-3 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken disabled:cursor-not-allowed disabled:opacity-60", FOCUS)}
+            >
+              <RefreshCw aria-hidden="true" className="h-4 w-4" />
+              {rebuilding ? "Starting…" : "Build again"}
+            </button>
+          ) : null}
+          {showLlmLink ? (
+            <Link
+              to="/admin?tab=llm-models"
+              className={cn("inline-flex min-h-hec-target items-center rounded-hec-md border border-hec-line-strong bg-hec-raised px-3 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken", FOCUS)}
+            >
+              Open LLM models
+            </Link>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /** The lesson monitor's report could not be read: an error with Retry, never "not your report". */
@@ -200,9 +269,12 @@ export interface LessonWorkspaceProps {
   sessionId: string;
   /** The lesson report editor, rendered unchanged as the first region. */
   report: ReactNode;
+  /** Direct action for a failed draft inside the Processing tab. */
+  onRebuildDraft?: () => void;
+  rebuildingDraft?: boolean;
 }
 
-export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
+export function LessonWorkspace({ sessionId, report, onRebuildDraft, rebuildingDraft = false }: LessonWorkspaceProps) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const tParam = parseSeekParam(params.get("t"));
@@ -591,6 +663,8 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
                 // From the pilot classes the page already reads for a teacher (no new read); an admin's is unknown.
                 monitorOn={monitorOnFor(pilot.data, d.lesson?.classId, d.lesson?.date)}
                 onPaste={() => navigate(paste)} onRetry={retry} retrying={retrying}
+                onRebuildDraft={onRebuildDraft} rebuildingDraft={rebuildingDraft}
+                onOpenReport={() => changeView("report")} isAdmin={role === "admin"}
                 headingAs="h2" divided={false} showChip={false} />
               <RecordingCheck health={health.health} loading={health.loading} headingAs="h2" />
               {/* The Microphones notice says no report is made when the lifecycle knows it (C7, R10 Minor 4). */}

@@ -1537,16 +1537,28 @@ export interface TaskUsageStats {
   last_called_at?: string | null;
 }
 
-/** Merges built-in models with live-synced / custom DB catalog rows, preferring DB rows while keeping built-ins available. */
-export function mergeModelCatalog(dbModels: Partial<LlmCatalogModel>[] = []): LlmCatalogModel[] {
+/**
+ * Merges built-in models with live-synced / custom DB catalog rows.
+ * Pass `{ liveOnly: true }` once the DB holds live-synced rows so stale/deprecated built-in
+ * entries (and rows with `is_available === false`) are excluded from the Admin picker.
+ */
+export function mergeModelCatalog(
+  dbModels: Partial<LlmCatalogModel>[] = [],
+  opts?: { liveOnly?: boolean },
+): LlmCatalogModel[] {
   const byId = new Map<string, LlmCatalogModel>();
-  for (const m of BUILTIN_MODELS) {
-    byId.set(m.id.toLowerCase(), { ...m });
+  const liveOnly = opts?.liveOnly === true && dbModels.length > 0;
+  if (!liveOnly) {
+    for (const m of BUILTIN_MODELS) {
+      byId.set(m.id.toLowerCase(), { ...m });
+    }
   }
+  const builtinById = new Map(BUILTIN_MODELS.map((m) => [m.id.toLowerCase(), m]));
   for (const raw of dbModels) {
     if (!raw?.provider || !raw?.model_id) continue;
+    if (liveOnly && raw.is_available === false) continue;
     const id = String(raw.id || `${raw.provider}/${raw.model_id}`).toLowerCase();
-    const existing = byId.get(id);
+    const existing = byId.get(id) ?? builtinById.get(id);
     const merged: LlmCatalogModel = {
       id: raw.id || `${raw.provider}/${raw.model_id}`,
       provider: raw.provider as LlmProvider,
