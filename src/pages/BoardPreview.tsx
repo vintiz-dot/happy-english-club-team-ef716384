@@ -12,7 +12,10 @@ import { lazy, useEffect, useMemo, useState, type ComponentType } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { BoardPlayer } from "@/components/leaderboard/remotion/BoardPlayer";
 import { ObsidianBoard } from "@/components/leaderboard/ObsidianBoard";
+import { AureliaReportLeaderboardView } from "@/components/parent/AureliaReportLeaderboard";
 import { BoardErrorBoundary } from "@/components/leaderboard/BoardErrorBoundary";
+import { Page } from "@/components/aurelia";
+import { SERVER_KEY_OF, type ServerBoard } from "@/lib/leaderboard/board";
 import {
   BOARD_CATEGORIES,
   colorFor,
@@ -121,6 +124,60 @@ export default function BoardPreview() {
 
   const rows = useMemo(() => buildRows(bonus, category), [bonus, category]);
   const extras = useMemo(() => buildExtras(rows), [rows]);
+
+  if (style === "aurelia") {
+    const serverBoard: ServerBoard = {
+      period: {
+        kind: "month",
+        from: "2026-12-01",
+        to: "2026-12-31",
+        label: "December 2026",
+        term_id: null,
+        basis: "total",
+      },
+      class_id: "demo-class",
+      category: category ? SERVER_KEY_OF[category] : null,
+      rows: rows.map((r) => ({
+        student_id: r.studentId,
+        name: r.name,
+        avatar_url: r.avatarUrl ?? null,
+        rank: r.rank || null,
+        points: r.points,
+        total: r.points,
+        is_self: r.studentId === "demo-3",
+        is_new: r.studentId === "demo-7",
+        categories: {
+          homework: r.categories.homework,
+          video: r.categories.video,
+          class: r.categories.participation,
+          streak: r.categories.streak,
+          reading: r.categories.reading_theory,
+          vocabulary: r.categories.vocabulary_quiz,
+        },
+        centre: r.studentId === "demo-3" ? { rank: 7, of: 142 } : null,
+      })),
+      champions: [],
+      climber: null,
+      streak: null,
+    };
+    return (
+      <div data-hec-theme="ivory" className="min-h-screen bg-hec-paper text-hec-ink">
+        <Page as="main" variant="reading">
+          <BoardErrorBoundary>
+            <AureliaReportLeaderboardView
+              className="Jupiter"
+              board={serverBoard}
+              activeCategory={category}
+              onCategoryChange={setCategory}
+              currentStudentId="demo-3"
+              monitorStudentId="demo-1"
+              viFirst={params.get("en") !== "1"}
+            />
+          </BoardErrorBoundary>
+        </Page>
+      </div>
+    );
+  }
 
   if (style === "obsidian" || style === "podium") {
     const emptyPending = new Map<string, number>();
