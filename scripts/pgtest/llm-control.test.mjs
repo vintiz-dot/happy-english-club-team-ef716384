@@ -272,6 +272,14 @@ const expectRefused = async (label, role, uid, sql, params = []) => {
     ["<Page ", "<PageHeader", "<StatRow", "<UnderlineTabs", "<FilterBar", "<ChartFrame", "<RowList", "hidden sm:block", "sm:hidden", "min-h-hec-target", "chartTheme({ animate: false })"]
       .every((needle) => ui.includes(needle)),
   );
+
+  // React's rules of hooks (23 Dec 2026: the page crashed after hooks were pasted inside .map() loops and a branch).
+  // Every hook call sits above the first render branch; none after it.
+  const firstBranch = ui.indexOf("let routingBody");
+  const hookRe = /\buse(?:Memo|State|Effect|Query|Callback|Ref|QueryClient)\(/g;
+  const lateHooks = [...ui.matchAll(hookRe)].filter((m) => m.index > firstBranch).map((m) => m[0]);
+  ok("React: no hook is called inside a loop, branch, or JSX (all hooks above the render branches)", firstBranch > 0 && lateHooks.length === 0, lateHooks.join(", "));
+  ok("React: staleTaskCount and recentErrors are computed once", (ui.match(/const staleTaskCount = useMemo/g) ?? []).length === 1 && (ui.match(/const recentErrors = useMemo/g) ?? []).length === 1);
 }
 
 await db.close();
