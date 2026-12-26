@@ -7,6 +7,8 @@
 
 export const UPSTREAM = "https://aswgmbefikhsnhogtryv.supabase.co";
 export const MOUNT = "/sb";
+// Closest Supabase Edge Function & Postgres region to Hanoi (AWS Singapore, ~38 ms RTT, co-located with DB).
+export const CLOSEST_FUNCTION_REGION = "ap-southeast-1";
 export const ALLOWED_PREFIXES = [
   "/rest/v1/",
   "/auth/v1/",
@@ -40,7 +42,16 @@ export async function onRequest(context) {
     if (!DROP_REQ_HEADERS.has(k.toLowerCase())) headers.set(k, v);
   }
 
-  const targetUrl = `${UPSTREAM}${rest}${url.search}`;
+  const target = new URL(`${UPSTREAM}${rest}${url.search}`);
+  if (rest.startsWith("/functions/v1/")) {
+    if (!headers.has("x-region")) {
+      headers.set("x-region", CLOSEST_FUNCTION_REGION);
+    }
+    if (!target.searchParams.has("forceFunctionRegion")) {
+      target.searchParams.set("forceFunctionRegion", headers.get("x-region") || CLOSEST_FUNCTION_REGION);
+    }
+  }
+
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   const init = {
     method: request.method,
@@ -48,7 +59,7 @@ export async function onRequest(context) {
     body: hasBody ? request.body : undefined,
     redirect: "manual",
   };
-  const upstream = await fetch(new Request(targetUrl, init));
+  const upstream = await fetch(new Request(target.toString(), init));
 
   if (upstream.status === 101) return upstream;
 

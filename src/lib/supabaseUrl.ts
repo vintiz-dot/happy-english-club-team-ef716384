@@ -38,6 +38,54 @@ export function getSupabaseBaseUrl(): string {
 }
 
 /**
+ * Closest Supabase Edge Function & Postgres region to Hanoi (AWS Singapore, ~38 ms from Vietnam,
+ * co-located in the same data center as `aswgmbefikhsnhogtryv` Postgres).
+ */
+export const CLOSEST_EDGE_REGION = "ap-southeast-1";
+
+/**
+ * Appends `forceFunctionRegion=ap-southeast-1` to `/functions/v1/*` URLs when no region is specified.
+ * Uses the query parameter supported natively by Supabase's Edge gateway so cross-origin local/preview
+ * calls never trigger extra CORS header preflight failures on legacy functions.
+ */
+export function pinEdgeFunctionRegionUrl(
+  rawUrl: string,
+  region: string = CLOSEST_EDGE_REGION,
+): string {
+  if (!rawUrl || !rawUrl.includes("/functions/v1/")) return rawUrl;
+  try {
+    const base = typeof window !== "undefined" ? window.location.origin : "https://user.hanoienglish.com";
+    const parsed = new URL(rawUrl, base);
+    if (!parsed.pathname.includes("/functions/v1/")) return rawUrl;
+    if (!parsed.searchParams.has("forceFunctionRegion")) {
+      parsed.searchParams.set("forceFunctionRegion", region);
+    }
+    if (rawUrl.startsWith("/")) {
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+export const withClosestEdgeRegion: typeof fetch = (input, init) => {
+  if (typeof input === "string") {
+    return fetch(pinEdgeFunctionRegionUrl(input), init);
+  }
+  if (typeof URL !== "undefined" && input instanceof URL) {
+    return fetch(pinEdgeFunctionRegionUrl(input.toString()), init);
+  }
+  if (typeof Request !== "undefined" && input instanceof Request && input.url.includes("/functions/v1/")) {
+    const pinned = pinEdgeFunctionRegionUrl(input.url);
+    if (pinned !== input.url) {
+      return fetch(new Request(pinned, input), init);
+    }
+  }
+  return fetch(input as RequestInfo, init);
+};
+
+/**
  * Keeps Supabase Auth's storageKey tied to the direct project ref (e.g. sb-aswgmbefikhsnhogtryv-auth-token)
  * even when the client URL is the same-origin Cloudflare proxy, so existing sessions stay signed in.
  */

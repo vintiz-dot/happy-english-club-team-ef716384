@@ -210,6 +210,16 @@ export function estimateLlmCostUsd(opts: {
   return Math.round(cost * 1e8) / 1e8;
 }
 
+export const CLOSEST_EDGE_REGION = "ap-southeast-1";
+
+export function detectEdgeRegion(req?: Request): string {
+  const fromEnv = getEnv("SB_REGION") || getEnv("DENO_REGION");
+  if (fromEnv && fromEnv.trim()) return fromEnv.trim();
+  const fromHeader = req?.headers?.get("x-sb-edge-region") || req?.headers?.get("x-region");
+  if (fromHeader && fromHeader.trim()) return fromHeader.trim();
+  return CLOSEST_EDGE_REGION;
+}
+
 export function providerSecretName(provider: LlmProvider): string {
   switch (provider) {
     case "anthropic": return "ANTHROPIC_API_KEY";
@@ -218,6 +228,51 @@ export function providerSecretName(provider: LlmProvider): string {
     case "deepseek": return "DEEPSEEK_API_KEY";
     case "xai": return "XAI_API_KEY";
     case "openrouter": return "OPENROUTER_API_KEY";
+  }
+}
+
+export function providerBaseUrlSecretName(provider: LlmProvider): string {
+  switch (provider) {
+    case "anthropic": return "ANTHROPIC_API_BASE_URL";
+    case "openai": return "OPENAI_API_BASE_URL";
+    case "google": return "GEMINI_API_BASE_URL";
+    case "deepseek": return "DEEPSEEK_API_BASE_URL";
+    case "xai": return "XAI_API_BASE_URL";
+    case "openrouter": return "OPENROUTER_API_BASE_URL";
+  }
+}
+
+export function defaultProviderBaseUrl(provider: LlmProvider): string {
+  switch (provider) {
+    case "anthropic": return "https://api.anthropic.com";
+    case "openai": return "https://api.openai.com/v1";
+    case "google": return "https://generativelanguage.googleapis.com/v1beta";
+    case "deepseek": return "https://api.deepseek.com";
+    case "xai": return "https://api.x.ai/v1";
+    case "openrouter": return "https://openrouter.ai/api/v1";
+  }
+}
+
+/**
+ * Resolves the active HTTPS API base URL for `provider`.
+ * Supports regional data-residency or APAC AI Gateway overrides via Supabase secrets:
+ *   - `OPENAI_API_BASE_URL` = `https://ap.api.openai.com/v1` (OpenAI APAC Enterprise) or Azure OpenAI Singapore (`southeastasia`)
+ *   - `XAI_API_BASE_URL`    = `https://us-west-1.api.x.ai/v1` (California trans-Pacific, ~70 ms closer to Vietnam than us-east-1)
+ *   - `ANTHROPIC_API_BASE_URL` / `GEMINI_API_BASE_URL` = Cloudflare AI Gateway (Singapore POP) or Vertex/Bedrock Singapore proxy
+ */
+export function getProviderBaseUrl(provider: LlmProvider): string {
+  const custom = getEnv(providerBaseUrlSecretName(provider))?.trim();
+  if (custom && /^https:\/\//i.test(custom)) {
+    return custom.replace(/\/+$/, "");
+  }
+  return defaultProviderBaseUrl(provider);
+}
+
+export function getProviderHost(provider: LlmProvider): string {
+  try {
+    return new URL(getProviderBaseUrl(provider)).host;
+  } catch {
+    return new URL(defaultProviderBaseUrl(provider)).host;
   }
 }
 
@@ -548,12 +603,7 @@ function isOpenAiReasoningModel(modelId: string): boolean {
 }
 
 function openAiEndpoint(provider: LlmProvider): string {
-  switch (provider) {
-    case "deepseek": return "https://api.deepseek.com/chat/completions";
-    case "xai": return "https://api.x.ai/v1/chat/completions";
-    case "openrouter": return "https://openrouter.ai/api/v1/chat/completions";
-    default: return "https://api.openai.com/v1/chat/completions";
-  }
+  return `${getProviderBaseUrl(provider)}/chat/completions`;
 }
 
 export interface ProviderCallRequest {
@@ -649,7 +699,9 @@ export async function callProviderChat(req: ProviderCallRequest): Promise<Provid
         return body;
       };
 
-      let res = await f("https://api.anthropic.com/v1/messages", {
+      const anthBase = getProviderBaseUrl("anthropic");
+      const anthEndpoint = anthBase.endsWith("/v1") ? `${anthBase}/messages` : `${anthBase}/v1/messages`;
+      let res = await f(anthEndpoint, {
         method: "POST",
         headers: {
           "x-api-key": apiKey,
@@ -663,7 +715,7 @@ export async function callProviderChat(req: ProviderCallRequest): Promise<Provid
       // Older Claude models (e.g. 3.5/3.7/4.x without output_config or adaptive thinking) gracefully step down to standard Messages API
       if (res.status === 400) {
         await res.body?.cancel().catch(() => undefined);
-        res = await f("https://api.anthropic.com/v1/messages", {
+        res = await f(anthEndpoint, {
           method: "POST",
           headers: {
             "x-api-key": apiKey,
@@ -750,7 +802,8 @@ export async function callProviderChat(req: ProviderCallRequest): Promise<Provid
         };
       };
 
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(req.modelId)}:generateContent?key=${apiKey}`;
+      const gemBase = getProviderBaseUrl("google");
+      const endpoint = `${gemBase}/models/${encodeURIComponent(req.modelId)}:generateContent?key=${apiKey}`;
       let res = await f(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -834,6 +887,10 @@ export async function callProviderChat(req: ProviderCallRequest): Promise<Provid
       }
       if (wantJson && req.provider !== "deepseek") {
         b.response_format = { type: "json_object" };
+      }
+      // Route OpenRouter traffic to the lowest-latency physical inference cluster from Singapore (e.g. Vertex/Bedrock APAC)
+      if (req.provider === "openrouter") {
+        b.provider = { sort: "latency", allow_fallbacks: true };
       }
       return b;
     };

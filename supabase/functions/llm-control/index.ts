@@ -30,9 +30,14 @@ import {
 import {
   callProviderChat,
   clearLlmConfigCache,
+  defaultProviderBaseUrl,
+  detectEdgeRegion,
   estimateLlmCostUsd,
   getProviderApiKey,
+  getProviderBaseUrl,
+  getProviderHost,
   inferPricingForModel,
+  providerBaseUrlSecretName,
   providerSecretName,
   recordLlmUsage,
   type LlmMode,
@@ -44,7 +49,8 @@ const GATE: SpendGate = { name: "llm-control", roles: ["admin"], limit: 40, wind
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-schedule-runner-secret, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+    "authorization, x-client-info, apikey, content-type, x-region, x-schedule-runner-secret, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+  "Access-Control-Expose-Headers": "x-sb-edge-region",
 };
 
 const json = (body: unknown, status = 200) =>
@@ -833,14 +839,22 @@ Deno.serve(async (req) => {
   }
 
   if (action === "status") {
+    const edgeRegion = detectEdgeRegion(req);
     const providers = Object.fromEntries(
-      ALL_PROVIDERS.map((p) => [
-        p,
-        {
-          configured: Boolean(getProviderApiKey(p)),
-          secretName: providerSecretName(p),
-        },
-      ]),
+      ALL_PROVIDERS.map((p) => {
+        const activeBase = getProviderBaseUrl(p);
+        const defBase = defaultProviderBaseUrl(p);
+        return [
+          p,
+          {
+            configured: Boolean(getProviderApiKey(p)),
+            secretName: providerSecretName(p),
+            baseUrlSecret: providerBaseUrlSecretName(p),
+            activeHost: getProviderHost(p),
+            isCustomEndpoint: activeBase !== defBase,
+          },
+        ];
+      }),
     );
     const envOverrides: Record<string, string | null> = {};
     for (const k of [
@@ -857,7 +871,7 @@ Deno.serve(async (req) => {
     ]) {
       envOverrides[k] = Deno.env.get(k) ?? null;
     }
-    return json({ ok: true, providers, envOverrides });
+    return json({ ok: true, edgeRegion, providers, envOverrides });
   }
 
   if (action === "sync_models") {
@@ -935,12 +949,16 @@ Deno.serve(async (req) => {
         latencyMs,
         status: "ok",
       });
+      const edgeRegion = detectEdgeRegion(req);
+      const upstreamHost = getProviderHost(provider);
       return json({
         ok: true,
         model: res.model,
         provider: res.provider,
         mode,
         latencyMs,
+        edgeRegion,
+        upstreamHost,
         usage: res.usage,
         costUsd,
         preview: res.text.slice(0, 120),

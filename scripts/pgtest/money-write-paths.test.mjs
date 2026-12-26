@@ -421,11 +421,15 @@ console.log('\n2. every RPC called is pinned');
     // Google Drive encrypted backup setup from Admin > Fix it and Admin > Control center (20261221044000_gdrive_backup_admin_ui.sql, 17 Dec 2026): admin only, no money.
     ops_gdrive_backup_status: 'read (admin only: redacted Google Drive backup credential status; never secrets)',
     ops_gdrive_backup_save: 'no (admin only: saves or clears Google Drive backup credentials and age public key in ops_gdrive_backup_config)',
-    // LLM API Control Center (20261221163000_llm_api_control_center.sql, 21 Dec 2026): admin only, no money anywhere.
+    // LLM API Control Center (20261221163000_llm_api_control_center.sql, 21 Dec 2026; 20261223030000_llm_error_visibility_and_lifecycle.sql, 23 Dec 2026): admin only, no money anywhere.
     llm_admin_set_task_config: 'no (admin only: sets active LLM provider, model, mode and fallback for a task in llm_task_configs; no money)',
     llm_admin_reset_task_config: 'no (admin only: resets one or all LLM task overrides in llm_task_configs; no money)',
     llm_admin_upsert_model: 'no (admin only: registers or updates an LLM model entry in llm_model_catalog; no money)',
     llm_admin_cost_summary: 'read (admin only: aggregates token and estimated USD cost metrics from llm_usage_events; no money)',
+    llm_admin_model_lifecycle_status: 'read (admin only: STABLE read of llm_model_replacements, llm_model_catalog and llm_task_configs; no money)',
+    // Public parent report link leaderboards (20261221043000_parent_link_leaderboard.sql, 21 Dec 2026): STABLE read-only, trimmed classmates (name, avatar, points via leaderboard_json p_full=false), no money.
+    parent_link_classes: 'read (by a child\'s secret report link: STABLE read of enrolled classes for the leaderboard switcher; no money)',
+    parent_link_leaderboard: 'read (by a child\'s secret report link: STABLE read of leaderboard_json with p_full=false; no money)',
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));

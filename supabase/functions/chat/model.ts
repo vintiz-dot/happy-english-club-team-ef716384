@@ -18,7 +18,9 @@
  */
 import Anthropic from "npm:@anthropic-ai/sdk@0.136.0";
 import {
+  defaultProviderBaseUrl,
   getProviderApiKey,
+  getProviderBaseUrl,
   modeToEffort,
   providerSecretName,
   recordLlmUsage,
@@ -143,7 +145,13 @@ export async function runClaude(o: RunOptions): Promise<RunResult> {
 
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
   if (!apiKey) throw new ModelUnavailable("ANTHROPIC_API_KEY is not set");
-  const client = new Anthropic({ apiKey, maxRetries: 1, timeout: CLAUDE_CALL_TIMEOUT_MS });
+  const anthBase = getProviderBaseUrl("anthropic");
+  const client = new Anthropic({
+    apiKey,
+    ...(anthBase !== defaultProviderBaseUrl("anthropic") ? { baseURL: anthBase } : {}),
+    maxRetries: 1,
+    timeout: CLAUDE_CALL_TIMEOUT_MS,
+  });
 
   let activeModel = cfg.hasOverride ? cfg.modelId : routedDefaultModel;
   const chosenMode = cfg.hasOverride ? cfg.mode : o.effort === "low" ? "fast" : "balanced";
@@ -268,18 +276,10 @@ export async function runClaude(o: RunOptions): Promise<RunResult> {
 }
 
 function chatEndpointFor(provider: LlmProvider): string {
-  switch (provider) {
-    case "google":
-      return "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
-    case "deepseek":
-      return "https://api.deepseek.com/chat/completions";
-    case "xai":
-      return "https://api.x.ai/v1/chat/completions";
-    case "openrouter":
-      return "https://openrouter.ai/api/v1/chat/completions";
-    default:
-      return "https://api.openai.com/v1/chat/completions";
+  if (provider === "google") {
+    return `${getProviderBaseUrl("google")}/openai/chat/completions`;
   }
+  return `${getProviderBaseUrl(provider)}/chat/completions`;
 }
 
 async function openaiChat(
@@ -358,6 +358,9 @@ async function runOpenAICompatible(
     } else {
       reqBody.temperature = 0.4;
       reqBody.max_tokens = target.isFallback ? 1200 : 2500;
+    }
+    if (target.provider === "openrouter") {
+      reqBody.provider = { sort: "latency", allow_fallbacks: true };
     }
     const data = await openaiChat(key, reqBody, Math.min(OPENAI_TIMEOUT_MS, remaining), endpoint);
     if (data?.usage) {

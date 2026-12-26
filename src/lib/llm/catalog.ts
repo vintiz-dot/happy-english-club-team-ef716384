@@ -32,16 +32,87 @@ export interface ProviderMeta {
   name: string;
   shortName: string;
   secretName: string;
+  baseUrlSecret: string;
+  defaultHost: string;
+  edgeIngress: string;
+  gpuRegion: string;
+  closestRouting: string;
   liveSyncSource: string;
 }
 
 export const LLM_PROVIDERS: ProviderMeta[] = [
-  { id: "anthropic", name: "Anthropic (Claude)", shortName: "Anthropic", secretName: "ANTHROPIC_API_KEY", liveSyncSource: "api.anthropic.com/v1/models" },
-  { id: "openai", name: "OpenAI (GPT / Astra / o-series)", shortName: "OpenAI", secretName: "OPENAI_API_KEY", liveSyncSource: "api.openai.com/v1/models" },
-  { id: "google", name: "Google (Gemini)", shortName: "Google", secretName: "GEMINI_API_KEY", liveSyncSource: "generativelanguage.googleapis.com/v1beta/models" },
-  { id: "deepseek", name: "DeepSeek", shortName: "DeepSeek", secretName: "DEEPSEEK_API_KEY", liveSyncSource: "api.deepseek.com/models" },
-  { id: "xai", name: "xAI (Grok)", shortName: "xAI", secretName: "XAI_API_KEY", liveSyncSource: "api.x.ai/v1/models" },
-  { id: "openrouter", name: "OpenRouter (Multi-lab)", shortName: "OpenRouter", secretName: "OPENROUTER_API_KEY", liveSyncSource: "openrouter.ai/api/v1/models" },
+  {
+    id: "anthropic",
+    name: "Anthropic (Claude)",
+    shortName: "Anthropic",
+    secretName: "ANTHROPIC_API_KEY",
+    baseUrlSecret: "ANTHROPIC_API_BASE_URL",
+    defaultHost: "api.anthropic.com",
+    edgeIngress: "Cloudflare Singapore (SIN)",
+    gpuRegion: "United States (via Cloudflare backbone)",
+    closestRouting: "Cloudflare SIN edge ingress; set ANTHROPIC_API_BASE_URL or use OpenRouter for AWS Bedrock / Vertex Singapore GPUs.",
+    liveSyncSource: "api.anthropic.com/v1/models",
+  },
+  {
+    id: "openai",
+    name: "OpenAI (GPT / Astra / o-series)",
+    shortName: "OpenAI",
+    secretName: "OPENAI_API_KEY",
+    baseUrlSecret: "OPENAI_API_BASE_URL",
+    defaultHost: "api.openai.com",
+    edgeIngress: "Cloudflare Singapore (SIN)",
+    gpuRegion: "United States (or APAC via ap.api.openai.com)",
+    closestRouting: "Set OPENAI_API_BASE_URL=https://ap.api.openai.com/v1 (Enterprise APAC residency) or Azure OpenAI southeastasia (Singapore).",
+    liveSyncSource: "api.openai.com/v1/models",
+  },
+  {
+    id: "google",
+    name: "Google (Gemini)",
+    shortName: "Google",
+    secretName: "GEMINI_API_KEY",
+    baseUrlSecret: "GEMINI_API_BASE_URL",
+    defaultHost: "generativelanguage.googleapis.com",
+    edgeIngress: "Google Singapore Edge (SIN, ~2 ms)",
+    gpuRegion: "Google APAC / Global TPU network",
+    closestRouting: "Direct Google Singapore POP ingress next to Supabase ap-southeast-1; supports GEMINI_API_BASE_URL for Vertex asia-southeast1.",
+    liveSyncSource: "generativelanguage.googleapis.com/v1beta/models",
+  },
+  {
+    id: "deepseek",
+    name: "DeepSeek",
+    shortName: "DeepSeek",
+    secretName: "DEEPSEEK_API_KEY",
+    baseUrlSecret: "DEEPSEEK_API_BASE_URL",
+    defaultHost: "api.deepseek.com",
+    edgeIngress: "Asia-Pacific Edge (HK / SG)",
+    gpuRegion: "Asia-Pacific (~30 ms from Singapore)",
+    closestRouting: "Physically hosted in Asia-Pacific — closest native GPU cluster to Hanoi & Singapore.",
+    liveSyncSource: "api.deepseek.com/models",
+  },
+  {
+    id: "xai",
+    name: "xAI (Grok)",
+    shortName: "xAI",
+    secretName: "XAI_API_KEY",
+    baseUrlSecret: "XAI_API_BASE_URL",
+    defaultHost: "api.x.ai",
+    edgeIngress: "Cloudflare Singapore (SIN)",
+    gpuRegion: "United States (us-west-1 / us-east-1)",
+    closestRouting: "Set XAI_API_BASE_URL=https://us-west-1.api.x.ai/v1 for US-West keys (California trans-Pacific, ~70 ms closer than us-east-1).",
+    liveSyncSource: "api.x.ai/v1/models",
+  },
+  {
+    id: "openrouter",
+    name: "OpenRouter (Multi-lab)",
+    shortName: "OpenRouter",
+    secretName: "OPENROUTER_API_KEY",
+    baseUrlSecret: "OPENROUTER_API_BASE_URL",
+    defaultHost: "openrouter.ai",
+    edgeIngress: "Cloudflare Singapore (SIN)",
+    gpuRegion: "Auto lowest-latency cluster (sort: latency)",
+    closestRouting: "Configured with provider.sort='latency' from Singapore so Claude/Gemini/Llama automatically pick Vertex/Bedrock APAC GPUs.",
+    liveSyncSource: "openrouter.ai/api/v1/models",
+  },
 ];
 
 export const PROVIDER_BY_ID: Record<LlmProvider, ProviderMeta> = Object.fromEntries(

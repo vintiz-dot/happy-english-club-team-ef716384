@@ -468,7 +468,10 @@ export default function LlmControlTab() {
     try {
       const res = await testLlmModelConnection({ provider, modelId, mode });
       if (res.ok) {
-        const line = `Connected in ${res.latencyMs ?? 0} ms`;
+        const routeSuffix = res.edgeRegion && res.upstreamHost
+          ? ` · ${res.edgeRegion} -> ${res.upstreamHost}`
+          : "";
+        const line = `Connected in ${res.latencyMs ?? 0} ms${routeSuffix}`;
         setTestResults((prev) => ({ ...prev, [key]: { ok: true, text: line } }));
         toast.success(`${modelId}: ${line}`);
         void qc.invalidateQueries({ queryKey: LLM_COST_KEY });
@@ -1133,30 +1136,16 @@ export default function LlmControlTab() {
         />
       </StatRow>
 
-      {/* Provider API Key Readiness Strip */}
-      <Surface tone="sunken" padding="sm" aria-label="LLM company API readiness">
+      {/* Provider API Key Readiness & Geographic Routing Strip */}
+      <Surface tone="sunken" padding="sm" aria-label="LLM company API readiness and geographic routing" className="space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-3">
-            {LLM_PROVIDERS.map((p) => {
-              const st = providerStatus[p.id];
-              const count = models.filter((m) => m.provider === p.id).length;
-              return (
-                <div
-                  key={p.id}
-                  className="inline-flex items-center gap-2 rounded-hec-md border border-hec-line bg-hec-surface px-3 py-2 text-hec-caption"
-                >
-                  <span className="font-semibold text-hec-ink">{p.shortName}</span>
-                  <span className="tabular-nums text-hec-ink-soft">{count} models</span>
-                  {st ? (
-                    st.configured ? (
-                      <StatusBadge tone="success">Key active</StatusBadge>
-                    ) : (
-                      <StatusBadge tone="neutral">No key</StatusBadge>
-                    )
-                  ) : null}
-                </div>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-2 text-hec-caption text-hec-ink-soft">
+            <StatusBadge tone="success">
+              Edge pinned: {statusQueryRes.data?.edgeRegion ?? "ap-southeast-1"} (Singapore)
+            </StatusBadge>
+            <span>
+              Hanoi browser → Cloudflare Vietnam POP (HAN) → Supabase Singapore (co-located with Postgres DB) → upstream LLM servers below
+            </span>
           </div>
           {portfolioStats.overriddenCount > 0 && !migrationMissing ? (
             <Button
@@ -1169,6 +1158,42 @@ export default function LlmControlTab() {
               Reset all overrides…
             </Button>
           ) : null}
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {LLM_PROVIDERS.map((p) => {
+            const st = providerStatus[p.id];
+            const count = models.filter((m) => m.provider === p.id).length;
+            const host = st?.activeHost || p.defaultHost;
+            return (
+              <div
+                key={p.id}
+                className="flex flex-col justify-between gap-1.5 rounded-hec-md border border-hec-line bg-hec-surface p-3 text-hec-caption"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-hec-ink">{p.shortName}</span>
+                    <span className="tabular-nums text-hec-ink-soft">{count} models</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {st?.isCustomEndpoint ? (
+                      <StatusBadge tone="brass">Regional URL</StatusBadge>
+                    ) : null}
+                    {st ? (
+                      st.configured ? (
+                        <StatusBadge tone="success">Key active</StatusBadge>
+                      ) : (
+                        <StatusBadge tone="neutral">No key</StatusBadge>
+                      )
+                    ) : null}
+                  </div>
+                </div>
+                <p className="font-mono text-hec-ink">{host}</p>
+                <p className="text-hec-ink-soft">
+                  Ingress: {p.edgeIngress} · GPUs: {p.gpuRegion}
+                </p>
+              </div>
+            );
+          })}
         </div>
       </Surface>
 

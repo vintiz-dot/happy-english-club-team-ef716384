@@ -55,11 +55,15 @@ export interface LlmProviderStatusMap {
   [provider: string]: {
     configured: boolean;
     secretName: string;
+    baseUrlSecret?: string;
+    activeHost?: string;
+    isCustomEndpoint?: boolean;
   };
 }
 
 export interface LlmControlStatusResponse {
   ok: boolean;
+  edgeRegion?: string;
   providers: LlmProviderStatusMap;
   envOverrides: Record<string, string | null>;
 }
@@ -254,6 +258,8 @@ export async function testLlmModelConnection(input: {
 }): Promise<{
   ok: boolean;
   latencyMs?: number;
+  edgeRegion?: string;
+  upstreamHost?: string;
   costUsd?: number;
   model?: string;
   error?: string;

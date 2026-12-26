@@ -1,7 +1,10 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import {
   clearLlmConfigCache,
+  CLOSEST_EDGE_REGION,
   estimateLlmCostUsd,
+  getProviderBaseUrl,
+  getProviderHost,
   inferPricingForModel,
   inferProviderFromModel,
   LlmDisabledError,
@@ -9,6 +12,8 @@ import {
   runLlmJson,
   runLlmText,
 } from "../supabase/functions/_lib/llm-router";
+import { pinEdgeFunctionRegionUrl } from "../src/lib/supabaseUrl";
+import { CLOSEST_FUNCTION_REGION, onRequest as sbProxyOnRequest } from "../functions/sb/[[path]].js";
 import {
   BUILTIN_MODELS,
   BUILTIN_LLM_TASKS,
@@ -408,5 +413,82 @@ describe("Frontend Catalog, Recommendations & Auto-Discovery (src/lib/llm/catalo
 
     expect(sonnetDeep.monthlyUsd).toBeGreaterThan(sonnetInstant.monthlyUsd);
     expect(sonnetInstant.monthlyUsd).toBeGreaterThan(flashBalanced.monthlyUsd);
+  });
+
+  test("pins Edge Functions to Singapore (ap-southeast-1) and routes OpenRouter & regional endpoints to closest servers", async () => {
+    expect(CLOSEST_EDGE_REGION).toBe("ap-southeast-1");
+    expect(CLOSEST_FUNCTION_REGION).toBe("ap-southeast-1");
+
+    // 1. Browser / client URL pinning
+    expect(pinEdgeFunctionRegionUrl("https://aswgmbefikhsnhogtryv.supabase.co/functions/v1/word-enrichment"))
+      .toBe("https://aswgmbefikhsnhogtryv.supabase.co/functions/v1/word-enrichment?forceFunctionRegion=ap-southeast-1");
+    expect(pinEdgeFunctionRegionUrl("/sb/functions/v1/pinky-assist"))
+      .toBe("/sb/functions/v1/pinky-assist?forceFunctionRegion=ap-southeast-1");
+    // REST endpoints are untouched
+    expect(pinEdgeFunctionRegionUrl("https://aswgmbefikhsnhogtryv.supabase.co/rest/v1/students"))
+      .toBe("https://aswgmbefikhsnhogtryv.supabase.co/rest/v1/students");
+
+    // 2. Cloudflare /sb Pages proxy injects both x-region: ap-southeast-1 and forceFunctionRegion=ap-southeast-1
+    const origFetch = globalThis.fetch;
+    let proxiedReq: Request | null = null;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      proxiedReq = input instanceof Request ? input : new Request(input, init);
+      return new Response('{"ok":true}', { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as any;
+    try {
+      await sbProxyOnRequest({
+        request: new Request("https://user.hanoienglish.com/sb/functions/v1/word-enrichment", {
+          method: "POST",
+          body: '{"word":"hello"}',
+        }),
+      });
+      expect(proxiedReq).not.toBeNull();
+      expect(proxiedReq!.headers.get("x-region")).toBe("ap-southeast-1");
+      expect(new URL(proxiedReq!.url).searchParams.get("forceFunctionRegion")).toBe("ap-southeast-1");
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    // 3. Regional base URL overrides (e.g. OpenAI APAC ap.api.openai.com & xAI US-West) + OpenRouter latency sorting
+    envStore.set("OPENAI_API_BASE_URL", "https://ap.api.openai.com/v1/");
+    envStore.set("XAI_API_BASE_URL", "https://us-west-1.api.x.ai/v1");
+    envStore.set("OPENROUTER_API_KEY", "sk-or-test");
+    expect(getProviderBaseUrl("openai")).toBe("https://ap.api.openai.com/v1");
+    expect(getProviderHost("openai")).toBe("ap.api.openai.com");
+    expect(getProviderHost("xai")).toBe("us-west-1.api.x.ai");
+
+    envStore.set(
+      "LLM_TASK_OVERRIDES_JSON",
+      JSON.stringify({
+        "word-enrichment": {
+          function_name: "word-enrichment",
+          provider: "openrouter",
+          model_id: "anthropic/claude-sonnet-4.6",
+          mode: "fast",
+          enabled: true,
+        },
+      }),
+    );
+    clearLlmConfigCache();
+
+    let orBody: any = null;
+    await runLlmJson({
+      task: "word-enrichment",
+      defaults: { provider: "anthropic", modelId: "claude-haiku-5-5", mode: "fast" },
+      system: "Enrich word",
+      userContent: "lantern",
+      fetchImpl: (async (_url: any, init: any) => {
+        orBody = JSON.parse(String(init.body));
+        return new Response(
+          JSON.stringify({
+            model: "anthropic/claude-sonnet-4.6",
+            choices: [{ message: { content: '{"ok":true}' } }],
+            usage: { prompt_tokens: 50, completion_tokens: 20 },
+          }),
+          { status: 200 },
+        );
+      }) as any,
+    });
+    expect(orBody.provider).toEqual({ sort: "latency", allow_fallbacks: true });
   });
 });
