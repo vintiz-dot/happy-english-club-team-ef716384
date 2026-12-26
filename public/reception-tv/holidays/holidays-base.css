@@ -76,11 +76,43 @@
   padding: 0 18px;
 }
 
+#top.hol-top-on .brand {
+  width: 530px;
+}
+
+#top.hol-top-on .clock {
+  width: 520px;
+}
+
+#top.hol-top-on #section-title {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 20px;
+}
+
+#top.hol-top-on #section-title .vi-t {
+  font-size: 34px;
+  line-height: 1.18;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#top.hol-top-on #section-title .en-t {
+  font-size: 16px;
+  line-height: 1.25;
+  letter-spacing: 2.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 3px;
+}
+
 #hol-pill {
   position: absolute;
   right: 218px;
   top: 44px;
-  max-width: 386px;
+  max-width: 364px;
   padding: 4px 16px;
   border-radius: 999px;
   font-size: 16px;
@@ -119,9 +151,13 @@
 #top.hol-top-on #wx-pill {
   right: 218px;
   top: 12px;
+  max-width: 364px;
   padding: 4px 15px;
   font-size: 16px;
   line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ------------------------------------------------------------ drop-off / pick-up class ribbon */

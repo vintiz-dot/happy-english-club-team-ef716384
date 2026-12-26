@@ -404,11 +404,18 @@
   }
 
   var WAND_TITLES = [
-    "Spell I \u00b7 Story Voice",
-    "Spell II \u00b7 Bold Word",
-    "Spell III \u00b7 Book Hero",
-    "Spell IV \u00b7 Bright Spark",
-    "Spell V \u00b7 Magic Line"
+    "Spell I",
+    "Spell II",
+    "Spell III",
+    "Spell IV",
+    "Spell V"
+  ];
+  var WAND_ROLES = [
+    "Story Voice",
+    "Bold Word",
+    "Book Hero",
+    "Bright Spark",
+    "Magic Line"
   ];
 
   packs.push({
@@ -493,9 +500,10 @@
         var st = casters[i];
         alcovesHtml += '<div class="hw-alcove' + (i === casters.length - 1 ? " last" : "") + '" data-fx="pop sheen" data-at="' + (8 + i * 4) + '">' +
           '<div class="hw-alc-wand">' + esc(ctx, WAND_TITLES[i % WAND_TITLES.length]) + "</div>" +
-          '<div class="hw-alc-avatar">' + photo(ctx, st, 82) + "</div>" +
+          '<div class="hw-alc-avatar">' + photo(ctx, st, 78) + "</div>" +
           '<div class="hw-alc-name">' + esc(ctx, st.name) + "</div>" +
           '<div class="hw-alc-cls">' + esc(ctx, st.class_name || "ELA Class") + "</div>" +
+          '<div class="hw-alc-role">' + esc(ctx, WAND_ROLES[i % WAND_ROLES.length]) + "</div>" +
           '<div class="hw-alc-pts">' + esc(ctx, starMetricText(ctx, st, "\u2605 Spellcaster")) + "</div>" +
           "</div>";
       }
@@ -512,11 +520,11 @@
         : '<div class="hw-fl-badge" data-fx="countup" data-at="14">' + (days > 0 ? days : 1) + "d</div>";
 
       var footEn = isPeak
-        ? "Happy Halloween Night \u00b7 Storybook Magic for Ages 4\u201315"
-        : (days > 0 ? (days + (days === 1 ? " sleep" : " sleeps") + " until Halloween Night!") : "Halloween Storybook Celebration!");
+        ? "Happy Halloween Night!"
+        : (days > 0 ? (days + (days === 1 ? " sleep" : " sleeps") + " to Halloween!") : "Halloween Story Night!");
       var footVi = isPeak
-        ? "\u0110\u00eam h\u1ed9i b\u00ed ng\u00f4 th\u00e2n thi\u1ec7n \u00b7 Vui h\u1ecdc ti\u1ebfng Anh c\u00f9ng Pip"
-        : (days > 0 ? ("C\u00f2n " + days + " \u0111\u00eam n\u1eefa t\u1edbi L\u1ec5 h\u1ed9i H\u00f3a trang 31/10") : "S\u1eb5n s\u00e0ng \u0111\u00f3n \u0111\u00eam h\u1ed9i Halloween 31/10!");
+        ? "\u0110\u00eam h\u1ed9i b\u00ed ng\u00f4 vui c\u00f9ng Pip"
+        : (days > 0 ? ("C\u00f2n " + days + " \u0111\u00eam t\u1edbi l\u1ec5 31/10") : "S\u1eb5n s\u00e0ng \u0111\u00f3n l\u1ec5 31/10!");
 
       return '<div class="hol-halloween">' +
         '<div class="hw-theatre">' +

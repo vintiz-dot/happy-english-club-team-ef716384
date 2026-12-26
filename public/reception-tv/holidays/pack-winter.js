@@ -316,7 +316,7 @@
         /* Left Wing: Living Evergreen Tree of Voices */
         '<div class="xmas-tree-wing" data-fx="slide" data-at="4">' +
           xmasTreeSvg() +
-          '<div class="xmas-arch-crown"><span class="xmas-arch-pill">HEC Tree of Voices &middot; Cây Thông Giọng Nói</span></div>' +
+          '<div class="xmas-arch-crown"><span class="xmas-arch-pill">Tree of Voices &middot; Cây Thông</span></div>' +
           ornaments +
           '<div class="xmas-tree-plaque rise d3">' +
             '<div><div class="xmas-plaque-t">Mỗi Ngôi Sao Là Một Giọng Đọc</div><div class="xmas-plaque-s">Live HEC readers shining on our winter boughs</div></div>' +
@@ -616,7 +616,7 @@
           '<div class="sny-pillar" data-fx="pop" data-at="14">' +
             '<div class="sny-cap"><div class="sny-roman">II</div><div><div class="sny-cap-t">Gương Mặt Bền Bỉ Tỏa Sáng</div><div class="sny-cap-s">Steady Weekly Trailblazers</div></div></div>' +
             '<div class="sny-stars-list">' + starRows + '</div>' +
-            '<div class="sny-habit-note">Sự tự tin đến từ thói quen đều đặn mỗi tuần &middot; Fluency built week by week</div>' +
+            '<div class="sny-habit-note">Thói quen đều đặn mỗi tuần &middot; Fluency built week by week</div>' +
           '</div>' +
           /* Pillar III */
           '<div class="sny-pillar last" data-fx="slide sheen" data-at="18">' +
@@ -883,7 +883,7 @@
         headHtml = 'Chúc Mừng Năm Mới &middot; <span class="gold">An Khang</span> Thịnh Vượng';
         msgVi = "Nhân dịp Xuân " + lunarViRaw + ", Happy English Club kính chúc ông bà, ba mẹ và các con một năm mới dồi dào sức khỏe, gia đạo sum vầy và tràn ngập niềm vui khám phá tri thức mới!";
         msgEn = "Wishing every HEC family radiant health, harmony, and fearless curiosity in the Lunar Year of the " + animalEnRaw + ".";
-        sparkVi = "Lời chúc đầu xuân cả nhà cùng nói: “Wishing our family peace, health, and joyful stories this Lunar New Year!”";
+        sparkVi = "Cả nhà cùng chúc: “Wishing our family peace, health, and joyful stories this Tết!”";
         sparkEn = "Speak a warm bilingual New Year blessing together with grandparents and parents.";
       }
 

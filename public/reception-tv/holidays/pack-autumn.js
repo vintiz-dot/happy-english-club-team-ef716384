@@ -441,10 +441,10 @@
       '<line x1="518" y1="118" x2="616" y2="112" stroke="#f5cd6e" stroke-width="2" stroke-linecap="round"/>' +
       '<line x1="518" y1="138" x2="620" y2="132" stroke="#cde3d8" stroke-width="2" stroke-linecap="round"/>' +
       '<line x1="518" y1="158" x2="604" y2="152" stroke="#cde3d8" stroke-width="2" stroke-linecap="round"/>' +
-      /* Flight trail & Chalk Paper Airplane rising from Page One */
-      '<path d="M492 88 Q545 36 638 44" fill="none" stroke="#f5cd6e" stroke-width="2" stroke-dasharray="5,5"/>' +
-      '<polygon points="646,36 686,26 660,60 656,46" fill="none" stroke="#fff8e4" stroke-width="2.4" stroke-linejoin="round"/>' +
-      '<text x="492" y="54" text-anchor="middle" fill="#f5cd6e" font-family="Georgia, serif" font-size="18" font-style="italic">Chapter One · Read, Write &amp; Debate</text>' +
+      /* Flight trail & Chalk Paper Airplane rising clearly past the heading */
+      '<path d="M508 86 Q578 58 648 60" fill="none" stroke="#f5cd6e" stroke-width="2" stroke-dasharray="5,5"/>' +
+      '<polygon points="656,54 698,42 672,76 667,62" fill="none" stroke="#fff8e4" stroke-width="2.4" stroke-linejoin="round"/>' +
+      '<text x="486" y="32" text-anchor="middle" fill="#f5cd6e" font-family="Georgia, serif" font-size="17" font-style="italic">Chapter One · Read, Write &amp; Debate</text>' +
       '<text x="492" y="236" text-anchor="middle" fill="#cde3d8" font-family="Arial, sans-serif" font-size="14" letter-spacing="2">US COMMON CORE ELA · SÁCH THẬT, TƯ DUY THẬT</text>' +
       /* Right: Chalkboard Confidence Formula & Hand-drawn Star Apple */
       '<rect x="726" y="54" width="244" height="138" rx="14" fill="rgba(255,255,255,0.04)" stroke="rgba(245,205,110,0.55)" stroke-width="2" stroke-dasharray="8,5"/>' +
@@ -784,7 +784,7 @@
 
     sceneTitle: function (ctx) {
       if (ctx && ctx.phase === "peak") {
-        return ["Full Harvest Moon · Trung Thu", "Đêm Hội Trăng Rằm · Tết Đoàn Viên"];
+        return ["Full Harvest Moon · 15/8 ÂL", "Đêm Hội Trăng Rằm Trung Thu"];
       }
       return ["Mid-Autumn Lantern Season", "Mùa Trăng Rằm Trung Thu"];
     },
@@ -1015,9 +1015,9 @@
 
     sceneTitle: function (ctx) {
       if (ctx && ctx.phase === "peak") {
-        return ["Honouring Vietnamese Women · 20/10", "Chúc Mừng Ngày Phụ Nữ Việt Nam 20/10"];
+        return ["Vietnamese Women's Day · 20/10", "Mừng Ngày Phụ Nữ VN 20/10"];
       }
-      return ["Vietnamese Women's Day · Oct 20", "Tháng Mười Tri Ân Mẹ, Bà & Cô"];
+      return ["October Tribute · Oct 20", "Tri Ân Mẹ, Bà & Cô · 20/10"];
     },
 
     pillHtml: function (ctx) {

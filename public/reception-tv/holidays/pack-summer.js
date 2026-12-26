@@ -161,9 +161,9 @@
     secs: 1.4,
     sceneTitle: function (ctx) {
       if (ctx && ctx.phase === "peak") {
-        return ["Holiday Postcard · Apr 30 & May 1", "Chào mừng Lễ 30/4 & Quốc tế Lao động 1/5"];
+        return ["30/4 & 1/5 Break", "Mừng Lễ 30/4 & 1/5"];
       }
-      return ["Golden-Hour Journey · 30/4 & 1/5 Break", "Hành trình Kỳ nghỉ Lễ 30/4 & 1/5"];
+      return ["30/4 & 1/5 Postcard", "Đón Lễ 30/4 & 1/5"];
     },
     pillHtml: function (ctx) {
       var lbl = (ctx && ctx.phase === "peak") ? "Lễ 30/4 &amp; 1/5" : "Đón kỳ nghỉ lễ";
@@ -291,7 +291,7 @@
               '</div>' +
               '<div class="hol-reunif-ticket">' +
                 '<div class="hol-reunif-tk-stop">Stop 03 · Family Gratitude</div>' +
-                '<div class="hol-reunif-tk-en">“Thank you, Mum and Dad, for taking us on this trip!”</div>' +
+                '<div class="hol-reunif-tk-en">“Thank you, Mum and Dad, for this happy trip!”</div>' +
                 '<div class="hol-reunif-tk-vi">Con cảm ơn ba mẹ đã đưa cả nhà đi chơi kỳ nghỉ này!</div>' +
               '</div>' +
             '</div>' +
@@ -375,9 +375,9 @@
     secs: 1.38,
     sceneTitle: function (ctx) {
       if (ctx && ctx.phase === "peak") {
-        return ["Mother's Day · Her Quiet Patience", "Chúc mừng Ngày của Mẹ · Dịu dàng bên con"];
+        return ["Mother's Day", "Ngày của Mẹ"];
       }
-      return ["Mother's Day Tribute · Chapters of Love", "Tri ân Ngày của Mẹ · Yêu thương thầm lặng"];
+      return ["Mother's Day Tribute", "Tri ân Ngày của Mẹ"];
     },
     pillHtml: function () {
       return '<span class="hol-mothers-pill">' +
@@ -517,8 +517,8 @@
         '<path d="M580 410 Q1160 220 1770 290"/>' +
         '<path d="M620 170 Q1180 30 1760 95"/>' +
       '</g>' +
-      '<text x="670" y="130" fill="#ffe7a8" fill-opacity="0.48" font-size="12" font-weight="700" letter-spacing="3">ALTITUDE 1,200M · IMAGINATION</text>' +
-      '<text x="660" y="368" fill="#ffe7a8" fill-opacity="0.42" font-size="12" font-weight="700" letter-spacing="3">ALTITUDE 800M · CURIOSITY &amp; BOOKS</text>' +
+      '<text x="1038" y="38" text-anchor="middle" fill="#ffe7a8" fill-opacity="0.58" font-size="11" font-weight="700" letter-spacing="2.4">ALT 1,200M · IMAGINATION</text>' +
+      '<text x="694" y="388" fill="#ffe7a8" fill-opacity="0.52" font-size="11" font-weight="700" letter-spacing="2.4">ALTITUDE 800M · CURIOSITY &amp; BOOKS</text>' +
       '<circle cx="1540" cy="88" r="56" fill="#fff1b8" opacity="0.26"/>' +
       '<circle cx="1540" cy="88" r="32" fill="#fff7d6" opacity="0.42"/>' +
       '<g fill="#ffffff" opacity="0.18">' +
@@ -571,9 +571,9 @@
     secs: 1.42,
     sceneTitle: function (ctx) {
       if (ctx && ctx.phase === "peak") {
-        return ["Children's Day 1/6 · Brave Young Voices", "Mừng Quốc tế Thiếu nhi 1/6 · Hè rực rỡ"];
+        return ["Children's Day 1/6", "Quốc tế Thiếu nhi 1/6"];
       }
-      return ["Children's Day 1/6 · Summer Sky-Atlas", "Đón chào Quốc tế Thiếu nhi 1/6"];
+      return ["Summer Sky-Atlas · 1/6", "Đón Thiếu nhi 1/6"];
     },
     pillHtml: function (ctx) {
       var lbl = (ctx && ctx.phase === "peak") ? "Mừng Thiếu nhi 1/6" : "Đón ngày 1/6";
@@ -630,7 +630,7 @@
       var peak = ctx && ctx.phase === "peak";
       var stats = getStats(ctx);
       var stars = pickStars(ctx, 6);
-      var altLabels = ["ALT 1,250M · STAR PILOT", "ALT 1,180M · SKY READER", "ALT 1,220M · BOLD SPEAKER", "ALT 920M · STORY EXPLORER", "ALT 880M · IDEA BUILDER", "ALT 940M · CURIOUS MIND"];
+      var altLabels = ["ALT 1,250M · PILOT", "ALT 1,180M · READER", "ALT 1,220M · SPEAKER", "ALT 920M · EXPLORER", "ALT 880M · BUILDER", "ALT 940M · THINKER"];
 
       function balloonHtml(idx) {
         var s = stars[idx];
@@ -668,15 +668,15 @@
               '<div class="hol-childrens16-dials">' +
                 '<div class="hol-childrens16-dial">' +
                   '<div class="hol-childrens16-dial-n" data-fx="count">' + fmt(ctx, stats.students) + '</div>' +
-                  '<div class="hol-childrens16-dial-l">Young Flyers · Học viên</div>' +
+                  '<div class="hol-childrens16-dial-l">Flyers · Học viên</div>' +
                 '</div>' +
                 '<div class="hol-childrens16-dial">' +
                   '<div class="hol-childrens16-dial-n" data-fx="count">' + fmt(ctx, stats.classes) + '</div>' +
-                  '<div class="hol-childrens16-dial-l">Active Classes · Lớp học</div>' +
+                  '<div class="hol-childrens16-dial-l">Classes · Lớp học</div>' +
                 '</div>' +
                 '<div class="hol-childrens16-dial">' +
                   '<div class="hol-childrens16-dial-n">4–G12</div>' +
-                  '<div class="hol-childrens16-dial-l">US Common Core ELA</div>' +
+                  '<div class="hol-childrens16-dial-l">Common Core ELA</div>' +
                 '</div>' +
               '</div>' +
             '</div>' +
@@ -760,9 +760,9 @@
     secs: 1.38,
     sceneTitle: function (ctx) {
       if (ctx && ctx.phase === "peak") {
-        return ["Father's Day · Steady Harbour Light", "Chúc mừng Ngày của Cha · Ngọn hải đăng của con"];
+        return ["Father's Day", "Ngày của Cha"];
       }
-      return ["Father's Day Tribute · Dads at Pick-Up", "Tri ân Ngày của Cha · Điểm tựa vững vàng"];
+      return ["Father's Day Tribute", "Tri ân Ngày của Cha"];
     },
     pillHtml: function () {
       return '<span class="hol-fathers-pill">' +
@@ -817,7 +817,7 @@
       var evening = (ctx && ctx.timeOfDay === "evening") || (ctx && ctx.focusMode === "leave");
       var stars = pickStars(ctx, 3);
       var q = pickQuote(ctx);
-      var bearings = ["BEARING 01 · NORTH STAR", "BEARING 02 · STEADY COMPASS", "BEARING 03 · HARBOUR VOYAGER"];
+      var bearings = ["BEARING 01 · NORTH STAR", "BEARING 02 · STEADY COMPASS", "BEARING 03 · VOYAGER"];
       var dialsHtml = "", i, s;
       for (i = 0; i < 3; i++) {
         s = stars[i];
@@ -931,9 +931,9 @@
     secs: 1.36,
     sceneTitle: function (ctx) {
       if (ctx && ctx.phase === "peak") {
-        return ["Vietnamese Family Day 28/6 · Home & School", "Ngày Gia đình Việt Nam 28/6 · Khung cửa ấm áp"];
+        return ["Vietnamese Family Day", "Ngày Gia đình VN 28/6"];
       }
-      return ["Vietnamese Family Day · 28/6 Hearth", "Hướng tới Ngày Gia đình Việt Nam 28/6"];
+      return ["Family Day · 28/6", "Đón Ngày Gia đình 28/6"];
     },
     pillHtml: function () {
       return '<span class="hol-vnfamily-pill">' +
@@ -991,7 +991,7 @@
       for (i = 0; i < 3; i++) {
         s = stars[i];
         kidsHtml += '<div class="hol-vnfamily-kid" data-fx="pop" data-at="' + (12 + i * 4) + '">' +
-          photo(ctx, s, 54) +
+          photo(ctx, s, 60) +
           '<div class="hol-vnfamily-kid-meta">' +
             '<div class="hol-vnfamily-kid-nm">' + esc(ctx, s.name) + '</div>' +
             '<div class="hol-vnfamily-kid-cls">' + esc(ctx, s.class_name || "HEC") + '</div>' +
@@ -1027,8 +1027,22 @@
               '</div>' +
               '<div class="hol-vnfamily-sill-lbl rise d2">Readers Growing with Family Encouragement · Lớn Lên Từ Yêu Thương</div>' +
               '<div class="hol-vnfamily-kids">' + kidsHtml + '</div>' +
+              '<div class="hol-vnfamily-pillars rise d3">' +
+                '<div class="hol-vnfamily-pillar">' +
+                  '<div class="hol-vnfamily-pillar-en">Real Books</div>' +
+                  '<div class="hol-vnfamily-pillar-vi">Cùng con đọc sách thật mỗi tối</div>' +
+                '</div>' +
+                '<div class="hol-vnfamily-pillar">' +
+                  '<div class="hol-vnfamily-pillar-en">Zalo Updates</div>' +
+                  '<div class="hol-vnfamily-pillar-vi">Báo cáo tiến độ rõ ràng hằng tháng</div>' +
+                '</div>' +
+                '<div class="hol-vnfamily-pillar">' +
+                  '<div class="hol-vnfamily-pillar-en">Open Visits</div>' +
+                  '<div class="hol-vnfamily-pillar-vi">Ba mẹ luôn được mời dự giờ</div>' +
+                '</div>' +
+              '</div>' +
             '</div>' +
-            '<div class="hol-vnfamily-club rise d3">Monthly Progress Reports · Family Portal · Free Saturday Reading Club (14:00–16:00)</div>' +
+            '<div class="hol-vnfamily-club rise d4">Monthly Reports · Family Portal · Free Saturday Reading Club (14:00–16:00)</div>' +
           '</div>' +
           '<div class="hol-vnfamily-pane hol-vnfamily-pane-right" data-fx="slide" data-at="10">' +
             '<div>' +
@@ -1114,7 +1128,7 @@
         '<path d="M214 198 C236 166, 266 138, 294 118 C278 144, 256 170, 224 194 Z" fill="#f2cb76"/>' +
         '<line x1="204" y1="206" x2="294" y2="118" stroke="#fff4d6" stroke-width="1.6"/>' +
       '</g>' +
-      '<rect x="54" y="206" width="284" height="22" rx="11" fill="#a62630" stroke="#f0ca78" stroke-width="1.4"/>' +
+      '<rect x="34" y="206" width="324" height="22" rx="11" fill="#a62630" stroke="#f0ca78" stroke-width="1.4"/>' +
       '<text x="196" y="221" text-anchor="middle" fill="#fff7e6" font-size="11" font-weight="800" letter-spacing="2">WASHINGTON, D.C. · ELA READING ROOM</text>' +
     '</svg>';
   }
@@ -1127,9 +1141,9 @@
     secs: 1.4,
     sceneTitle: function (ctx) {
       if (ctx && ctx.phase === "peak") {
-        return ["July 4th ELA Heritage · Reading & Debate", "Ngày Văn hóa & Tinh thần ELA Mỹ 4/7"];
+        return ["July 4th · ELA Heritage", "Tinh thần ELA Mỹ 4/7"];
       }
-      return ["American ELA Almanac · July 4th Edition", "Tinh thần Ngữ văn Mỹ ELA · Ấn bản 4/7"];
+      return ["July 4th ELA Almanac", "Ngữ văn Mỹ ELA 4/7"];
     },
     pillHtml: function () {
       return '<span class="hol-july4-pill">' +
@@ -1176,7 +1190,7 @@
       for (i = 0; i < 4; i++) {
         s = stars[i];
         rollHtml += '<div class="hol-july4-scholar" data-fx="row" data-at="' + (10 + i * 3) + '">' +
-          photo(ctx, s, 48) +
+          photo(ctx, s, 54) +
           '<div class="hol-july4-smeta">' +
             '<div class="hol-july4-sname">' + esc(ctx, s.name) + '</div>' +
             '<div class="hol-july4-scls">ELA Scholar · Class ' + esc(ctx, s.class_name || "HEC") + '</div>' +
@@ -1245,6 +1259,10 @@
               '<div>' +
                 '<div class="hol-july4-sec-hd">III · Hanoi Young Scholars Roll</div>' +
                 '<div class="hol-july4-roll">' + rollHtml + '</div>' +
+                '<div class="hol-july4-motto rise d3">' +
+                  '<div class="hol-july4-motto-en">“Read deeply. Write clearly. Speak with courage.”</div>' +
+                  '<div class="hol-july4-motto-vi">Đọc sâu · Viết mạch lạc · Nói tự tin</div>' +
+                '</div>' +
               '</div>' +
               '<div class="hol-july4-debate rise d4" data-fx="sheen">' +
                 '<div class="hol-july4-debate-hd">★ July 4th Ride-Home Mini-Debate</div>' +

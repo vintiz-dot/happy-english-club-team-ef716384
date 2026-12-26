@@ -190,9 +190,9 @@
     sceneTitle: function (ctx) {
       var peak = !ctx || ctx.phase === "peak";
       if (peak) {
-        return ["March 8 Salon \u00b7 For Mum, Grandma & Teachers", "G\u1eedi M\u1eb9, B\u00e0 v\u00e0 C\u00f4 \u00b7 Qu\u1ed1c t\u1ebf Ph\u1ee5 n\u1eef 8/3"];
+        return ["March 8 · For Mum & Grandma", "G\u1eedi M\u1eb9, B\u00e0 v\u00e0 C\u00f4 \u00b7 8/3"];
       }
-      return ["Road to March 8 \u00b7 Flowers of Gratitude", "H\u01b0\u1edbng t\u1edbi 8/3 \u00b7 L\u1eddi C\u1ea3m \u01a0n G\u1eedi M\u1eb9 & C\u00f4"];
+      return ["Road to March 8 · Gratitude", "H\u01b0\u1edbng t\u1edbi 8/3 \u00b7 Tri \u00e2n M\u1eb9 & C\u00f4"];
     },
     pillHtml: function (ctx) {
       var peak = !ctx || ctx.phase === "peak";
@@ -312,8 +312,8 @@
           '</div>' +
           '<div>' +
             '<div class="w83-cameo-hed rise d3">' +
-              '<div class="w83-cameo-title">Shining Voices in Bloom \u00b7 G\u01b0\u01a1ng M\u1eb7t To\u1ea3 S\u00e1ng</div>' +
-              '<div class="w83-ta-note">With gratitude to every HEC female educator &amp; TA</div>' +
+              '<div class="w83-cameo-title">Thanking Mum Today \u00b7 G\u01b0\u01a1ng M\u1eb7t L\u1edbp H\u1ecdc</div>' +
+              '<div class="w83-ta-note">Honouring mothers, grandmas, female teachers &amp; TAs</div>' +
             '</div>' +
             '<div class="w83-cameos">' + cameosHtml + '</div>' +
           '</div>' +
@@ -392,9 +392,9 @@
     sceneTitle: function (ctx) {
       var peak = !ctx || ctx.phase === "peak";
       if (peak) {
-        return ["March 17 Literary Cabinet \u00b7 Craft Makes Its Own Luck", "Ng\u00e0y Ng\u00f4n Ng\u1eef 17/3 \u00b7 T\u1ef1 Tin T\u1ea1o May M\u1eafn"];
+        return ["March 17 · Literary Day", "Ng\u00e0y Ng\u00f4n Ng\u1eef 17/3"];
       }
-      return ["Emerald Folklore Week \u00b7 Idioms & Storytelling", "Tu\u1ea7n L\u1ec5 Th\u00e0nh Ng\u1eef & K\u1ec3 Chuy\u1ec7n Ti\u1ebfng Anh"];
+      return ["Emerald Folklore Week", "Tu\u1ea7n L\u1ec5 Th\u00e0nh Ng\u1eef 17/3"];
     },
     pillHtml: function (ctx) {
       var peak = !ctx || ctx.phase === "peak";
@@ -477,7 +477,7 @@
           '<div class="stp-col-story" data-fx="slide" data-at="4">' +
             '<div>' +
               '<div class="stp-kicker">Storytelling Heritage \u00b7 G\u00f3c V\u0103n Ch\u01b0\u01a1ng</div>' +
-              '<div class="stp-head" data-fx="words" data-at="8">Great speakers<br>make their <span class="stp-gold gold">own luck</span>.</div>' +
+              '<div class="stp-head" data-fx="words" data-at="8">Great speakers<br>make their <span class="stp-gold gold">own luck</span></div>' +
               '<div class="stp-vi-lead">Trong ti\u1ebfng Anh, s\u1ef1 tr\u00f4i ch\u1ea3y kh\u00f4ng \u0111\u1ebfn t\u1eeb c\u1ecf b\u1ed1n l\u00e1 may m\u1eafn \u2014 m\u00e0 n\u1ea3y m\u1ea7m t\u1eeb nh\u1eefng trang s\u00e1ch con \u0111\u1ecdc, nh\u1eefng \u0111o\u1ea1n v\u0103n con vi\u1ebft v\u00e0 t\u1eebng l\u1ea7n d\u00e1m gi\u01a1 tay ph\u00e1t bi\u1ec3u.</div>' +
               '<div class="stp-en-lead">From classic Irish storytellers to HEC\u2019s US Common Core ELA classrooms (max 12 per class), fluency is a craft built sentence by sentence.</div>' +
             '</div>' +
@@ -604,9 +604,9 @@
     sceneTitle: function (ctx) {
       var peak = !ctx || ctx.phase === "peak";
       if (peak) {
-        return ["Easter Conservatory \u00b7 Voices Breaking Out of Their Shell", "L\u1ec5 Ph\u1ee5c Sinh \u00b7 T\u1ef1 Tin V\u01b0\u01a1n M\u00ecnh N\u1edf R\u1ed9"];
+        return ["Easter · Spring Renewal", "L\u1ec5 Ph\u1ee5c Sinh \u00b7 Xu\u00e2n M\u1edbi"];
       }
-      return ["Spring Renewal Promenade \u00b7 Four Story-Eggs of Growth", "\u0110\u00f3n M\u00f9a Ph\u1ee5c Sinh \u00b7 B\u1ed1n T\u1eeb V\u1ef1ng N\u1edf Hoa"];
+      return ["Spring Story-Egg Gallery", "\u0110\u00f3n L\u1ec5 Ph\u1ee5c Sinh"];
     },
     pillHtml: function (ctx) {
       var peak = !ctx || ctx.phase === "peak";
@@ -685,7 +685,7 @@
       for (var j = 0; j < 3; j++) {
         var s = stars[j];
         chipsHtml += '<div class="est-star-chip' + (j === 2 ? " est-last" : "") + '" data-fx="row" data-at="' + (24 + j * 4) + '">' +
-          '<div class="est-star-av">' + photo(s, 64) + '</div>' +
+          '<div class="est-star-av">' + photo(s, 58) + '</div>' +
           '<div class="est-star-info">' +
             '<div class="est-star-nm">' + esc(s.name) + '</div>' +
             '<div class="est-star-cls">' + esc(s.class_name || "HEC") + '</div>' +
@@ -820,9 +820,9 @@
     sceneTitle: function (ctx) {
       var peak = !ctx || ctx.phase === "peak";
       if (peak) {
-        return ["Hung Kings\u2019 Day 10/3 Lunar \u00b7 Roots That Give Wings", "Gi\u1ed7 T\u1ed5 H\u00f9ng V\u01b0\u01a1ng 10/3 \u00c2L \u00b7 C\u1ed9i Ngu\u1ed3n N\u00e2ng B\u01b0\u1edbc Con"];
+        return ["Hung Kings\u2019 Day · 10/3 Lunar", "Gi\u1ed7 T\u1ed5 H\u00f9ng V\u01b0\u01a1ng 10/3 \u00c2L"];
       }
-      return ["Towards 10/3 Lunar \u00b7 \u0110\u00f4ng S\u01a1n Heritage & Global Voices", "H\u01b0\u1edbng V\u1ec1 Gi\u1ed7 T\u1ed5 10/3 \u00c2L \u00b7 T\u1ef1 H\u00e0o C\u1ed9i Ngu\u1ed3n Vi\u1ec7t"];
+      return ["Towards 10/3 Lunar", "H\u01b0\u1edbng v\u1ec1 Gi\u1ed7 T\u1ed5 10/3 \u00c2L"];
     },
     pillHtml: function (ctx) {
       var peak = !ctx || ctx.phase === "peak";
@@ -1032,9 +1032,9 @@
     sceneTitle: function (ctx) {
       var peak = !ctx || ctx.phase === "peak";
       if (peak) {
-        return ["Earth Day April 22 \u00b7 Young Naturalists\u2019 Observatory", "Ng\u00e0y Tr\u00e1i \u0110\u1ea5t 22/4 \u00b7 Tr\u1ea1m Quan S\u00e1t H\u00e0nh Tinh Xanh"];
+        return ["Earth Day · April 22", "Ng\u00e0y Tr\u00e1i \u0110\u1ea5t 22/4"];
       }
-      return ["Earth Week Expedition \u00b7 Reading Our Living Planet", "Tu\u1ea7n L\u1ec5 Tr\u00e1i \u0110\u1ea5t \u00b7 \u0110\u1ecdc & Kh\u00e1m Ph\u00e1 Th\u1ebf Gi\u1edbi S\u1ed1ng"];
+      return ["Earth Week Expedition", "Tu\u1ea7n L\u1ec5 Tr\u00e1i \u0110\u1ea5t 22/4"];
     },
     pillHtml: function (ctx) {
       var peak = !ctx || ctx.phase === "peak";

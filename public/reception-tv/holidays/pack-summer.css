@@ -338,10 +338,10 @@
 }
 .hol-mothers-lamp {
   position: absolute;
-  left: 14px;
-  top: 0;
-  width: 230px;
-  height: 146px;
+  left: -4px;
+  top: -16px;
+  width: 162px;
+  height: 103px;
   z-index: 4;
   pointer-events: none;
 }
@@ -352,8 +352,8 @@
 }
 .hol-mothers-lamp-glow {
   position: absolute;
-  left: 138px;
-  top: 62px;
+  left: 98px;
+  top: 40px;
   width: 24px;
   height: 24px;
   z-index: 1;
@@ -394,10 +394,13 @@
   color: #2b1a2d;
 }
 .hol-mothers-page-left {
-  padding-left: 96px;
+  padding-left: 62px;
   background: -webkit-linear-gradient(left, #f4e8da 0%, #fdf8f1 90%, #e7d8c8 100%);
   background: linear-gradient(90deg, #f4e8da 0%, #fdf8f1 90%, #e7d8c8 100%);
   border-right: 1px solid rgba(132, 82, 96, 0.28);
+}
+.hol-mothers-page-left .hol-mothers-runhead {
+  padding-left: 52px;
 }
 .hol-mothers-page-right {
   padding-left: 48px;
@@ -778,10 +781,11 @@
   color: #ffd978;
 }
 .hol-childrens16-dial-l {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: #e2effd;
-  margin-top: 4px;
+  margin-top: 5px;
+  line-height: 1.25;
 }
 .hol-childrens16-spark {
   padding: 18px 24px;
@@ -886,10 +890,11 @@
   border-radius: 999px;
   background: rgba(255, 217, 120, 0.20);
   color: #ffe08c;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
-  letter-spacing: 1.5px;
+  letter-spacing: 1.1px;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 .hol-childrens16-bname {
   font-size: 21px;
@@ -1349,15 +1354,15 @@
   margin-top: 10px;
 }
 .hol-vnfamily-quote {
-  margin-top: 12px;
-  padding: 15px 18px;
+  margin-top: 16px;
+  padding: 20px 24px;
   border-radius: 14px;
   background: #fffdf8;
   border: 1.5px solid rgba(126, 196, 168, 0.68);
   box-shadow: 0 8px 20px rgba(64, 34, 14, 0.08);
 }
 .hol-vnfamily-quote-tag {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: 2px;
   text-transform: uppercase;
@@ -1366,18 +1371,18 @@
 .hol-vnfamily-quote-txt {
   font-family: "Playfair Display", Georgia, serif;
   font-style: italic;
-  font-size: 21px;
-  line-height: 1.36;
+  font-size: 24px;
+  line-height: 1.4;
   color: #2b170c;
-  margin-top: 5px;
-  max-height: 88px;
+  margin-top: 8px;
+  max-height: 102px;
   overflow: hidden;
 }
 .hol-vnfamily-quote-by {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
   color: #8f3c18;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 .hol-vnfamily-sill-lbl {
   font-size: 13px;
@@ -1385,8 +1390,8 @@
   letter-spacing: 2px;
   text-transform: uppercase;
   color: #8f3c18;
-  margin-top: 12px;
-  margin-bottom: 8px;
+  margin-top: 18px;
+  margin-bottom: 10px;
 }
 .hol-vnfamily-kids {
   display: -webkit-flex;
@@ -1396,7 +1401,7 @@
   -webkit-flex: 1;
   flex: 1;
   margin-right: 12px;
-  padding: 10px 10px;
+  padding: 13px 12px;
   border-radius: 14px;
   background: rgba(143, 60, 24, 0.07);
   border: 1px solid rgba(143, 60, 24, 0.24);
@@ -1421,7 +1426,7 @@
   margin-left: 10px;
 }
 .hol-vnfamily-kid-nm {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 700;
   color: #29150a;
   white-space: nowrap;
@@ -1429,22 +1434,55 @@
   text-overflow: ellipsis;
 }
 .hol-vnfamily-kid-cls {
-  font-size: 14px;
+  font-size: 15px;
   color: #744127;
   margin-top: 2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.hol-vnfamily-pillars {
+  display: -webkit-flex;
+  display: flex;
+  margin-top: 18px;
+}
+.hol-vnfamily-pillar {
+  -webkit-flex: 1;
+  flex: 1;
+  margin-right: 12px;
+  padding: 14px 12px;
+  border-radius: 12px;
+  background: rgba(255, 253, 247, 0.78);
+  border: 1px solid rgba(143, 60, 24, 0.20);
+  border-top: 4px solid #b85324;
+  text-align: center;
+}
+.hol-vnfamily-pillar:last-child {
+  margin-right: 0;
+  border-top-color: #3a7c63;
+}
+.hol-vnfamily-pillar-en {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 18px;
+  font-weight: 700;
+  color: #2a160b;
+}
+.hol-vnfamily-pillar-vi {
+  font-size: 14px;
+  color: #6f4228;
+  margin-top: 4px;
+  line-height: 1.3;
+}
 .hol-vnfamily-club {
-  margin-top: 10px;
-  padding: 9px 14px;
+  margin-top: 14px;
+  padding: 11px 14px;
   border-radius: 10px;
-  background: rgba(58, 124, 99, 0.12);
-  color: #275845;
+  background: rgba(58, 124, 99, 0.14);
+  color: #23503f;
   font-size: 15px;
   font-weight: 600;
   text-align: center;
+  white-space: nowrap;
 }
 .hol-vnfamily-tea-head {
   display: -webkit-flex;
@@ -1620,13 +1658,14 @@
   margin-top: 3px;
 }
 .hol-july4-mast-vol {
-  width: 176px;
+  width: 212px;
   text-align: right;
   font-size: 13px;
   font-weight: 800;
-  letter-spacing: 1.6px;
+  letter-spacing: 1.4px;
   text-transform: uppercase;
   color: #0b1c38;
+  white-space: nowrap;
 }
 .hol-july4-mast-vol span {
   display: block;
@@ -1662,8 +1701,8 @@
 }
 .hol-july4-crest {
   width: 392px;
-  height: 236px;
-  margin-top: 10px;
+  height: 258px;
+  margin-top: 12px;
   border-radius: 10px;
   overflow: hidden;
   border: 1.5px solid #0b1c38;
@@ -1675,17 +1714,17 @@
   height: 100%;
 }
 .hol-july4-ledger {
-  margin-top: 10px;
-  padding: 14px 16px;
+  margin-top: 14px;
+  padding: 18px 18px;
   border-radius: 10px;
   background: rgba(11, 28, 56, 0.055);
   border: 1px solid rgba(11, 28, 56, 0.24);
 }
 .hol-july4-fact {
   font-size: 16px;
-  line-height: 1.36;
+  line-height: 1.4;
   color: #15284a;
-  padding: 6px 0;
+  padding: 8px 0;
   border-bottom: 1px dashed rgba(11, 28, 56, 0.20);
 }
 .hol-july4-fact:last-child {
@@ -1708,28 +1747,28 @@
 }
 .hol-july4-headline {
   font-family: "Playfair Display", Georgia, serif;
-  font-size: 38px;
+  font-size: 40px;
   font-weight: 800;
-  line-height: 1.15;
+  line-height: 1.16;
   color: #0b1c38;
-  margin-top: 8px;
+  margin-top: 12px;
 }
 .hol-july4-sub {
   font-size: 19px;
-  line-height: 1.38;
+  line-height: 1.42;
   color: #24385c;
-  margin-top: 8px;
+  margin-top: 12px;
 }
 .hol-july4-pillars {
-  margin-top: 10px;
+  margin-top: 16px;
 }
 .hol-july4-pillar {
   display: -webkit-flex;
   display: flex;
   -webkit-align-items: flex-start;
   align-items: flex-start;
-  padding: 12px 16px;
-  margin-bottom: 10px;
+  padding: 16px 18px;
+  margin-bottom: 14px;
   border-radius: 10px;
   background: #fdf9ef;
   border: 1px solid rgba(11, 28, 56, 0.24);
@@ -1789,18 +1828,40 @@
   justify-content: space-between;
 }
 .hol-july4-roll {
-  margin-top: 8px;
+  margin-top: 12px;
 }
 .hol-july4-scholar {
   display: -webkit-flex;
   display: flex;
   -webkit-align-items: center;
   align-items: center;
-  padding: 8px 12px;
-  margin-bottom: 8px;
+  padding: 11px 14px;
+  margin-bottom: 10px;
   border-radius: 10px;
   background: #fdf9ef;
   border: 1px solid rgba(11, 28, 56, 0.22);
+}
+.hol-july4-motto {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: rgba(166, 38, 48, 0.08);
+  border: 1px solid rgba(166, 38, 48, 0.30);
+  text-align: center;
+}
+.hol-july4-motto-en {
+  font-family: "Playfair Display", Georgia, serif;
+  font-style: italic;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0b1c38;
+  line-height: 1.3;
+}
+.hol-july4-motto-vi {
+  font-size: 14px;
+  font-weight: 600;
+  color: #a62630;
+  margin-top: 4px;
 }
 .hol-july4-scholar:last-child {
   margin-bottom: 0;
