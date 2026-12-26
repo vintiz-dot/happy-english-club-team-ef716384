@@ -476,6 +476,7 @@ def test_run_backup_and_sync_gdrive_commands_work_end_to_end(here, box, tmp_path
         api = FakeApi({"ops_server_command_take": {"id": RID, "command": cmd}})
         control.look(api, lambda m: None, where=here)
         assert (here / "request").read_text() == f"{RID} {cmd}\n"
+        (here / "request").unlink()
 
     # Without units installed, helper returns clear no_backup_unit / no_gdrive notes
     missing_b = tmp_path / "missing-backup.service"
@@ -498,5 +499,7 @@ def test_run_backup_and_sync_gdrive_commands_work_end_to_end(here, box, tmp_path
     assert "systemctl start --no-block hec-backup-gdrive.service" in box.calls()
 
     # And setup_standby.sh installs hec-backup-gdrive.service alongside hec-backup-retest.service
-    _, etc, _ = _run_install_backup_timer(tmp_path / "timer-check", STANDBY_DIR)
+    troot = tmp_path / "timer-check"
+    troot.mkdir()
+    _, etc, _ = _run_install_backup_timer(troot, STANDBY_DIR)
     assert (etc / "hec-backup-gdrive.service").read_text() == (STANDBY_DIR / "hec-backup-gdrive.service").read_text()
