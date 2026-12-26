@@ -187,7 +187,7 @@ def box(tmp_path):
     if not shutil.which("bash"):
         pytest.skip("needs bash")
     d, standby = tmp_path / "control", tmp_path / "standby"
-    d.mkdir()
+    d.mkdir(exist_ok=True)
     standby.mkdir()
     (standby / "state.json").write_text('{"copied_at": "2026-12-09T06:27:00+00:00"}')
     unit = tmp_path / "hec-standby-sync.service"

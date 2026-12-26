@@ -159,7 +159,7 @@ def test_the_shadow_numbers_as_the_job_would_make_them(monkeypatch):
     assert got["turns"]["all"] == 4 and got["turns"]["bound"] == 4 and got["children"]["bound"] == 2, got
     assert got["board"] == {"checked": 4, "same": 0, "other": 4}          # the board has the two children swapped
     # KA speaks again at 165-185 s, outside every turn: the mic names it from KA's own turns, whatever the board says
-    assert got["reach"]["one_s"] > 10 and got["shown"]["would_name_s"] > 10, got
+    assert got["reach"]["one_s"] > 10 and got["shown"]["would_name_s"] > 9 and got["shown"]["by_floor"]["0.10"] > 10, got
     h = got["shown"]["held_out"]["mic"]
     assert h["right_s"] > 30 and h["wrong_s"] == 0, h
     assert KA not in str(got) and KB not in str(got)
