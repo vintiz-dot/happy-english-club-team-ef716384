@@ -15,6 +15,7 @@ import { checkedElsewhere, holdForMics, loadServerMics, sentElsewhere } from "@/
 import { startWatch, WATCH_FOR_MS, watchUntil } from "@/lib/larkImports/watch";
 import { jobLine } from "@/lib/larkImports/words";
 import type { WavInfo } from "@/lib/recorder/larkImport";
+import { LarkUploadSpeed } from "./LarkImport";
 
 /**
  * Lark mics: tick the drives, read them, upload (owner, 10 Dec 2026: "remove automatic upload. i plug the drives,
@@ -397,6 +398,7 @@ function JobLine({ job }: { job: LarkJobItem }) {
           ? `The Lark mics for ${job.label} stopped: a transmitter was unplugged before its recordings were sent. Plug it back in; the upload carries on by itself.`
           : jobLine(job)}
       </p>
+      {job.phase === "running" && <LarkUploadSpeed job={job} />}
       <div className="flex flex-wrap gap-2">
         {job.phase === "running" && <Button size="sm" variant="outline" className="min-h-9" disabled={job.pausing} onClick={() => larkImports.pause(job.id)}>Pause</Button>}
         {(job.phase === "paused" || waitsForDrive) && <Button size="sm" className="min-h-9" onClick={() => larkImports.resume(job.id)}><RotateCcw className="h-4 w-4 mr-1" aria-hidden /> Continue</Button>}

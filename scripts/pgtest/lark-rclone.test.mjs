@@ -3,8 +3,12 @@
 //   - each file gets its own keys and goes through rclone; the panel's part count follows rclone's bytes;
 //   - a file already up is skipped; a Worker not set up (501) or a file on no plugged-in transmitter (the
 //     students' mic kept in the browser) goes the page's own way; Pause stops rclone; an rclone failure sends that file the page's own way.
-import { makeRcloneUploader } from "../../src/lib/larkImports/rclone.ts";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { makeRcloneUploader, rcloneConcurrency } from "../../src/lib/larkImports/rclone.ts";
 import { runLarkRaw, FairGate, LARK_RAW_PART_BYTES } from "../../src/lib/recorder/larkRaw.ts";
+import { makeUploadMeter, lastPartText } from "../../src/lib/uploadMeter.ts";
 
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
@@ -145,6 +149,123 @@ console.log("=== the Worker cannot give keys (SKY 1, 8 Dec 2026: paused at 0 of 
   const up4 = makeRcloneUploader({ bridge: b4, partBytes: P, pollMs: 5, keys: async () => KEYS, fallback: async (p) => { fb4.push(p); } });
   await up4("q6", blob(P), {}, local); await up4("q7", blob(P), {}, local);
   eq("an unplugged transmitter: rclone still tried for the next file", [fb4, b4.calls.length], [["q6", "q7"], 2]);
+}
+
+console.log("=== per-file rclone concurrency across simultaneous transmitters ===");
+{
+  eq("1..4 transmitters scale concurrency 4, 3, 2, 2", [1, 2, 3, 4].map(rcloneConcurrency), [4, 3, 2, 2]);
+  eq("invalid or larger counts stay within bounds", [0, -1, NaN, 5].map(rcloneConcurrency), [4, 4, 4, 2]);
+
+  const b = bridge();
+  const up = uploader(b, { fallbacks: [] });
+  const local = { relativePath: "LARK1/REC/A.wav", transmitter: 1, bytes: P * 2 };
+  await up("c-none", blob(P * 2), {}, local);
+  await up("c-1", blob(P * 2), {}, local, rcloneConcurrency(1));
+  await up("c-2", blob(P * 2), {}, local, rcloneConcurrency(2));
+  await up("c-4", blob(P * 2), {}, local, rcloneConcurrency(4));
+  eq("concurrency passed to bridge.upload when given", b.calls.map((c) => [c.id, "concurrency" in c, c.concurrency ?? null]), [
+    ["c-none", false, null],
+    ["c-1", true, 4],
+    ["c-2", true, 3],
+    ["c-4", true, 2],
+  ]);
+}
+
+console.log("=== upload speed meter: monotonic live progress, flush on finish, no double-count ===");
+{
+  let clock = 10_000;
+  const meter = makeUploadMeter(() => clock);
+  const moved = [], sent = [], fallbacks = [];
+  const subs = new Set();
+  let midRate = null;
+  const b = {
+    onProgress(cb) { subs.add(cb); return () => subs.delete(cb); },
+    stop() {},
+    async upload(req) {
+      const emit = (id, bytes) => { for (const cb of subs) cb({ id, bytes, total: req.bytes, speed: 500_000 }); };
+      clock = 12_000; emit("other-file", 999_999);
+      emit(req.id, 3_000_000);
+      midRate = meter.rate();
+      clock = 14_000; emit(req.id, 3_000_000); // stalled tick
+      clock = 16_000; emit(req.id, 1_500_000); // chunk retry dropped bytes back
+      clock = 18_000; emit(req.id, 4_500_000); // only the 1.5 MB past 3.0 MB counts
+      clock = 20_000; emit(req.id, 9_000_000);
+      clock = 40_000;
+      return { ok: true }; // finishes between 2 s ticks with 1.0 MB left to flush
+    },
+  };
+  const local = { relativePath: "LARK1/REC/A.wav", transmitter: 1, bytes: 10_000_000 };
+  const up = makeRcloneUploader({
+    bridge: b, partBytes: P, pollMs: 5,
+    keys: async () => KEYS,
+    fallback: async (p) => { fallbacks.push(p); },
+    now: () => clock,
+    onMoved: (n) => { moved.push(n); meter.moved(n); },
+    onSent: (n, how) => { sent.push([n, how]); meter.sent(n, how); },
+  });
+  await up("m1", blob(10_000_000), {}, local, 2);
+
+  eq("monotonic deltas ignore other files, stalls and retry drops, then flush remainder", moved, [3_000_000, 1_500_000, 4_500_000, 1_000_000]);
+  eq("moved deltas sum to exact file size", moved.reduce((a, x) => a + x, 0), 10_000_000);
+  ok("uploadMeter already has a live speed during rclone progress (before the file lands)", midRate !== null && midRate > 0, String(midRate));
+  eq("onSent records whole file with live: true and proto: rclone", sent, [[10_000_000, { ms: 30_000, proto: "rclone", colo: null, live: true }]]);
+  eq("live: true avoids counting the finished file twice in uploadMeter", Math.round(meter.rate()), Math.round(10_000_000 / 30));
+  eq("last part text names rclone", lastPartText(meter.last()), " · last part: 10.0 MB in 30 s by rclone");
+
+  // Over-reported progress clamps to local.bytes with no extra flush at finish.
+  const movedClamp = [];
+  const subs2 = new Set();
+  const bClamp = {
+    onProgress(cb) { subs2.add(cb); return () => subs2.delete(cb); },
+    stop() {},
+    async upload(req) { for (const cb of subs2) cb({ id: req.id, bytes: req.bytes + 500, total: req.bytes, speed: 1 }); return { ok: true }; },
+  };
+  await makeRcloneUploader({
+    bridge: bClamp, partBytes: P, keys: async () => KEYS, fallback: async () => {},
+    onMoved: (n) => movedClamp.push(n),
+  })("m-clamp", blob(1000), {}, { relativePath: "LARK1/REC/A.wav", transmitter: 1, bytes: 1000 });
+  eq("progress above local.bytes is clamped and not flushed again", movedClamp, [1000]);
+
+  // Fallback on rclone error must NOT call onSent (fallback reports its own bytes).
+  const fbMoved = [], fbSent = [], fbPaths = [];
+  const subs3 = new Set();
+  const bFail = {
+    onProgress(cb) { subs3.add(cb); return () => subs3.delete(cb); },
+    stop() {},
+    async upload(req) {
+      for (const cb of subs3) cb({ id: req.id, bytes: 200, total: req.bytes, speed: 1 });
+      return { ok: false, error: "Failed to copy: connection reset" };
+    },
+  };
+  await makeRcloneUploader({
+    bridge: bFail, partBytes: P, keys: async () => KEYS,
+    fallback: async (p) => { fbPaths.push(p); },
+    onMoved: (n) => fbMoved.push(n),
+    onSent: (n, how) => fbSent.push([n, how]),
+  })("m-fail", blob(1000), {}, { relativePath: "LARK1/REC/A.wav", transmitter: 1, bytes: 1000 });
+  eq("on rclone failure, fallback runs and onSent is NOT called by rclone", [fbPaths, fbMoved, fbSent], [["m-fail"], [200], []]);
+
+  // Already on the server ("there" in keys): neither onMoved nor onSent is called.
+  const thereCalls = [];
+  await makeRcloneUploader({
+    bridge: bridge(), partBytes: P, keys: async () => ({ there: true, size: 1000 }), fallback: async () => {},
+    onMoved: (n) => thereCalls.push(["moved", n]),
+    onSent: (n) => thereCalls.push(["sent", n]),
+  })("m-there", blob(1000), {}, { relativePath: "LARK1/REC/A.wav", transmitter: 1, bytes: 1000 });
+  eq("already on server: no meter bytes reported", thereCalls, []);
+}
+
+console.log("=== wiring in larkImports and LarkDrivesUpload ===");
+{
+  const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  const idx = readFileSync(resolve(repo, "src/lib/larkImports/index.ts"), "utf8");
+  const drives = readFileSync(resolve(repo, "src/components/recorder/LarkDrivesUpload.tsx"), "utf8");
+  const imp = readFileSync(resolve(repo, "src/components/recorder/LarkImport.tsx"), "utf8");
+  ok("larkImports wires onMoved and onSent to uploadMeter", /onMoved:\s*\(n\)\s*=>\s*uploadMeter\.moved\(n\)/.test(idx) && /onSent:\s*\(n,\s*how\)\s*=>\s*uploadMeter\.sent\(n,\s*how\)/.test(idx));
+  ok("larkImports passes rcloneConcurrency(jobs.length) to rcloneUpload", /perFileConcurrency\s*=\s*rcloneConcurrency\(jobs\.length\)/.test(idx) && /rcloneUpload\(path,\s*file,\s*po,\s*local\.get\(path\)\s*\?\?\s*null,\s*perFileConcurrency\)/.test(idx));
+  ok("LarkImport exports LarkUploadSpeed with data-lark-speed intact", /export function LarkUploadSpeed/.test(imp) && /data-lark-speed=""/.test(imp));
+  ok("LarkUploadSpeed uses LARK_RAW_PART_BYTES during rclone (lanes.encoders === 0 when job.raw is empty)", /const whole = job\.lanes\?\.encoders === 0 \|\| Object\.keys\(job\.raw \?\? \{\}\)\.length > 0;/.test(imp));
+  ok("LarkDrivesUpload renders LarkUploadSpeed in JobLine when running", /job\.phase === "running" && <LarkUploadSpeed job=\{job\} \/>/.test(drives));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

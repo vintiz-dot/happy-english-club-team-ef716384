@@ -23,9 +23,15 @@ export interface RcloneKeys {
 }
 
 export interface RcloneBridge {
-  upload(req: { id: string; relativePath: string; transmitter: number; bytes: number; keys: RcloneKeys }): Promise<{ ok: boolean; error?: string }>;
+  upload(req: { id: string; relativePath: string; transmitter: number; bytes: number; keys: RcloneKeys; concurrency?: number }): Promise<{ ok: boolean; error?: string }>;
   stop(id: string): void;
   onProgress(cb: (p: { id: string; bytes: number; total: number; speed: number }) => void): () => void;
+}
+
+/** Per-file rclone part concurrency when `transmitters` upload together (1 -> 4, 2 -> 3, 3+ -> 2). */
+export function rcloneConcurrency(transmitters: number): number {
+  const n = Math.max(1, Math.floor(Number(transmitters) || 1));
+  return n <= 1 ? 4 : n === 2 ? 3 : 2;
 }
 
 /** Where the file lies on its transmitter, as the page read it. */
@@ -41,6 +47,9 @@ export interface RcloneUploaderOptions {
   /** How often shouldStop is looked at while rclone runs. */
   pollMs?: number;
   log?(msg: string): void;
+  onMoved?(bytes: number): void;
+  onSent?(bytes: number, how: { ms: number; proto: string | null; colo: string | null; live?: boolean }): void;
+  now?(): number;
 }
 
 const NOT_SET_UP = /direct upload not set up/i;
@@ -51,8 +60,9 @@ const PASS_ON = /^paused$|sign in again/i;
 export function makeRcloneUploader(opt: RcloneUploaderOptions) {
   let workerReady = true;
   const log = opt.log ?? (() => {});
+  const now = opt.now ?? (() => Date.now());
   const off = (why: string) => { workerReady = false; log(`rclone: ${why}; the page's own upload from now on`); };
-  return async function uploadParts(path: string, file: Blob, o: PartsOptions, local: LocalFile | null): Promise<void> {
+  return async function uploadParts(path: string, file: Blob, o: PartsOptions, local: LocalFile | null, concurrency?: number): Promise<void> {
     if (!opt.bridge || !workerReady || !local) return opt.fallback(path, file, o);
     if (o.shouldStop?.()) throw new Error("paused");
     let keys: Awaited<ReturnType<RcloneUploaderOptions["keys"]>>;
@@ -67,14 +77,37 @@ export function makeRcloneUploader(opt: RcloneUploaderOptions) {
     if ("there" in keys) { o.onPart?.(1, 1); return; }
 
     let landed = 0;
+    let movedBytes = 0;
+    const startedAt = now();
     // (++landed outside the call: `o.onPart?.(++landed)` skips the ++ when there is no onPart, and never ends.)
     const upTo = (n: number) => { while (landed < Math.min(n, of)) { landed++; o.onPart?.(landed, of); } };
-    const unsub = opt.bridge.onProgress((p) => { if (p.id === path) upTo(Math.floor(p.bytes / opt.partBytes)); });
+    const unsub = opt.bridge.onProgress((p) => {
+      if (p.id !== path) return;
+      upTo(Math.floor(p.bytes / opt.partBytes));
+      const seen = Math.min(local.bytes, Math.max(0, Math.floor(Number(p.bytes) || 0)));
+      const delta = seen - movedBytes;
+      if (delta > 0) {
+        movedBytes = seen;
+        try { opt.onMoved?.(delta); } catch { /* meter never stops an upload */ }
+      }
+    });
     let stopped = false;
     const poll = setInterval(() => { if (!stopped && o.shouldStop?.()) { stopped = true; opt.bridge!.stop(path); } }, opt.pollMs ?? 1000);
     try {
-      const r = await opt.bridge.upload({ id: path, relativePath: local.relativePath, transmitter: local.transmitter, bytes: local.bytes, keys });
-      if (r.ok) { upTo(of); return; }
+      const r = await opt.bridge.upload({
+        id: path, relativePath: local.relativePath, transmitter: local.transmitter, bytes: local.bytes, keys,
+        ...(concurrency ? { concurrency } : {}),
+      });
+      if (r.ok) {
+        const rem = local.bytes - movedBytes;
+        if (rem > 0) {
+          movedBytes = local.bytes;
+          try { opt.onMoved?.(rem); } catch { /* meter never stops an upload */ }
+        }
+        try { opt.onSent?.(local.bytes, { ms: Math.max(0, now() - startedAt), proto: "rclone", colo: null, live: true }); } catch { /* meter never stops an upload */ }
+        upTo(of);
+        return;
+      }
       const why = r.error || "rclone stopped";
       if (stopped || why === "paused") throw new Error("paused");
       // Any other failure (keys refused, rclone gave up after its own retries): this file goes the page's own way

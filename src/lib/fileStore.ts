@@ -103,6 +103,8 @@ export interface FileStoreOptions {
   onSent?(bytes: number, how?: SentHow): void;
   /** Told the bytes of an upload as they leave (only with a sender that can see them: the browser's). */
   onMoved?(bytes: number): void;
+  /** Told the URL when a request to the file service fails on the network, times out, or answers HTTP >= 500. */
+  onWorkerFailure?(url: string): void;
   /**
    * How a body is sent. Left out: the browser's XMLHttpRequest sender when there is one and no `fetch` was given
    * (tests, the server); otherwise `fetch`, cut after `uploadMs` in all. null forces `fetch`.
@@ -164,11 +166,12 @@ export interface PartsOptions {
 
 export const PAUSED_PARTS = "paused";
 
-export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: givenFetch, timeouts, onSent, onMoved, sender }: FileStoreOptions) {
+export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: givenFetch, timeouts, onSent, onMoved, onWorkerFailure, sender }: FileStoreOptions) {
   const rawFetch = givenFetch ?? fetch;
   const XHR = (globalThis as any).XMLHttpRequest;
   const live: Sender | null = sender === undefined ? (!givenFetch && typeof XHR === "function" ? xhrSender(XHR) : null) : sender;
   const sent = (n: number, how?: SentHow) => { try { onSent?.(n, how); } catch { /* a display */ } };
+  const failWorker = (u: string) => { try { onWorkerFailure?.(u); } catch { /* a note */ } };
   const howOf = (startedAt: number, j: any): SentHow => ({
     ms: Date.now() - startedAt,
     proto: typeof j?.via?.proto === "string" ? j.via.proto : null,
@@ -197,12 +200,19 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: givenFetc
 
   /** One body by PUT: through the sender that sees the bytes leave when there is one, else fetch with a limit in all. */
   async function put(url: string, body: Blob, type: string): Promise<SendAnswer> {
-    if (live) {
-      return live(url, body, type, { stallMs: t.stallMs, tailMs: t.tailMs, maxMs: t.uploadMaxMs(body.size) },
-        (n) => { try { onMoved?.(n); } catch { /* a display */ } });
+    let ans: SendAnswer;
+    try {
+      ans = live
+        ? await live(url, body, type, { stallMs: t.stallMs, tailMs: t.tailMs, maxMs: t.uploadMaxMs(body.size) },
+            (n) => { try { onMoved?.(n); } catch { /* a display */ } })
+        : await f(url, { method: "PUT", body, headers: { "Content-Type": type } }, t.uploadMs(body.size),
+            async (r) => ({ ok: r.ok, status: r.status, j: await r.json().catch(() => null) }));
+    } catch (e) {
+      failWorker(url);
+      throw e;
     }
-    return f(url, { method: "PUT", body, headers: { "Content-Type": type } }, t.uploadMs(body.size),
-      async (r) => ({ ok: r.ok, status: r.status, j: await r.json().catch(() => null) }));
+    if (ans.status >= 500) failWorker(url);
+    return ans;
   }
 
   async function sign(body: Record<string, unknown>): Promise<any> {
@@ -210,11 +220,19 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: givenFetc
     const token = data.session?.access_token;
     if (!token) throw new Error("Please sign in again.");
     const base = typeof workerUrl === "string" ? workerUrl : await workerUrl();
-    const { r, j } = await f(`${base}/v1/sign`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify(body),
-    }, t.signMs, async (r) => ({ r, j: await r.json().catch(() => ({})) }));
+    const signUrl = `${base}/v1/sign`;
+    let r: Response, j: any;
+    try {
+      ({ r, j } = await f(signUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+      }, t.signMs, async (r) => ({ r, j: await r.json().catch(() => ({})) })));
+    } catch (e) {
+      failWorker(signUrl);
+      throw e;
+    }
+    if (r.status >= 500) failWorker(signUrl);
     if (!r.ok) throw new Error(j?.error || `File service error (${r.status})`);
     return j;
   }
@@ -305,6 +323,18 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: givenFetc
       o.onSaved?.(state);
     }
     const { url, partBytes } = start!;
+    let partUrl = url;
+    let refreshing: Promise<void> | null = null;
+    const refreshPartUrl = () => {
+      if (typeof workerUrl !== "function") return Promise.resolve();
+      return (refreshing ??= (async () => {
+        const nextBase = await workerUrl().catch(() => null);
+        if (nextBase && !partUrl.startsWith(`${nextBase}/`)) {
+          const resumed = await sign({ op: "mpu-resume", bucket, path, uploadId: st.uploadId }).catch(() => null);
+          if (resumed?.url) partUrl = resumed.url;
+        }
+      })().finally(() => { refreshing = null; }));
+    };
     const count = Math.max(1, Math.ceil(file.size / partBytes));
     const st = state!;
     const todo: number[] = [];
@@ -315,10 +345,19 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: givenFetc
       for (let attempt = 0; ; attempt++) {
         if (o.shouldStop?.()) throw new Error(PAUSED_PARTS);
         await o.gate?.acquire();
+        let routeFailed = false;
         try {
           if (o.shouldStop?.()) throw new Error(PAUSED_PARTS);
           const began = Date.now();
-          const { ok, status, j } = await put(`${url}&part=${n}`, body, contentType);
+          let ans: SendAnswer;
+          try {
+            ans = await put(`${partUrl}&part=${n}`, body, contentType);
+          } catch (e) {
+            routeFailed = true;
+            throw e;
+          }
+          if (ans.status >= 500) routeFailed = true;
+          const { ok, status, j } = ans;
           if (!ok || typeof j?.etag !== "string") throw new Error(j?.error || `Upload failed (${status})`);
           st.parts[n] = j.etag;
           sent(body.size, howOf(began, j));
@@ -327,10 +366,12 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: givenFetc
           return;
         } catch (e) {
           if ((e as Error)?.message === PAUSED_PARTS || attempt + 1 >= tries) throw e;
+          if (routeFailed) await refreshPartUrl();
         } finally {
           o.gate?.release();
         }
         await sleep(Math.round(Math.min(30000, 2000 * 2 ** attempt) * (0.75 + 0.5 * Math.random())));
+        if (routeFailed) await refreshPartUrl();
       }
     };
     // Every part is started; the gate decides how many go at once. The first failure that runs out of tries stops
@@ -341,14 +382,29 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: givenFetc
 
     const parts = Object.entries(st.parts).map(([n, etag]) => ({ partNumber: Number(n), etag })).sort((a, b) => a.partNumber - b.partNumber);
     for (let attempt = 0; ; attempt++) {
+      const completeUrl = `${partUrl}&complete=1`;
+      let routeFailed = false;
       try {
-        const { r, j } = await f(`${url}&complete=1`, { method: "POST", body: JSON.stringify({ parts }), headers: { "Content-Type": "application/json" } },
-          t.signMs * 4, async (r) => ({ r, j: await r.json().catch(() => null) }));
+        let r: Response, j: any;
+        try {
+          ({ r, j } = await f(completeUrl, { method: "POST", body: JSON.stringify({ parts }), headers: { "Content-Type": "application/json" } },
+            t.signMs * 4, async (r) => ({ r, j: await r.json().catch(() => null) })));
+        } catch (e) {
+          routeFailed = true;
+          failWorker(completeUrl);
+          throw e;
+        }
+        if (r.status >= 500) {
+          routeFailed = true;
+          failWorker(completeUrl);
+        }
         if (!r.ok || !j?.stored) throw new Error(j?.error || `File service error (${r.status})`);
         return;
       } catch (e) {
         if (attempt + 1 >= tries) throw e;
+        if (routeFailed) await refreshPartUrl();
         await sleep(Math.round(Math.min(30000, 2000 * 2 ** attempt)));
+        if (routeFailed) await refreshPartUrl();
       }
     }
   }

@@ -3,7 +3,9 @@
 // R2 goes to Supabase untouched; a bucket in R2 goes through the Worker; a
 // file not copied yet falls back to Supabase.
 import { makeFileStore, DEFAULT_TIMEOUTS, xhrSender } from "../../src/lib/fileStore.ts";
-import { handle } from "../../hec-files/worker/src/index.ts";
+import { makeWorkerPicker, OWN_MOUNT, PAGES_ADDRESS } from "../../src/lib/fileHost.ts";
+import { onRequest, WORKER as REAL_WORKER_ORIGIN } from "../../functions/hec-files/[[path]].js";
+import { handle, PART_BYTES } from "../../hec-files/worker/src/index.ts";
 
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
@@ -172,6 +174,272 @@ eq("450 links are fetched in batches the Worker accepts", Object.keys(await file
   ok("an upload goes through the sender", r2.has("homework/sender/1.flac") && seen.moved === 4);
   ok("and the landed part is marked as already counted", seen.sent.length === 1 && seen.sent[0].n === 4 && seen.sent[0].live === true);
   ok("a slow line gets two hours for a Lark part, three minutes without a byte", DEFAULT_TIMEOUTS.uploadMaxMs(3.6e6) > 100 * 60_000 && DEFAULT_TIMEOUTS.stallMs === 180_000 && DEFAULT_TIMEOUTS.tailMs >= 600_000);
+}
+
+console.log("=== route failure feedback & mid-upload multipart failover ===");
+{
+  const SITE = "https://user.hanoienglish.com";
+  const OWN = `${SITE}${OWN_MOUNT}`;
+  const PAGES = `${PAGES_ADDRESS}${OWN_MOUNT}`;
+  const DEV = REAL_WORKER_ORIGIN;
+  const TEACHER_SUB = "22222222-2222-2222-2222-222222222222";
+  const TEACHER_JWT = `h.${Buffer.from(JSON.stringify({ sub: TEACHER_SUB })).toString("base64url")}.sig`;
+
+  const objects = new Map();
+  const mpus = new Map();
+  let mpuSeq = 0;
+  const dbRows = new Map(); // `${bucket}/${path}` -> { owner, size_bytes, mime_type }
+  const multiR2 = {
+    async head(k) { return objects.has(k) ? { size: objects.get(k).b.length } : null; },
+    async delete(k) { objects.delete(k); },
+    async put(k, body, o) {
+      const b = new Uint8Array(await new Response(body).arrayBuffer());
+      if (o?.sha256) {
+        const got = [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
+        if (got !== o.sha256) throw new Error("checksum mismatch");
+      }
+      objects.set(k, { b, t: o?.httpMetadata?.contentType });
+      return { size: b.length, checksums: {} };
+    },
+    async get(k) {
+      const o = objects.get(k);
+      return o ? { size: o.b.length, httpEtag: '"e"', body: new Blob([o.b]).stream(), writeHttpMetadata(h) { if (o.t) h.set("Content-Type", o.t); } } : null;
+    },
+    async createMultipartUpload(k, o) {
+      const id = `mpu-${++mpuSeq}`;
+      mpus.set(id, { key: k, type: o?.httpMetadata?.contentType || "audio/wav", parts: new Map() });
+      return { uploadId: id };
+    },
+    resumeMultipartUpload(k, id) {
+      return {
+        async uploadPart(n, body) {
+          const m = mpus.get(id);
+          if (!m || m.key !== k) throw new Error("no such upload");
+          const b = new Uint8Array(await new Response(body).arrayBuffer());
+          m.parts.set(n, b);
+          return { partNumber: n, etag: `etag-${n}-${b.length}` };
+        },
+        async complete(parts) {
+          const m = mpus.get(id);
+          if (!m || m.key !== k) throw new Error("no such upload");
+          const chunks = parts.map((p) => {
+            const b = m.parts.get(p.partNumber);
+            if (!b || p.etag !== `etag-${p.partNumber}-${b.length}`) throw new Error("bad etag");
+            return b;
+          });
+          const out = new Uint8Array(chunks.reduce((acc, c) => acc + c.length, 0));
+          let off = 0;
+          for (const c of chunks) { out.set(c, off); off += c.length; }
+          objects.set(k, { b: out, t: m.type });
+          mpus.delete(id);
+          return { size: out.length };
+        },
+      };
+    },
+  };
+  const multiEnv = {
+    FILES: multiR2, SUPABASE_URL: "https://db.multi", SUPABASE_ANON_KEY: "anon",
+    ALLOWED_ORIGINS: SITE, ALLOWED_ORIGIN_SUFFIX: ".pages.dev",
+    R2_BUCKETS: "homework,lark-raw", LINK_SECRET: "m".repeat(40),
+  };
+
+  let tokenForSession = TEACHER_JWT;
+  let forbidWrites = false;
+  const fault = new Map(); // base -> "502-sign" | "502-put" | "drop-put" | "timeout-put"
+  const seenRequests = [];
+
+  const prevFetch = globalThis.fetch;
+  const routeFetch = async (input, init = {}) => {
+    const req = input instanceof Request ? input : null;
+    const u = req ? req.url : String(input);
+    if (u.startsWith("https://db.multi/")) {
+      const auth = (req ? req.headers.get("Authorization") : init.headers?.Authorization) ?? "";
+      if (auth === "Bearer expired") return new Response("{}", { status: 401 });
+      const method = req ? req.method : (init.method ?? "GET");
+      const rawBody = req ? await req.text() : (init.body ?? "");
+      const b = rawBody ? JSON.parse(rawBody) : null;
+      if (u.endsWith("rpc/file_access_can_many")) {
+        return Response.json(b._paths.filter((p) => dbRows.has(`${b._bucket}/${p}`)));
+      }
+      if (u.includes("/file_objects") && method === "POST") {
+        if (forbidWrites) return new Response("", { status: 403 });
+        const key = `${b.bucket_id}/${b.path}`;
+        if (dbRows.has(key)) return new Response("", { status: 409 });
+        dbRows.set(key, { owner: b.owner, size_bytes: b.size_bytes, mime_type: b.mime_type });
+        return new Response("", { status: 201 });
+      }
+      if (u.includes("/file_objects") && method === "GET") {
+        const parsed = new URL(u);
+        const bucket = (parsed.searchParams.get("bucket_id") ?? "").replace(/^eq\./, "");
+        const path = (parsed.searchParams.get("path") ?? "").replace(/^eq\./, "");
+        const row = dbRows.get(`${bucket}/${path}`);
+        return Response.json(row ? [row] : []);
+      }
+      return new Response("{}", { status: 500 });
+    }
+
+    // Internal hop from Cloudflare Pages Function (`onRequest`) to `REAL_WORKER_ORIGIN`:
+    if (req && req.headers.has("x-hec-edge")) {
+      return handle(req, multiEnv);
+    }
+
+    const base = [OWN, PAGES, DEV].find((b) => u.startsWith(b));
+    const method = req ? req.method : (init.method ?? "GET");
+    seenRequests.push({ base, method, url: u });
+    const mode = base ? fault.get(base) : undefined;
+    if (mode === "502-sign" && u.endsWith("/v1/sign")) return new Response('{"error":"Bad gateway"}', { status: 502 });
+    if (mode === "502-put" && method === "PUT") return new Response('{"error":"Bad gateway"}', { status: 502 });
+    if (mode === "drop-put" && method === "PUT") throw new TypeError("Failed to fetch");
+    if (mode === "timeout-put" && method === "PUT") {
+      return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted"))));
+    }
+
+    const headers = new Headers(req ? req.headers : (init.headers ?? {}));
+    const body = req ? req.body : init.body;
+    if (body instanceof Blob) headers.set("Content-Length", String(body.size));
+    else if (body instanceof Uint8Array) headers.set("Content-Length", String(body.byteLength));
+    const fullReq = new Request(u, { ...(req ? {} : init), method, headers, body, duplex: "half" });
+    if (base === OWN || base === PAGES) {
+      Object.defineProperty(fullReq, "cf", { value: { httpProtocol: "HTTP/2", colo: "SIN" } });
+      return onRequest({ request: fullReq });
+    }
+    return handle(fullReq, multiEnv);
+  };
+  globalThis.fetch = routeFetch;
+
+  let probeTimes = { [DEV]: 250, [PAGES]: 270, [OWN]: 300 };
+  const reported = [];
+  const pick = makeWorkerPicker({
+    origin: SITE, hostname: "user.hanoienglish.com", direct: DEV,
+    probe: async (base) => probeTimes[base] ?? null,
+  });
+  const multiSb = {
+    auth: { getSession: async () => ({ data: { session: { access_token: tokenForSession } } }) },
+    storage: supabase.storage,
+  };
+  const store = makeFileStore({
+    supabase: multiSb,
+    workerUrl: pick,
+    r2Buckets: new Set(["homework", "lark-raw"]),
+    fetch: routeFetch,
+    timeouts: { signMs: 80, uploadMs: () => 80 },
+    onWorkerFailure: (u) => { reported.push(u); pick.reportFailure(u); },
+  });
+
+  // 1. Healthy upload uses direct (DEV) and reports no failure.
+  await store.upload("homework", "ok/1.txt", new Blob(["abc"]), "text/plain");
+  eq("healthy upload uses direct first and reports zero failures", [await pick(), reported.length], [DEV, 0]);
+
+  // 2. 4xx responses (401, 403, 409, 413, 400 checksum) must NOT penalize the route!
+  let e409 = await store.upload("homework", "ok/1.txt", new Blob(["abc"]), "text/plain").then(() => "", (e) => e.message);
+  let e413 = await store.upload("homework", "ok/huge.bin", { size: 105 * 1024 * 1024, type: "application/octet-stream" }, "application/octet-stream").then(() => "", (e) => e.message);
+  forbidWrites = true;
+  let e403 = await store.upload("homework", "ok/forbidden.txt", new Blob(["x"]), "text/plain").then(() => "", (e) => e.message);
+  forbidWrites = false;
+  tokenForSession = "expired";
+  let e401 = await store.upload("homework", "ok/expired.txt", new Blob(["x"]), "text/plain").then(() => "", (e) => e.message);
+  tokenForSession = TEACHER_JWT;
+  let e400 = await store.upload("homework", "ok/bad-sha.txt", new Blob(["abc"]), "text/plain", "0".repeat(64)).then(() => "", (e) => e.message);
+  ok("409, 413, 403, 401, and 400 all surface their errors",
+    /already there/.test(e409) && /100 MB/.test(e413) && /Not allowed/.test(e403) && /Sign in again/.test(e401) && /intact/.test(e400),
+    JSON.stringify([e409, e413, e403, e401, e400]));
+  eq("4xx responses never call onWorkerFailure or move off direct", [reported.length, await pick()], [0, DEV]);
+
+  // 3. 502 on /v1/sign reports failure and switches immediately to PAGES.
+  probeTimes = { [DEV]: null, [PAGES]: 270, [OWN]: 300 };
+  fault.set(DEV, "502-sign");
+  const e502 = await store.upload("homework", "failover/1.txt", new Blob(["via-pages"]), "text/plain").then(() => "", (e) => e.message);
+  ok("502 on /v1/sign reports the sign URL to onWorkerFailure", /502|Bad gateway/.test(e502) && reported.length === 1 && reported[0] === `${DEV}/v1/sign`, `${e502} :: ${JSON.stringify(reported)}`);
+  eq("picker immediately fails over from direct to pages.dev", await pick(), PAGES);
+  await store.upload("homework", "failover/1.txt", new Blob(["via-pages"]), "text/plain");
+  eq("next upload lands cleanly via pages.dev", new TextDecoder().decode(objects.get("homework/failover/1.txt").b), "via-pages");
+
+  // 4. Network drop & timeout on PUT report failure and switch immediately to OWN (user.hanoienglish.com/hec-files).
+  probeTimes = { [DEV]: null, [PAGES]: null, [OWN]: 300 };
+  fault.set(PAGES, "drop-put");
+  const eDrop = await store.upload("homework", "failover/2.txt", new Blob(["via-own"]), "text/plain").then(() => "", (e) => e.message);
+  ok("network drop on PUT reports the upload URL to onWorkerFailure", /Failed to fetch/.test(eDrop) && reported.at(-1)?.startsWith(`${PAGES}/f/homework/`), `${eDrop} :: ${reported.at(-1)}`);
+  eq("picker immediately fails over from pages.dev to user.hanoienglish.com/hec-files", await pick(), OWN);
+  await store.upload("homework", "failover/2.txt", new Blob(["via-own"]), "text/plain");
+  eq("retry upload lands cleanly via user.hanoienglish.com/hec-files", new TextDecoder().decode(objects.get("homework/failover/2.txt").b), "via-own");
+
+  // Timeout on PUT also reports failure.
+  fault.clear();
+  probeTimes = { [DEV]: 250, [PAGES]: 270, [OWN]: 300 };
+  // Force a fresh measurement when all are penalized so we reset back to DEV cleanly.
+  pick.reportFailure(OWN);
+  eq("fresh re-probe returns to direct when all routes recover", await pick(), DEV);
+  probeTimes = { [DEV]: null, [PAGES]: 270, [OWN]: 300 };
+  fault.set(DEV, "timeout-put");
+  const beforeTimeout = reported.length;
+  const eTimeout = await store.upload("homework", "failover/timeout.txt", new Blob(["timed"]), "text/plain").then(() => "", (e) => e.message);
+  ok("timeout on PUT reports failure and fails over to pages.dev", /timed out/.test(eTimeout) && reported.length === beforeTimeout + 1 && (await pick()) === PAGES, eTimeout);
+
+  // 5. uploadParts mid-upload route failover via mpu-resume:
+  // Start multipart upload on DEV -> Part 1 succeeds on DEV -> DEV returns 502 on Part 2 -> fails over via mpu-resume to PAGES ->
+  // PAGES drops connection on Part 3 -> fails over via mpu-resume to OWN -> Part 3 & complete=1 finish on OWN!
+  fault.clear();
+  probeTimes = { [DEV]: 240, [PAGES]: 260, [OWN]: 280 };
+  pick.reportFailure(PAGES);
+  pick.reportFailure(OWN);
+  eq("reset back to direct before multipart upload", await pick(), DEV);
+
+  const mpuSize = PART_BYTES * 2 + 321;
+  const mpuBytes = new Uint8Array(mpuSize);
+  for (let i = 0; i < mpuSize; i++) mpuBytes[i] = (i * 31 + 7) & 0xff;
+  const mpuPath = "11111111-1111-1111-1111-111111111111/1/RX.wav";
+
+  // Sequential gate (1 part at a time) so we deterministically trip DEV on part 2 and PAGES on part 3.
+  let chain = Promise.resolve();
+  const releases = [];
+  const gate = {
+    acquire() {
+      const prev = chain;
+      let rel;
+      chain = new Promise((r) => { rel = r; });
+      releases.push(rel);
+      return prev;
+    },
+    release() { releases.shift()?.(); },
+  };
+
+  let landedCount = 0;
+  seenRequests.length = 0;
+  await store.uploadParts("lark-raw", mpuPath, new Blob([mpuBytes]), "audio/wav", {
+    gate,
+    tries: 4,
+    sleep: async () => {},
+    onPart: () => {
+      landedCount++;
+      if (landedCount === 1) {
+        // After the 1st part lands on DEV, DEV begins failing with 502 on PUT!
+        probeTimes = { [DEV]: null, [PAGES]: 260, [OWN]: 280 };
+        fault.set(DEV, "502-put");
+      } else if (landedCount === 2) {
+        // After the 2nd part lands on PAGES, PAGES begins dropping connections on PUT!
+        probeTimes = { [DEV]: null, [PAGES]: null, [OWN]: 280 };
+        fault.set(PAGES, "drop-put");
+      }
+    },
+  });
+
+  const storedMpu = objects.get(`lark-raw/${mpuPath}`)?.b;
+  ok("multipart upload completes intact across mid-file route failovers",
+    !!storedMpu && storedMpu.length === mpuSize && storedMpu[0] === mpuBytes[0] &&
+    storedMpu[PART_BYTES] === mpuBytes[PART_BYTES] && storedMpu[mpuSize - 1] === mpuBytes[mpuSize - 1]);
+  const partPuts = seenRequests.filter((r) => r.method === "PUT" && r.url.includes("part="));
+  const resumeSigns = seenRequests.filter((r) => r.method === "POST" && r.url.endsWith("/v1/sign")).slice(1); // after mpu-create
+  const completePosts = seenRequests.filter((r) => r.method === "POST" && r.url.includes("complete=1"));
+  eq("waiting parts never hit a dead route again: 1st landed on DEV, next failed once on DEV -> landed on PAGES -> failed once on PAGES -> remaining landed on OWN",
+    partPuts.map((r) => r.base),
+    [DEV, DEV, PAGES, PAGES, OWN]);
+  eq("each route switch refreshed the multipart link via mpu-resume on the new route",
+    resumeSigns.map((r) => r.base),
+    [PAGES, OWN]);
+  eq("complete=1 ran on the healthy failover route (user.hanoienglish.com/hec-files)",
+    completePosts.map((r) => r.base), [OWN]);
+
+  globalThis.fetch = prevFetch;
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

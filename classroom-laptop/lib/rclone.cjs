@@ -15,12 +15,24 @@
 // Pure where it can be (args, source, the log reader), so node tests it: test/classroom-laptop.test.mjs.
 const path = require("node:path");
 
-/** Parts of 16 MB (as the Worker's), 4 at once per file; the page runs up to 4 transmitters together. */
-const CHUNK = "16M";
+/**
+ * Parts of 8 MB (above R2's 5 MiB S3 multipart minimum, halving retry waste on a lossy line; up to 80 GiB at 10,000 parts).
+ * One transmitter alone uses 4 parts at once; when several upload together they share TOTAL_PARTS_BUDGET (6) with a
+ * floor of 2 per file (1 -> 4, 2 -> 3, 3 -> 2, 4+ -> 2), keeping 4 drives within 8 x 8 MiB = 64 MiB in flight.
+ */
+const CHUNK = "8M";
 const PARTS_PER_FILE = 4;
+const TOTAL_PARTS_BUDGET = 6;
+
+/** Per-file upload concurrency across all active transmitters, or an explicit 1..PARTS_PER_FILE override. */
+function partsForUpload(activeCount, requested) {
+  if (Number.isInteger(requested) && requested >= 1 && requested <= PARTS_PER_FILE) return requested;
+  const n = Math.max(1, Math.floor(Number(activeCount) || 1));
+  return n <= 1 ? PARTS_PER_FILE : Math.max(2, Math.min(PARTS_PER_FILE, Math.floor(TOTAL_PARTS_BUDGET / n)));
+}
 
 /** rclone's command line for one file. Nothing secret in it. */
-function rcloneArgs(src, keys, configFile) {
+function rcloneArgs(src, keys, configFile, concurrency = PARTS_PER_FILE) {
   return [
     "copyto", src, `:s3:${keys.bucket}/${keys.key}`,
     "--config", configFile,
@@ -32,7 +44,7 @@ function rcloneArgs(src, keys, configFile) {
     // Every file in parts (the default sends files under 200 MB in one go: one lost packet = all again).
     "--s3-upload-cutoff", CHUNK,
     "--s3-chunk-size", CHUNK,
-    "--s3-upload-concurrency", String(PARTS_PER_FILE),
+    "--s3-upload-concurrency", String(concurrency),
     // Reading a whole transmitter file once more first, only for a checksum in the metadata: skipped. Each part
     // still carries its own MD5, which R2 checks.
     "--s3-disable-checksum",
@@ -92,8 +104,13 @@ function makeRclone({ bin, spawn, fs, configFile, log = () => {}, onProgress = (
   function busy() { onBusy(runs.size > 0); }
 
   function upload(req, drives) {
-    const id = String(req.id || "");
+    const id = String((req && req.id) || "");
     if (runs.has(id)) return runs.get(id).done;
+    const activeDrives = Array.isArray(drives)
+      ? drives.filter((d) => d && d.tag && (!(typeof d.wavs === "number") || d.wavs > 0)).length
+      : 0;
+    const activeCount = Math.max(runs.size + 1, activeDrives, 1);
+    const concurrency = partsForUpload(activeCount, req && req.concurrency);
     const run = { child: null, stopped: false, done: null };
     run.done = (async () => {
       const src = await findSource(fs, drives, req);
@@ -104,7 +121,7 @@ function makeRclone({ bin, spawn, fs, configFile, log = () => {}, onProgress = (
         let lastError = "";
         let child;
         try {
-          child = spawn(bin, rcloneArgs(src, req.keys, configFile), { env: rcloneEnv(req.keys), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+          child = spawn(bin, rcloneArgs(src, req.keys, configFile, concurrency), { env: rcloneEnv(req.keys), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
         } catch (e) { resolve({ ok: false, error: `rclone did not start: ${e && e.message}` }); return; }
         run.child = child;
         let buf = "";
@@ -147,4 +164,4 @@ function makeRclone({ bin, spawn, fs, configFile, log = () => {}, onProgress = (
   return { upload, stop, stopAll, running: () => [...runs.keys()] };
 }
 
-module.exports = { CHUNK, PARTS_PER_FILE, rcloneArgs, rcloneEnv, findSource, readLogLine, makeRclone };
+module.exports = { CHUNK, PARTS_PER_FILE, TOTAL_PARTS_BUDGET, partsForUpload, rcloneArgs, rcloneEnv, findSource, readLogLine, makeRclone };

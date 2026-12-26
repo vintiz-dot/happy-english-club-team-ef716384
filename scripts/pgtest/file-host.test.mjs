@@ -1,6 +1,10 @@
 // Which address the browser uses for the file service (src/lib/fileHost.ts), and the site's function that hands
 // requests on to the file Worker (functions/hec-files/[[path]].js). 5 Dec 2026.
-import { makeWorkerPicker, choose, addresses, OWN_MOUNT, PAGES_ADDRESS } from "../../src/lib/fileHost.ts";
+import { build } from "esbuild";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { makeWorkerPicker, choose, addresses, OWN_MOUNT, PAGES_ADDRESS, PROBE_BYTES } from "../../src/lib/fileHost.ts";
 import { onRequest, WORKER } from "../../functions/hec-files/[[path]].js";
 import { handle } from "../../hec-files/worker/src/index.ts";
 
@@ -73,6 +77,80 @@ eq("three requests at once: one measurement", p.asked.length, 3);
   const pick = makeWorkerPicker({ origin: "https://abc.happy-class-mate.pages.dev", hostname: "abc.happy-class-mate.pages.dev", direct: DEV, probe: async (b) => { asked.push(b); return 1; } });
   eq("a preview uses the Worker's own address", await pick(), DEV);
   eq("and measures nothing", asked.length, 0);
+  pick.reportFailure(DEV);
+  eq("reportFailure on a preview is a no-op and still measures nothing", [await pick(), asked.length], [DEV, 0]);
+}
+
+console.log("=== 256 KB probe body & immediate route failure feedback ===");
+{
+  eq("PROBE_BYTES is 256 KB so throttled routes cannot hide inside an initial burst", PROBE_BYTES, 256 * 1024);
+
+  const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  const filesSrc = readFileSync(resolve(repo, "src/lib/files.ts"), "utf8");
+  ok("timeWorker cuts a stalled probe at 8 s instead of 12 s", /setTimeout\(\(\)\s*=>\s*ctl\.abort\(\),\s*8_000\)/.test(filesSrc));
+
+  const bundled = await build({
+    entryPoints: [resolve(repo, "src/lib/files.ts")],
+    bundle: true, format: "esm", platform: "neutral", write: false, logLevel: "silent",
+    define: { "import.meta.env.VITE_HEC_FILES_URL": "undefined" },
+    plugins: [{
+      name: "stub-supabase",
+      setup(b) {
+        b.onResolve({ filter: /^@\/integrations\/supabase\/client$/ }, () => ({ path: "supabase-stub", namespace: "stub" }));
+        b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: "export const supabase = {};", loader: "js" }));
+      },
+    }],
+  });
+  const { makeProbeBody } = await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString("base64")}`);
+
+  const realBlob = makeProbeBody();
+  eq("makeProbeBody() builds 262,144 bytes with real crypto.getRandomValues without exceeding the 64 KB quota", realBlob.size, 262_144);
+
+  const chunkSizes = [];
+  const customBlob = makeProbeBody(PROBE_BYTES, (a) => {
+    if (a.byteLength > 65_536) throw new Error(`QuotaExceededError: ${a.byteLength}`);
+    chunkSizes.push(a.byteLength);
+    a.fill(chunkSizes.length);
+    return a;
+  });
+  eq("makeProbeBody slices 256 KB into four <= 65,536-byte buffers", [customBlob.size, chunkSizes], [262_144, [65_536, 65_536, 65_536, 65_536]]);
+  const customBytes = new Uint8Array(await customBlob.arrayBuffer());
+  eq("makeProbeBody keeps every filled slice in order", [customBytes[0], customBytes[65_536], customBytes[131_072], customBytes[196_608]], [1, 2, 3, 4]);
+
+  const oddSizes = [];
+  const oddBlob = makeProbeBody(70_000, (a) => { oddSizes.push(a.byteLength); return a; });
+  eq("makeProbeBody slices non-multiples of 64 KB into <= 65,536-byte calls", [oddBlob.size, oddSizes], [70_000, [65_536, 4_464]]);
+
+  // Immediate failover when an actual upload fails mid-cache (well before the 30-minute keepMs).
+  let devMs = 280, pagesMs = 310, ownMs = 340;
+  const fp = picker({ dev: () => devMs, pages: () => pagesMs, own: () => ownMs });
+  fp.pick.reportFailure(); // before any measurement: harmless no-op
+  eq("starts on direct when all three probes look healthy", await fp.pick(), DEV);
+  fp.at(5_000); // only 5 seconds into the 30-minute cache window
+  devMs = null; // direct stalls on a real multi-MB upload
+  fp.pick.reportFailure(`${DEV}/f/homework/lesson.mp4?o=w`);
+  const askedBefore = fp.asked.length;
+  eq("reportFailure switches immediately to the healthy backup (pages.dev) without waiting 30 min", await fp.pick(), PAGES);
+  await tick();
+  eq("and expires the 30-minute timer so a background re-probe runs", fp.asked.length, askedBefore + 3);
+
+  // Second route fails too -> immediate switch to the site's own /hec-files route.
+  pagesMs = null;
+  fp.pick.reportFailure(`${PAGES}/v1/sign`);
+  eq("when pages.dev fails too, switches immediately to user.hanoienglish.com/hec-files", await fp.pick(), OWN);
+  await tick();
+
+  // When every route that had answered is penalized, the next pick() awaits a fresh measurement and clears penalties.
+  let allDev = 290, allPages = 300, allOwn = 320;
+  const ap = picker({ dev: () => allDev, pages: () => allPages, own: () => allOwn });
+  eq("fresh picker starts on direct", await ap.pick(), DEV);
+  ap.pick.reportFailure(DEV);
+  ap.pick.reportFailure(PAGES);
+  ap.pick.reportFailure(OWN);
+  allDev = null; allPages = null; allOwn = 410;
+  const beforeAll = ap.asked.length;
+  const recovered = await ap.pick();
+  eq("when all routes were penalized, next pick() awaits a fresh measure() and recovers", [recovered, ap.asked.length], [OWN, beforeAll + 3]);
 }
 
 console.log("=== the site's function, in front of the real Worker code ===");

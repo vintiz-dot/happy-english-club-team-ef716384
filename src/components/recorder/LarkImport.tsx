@@ -140,11 +140,11 @@ function TxRow({ l, s, already }: { l: TransmitterLayout; s: TxState; already: b
 const FLAC_PART_BYTES = 3.7e6;
 
 /** The upload speed of this computer now, and the time left at that speed (owner, 5 Dec 2026). */
-function UploadSpeed({ job }: { job: LarkJobItem }) {
+export function LarkUploadSpeed({ job }: { job: LarkJobItem }) {
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 5000); return () => clearInterval(t); }, []);
   const rate = uploadMeter.rate();
-  const whole = Object.keys(job.raw ?? {}).length > 0;
+  const whole = job.lanes?.encoders === 0 || Object.keys(job.raw ?? {}).length > 0;
   let left = 0;
   for (const l of job.layouts) {
     const s = job.states[l.transmitter];
@@ -322,7 +322,7 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose,
               <TxRow key={l.transmitter} l={l} s={job.states[l.transmitter] ?? { kind: "idle" }} already={doneOnServer(l.transmitter)} />
             ))}
           </ul>
-          {job.phase === "running" && <UploadSpeed job={job} />}
+          {job.phase === "running" && <LarkUploadSpeed job={job} />}
           {job.phase === "running" && job.lanes && (
             <p className="text-xs text-muted-foreground" data-lark-lanes="">
               {job.pausing

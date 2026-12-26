@@ -282,10 +282,18 @@ eq("plain http refused", U.feedUsable("http://pub-abc.r2.dev/"), false);
 console.log("\n6. rclone sends the transmitters' files");
 {
   const keys = { endpoint: "https://acct.r2.cloudflarestorage.com", bucket: "hec-files", key: "lark-raw/rec/2/1-A.wav", accessKeyId: "AK", secretAccessKey: "SECRET", sessionToken: "TOKEN" };
+  eq("8 MB parts and a 6-part budget across drives", [R.CHUNK, R.PARTS_PER_FILE, R.TOTAL_PARTS_BUDGET], ["8M", 4, 6]);
+  eq("per-drive concurrency across 1..5 drives", [1, 2, 3, 4, 5].map((n) => R.partsForUpload(n)), [4, 3, 2, 2, 2]);
+  eq("bad or empty active counts fall back to single-drive max", [0, -2, NaN, undefined, null].map((n) => R.partsForUpload(n)), [4, 4, 4, 4, 4]);
+  eq("explicit 1..4 concurrency overrides the drive budget", [1, 2, 3, 4].map((c) => R.partsForUpload(4, c)), [1, 2, 3, 4]);
+  eq("out-of-range or non-integer requested concurrency is ignored", [0, 5, -1, 2.5, "2", null, undefined].map((c) => R.partsForUpload(2, c)), [3, 3, 3, 3, 3, 3, 3]);
+
   const args = R.rcloneArgs("E:\\REC\\A.wav", keys, "C:\\cfg\\rclone.conf");
+  const concurrencyOf = (a) => a[a.indexOf("--s3-upload-concurrency") + 1];
   eq("copies the one file to its R2 key", args.slice(0, 3), ["copyto", "E:\\REC\\A.wav", ":s3:hec-files/lark-raw/rec/2/1-A.wav"]);
   ok("never makes or asks about the bucket", args.includes("--s3-no-check-bucket"));
-  ok("every file in 16 MB parts", args[args.indexOf("--s3-upload-cutoff") + 1] === "16M" && args[args.indexOf("--s3-chunk-size") + 1] === "16M");
+  ok("every file in 8 MB parts, defaulting to 4 parts at once", args[args.indexOf("--s3-upload-cutoff") + 1] === "8M" && args[args.indexOf("--s3-chunk-size") + 1] === "8M" && concurrencyOf(args) === "4");
+  eq("rcloneArgs takes a custom upload concurrency", concurrencyOf(R.rcloneArgs("E:\\REC\\A.wav", keys, "C:\\cfg\\rclone.conf", 2)), "2");
   ok("no secret on the command line", !args.some((a) => /SECRET|TOKEN|\bAK\b/.test(a)));
   const env = R.rcloneEnv(keys, { PATH: "x" });
   eq("the keys go in rclone's environment", [env.RCLONE_S3_ACCESS_KEY_ID, env.RCLONE_S3_SECRET_ACCESS_KEY, env.RCLONE_S3_SESSION_TOKEN, env.PATH], ["AK", "SECRET", "TOKEN", "x"]);
@@ -295,10 +303,14 @@ console.log("\n6. rclone sends the transmitters' files");
   eq("anything else is skipped", [R.readLogLine("not json"), R.readLogLine(JSON.stringify({ level: "info", msg: "hi" }))], [null, null]);
 
   const root = mkdtempSync(join(tmpdir(), "hec-classroom-rclone-"));
-  const d1 = join(root, "E"), d2 = join(root, "F");
-  mkdirSync(join(d1, "REC"), { recursive: true }); mkdirSync(join(d2, "REC"), { recursive: true });
+  const d1 = join(root, "E"), d2 = join(root, "F"), d3 = join(root, "G"), d4 = join(root, "H");
+  for (const d of [d1, d2, d3, d4]) mkdirSync(join(d, "REC"), { recursive: true });
   writeFileSync(join(d1, "REC", "A.wav"), "12345");
+  writeFileSync(join(d1, "REC", "B.wav"), "12345");
+  writeFileSync(join(d1, "REC", "C.wav"), "12345");
   writeFileSync(join(d2, "REC", "A.wav"), "123");
+  writeFileSync(join(d3, "REC", "A.wav"), "1234");
+  writeFileSync(join(d4, "REC", "A.wav"), "123456");
   const drives = [{ root: d1, tag: { id: "a", transmitter: 1 }, wavs: 1 }, { root: d2, tag: { id: "b", transmitter: 2 }, wavs: 1 }];
   eq("found on its transmitter's drive", await R.findSource(fs, drives, { relativePath: "LARK2/REC/A.wav", transmitter: 2, bytes: 3 }), join(d2, "REC", "A.wav"));
   eq("the tick-and-upload panel's name for it (its number, then its place on the drive) finds the same file", await R.findSource(fs, drives, { relativePath: "lark-mic-2/REC/A.wav", transmitter: 2, bytes: 3 }), join(d2, "REC", "A.wav"));
@@ -331,6 +343,7 @@ console.log("\n6. rclone sends the transmitters' files");
   eq("progress, then the whole file", progress.map((p) => [p.id, p.bytes, p.total]), [["rec/1/1-A.wav", 2, 5], ["rec/1/1-A.wav", 5, 5]]);
   eq("busy while it runs, then not", busy, [true, false]);
   eq("ran rclone on the drive's file with the keys in its environment", [spawned[0].bin, spawned[0].a[1], spawned[0].env.RCLONE_S3_SESSION_TOKEN], ["rclone.exe", join(d1, "REC", "A.wav"), "TOKEN"]);
+  eq("2 plugged-in active drives select concurrency 3", concurrencyOf(spawned[0].a), "3");
   endWith = 1;
   eq("rclone's own error is passed on", await rc.upload(req, drives), { ok: false, error: "Failed to copy: AccessDenied" });
   eq("a file on no plugged-in drive: not started", await rc.upload({ ...req, relativePath: "X/none.wav" }, drives), { ok: false, error: "The transmitter with that file is not plugged in" });
@@ -344,6 +357,64 @@ console.log("\n6. rclone sends the transmitters' files");
   rc.stop("rec/1/1-A.wav");
   eq("stopped: paused", await p1, { ok: false, error: "paused" });
   eq("nothing left running", rc.running(), []);
+
+  // Multi-drive concurrency selection: 1 active drive (ignoring empty or unnumbered drives), 4 plugged-in drives,
+  // concurrent runs on one drive, and explicit req.concurrency overrides.
+  endWith = 0;
+  spawned.length = 0;
+  const oneActive = [
+    { root: d1, tag: { id: "a", transmitter: 1 }, wavs: 2 },
+    { root: d2, tag: { id: "b", transmitter: 2 }, wavs: 0 },
+    { root: d3, tag: null, wavs: 3 },
+  ];
+  eq("1 active drive (empty and unnumbered ignored) uses concurrency 4",
+    [(await rc.upload(req, oneActive)).ok, concurrencyOf(spawned[0].a)], [true, "4"]);
+
+  spawned.length = 0;
+  const fourDrives = [
+    { root: d1, tag: { id: "a", transmitter: 1 }, wavs: 1 },
+    { root: d2, tag: { id: "b", transmitter: 2 }, wavs: 1 },
+    { root: d3, tag: { id: "c", transmitter: 3 }, wavs: 1 },
+    { root: d4, tag: { id: "d", transmitter: 4 } },
+  ];
+  eq("file #1 starting first with 4 plugged-in drives already uses concurrency 2",
+    [(await rc.upload(req, fourDrives)).ok, concurrencyOf(spawned[0].a)], [true, "2"]);
+
+  endWith = "hang";
+  spawned.length = 0;
+  const fourRuns = [
+    rc.upload({ id: "rec/1/1-A.wav", relativePath: "LARK1/REC/A.wav", transmitter: 1, bytes: 5, keys }, fourDrives),
+    rc.upload({ id: "rec/2/1-A.wav", relativePath: "LARK2/REC/A.wav", transmitter: 2, bytes: 3, keys }, fourDrives),
+    rc.upload({ id: "rec/3/1-A.wav", relativePath: "LARK3/REC/A.wav", transmitter: 3, bytes: 4, keys }, fourDrives),
+    rc.upload({ id: "rec/4/1-A.wav", relativePath: "LARK4/REC/A.wav", transmitter: 4, bytes: 6, keys }, fourDrives),
+  ];
+  await new Promise((res) => setTimeout(res, 20));
+  eq("all 4 drives upload simultaneously at concurrency 2 each",
+    [rc.running().length, spawned.map((s) => concurrencyOf(s.a))], [4, ["2", "2", "2", "2"]]);
+  rc.stopAll();
+  await Promise.all(fourRuns);
+  eq("all 4 stopped cleanly", rc.running(), []);
+
+  spawned.length = 0;
+  const singleDriveOnly = [{ root: d1, tag: { id: "a", transmitter: 1 }, wavs: 3 }];
+  const scaledRuns = [
+    rc.upload({ id: "rec/1/1-A.wav", relativePath: "LARK1/REC/A.wav", transmitter: 1, bytes: 5, keys }, singleDriveOnly),
+    rc.upload({ id: "rec/1/2-B.wav", relativePath: "LARK1/REC/B.wav", transmitter: 1, bytes: 5, keys }, singleDriveOnly),
+    rc.upload({ id: "rec/1/3-C.wav", relativePath: "LARK1/REC/C.wav", transmitter: 1, bytes: 5, keys }, singleDriveOnly),
+  ];
+  await new Promise((res) => setTimeout(res, 20));
+  eq("active runs scale concurrency down as more files join",
+    spawned.map((s) => concurrencyOf(s.a)), ["4", "3", "2"]);
+  rc.stopAll();
+  await Promise.all(scaledRuns);
+
+  endWith = 0;
+  spawned.length = 0;
+  await rc.upload({ ...req, concurrency: 2 }, singleDriveOnly);
+  await rc.upload({ ...req, concurrency: 4 }, fourDrives);
+  await rc.upload({ ...req, concurrency: 9 }, fourDrives);
+  eq("req.concurrency overrides when valid (1..4) and falls back when out of range",
+    spawned.map((s) => concurrencyOf(s.a)), ["2", "4", "2"]);
 }
 
 console.log("\n7. printing a lesson's papers");
