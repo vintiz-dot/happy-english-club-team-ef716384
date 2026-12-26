@@ -21,11 +21,11 @@ import {
   recordPinkyServerMs,
   type PinkyLang,
 } from "./prefs";
-import { isCommandOpenAtEnd, recommendedPauseHoldMs } from "./quick";
+import { adaptiveSilenceFrames, isCommandOpenAtEnd, recommendedPauseHoldMs } from "./quick";
 import { denoise16kBuffer } from "./rnnoise";
 import { consumeWakeCarryTranscript } from "./voskSpotter";
 
-export { isCommandOpenAtEnd, recommendedPauseHoldMs };
+export { adaptiveSilenceFrames, isCommandOpenAtEnd, recommendedPauseHoldMs };
 
 const HALLUCINATION_RE =
   /^(thank you( for watching)?|thanks for watching|please subscribe|subtitles by|you|bye\.?)$/i;
@@ -43,7 +43,16 @@ export interface LiveWordsSnapshot {
 
 type LiveSubscriber = () => void;
 let liveSnapshot: LiveWordsSnapshot = { text: "", openAtEnd: false, updatedAt: 0 };
+let activeLiveRoster: PinkyRosterStudent[] = [];
 const liveSubscribers = new Set<LiveSubscriber>();
+
+export function getActiveLiveRoster(): PinkyRosterStudent[] {
+  return activeLiveRoster;
+}
+
+export function setActiveLiveRoster(roster: PinkyRosterStudent[]): void {
+  activeLiveRoster = roster;
+}
 
 function setLiveSnapshot(text: string): void {
   const clean = text.replace(/\s+/g, " ").trim();
@@ -140,6 +149,7 @@ export class LiveCommandDictation {
   start(roster: PinkyRosterStudent[], lang: PinkyLang): void {
     this.stopped = false;
     this.roster = roster;
+    activeLiveRoster = roster;
     this.carryPrefix = consumeWakeCarryTranscript();
     this.finalSegments = this.carryPrefix ? [this.carryPrefix] : [];
     this.interimSegment = "";

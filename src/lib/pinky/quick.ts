@@ -24,7 +24,12 @@ import {
 export type PinkyQuickStep =
   | {
       do: "points";
-      to: "class" | "picked" | { students: string[] } | { team: string };
+      to:
+        | "class"
+        | "picked"
+        | { students: string[] }
+        | { team: string }
+        | { group: { here?: boolean; except?: string[] } };
       points: number;
       skill: PinkySkill | null;
       reason: string | null;
@@ -40,6 +45,7 @@ export type PinkyQuickStep =
     }
   | { do: "timer"; seconds: number; start: boolean }
   | { do: "timer_control"; action: "pause" | "resume" | "reset" }
+  | { do: "teams"; count?: number; size?: number }
   | { do: "pick" }
   | { do: "dice"; count: 1 | 2 }
   | { do: "number"; max: number }
@@ -54,6 +60,7 @@ export type PinkyQuickStep =
 export interface QuickParseContext {
   roster: PinkyRosterStudent[];
   teams?: Array<{ label: string; refs: string[] }>;
+  pickedStudentRef?: string | null;
   hasOpenCard?: boolean;
   cfg?: AssistantBrandConfig;
 }
@@ -192,7 +199,7 @@ function uRe(inner: string, flags = "iu"): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}])(?:${inner})(?![\\p{L}\\p{N}])`, flags);
 }
 
-/** True when a request is compound, conditional, delayed, or a question that should go to the AI planner. */
+/** True when a request is conditional, ranked, delayed, or a question that requires the cloud AI planner. */
 export function needsFullAiPlanner(text: string): boolean {
   const low = text.toLowerCase();
   if (text.includes("?")) return true;
@@ -200,10 +207,10 @@ export function needsFullAiPlanner(text: string): boolean {
   if (/^(who|what|which|how|why|when|where|can you tell|tell me|do we|does|is there|are there|ai|bao nhiêu|mấy|những ai|làm sao|như thế nào|hãy cho biết)(?![\p{L}\p{N}])/iu.test(low)) {
     return true;
   }
-  // Complex group filters, exceptions, delayed triggers, or multi-clause chaining
+  // Ranked group filters, delayed triggers, reminders, or homework drafting
   if (
     uRe(
-      "except|apart from|other than|everyone but|not in|top\\s+\\d|bottom\\s+\\d|lowest|highest|when the timer|after the timer|in\\s+\\d+\\s+(?:second|minute|hour)|at\\s+\\d{1,2}:\\d{2}|and then|then\\s+(?:give|start|open|pick|set)|remind me|homework|assignment|ngoại trừ|trừ bạn|không tính|khi hết giờ|sau đó|nhắc tôi|giao bài tập",
+      "not in|top\\s+\\d|bottom\\s+\\d|lowest|highest|when the timer|after the timer|in\\s+\\d+\\s+(?:second|minute|hour)|at\\s+\\d{1,2}:\\d{2}|remind me|homework|assignment|khi hết giờ|nhắc tôi|giao bài tập",
     ).test(low)
   ) {
     return true;
@@ -235,9 +242,15 @@ const ROUTE_PATTERNS: Array<{ re: RegExp; tab: PinkyScreenId }> = [
   { re: uRe("classes|my classes|danh sách lớp"), tab: "classes" },
 ];
 
+const EXCEPTION_SPLIT_RE =
+  /(?<=[\p{L}\p{N}]\s+)(?:except(?:\s+for)?|apart\s+from|other\s+than|but\s+not|ngoại\s+trừ|trừ\s+bạn|trừ\s+em|không\s+tính|trừ(?!\s*\d))(?![\p{L}\p{N}])/iu;
+
+const CLAUSE_SPLIT_RE =
+  /\s*(?:;\s*|\s+(?:and\s+then|then|sau\s+đó|rồi\s+thì|rồi)\s+|\s+(?:and|và)\s+(?=(?:give|add|award|plus|grant|take|deduct|minus|remove|subtract|start|set|pause|resume|reset|open|go\s+to|show|navigate|switch|pick|spin|roll|throw|ring|play|stop|split|divide|make|mark|cộng|thưởng|cho|tặng|trừ|bớt|đặt|bật|mở|dừng|tạm\s+dừng|tiếp\s+tục|chọn|quay|tung|đổ|rung|tắt|chia)(?![\p{L}\p{N}])))\s*/iu;
+
 /**
- * Attempts to parse a single-intent spoken or typed teacher instruction locally in <5 ms.
- * Returns `null` when the AI planner should handle it.
+ * Attempts to parse a single or compound spoken/typed teacher instruction locally in <3 ms.
+ * Returns `null` when the cloud AI planner should handle it.
  */
 export function parseQuickCommand(
   rawText: string,
@@ -247,6 +260,34 @@ export function parseQuickCommand(
   const cleaned = stripWakePrefix(rawText, cfg).replace(/[.!]+$/g, "").trim();
   if (!cleaned) return null;
 
+  if (needsFullAiPlanner(cleaned)) {
+    return null;
+  }
+
+  // 1. Multi-clause fast path ("start a 2 minute timer and ring the chime", "give Sam 10 and give Lan 20")
+  const clauses = cleaned.split(CLAUSE_SPLIT_RE).map((c) => c.trim()).filter(Boolean);
+  if (clauses.length >= 2 && clauses.length <= 6) {
+    const combinedSteps: PinkyQuickStep[] = [];
+    for (const clause of clauses) {
+      const sub = parseSingleQuickClause(clause, ctx, cfg);
+      if (!sub) return null;
+      if (sub.ambiguousNote) {
+        return { cleanedText: cleaned, steps: [], confidence: "low", ambiguousNote: sub.ambiguousNote };
+      }
+      if (!sub.steps.length) return null;
+      combinedSteps.push(...sub.steps);
+    }
+    return { cleanedText: cleaned, steps: combinedSteps, confidence: "high" };
+  }
+
+  return parseSingleQuickClause(cleaned, ctx, cfg);
+}
+
+function parseSingleQuickClause(
+  cleaned: string,
+  ctx: QuickParseContext,
+  cfg: AssistantBrandConfig,
+): QuickParseOutcome | null {
   const low = cleaned.toLowerCase();
   const folded = foldVi(cleaned);
 
@@ -272,9 +313,12 @@ export function parseQuickCommand(
       confidence: "high",
     };
   }
-
-  if (needsFullAiPlanner(cleaned)) {
-    return null;
+  if (/^(close|close tools|close panel|close board|đóng|đóng bảng|đóng công cụ)$/iu.test(low)) {
+    return {
+      cleanedText: cleaned,
+      steps: [{ do: "close" }],
+      confidence: "high",
+    };
   }
 
   // 2. Timer commands ("set a 5 minute timer", "timer 30 seconds", "đặt hẹn giờ 3 phút", "pause timer")
@@ -310,6 +354,33 @@ export function parseQuickCommand(
         steps: [{ do: "timer", seconds: totalSec, start: !uRe("don't start|without starting|chưa chạy").test(low) }],
         confidence: "high",
       };
+    }
+  }
+
+  // 2b. Team splitting ("split into 3 teams", "make 4 teams", "teams of 3", "chia thành 3 đội", "chia đội 4 người")
+  if (
+    uRe("teams?|groups?|đội|nhóm").test(low) &&
+    !uRe("point|points|star|stars|điểm|sao|open|go to|show|screen").test(low) &&
+    uRe("split|divide|make|create|put|into|teams?\\s+of|groups?\\s+of|chia|tạo|lập").test(low)
+  ) {
+    const sizeMatch =
+      /(?:teams?|groups?)\s+of\s+(\d{1,2}|\p{L}+)(?![\p{L}\p{N}])/iu.exec(low) ||
+      /(?:đội|nhóm)\s+(\d{1,2}|\p{L}+)\s*(?:người|bạn|học sinh)(?![\p{L}\p{N}])/iu.exec(low);
+    if (sizeMatch) {
+      const sz = parseSpokenInt(sizeMatch[1]);
+      if (sz && sz >= 2 && sz <= 16) {
+        return { cleanedText: cleaned, steps: [{ do: "teams", size: sz }], confidence: "high" };
+      }
+    }
+    const countMatch =
+      /(?:into|make|create|chia(?:\s+lớp)?(?:\s+thành)?|tạo)\s+(\d{1,2}|\p{L}+)\s*(?:teams?|groups?|đội|nhóm)(?![\p{L}\p{N}])/iu.exec(
+        low,
+      );
+    if (countMatch) {
+      const cnt = parseSpokenInt(countMatch[1]);
+      if (cnt && cnt >= 2 && cnt <= 20) {
+        return { cleanedText: cleaned, steps: [{ do: "teams", count: cnt }], confidence: "high" };
+      }
     }
   }
 
@@ -366,7 +437,7 @@ export function parseQuickCommand(
     }
   }
 
-  // 5. Quick attendance marks ("everyone is here", "mark Minh absent", "Lan đi muộn")
+  // 5. Quick attendance marks ("everyone is here", "everyone is here except An", "mark Minh absent", "Lan đi muộn")
   if (/^(everyone is here|everybody is here|all present|full attendance|cả lớp có mặt|cả lớp đi đủ|lớp đủ)$/iu.test(low)) {
     return {
       cleanedText: cleaned,
@@ -374,7 +445,34 @@ export function parseQuickCommand(
       confidence: "high",
     };
   }
+  if (
+    EXCEPTION_SPLIT_RE.test(cleaned) &&
+    !uRe("point|points|star|stars|điểm|sao").test(low) &&
+    (/\b(everyone|everybody|all\s+present|all\s+here|whole\s+class)\b/i.test(low) || /\b(ca lop|tat ca|di du|co mat)\b/.test(folded))
+  ) {
+    const [headPart, exceptPart] = cleaned.split(EXCEPTION_SPLIT_RE, 2);
+    if (headPart && exceptPart && uRe("here|present|có mặt|đi đủ").test(headPart.toLowerCase())) {
+      const exMatch = matchRosterStudents(exceptPart, ctx.roster);
+      if (exMatch.ambiguous && exMatch.candidates) {
+        return {
+          cleanedText: cleaned,
+          steps: [],
+          confidence: "low",
+          ambiguousNote: `More than one student matches "${exMatch.ambiguousPhrase}": ${exMatch.candidates.map((c) => c.name).join(", ")}.`,
+        };
+      }
+      if (exMatch.matched.length > 0) {
+        return {
+          cleanedText: cleaned,
+          steps: [{ do: "register", absent: exMatch.matched.map((s) => s.ref), present: "rest" }],
+          confidence: "high",
+        };
+      }
+      return null;
+    }
+  }
   if (uRe("absent|late|present|vắng|nghỉ|đi muộn|có mặt").test(low) && !uRe("point|points|star|stars|điểm|sao").test(low)) {
+    if (EXCEPTION_SPLIT_RE.test(cleaned)) return null;
     const m = matchRosterStudents(cleaned, ctx.roster);
     if (m.ambiguous && m.candidates) {
       return {
@@ -399,22 +497,91 @@ export function parseQuickCommand(
   }
 
   // 6. Points & Stars (EN & VI: positive awards and negative deductions)
+  // Evaluate deduction verbs before any "except / trừ <Name>" tail so Vietnamese "trừ <Name>" ("except <Name>") never flips "+5" to "-5".
+  const verbHeadLow = EXCEPTION_SPLIT_RE.test(cleaned)
+    ? (cleaned.split(EXCEPTION_SPLIT_RE, 2)[0] || "").toLowerCase()
+    : low;
   const isDeduct =
-    /\b(take|deduct|minus|remove|subtract|lose)\b/i.test(low) ||
-    uRe("trừ|bớt").test(low) ||
-    /(?:^|\s)-\s*\d+/.test(low);
+    /\b(take|deduct|minus|remove|subtract|lose)\b/i.test(verbHeadLow) ||
+    uRe("trừ|bớt").test(verbHeadLow) ||
+    /(?:^|\s)-\s*\d+/.test(verbHeadLow);
   const isAwardVerb =
     /\b(give|add|award|plus|grant|bonus)\b/i.test(low) ||
     uRe("cộng|thưởng|cho|tặng").test(low) ||
     uRe("points?|stars?|điểm|sao").test(low);
 
   if (isDeduct || isAwardVerb) {
-    // Do not misparse multiple different numbers for different people ("give Sam 10 and Lan 20") -> let AI plan both steps
-    const allDigitGroups: string[] = Array.from(cleaned.match(/\b\d+\b/g) ?? []);
+    // Extract skill if mentioned ("for speaking", "for teamwork", "vì phát biểu", "điểm nói")
+    let skill: PinkySkill | null = null;
+    const reasonMatch = /(?<![\p{L}\p{N}])(?:for|because|vì|kỹ năng)\s+([\p{L}\s]{2,28})$/iu.exec(cleaned);
+    if (reasonMatch) {
+      const candReason = reasonMatch[1];
+      // Do not mistake "except ..." inside a trailing phrase for a skill reason
+      if (!EXCEPTION_SPLIT_RE.test(candReason)) {
+        skill = normalizePinkySkill(candReason);
+      }
+    }
+    if (!skill) {
+      for (const token of ["speaking", "listening", "reading", "writing", "focus", "teamwork", "phát biểu", "phát âm", "làm việc nhóm", "tập trung", "trật tự"]) {
+        if (uRe(token).test(cleaned)) {
+          skill = normalizePinkySkill(token);
+          if (skill) break;
+        }
+      }
+    }
+
+    const cleanWithoutReason =
+      reasonMatch && !EXCEPTION_SPLIT_RE.test(reasonMatch[1])
+        ? cleaned.slice(0, reasonMatch.index).trim()
+        : cleaned;
+
+    // 6a. Multi-student distinct amounts in one sentence ("give Sam 10 and Lan 20", "cộng Minh Anh 5 điểm và Bảo Nam 10 điểm")
+    const allDigitGroups: string[] = Array.from(cleanWithoutReason.match(/\b\d+\b/g) ?? []);
     const teamNumberMatch = /(?<![\p{L}\p{N}])(?:team|group|đội|nhóm)\s+(\d+)(?![\p{L}\p{N}])/iu.exec(low);
     const nonTeamDigits = teamNumberMatch
       ? allDigitGroups.filter((d, idx) => !(d === teamNumberMatch[1] && idx === allDigitGroups.lastIndexOf(teamNumberMatch[1]) && allDigitGroups.length > 1))
       : allDigitGroups;
+
+    if (nonTeamDigits.length > 1 && !EXCEPTION_SPLIT_RE.test(cleanWithoutReason)) {
+      const pairSegments = cleanWithoutReason
+        .split(/\s*(?:,|\s+(?:and|và)\s+)\s*/iu)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (pairSegments.length === nonTeamDigits.length && pairSegments.length <= 5) {
+        const multiSteps: PinkyQuickStep[] = [];
+        for (const seg of pairSegments) {
+          const segLow = seg.toLowerCase();
+          const segDeduct =
+            /\b(take|deduct|minus|remove|subtract|lose)\b/i.test(segLow) ||
+            uRe("trừ|bớt").test(segLow) ||
+            /(?:^|\s)-\s*\d+/.test(segLow) ||
+            (isDeduct && !/\b(give|add|award|plus|grant|bonus)\b/i.test(segLow) && !uRe("cộng|thưởng|cho|tặng").test(segLow));
+          const segAmt = parseSpokenInt(segLow);
+          if (!segAmt || segAmt <= 0 || segAmt > 100) return null;
+          const segMatch = matchRosterStudents(seg, ctx.roster);
+          if (segMatch.ambiguous && segMatch.candidates) {
+            return {
+              cleanedText: cleaned,
+              steps: [],
+              confidence: "low",
+              ambiguousNote: `Which ${segMatch.ambiguousPhrase}? (${segMatch.candidates.map((c) => c.name).join(" or ")})`,
+            };
+          }
+          if (!segMatch.matched.length) return null;
+          const segPts = segDeduct ? -segAmt : segAmt;
+          multiSteps.push({
+            do: "points",
+            to: { students: segMatch.matched.map((s) => s.ref) },
+            points: segPts,
+            skill,
+            reason: segPts > 0 && reasonMatch && !EXCEPTION_SPLIT_RE.test(reasonMatch[1]) ? reasonMatch[1].trim().slice(0, 48) : null,
+          });
+        }
+        return { cleanedText: cleaned, steps: multiSteps, confidence: "high" };
+      }
+      return null;
+    }
+
     if (nonTeamDigits.length > 1) {
       return null;
     }
@@ -426,23 +593,50 @@ export function parseQuickCommand(
       return null;
     }
     const signedPts = isDeduct ? -rawAmt : rawAmt;
+    const cleanReason =
+      signedPts > 0 && reasonMatch && !EXCEPTION_SPLIT_RE.test(reasonMatch[1])
+        ? reasonMatch[1].trim().slice(0, 48)
+        : null;
 
-    // Extract skill if mentioned ("for speaking", "for teamwork", "vì phát biểu", "điểm nói")
-    let skill: PinkySkill | null = null;
-    const reasonMatch = /(?<![\p{L}\p{N}])(?:for|because|vì|kỹ năng)\s+([\p{L}\s]{2,28})$/iu.exec(cleaned);
-    if (reasonMatch) {
-      skill = normalizePinkySkill(reasonMatch[1]);
-    }
-    if (!skill) {
-      for (const token of ["speaking", "listening", "reading", "writing", "focus", "teamwork", "phát biểu", "phát âm", "làm việc nhóm", "tập trung", "trật tự"]) {
-        if (uRe(token).test(cleaned)) {
-          skill = normalizePinkySkill(token);
-          if (skill) break;
-        }
+    // 6b. Whole-class with exclusion ("give everyone 10 points except Potato", "give everyone except Bao 5 points", "cả lớp trừ Bảo 5 điểm")
+    if (EXCEPTION_SPLIT_RE.test(cleanWithoutReason)) {
+      const [beforeEx, afterEx] = cleanWithoutReason.split(EXCEPTION_SPLIT_RE, 2);
+      const beforeLow = (beforeEx || "").toLowerCase();
+      const beforeFolded = foldVi(beforeEx || "");
+      const isClassHead =
+        /\b(everyone|everybody|whole class|the whole class|all students|the class|each student)\b/i.test(beforeLow) ||
+        /\b(ca lop|moi nguoi|tat ca)\b/.test(beforeFolded);
+      if (!isClassHead || !afterEx) return null;
+      // Strip trailing amount/skill words from afterEx ("Potato 10 points" -> "Potato") before matching
+      const exNamesSource = afterEx.replace(/\b\d+\s*(?:points?|stars?|điểm|sao)?\b/giu, " ").trim();
+      const exMatch = matchRosterStudents(exNamesSource, ctx.roster);
+      if (exMatch.ambiguous && exMatch.candidates) {
+        return {
+          cleanedText: cleaned,
+          steps: [],
+          confidence: "low",
+          ambiguousNote: `Which ${exMatch.ambiguousPhrase}? (${exMatch.candidates.map((c) => c.name).join(" or ")})`,
+        };
       }
+      if (exMatch.matched.length >= 1) {
+        return {
+          cleanedText: cleaned,
+          steps: [
+            {
+              do: "points",
+              to: { group: { here: true, except: exMatch.matched.map((s) => s.ref) } },
+              points: signedPts,
+              skill,
+              reason: cleanReason,
+            },
+          ],
+          confidence: "high",
+        };
+      }
+      return null;
     }
 
-    // Check target: whole class?
+    // 6c. Whole class?
     if (/\b(everyone|everybody|whole class|the whole class|all students|the class|each student)\b/i.test(low) || /\b(ca lop|moi nguoi|tat ca cac ban)\b/.test(folded)) {
       return {
         cleanedText: cleaned,
@@ -452,14 +646,34 @@ export function parseQuickCommand(
             to: "class",
             points: signedPts,
             skill,
-            reason: signedPts > 0 && reasonMatch ? reasonMatch[1].trim().slice(0, 48) : null,
+            reason: cleanReason,
           },
         ],
         confidence: "high",
       };
     }
 
-    // Check target: team?
+    // 6d. Picked student ("give picked student 5 points", "give him 10 stars" when pickedStudentRef is active)
+    if (
+      uRe("picked(?:\\s+student)?|chosen\\s+student|bạn\\s+vừa\\s+chọn|bạn\\s+được\\s+chọn").test(low) ||
+      (ctx.pickedStudentRef && /\b(give|add|award|take|deduct)\s+(him|her)\b/i.test(low))
+    ) {
+      return {
+        cleanedText: cleaned,
+        steps: [
+          {
+            do: "points",
+            to: "picked",
+            points: signedPts,
+            skill,
+            reason: cleanReason,
+          },
+        ],
+        confidence: "high",
+      };
+    }
+
+    // 6e. Team?
     if (teamNumberMatch) {
       const teamLabel = `Team ${teamNumberMatch[1]}`;
       return {
@@ -470,7 +684,7 @@ export function parseQuickCommand(
             to: { team: teamLabel },
             points: signedPts,
             skill,
-            reason: signedPts > 0 && reasonMatch ? reasonMatch[1].trim().slice(0, 48) : null,
+            reason: cleanReason,
           },
         ],
         confidence: "high",
@@ -488,7 +702,7 @@ export function parseQuickCommand(
                 to: { team: t.label },
                 points: signedPts,
                 skill,
-                reason: signedPts > 0 && reasonMatch ? reasonMatch[1].trim().slice(0, 48) : null,
+                reason: cleanReason,
               },
             ],
             confidence: "high",
@@ -497,10 +711,8 @@ export function parseQuickCommand(
       }
     }
 
-    // Check target: one or more named students in the class roster
-    // Remove trailing "for <reason>" before matching student names so skill words don't interfere
-    const whoPart = reasonMatch ? cleaned.slice(0, reasonMatch.index) : cleaned;
-    const match = matchRosterStudents(whoPart, ctx.roster);
+    // 6f. One or more named students in the class roster
+    const match = matchRosterStudents(cleanWithoutReason, ctx.roster);
     if (match.ambiguous && match.candidates) {
       return {
         cleanedText: cleaned,
@@ -518,7 +730,7 @@ export function parseQuickCommand(
             to: { students: match.matched.map((s) => s.ref) },
             points: signedPts,
             skill,
-            reason: signedPts > 0 && reasonMatch ? reasonMatch[1].trim().slice(0, 48) : null,
+            reason: cleanReason,
           },
         ],
         confidence: "high",
@@ -559,5 +771,35 @@ export function recommendedPauseHoldMs(partialText: string, cfg: AssistantBrandC
   const wordCount = clean.split(/\s+/).filter(Boolean).length;
   if (wordCount <= 2) return 1600;
   return 800;
+}
+
+/**
+ * Fast adaptive silence endpoint (in 10 ms frames) for `ListenerEngine`.
+ *
+ * - Returns `180` (1.8 s) when no live words have been recognized yet so blind-audio recording
+ *   preserves full patience for short paused utterances (`TALK_SHORT_END_FRAMES`).
+ * - Returns `220` (2.2 s) when the partial sentence ends on an open preposition/verb ("give 10 points to...").
+ * - Drops to `36` frames (`360 ms`) for single-word confirmations ("yes", "no", "undo"), `46` frames (`460 ms`)
+ *   as soon as `parseQuickCommand` recognizes a complete command, and `54` frames (`540 ms`) for complete
+ *   4+ word sentences.
+ */
+export function adaptiveSilenceFrames(
+  partialText: string,
+  roster: PinkyRosterStudent[] = [],
+  cfg: AssistantBrandConfig = PINKY_CONFIG,
+): number {
+  const clean = stripWakePrefix(partialText, cfg).trim();
+  if (!clean) return 180;
+  if (/^(yes|yep|yeah|no|nope|cancel|undo|confirm|do it|save|save it|ok|đồng ý|không|hủy|hoàn tác|làm đi|làm luôn|lưu)$/iu.test(clean)) {
+    return 36;
+  }
+  if (isCommandOpenAtEnd(clean, cfg)) return 220;
+  if (parseQuickCommand(clean, { roster, cfg })?.steps.length) {
+    return 46;
+  }
+  const wordCount = clean.split(/\s+/).filter(Boolean).length;
+  if (wordCount >= 4) return 54;
+  if (wordCount <= 2) return 140;
+  return 72;
 }
 

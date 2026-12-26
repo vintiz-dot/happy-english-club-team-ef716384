@@ -34,7 +34,13 @@ import {
   validatePinkyPromptYaml,
 } from "../supabase/functions/_lib/pinky-prompt";
 import { matchRosterStudents, spellRosterNames, type PinkyRosterStudent } from "../src/lib/pinky/names";
-import { isCommandOpenAtEnd, parseQuickCommand, recommendedPauseHoldMs } from "../src/lib/pinky/quick";
+import {
+  adaptiveSilenceFrames,
+  isCommandOpenAtEnd,
+  parseQuickCommand,
+  recommendedPauseHoldMs,
+} from "../src/lib/pinky/quick";
+import { needsCrossScreenCatalog, needsScreenDomContext } from "../src/lib/pinky/screenMap";
 import { evaluatePinkyHitlBounds, isSimplePinkyStep, planNeedsConfirmation } from "../src/lib/pinky/runner";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
@@ -294,8 +300,68 @@ describe("Bilingual on-device quick parser, roster matching, natural pause hold,
     ]);
     expect(parseQuickCommand("Hey Pinky, undo", { roster: SAMPLE_ROSTER })?.steps).toEqual([{ do: "undo" }]);
 
-    // Complex group exception falls through to AI planner
-    expect(parseQuickCommand("give everyone 10 points except Potato", { roster: SAMPLE_ROSTER })).toBeNull();
+    // Fast local group exclusions, multi-student pairs, team splitting, picked student, and multi-clause commands (<3 ms)
+    expect(parseQuickCommand("give everyone 10 points except Potato", { roster: SAMPLE_ROSTER })?.steps).toEqual([
+      {
+        do: "points",
+        to: { group: { here: true, except: ["s2"] } },
+        points: 10,
+        skill: null,
+        reason: null,
+      },
+    ]);
+    expect(parseQuickCommand("cộng 5 điểm cho cả lớp trừ Minh Anh", { roster: SAMPLE_ROSTER })?.steps).toEqual([
+      {
+        do: "points",
+        to: { group: { here: true, except: ["s1"] } },
+        points: 5,
+        skill: null,
+        reason: null,
+      },
+    ]);
+    expect(parseQuickCommand("everyone is here except Sushi", { roster: SAMPLE_ROSTER })?.steps).toEqual([
+      { do: "register", absent: ["s3"], present: "rest" },
+    ]);
+    expect(parseQuickCommand("give Rainbow 10 and Potato 20 for speaking", { roster: SAMPLE_ROSTER })?.steps).toEqual([
+      { do: "points", to: { students: ["s1"] }, points: 10, skill: "speaking", reason: "speaking" },
+      { do: "points", to: { students: ["s2"] }, points: 20, skill: "speaking", reason: "speaking" },
+    ]);
+    expect(parseQuickCommand("split into 3 teams", { roster: SAMPLE_ROSTER })?.steps).toEqual([
+      { do: "teams", count: 3 },
+    ]);
+    expect(parseQuickCommand("chia đội 4 bạn", { roster: SAMPLE_ROSTER })?.steps).toEqual([
+      { do: "teams", size: 4 },
+    ]);
+    expect(
+      parseQuickCommand("give him 5 stars", { roster: SAMPLE_ROSTER, pickedStudentRef: "s1" })?.steps,
+    ).toEqual([{ do: "points", to: "picked", points: 5, skill: null, reason: null }]);
+    expect(
+      parseQuickCommand("start a 2 minute timer and ring the chime", { roster: SAMPLE_ROSTER })?.steps,
+    ).toEqual([{ do: "timer", seconds: 120, start: true }, { do: "chime" }]);
+
+    // Ranked / delayed conditional triggers still fall through to the cloud AI planner
+    expect(
+      parseQuickCommand("when the timer ends give the top 2 students 10 points", { roster: SAMPLE_ROSTER }),
+    ).toBeNull();
+  });
+
+  test("adaptiveSilenceFrames & intent-gated DOM context cut latency without truncating open pauses", () => {
+    expect(adaptiveSilenceFrames("", SAMPLE_ROSTER)).toBe(180);
+    expect(adaptiveSilenceFrames("give 10 points to", SAMPLE_ROSTER)).toBe(220);
+    expect(adaptiveSilenceFrames("yes", SAMPLE_ROSTER)).toBe(36);
+    expect(adaptiveSilenceFrames("hoàn tác", SAMPLE_ROSTER)).toBe(36);
+    expect(adaptiveSilenceFrames("give Potato 10 points", SAMPLE_ROSTER)).toBe(46);
+    expect(adaptiveSilenceFrames("what are the school opening hours today", SAMPLE_ROSTER)).toBe(54);
+
+    expect(needsScreenDomContext("give Rainbow 10 points")).toBe(false);
+    expect(needsScreenDomContext("what are the standard tuition fees?")).toBe(false);
+    expect(needsScreenDomContext("click the refresh button")).toBe(true);
+    expect(needsCrossScreenCatalog("click the refresh button")).toBe(false);
+    expect(needsCrossScreenCatalog("open attendance and click save button")).toBe(true);
+
+    // Slim helper prompt avoids duplicating the full app guide inside the user turn
+    const slimPrompt = buildPinkyHelperPrompt({ instruction: "give Rainbow 10 points", students: SAMPLE_ROSTER });
+    expect(slimPrompt).not.toContain("HOW HEC LMS AND Pinky WORK");
   });
 
   test("extends pause hold on unfinished mid-sentence utterances ('give 20 points to...')", () => {

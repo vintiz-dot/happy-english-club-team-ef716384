@@ -637,26 +637,16 @@ export async function executePinkySteps(opts: {
         }
 
         if (presentStudents.length > 0) {
-          const result = await awardPoints({
-            studentIds: presentStudents.map((s) => s.id),
-            classId: bridge.classId,
-            skill: saveKey({ points: pts, skill }),
-            points: pts,
-            sessionId: bridge.sessionId,
-            notes: formatNote(skill, heardText),
-            allowOffline: true,
-            userId: bridge.userId,
-          });
-          bridge.invalidateClassQueries(bridge.classId);
-          // Celebrate up to 3 students on the board overlay so we don't flood a 25-student class
-          presentStudents.slice(0, 3).forEach((s, idx) => {
+          // Celebrate and acknowledge immediately (0 ms perceived wait); outbox-backed `awardPoints`
+          // persists reliably in the background and refreshes React Query + roster cache when settled.
+          presentStudents.slice(0, 3).forEach((s) => {
             announceVoiceAward({
               classId: bridge.classId!,
               studentId: s.id,
               studentName: s.name,
               points: pts,
               skill,
-              transactionId: result.transactionIds[idx] ?? null,
+              transactionId: null,
             });
           });
           const label =
@@ -666,6 +656,30 @@ export async function executePinkySteps(opts: {
                 ? `${presentStudents.length} học sinh`
                 : `${presentStudents.length} students`;
           outcomes.push(`${label} ${signed(pts)} ${skillLabel(skill)}`);
+
+          const targetClassId = bridge.classId;
+          const targetSessionId = bridge.sessionId;
+          void awardPoints({
+            studentIds: presentStudents.map((s) => s.id),
+            classId: targetClassId,
+            skill: saveKey({ points: pts, skill }),
+            points: pts,
+            sessionId: targetSessionId,
+            notes: formatNote(skill, heardText),
+            allowOffline: true,
+            userId: bridge.userId,
+          })
+            .then(() => {
+              invalidatePinkyRosterCache();
+              bridge.invalidateClassQueries(targetClassId);
+            })
+            .catch(() => {
+              toast.error(
+                vi
+                  ? "Chưa lưu được điểm lên máy chủ. Vui lòng kiểm tra kết nối."
+                  : "Could not save points right now. Please check your connection.",
+              );
+            });
         }
         return;
       }

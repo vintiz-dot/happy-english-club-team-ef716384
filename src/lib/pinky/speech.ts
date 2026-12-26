@@ -12,6 +12,63 @@ import { getPinkyPrefs, type PinkyLang } from "./prefs";
 
 let activeStopper: (() => void) | null = null;
 
+// ── In-memory LRU neural PCM cache + short-lived access-token cache ──────────
+const MAX_NEURAL_PCM_CACHE = 36;
+const neuralPcmCache = new Map<string, Float32Array>();
+let cachedAccessToken: { token: string; expiresAt: number } | null = null;
+
+async function getFastAccessToken(): Promise<string | null> {
+  const now = Date.now();
+  if (cachedAccessToken && cachedAccessToken.expiresAt > now) {
+    return cachedAccessToken.token;
+  }
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData?.session?.access_token ?? null;
+  if (token) {
+    cachedAccessToken = { token, expiresAt: now + 45_000 };
+  }
+  return token;
+}
+
+function playFloatPcm24k(floats: Float32Array): Promise<boolean> {
+  const Ctor =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  const ctx = voiceAudioContext() ?? (Ctor ? new Ctor() : null);
+  if (!ctx) return Promise.resolve(false);
+
+  const endGuard = beginAppSpeech();
+  let audioSrc: AudioBufferSourceNode | null = null;
+  let aborted = false;
+  activeStopper = () => {
+    aborted = true;
+    try {
+      audioSrc?.stop();
+    } catch {
+      /* ignore */
+    }
+    endGuard();
+  };
+
+  return (async () => {
+    if (ctx.state === "suspended") await ctx.resume().catch(() => undefined);
+    if (aborted) return false;
+    const buffer = ctx.createBuffer(1, floats.length, 24000);
+    buffer.getChannelData(0).set(floats);
+    const src = ctx.createBufferSource();
+    audioSrc = src;
+    src.buffer = buffer;
+    src.connect(ctx.destination);
+    await new Promise<void>((resolve) => {
+      src.onended = () => resolve();
+      src.start();
+    });
+    endGuard();
+    if (activeStopper) activeStopper = null;
+    return true;
+  })();
+}
+
 /** Immediately stops any spoken Pinky reply currently playing. */
 export function stopPinkySpeech(): void {
   if (activeStopper) {
@@ -61,35 +118,51 @@ function pickBestBrowserVoice(lang: PinkyLang): SpeechSynthesisVoice | null {
 
 async function speakViaNeuralServer(text: string, lang: PinkyLang): Promise<boolean> {
   try {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const token = sessionData?.session?.access_token;
+    const clipped = text.slice(0, 480);
+    const cacheKey = `${lang}:${clipped}`;
+    const cachedFloats = neuralPcmCache.get(cacheKey);
+    if (cachedFloats) {
+      // Refresh LRU position and play immediately in <10 ms with 0 network hops
+      neuralPcmCache.delete(cacheKey);
+      neuralPcmCache.set(cacheKey, cachedFloats);
+      return await playFloatPcm24k(cachedFloats);
+    }
+
+    const token = await getFastAccessToken();
     const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || "";
     const anonKey = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) || "";
     if (!token || !supabaseUrl) return false;
 
     const ac = new AbortController();
+    // Short confirmations fall back to zero-latency local speechSynthesis if neural TTS takes >1.6s
+    const maxWaitMs = clipped.length <= 80 ? 1_600 : 4_500;
+    const timeoutId = window.setTimeout(() => ac.abort(), maxWaitMs);
     const endGuard = beginAppSpeech();
-    let audioSrc: AudioBufferSourceNode | null = null;
     activeStopper = () => {
+      window.clearTimeout(timeoutId);
       ac.abort();
-      try {
-        audioSrc?.stop();
-      } catch {
-        /* ignore */
-      }
       endGuard();
     };
 
-    const res = await fetch(`${supabaseUrl}/functions/v1/pinky-assist`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-        ...(anonKey ? { apikey: anonKey } : {}),
-      },
-      body: JSON.stringify({ mode: "voice", text: text.slice(0, 480), lang }),
-      signal: ac.signal,
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${supabaseUrl}/functions/v1/pinky-assist`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          ...(anonKey ? { apikey: anonKey } : {}),
+        },
+        body: JSON.stringify({ mode: "voice", text: clipped, lang }),
+        signal: ac.signal,
+      });
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+
+    if (res.status === 401) {
+      cachedAccessToken = null;
+    }
     if (!res.ok) {
       endGuard();
       activeStopper = null;
@@ -97,9 +170,9 @@ async function speakViaNeuralServer(text: string, lang: PinkyLang): Promise<bool
     }
 
     const pcmBytes = new Uint8Array(await res.arrayBuffer());
+    endGuard();
+    activeStopper = null;
     if (pcmBytes.byteLength < 480 || ac.signal.aborted) {
-      endGuard();
-      activeStopper = null;
       return false;
     }
 
@@ -110,30 +183,17 @@ async function speakViaNeuralServer(text: string, lang: PinkyLang): Promise<bool
       floats[i] = dv.getInt16(i * 2, true) / 32768;
     }
 
-    const Ctor =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    const ctx = voiceAudioContext() ?? (Ctor ? new Ctor() : null);
-    if (!ctx) {
-      endGuard();
-      activeStopper = null;
-      return false;
+    // Cache phrases <= 160 chars so recurring classroom confirmations never re-fetch
+    if (clipped.length <= 160) {
+      while (neuralPcmCache.size >= MAX_NEURAL_PCM_CACHE) {
+        const oldest = neuralPcmCache.keys().next().value;
+        if (!oldest) break;
+        neuralPcmCache.delete(oldest);
+      }
+      neuralPcmCache.set(cacheKey, floats);
     }
-    if (ctx.state === "suspended") await ctx.resume().catch(() => undefined);
 
-    const buffer = ctx.createBuffer(1, sampleCount, 24000);
-    buffer.getChannelData(0).set(floats);
-    const src = ctx.createBufferSource();
-    audioSrc = src;
-    src.buffer = buffer;
-    src.connect(ctx.destination);
-    await new Promise<void>((resolve) => {
-      src.onended = () => resolve();
-      src.start();
-    });
-    endGuard();
-    if (activeStopper) activeStopper = null;
-    return true;
+    return await playFloatPcm24k(floats);
   } catch {
     return false;
   }

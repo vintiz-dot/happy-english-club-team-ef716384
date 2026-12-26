@@ -145,13 +145,19 @@ import { PINKY_CONFIG, formatWakeDisplay, pinkyCopy } from "@/lib/pinky/brand";
 import {
   LiveCommandDictation,
   clearLiveWords,
-  ensureLiveHearToken,
-  transcribeCommandWav,
+  getLiveWordsSnapshot,
+  setActiveLiveRoster,
+  subscribeLiveWords,
 } from "@/lib/pinky/liveHear";
 import type { PinkyRosterStudent } from "@/lib/pinky/names";
-import { planPinkyInstruction, type PinkyHistoryTurn } from "@/lib/pinky/planner";
+import {
+  clearSpeculativePinkyPlan,
+  planPinkyInstruction,
+  prefetchPinkyPlan,
+  type PinkyHistoryTurn,
+} from "@/lib/pinky/planner";
 import { getPinkyPrefs } from "@/lib/pinky/prefs";
-import { loadPinkyClassRoster } from "@/lib/pinky/roster";
+import { loadPinkyClassRoster, peekPinkyClassRoster } from "@/lib/pinky/roster";
 import {
   executePinkySteps,
   getLastPinkyRegisterUndoMeta,
@@ -1558,19 +1564,75 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     queued.forEach((fn) => fn());
   }, [timerCtx.alarming, timerCtx.isFinished]);
 
-  // Pre-warm active class roster and Gemini Live custom-vocabulary token when a lesson opens
+  // Pre-warm active class roster into 0 ms memory cache when a lesson opens
   useEffect(() => {
     if (!allowed || !classId) return;
     let alive = true;
     void loadPinkyClassRoster({ classId, sessionId: session?.id ?? null }).then(({ students }) => {
       if (!alive) return;
       pinkyRosterRef.current = students;
-      void ensureLiveHearToken(students, classId);
+      setActiveLiveRoster(students);
     });
     return () => {
       alive = false;
     };
   }, [allowed, classId, session?.id]);
+
+  // Speculative pre-planning: while recording, if live words form a complete non-open command and pause 240 ms,
+  // start planning in the background so the plan is already resolved (`0 ms` left) when the clip cuts.
+  useEffect(() => {
+    if (!allowed) return;
+    let debounceTimer: number | null = null;
+    const clearTimerLocal = () => {
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+        debounceTimer = null;
+      }
+    };
+    const unsub = subscribeLiveWords(() => {
+      clearTimerLocal();
+      if (listenerStateRef.current !== "recording") return;
+      if (pinkyReplyToRef.current || getPinkyUiState().pendingPlan) return;
+      const snap = getLiveWordsSnapshot();
+      if (!snap.text || snap.openAtEnd) return;
+      debounceTimer = window.setTimeout(() => {
+        if (listenerStateRef.current !== "recording") return;
+        const latest = getLiveWordsSnapshot();
+        if (!latest.text || latest.openAtEnd || latest.text !== snap.text) return;
+        const prefs = getPinkyPrefs();
+        const cid = classId;
+        const sid = session?.id ?? null;
+        const lastSaved = lastUndoable(savedRef.current, { userId, sessionId: sid });
+        const tCur = timerRefState.current;
+        const classOptions = classes.length
+          ? classes.map((c, idx) => ({ id: c.id, ref: `c${idx + 1}`, name: c.name, now: c.id === cid }))
+          : cid
+            ? [{ id: cid, ref: "c1", name: "Current Class", now: true }]
+            : [];
+        prefetchPinkyPlan({
+          rawText: latest.text,
+          lang: prefs.lang,
+          roster: pinkyRosterRef.current,
+          classes: classOptions,
+          teams: pinkyTeamsRef.current,
+          pickedStudentRef: pinkyPickedRef.current,
+          timer: {
+            seconds: tCur.totalSeconds,
+            left: tCur.remaining,
+            running: tCur.running,
+          },
+          undoDescription: lastSaved ? cardTitle(lastSaved) : "",
+          hasOpenCard: !!(cardRef.current && cardRef.current.mode !== "saved"),
+          pathname: pathnameRef.current,
+          history: pinkyHistoryRef.current,
+        });
+      }, 240);
+    });
+    return () => {
+      clearTimerLocal();
+      unsub();
+    };
+  }, [allowed, classId, classes, session?.id, userId]);
 
   const makePinkyBridge = useCallback(
     (cid: string | null, sid: string | null, roster: PinkyRosterStudent[], of?: TryInfo): PinkyRunnerBridge => ({
@@ -1679,6 +1741,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const executePlannedPinkyTurn = useCallback(
     async (opts: {
       text: string;
+      audioWavBase64?: string;
       cid: string | null;
       sid: string | null;
       roster: PinkyRosterStudent[];
@@ -1694,7 +1757,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       const pendingPlan = getPinkyUiState().pendingPlan;
 
       // If a multi-step plan is waiting for confirmation on the Pinky strip, check yes/cancel first
-      if (pendingPlan) {
+      if (pendingPlan && opts.text) {
         const trimmed = opts.text.trim().toLowerCase();
         if (/^(yes|do it|confirm|go ahead|ok|đồng ý|làm đi|làm luôn|xác nhận)$/iu.test(trimmed)) {
           if (opts.unsure) {
@@ -1738,6 +1801,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
 
       const planned = await planPinkyInstruction({
         rawText: opts.text,
+        audioWavBase64: opts.text ? undefined : opts.audioWavBase64,
         lang: prefs.lang,
         roster: opts.roster,
         classes: classOptions,
@@ -1754,6 +1818,41 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         history: pinkyHistoryRef.current,
         replyTo: pinkyReplyToRef.current,
       });
+
+      // If fused audio arrived while a confirmation card was waiting and transcribed to yes/no, handle it immediately
+      if (pendingPlan && !opts.text && planned.cleanedText) {
+        const trimmedHeard = planned.cleanedText.trim().toLowerCase();
+        if (/^(yes|do it|confirm|go ahead|ok|đồng ý|làm đi|làm luôn|xác nhận)$/iu.test(trimmedHeard)) {
+          if (opts.unsure) {
+            const msg =
+              prefs.lang === "vi"
+                ? "Chưa chắc đó là giọng của thầy cô, vui lòng bấm Làm luôn để xác nhận."
+                : "I could not be sure it was your voice, so please tap Do it to confirm.";
+            say(msg);
+            log("ignored", msg, opts.mine);
+            return true;
+          }
+          patchPinkyUiState({ pendingPlan: null });
+          const bridge = makePinkyBridge(opts.cid, opts.sid, opts.roster, opts.mine);
+          const done = await executePinkySteps({
+            steps: pendingPlan.steps,
+            heardText: pendingPlan.heardText,
+            immediate: true,
+            bridge,
+          });
+          if (opts.learn) void learnVoice(opts.learn, opts.mine);
+          say(done.summary);
+          log("saved", done.summary, opts.mine);
+          if (!done.spokeCustom) void speakPinkyReply(done.summary, { lang: prefs.lang });
+          return true;
+        }
+        if (/^(no|cancel|stop|never mind|không|hủy|thôi|dừng)$/iu.test(trimmedHeard)) {
+          patchPinkyUiState({ pendingPlan: null });
+          say(copy.cancelledSpoken);
+          void speakPinkyReply(copy.cancelledSpoken, { lang: prefs.lang });
+          return true;
+        }
+      }
 
       pinkyReplyToRef.current = null;
 
@@ -1971,6 +2070,11 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         return true;
       }
 
+      if (opts.audioWavBase64 && planned.none && !planned.cleanedText) {
+        // Fused server STT confirmed silence / empty room noise — skip redundant fallback hop
+        return true;
+      }
+
       return false;
     },
     [classes, handleResponse, learnVoice, log, makePinkyBridge, say, track, userId],
@@ -1986,10 +2090,13 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           const pick = await resolveLesson();
           const cid = pick.kind === "one" ? pick.lesson.class_id : null;
           const sid = pick.kind === "one" ? pick.lesson.id : null;
+          const warm = cid ? peekPinkyClassRoster(cid, sid) : null;
           const { students: roster, registerSaved } = cid
-            ? await loadPinkyClassRoster({ classId: cid, sessionId: sid })
+            ? warm ?? (await loadPinkyClassRoster({ classId: cid, sessionId: sid }))
             : { students: [], registerSaved: false };
+          if (cid && warm) void loadPinkyClassRoster({ classId: cid, sessionId: sid }).catch(() => undefined);
           pinkyRosterRef.current = roster;
+          setActiveLiveRoster(roster);
           await executePlannedPinkyTurn({
             text,
             cid,
@@ -2012,8 +2119,9 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           const pick = await resolveLesson();
           const cid = pick.kind === "one" ? pick.lesson.class_id : null;
           const sid = pick.kind === "one" ? pick.lesson.id : null;
+          const warm = cid ? peekPinkyClassRoster(cid, sid) : null;
           const { students: roster } = cid
-            ? await loadPinkyClassRoster({ classId: cid, sessionId: sid })
+            ? warm ?? (await loadPinkyClassRoster({ classId: cid, sessionId: sid }))
             : { students: [] };
           const bridge = makePinkyBridge(cid, sid, roster);
           const done = await executePinkySteps({
@@ -2069,26 +2177,21 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         // Which lesson, by the server's rule, at the moment it was heard.
         const pick = await resolveLesson();
         if (pick.kind === "none") {
-          // Outside lesson hours: still let Pinky run non-points classroom tools, navigation, and Q&A!
-          const lang = getPinkyPrefs().lang;
-          const heardOutside =
-            liveText ||
-            (await transcribeCommandWav({ wavBase64, roster: [], lang })).text;
-          if (heardOutside) {
-            const handled = await executePlannedPinkyTurn({
-              text: heardOutside,
-              cid: null,
-              sid: null,
-              roster: [],
-              registerSaved: false,
-              learn,
-              unsure,
-              mine,
-              sentAt: Date.now(),
-              fromVoice: true,
-            });
-            if (handled) return;
-          }
+          // Outside lesson hours: run single-hop fused Whisper-Turbo + planner (or 0 ms liveText plan)
+          const handled = await executePlannedPinkyTurn({
+            text: liveText,
+            audioWavBase64: liveText ? undefined : wavBase64,
+            cid: null,
+            sid: null,
+            roster: [],
+            registerSaved: false,
+            learn,
+            unsure,
+            mine,
+            sentAt: Date.now(),
+            fromVoice: true,
+          });
+          if (handled) return;
           track("not_sent", { reason: "no_lesson", durationMs: clip.durationMs }, mine);
           say(NO_LESSON_SENTENCE, "error");
           log("ignored", NO_LESSON_SENTENCE, mine);
@@ -2132,30 +2235,31 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           ...(clip.trigger === "key" || clip.trigger === "button" ? { trigger: clip.trigger } : {}),
         };
         const sentAt = Date.now();
-        const { students: roster, registerSaved } = await loadPinkyClassRoster({
-          classId: cid,
-          sessionId: sid,
-        });
-        pinkyRosterRef.current = roster;
-        const lang = getPinkyPrefs().lang;
-        const heardText =
-          liveText ||
-          (await transcribeCommandWav({ wavBase64: body.audioBase64, roster, lang })).text;
-        if (heardText) {
-          const handled = await executePlannedPinkyTurn({
-            text: heardText,
-            cid,
-            sid,
-            roster,
-            registerSaved,
-            learn,
-            unsure,
-            mine,
-            sentAt,
-            fromVoice: true,
-          });
-          if (handled) return;
+        const warmRoster = peekPinkyClassRoster(cid, sid);
+        const { students: roster, registerSaved } =
+          warmRoster ?? (await loadPinkyClassRoster({ classId: cid, sessionId: sid }));
+        if (warmRoster) {
+          void loadPinkyClassRoster({ classId: cid, sessionId: sid }).catch(() => undefined);
         }
+        pinkyRosterRef.current = roster;
+        setActiveLiveRoster(roster);
+
+        // Single-hop execution: uses `liveText` (hitting any speculative pre-plan in 0 ms) or sends raw WAV
+        // straight into fused `pinky-assist` (`mode: "helper"`) instead of a 2-hop `hear` -> `helper` waterfall.
+        const handled = await executePlannedPinkyTurn({
+          text: liveText,
+          audioWavBase64: liveText ? undefined : body.audioBase64,
+          cid,
+          sid,
+          roster,
+          registerSaved,
+          learn,
+          unsure,
+          mine,
+          sentAt,
+          fromVoice: true,
+        });
+        if (handled) return;
         // Fallback to direct audio parse on voice-award if transcription service returned empty
         const { data, error } = await supabase.functions.invoke("voice-award", { body });
         if (error || !data) {
@@ -2184,6 +2288,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const rejectedRef = useRef<(reason: RejectReason, score?: number, threshold?: number, closeMic?: CloseMicInfo, info?: { trigger?: ClipTrigger; durationMs?: number; embedding?: number[] }) => void>(() => {});
   rejectedRef.current = (reason, score, threshold, closeMic, info) => {
     liveDictationRef.current.abort();
+    clearSpeculativePinkyPlan();
     notifyPinkyCommandPhase(false);
     const wakeDisp = formatWakeDisplay(PINKY_CONFIG);
     track("not_sent", {

@@ -1227,6 +1227,87 @@ origLog("\n=== Suite 7: Hey Pinky 9-Layer Voice & Classroom Assistant ===");
     privacyClean,
     pTrace ? `trace_id=${pTrace.trace_id}` : "missing hec_pinky_trace",
   );
+
+  // Low-latency single-hop fused audio (`body.audio`) + Groq Whisper-Turbo primary STT + PII-free trace check
+  {
+    activeEvalDb = createEvalDb();
+    const prevGroq = envVars.GROQ_API_KEY;
+    envVars.GROQ_API_KEY = "gsk_eval_mock_key";
+    let groqWhisperCalled = false;
+    let geminiPlanCalled = false;
+    const beforeFusedTraces = capturedPinkyTraces.length;
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init = {}) => {
+      const urlStr = String(url);
+      if (urlStr.includes("api.groq.com/openai/v1/audio/transcriptions")) {
+        groqWhisperCalled = true;
+        return new Response(JSON.stringify({ text: "Hey Pinky, give Rainbow 10 points for speaking" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (urlStr.includes("generativelanguage.googleapis.com")) {
+        geminiPlanCalled = true;
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        steps: [{ do: "points", to: { students: ["s1"] }, points: 10, skill: "speaking" }],
+                        say: "",
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+            usageMetadata: { promptTokenCount: 210, candidatesTokenCount: 28, thoughtsTokenCount: 0 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+    try {
+      const tinyWavB64 = Buffer.from("RIFF$\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80>\x00\x00\x00}\x00\x00\x02\x00\x10\x00data\x00\x00\x00\x00", "binary").toString("base64");
+      const res = await pinkyHandler(
+        new Request("http://localhost/functions/v1/pinky-assist", {
+          method: "POST",
+          headers: { Authorization: "Bearer tok-lan", "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "helper", audio: tinyWavB64, students: sampleStudents, lang: "en" }),
+        }),
+      );
+      const fusedJson = await res.json();
+      const fusedTrace =
+        capturedPinkyTraces.length > beforeFusedTraces
+          ? capturedPinkyTraces[capturedPinkyTraces.length - 1]
+          : null;
+      const traceStr = JSON.stringify(fusedTrace ?? {});
+      record(
+        "pinky_voice_assistant",
+        "Low-Latency Fusion: single-hop body.audio uses Groq Whisper-Turbo primary STT + plans in 1 hop with PII-free trace",
+        res.status === 200 &&
+          groqWhisperCalled &&
+          geminiPlanCalled &&
+          String(fusedJson.via || "").startsWith("whisper+") &&
+          typeof fusedJson.heard === "string" &&
+          fusedJson.heard.includes("Rainbow") &&
+          Array.isArray(fusedJson.steps) &&
+          fusedJson.steps.length === 1 &&
+          fusedJson.steps[0].do === "points" &&
+          !traceStr.includes("Rainbow") &&
+          !("heard" in (fusedTrace ?? {})),
+        `via=${fusedJson.via} steps=${fusedJson.steps?.length}`,
+      );
+    } finally {
+      globalThis.fetch = origFetch;
+      if (prevGroq === undefined) delete envVars.GROQ_API_KEY;
+      else envVars.GROQ_API_KEY = prevGroq;
+    }
+  }
 }
 
 // ════════════════════════════════════════════════════════════════════════════

@@ -22,7 +22,11 @@ import { getEmbedService } from "./embedClient";
 import type { SpotService } from "../kws/kwsClient";
 import type { SpotFeed } from "../kws/stream";
 import { getPinkySpotService } from "@/lib/pinky/voskSpotter";
-import { getLiveWordsSnapshot, recommendedPauseHoldMs } from "@/lib/pinky/liveHear";
+import {
+  adaptiveSilenceFrames,
+  getActiveLiveRoster,
+  getLiveWordsSnapshot,
+} from "@/lib/pinky/liveHear";
 import { deleteProfile, loadProfile, loadProfileStatus, saveProfile } from "./profileStore";
 
 const pct = (f: number) => Math.round(f * 100);
@@ -132,7 +136,7 @@ async function startListener(
         return { on: !!opts.isCloseMic?.(label), sameMicAsProfile: !!profile && sameMicLabel(label, profile.micLabel) };
       },
       appSpeaking: () => isAppSpeaking(),
-      endSilenceFrames: () => Math.round(recommendedPauseHoldMs(getLiveWordsSnapshot().text) / 10),
+      endSilenceFrames: () => adaptiveSilenceFrames(getLiveWordsSnapshot().text, getActiveLiveRoster()),
     });
   } catch (e) {
     teardown();

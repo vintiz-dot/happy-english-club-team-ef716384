@@ -73,6 +73,22 @@ function controlKind(el: HTMLElement): string {
   return "button";
 }
 
+const SCREEN_DOM_INTENT_RE =
+  /(?<![\p{L}\p{N}])(?:click|press|tap|fill|type|enter|select|choose|scroll|button|tab|input|box|field|form|menu|filter|search|toggle|switch|dialog|modal|screen|page|window|bấm|nhấn|nhập|điền|gõ|cuộn|kéo|nút|ô|khung|màn\s+hình|trang|cửa\s+sổ|thanh|bộ\s+lọc)(?![\p{L}\p{N}])/iu;
+
+const CROSS_SCREEN_CATALOG_RE =
+  /(?<![\p{L}\p{N}])(?:open|go\s+to|switch\s+to|navigate|on\s+the|in\s+the|mở|đi\s+tới|chuyển\s+sang|trên\s+trang|ở\s+trang)(?![\p{L}\p{N}])/iu;
+
+/** True only when an utterance expresses on-screen UI control intent, avoiding DOM layout reflows & 3k-token map bloat on 95%+ of turns. */
+export function needsScreenDomContext(instruction: string): boolean {
+  return Boolean(instruction && SCREEN_DOM_INTENT_RE.test(instruction));
+}
+
+/** True only when an utterance combines UI control intent with cross-screen navigation. */
+export function needsCrossScreenCatalog(instruction: string): boolean {
+  return Boolean(instruction && SCREEN_DOM_INTENT_RE.test(instruction) && CROSS_SCREEN_CATALOG_RE.test(instruction));
+}
+
 /**
  * Builds a compact text map of interactive controls on the active screen (`m1 button "Attendance"`, ...)
  * and stores weak/ephemeral DOM pointers so `executeScreenStep` can act on `m1..m140`.

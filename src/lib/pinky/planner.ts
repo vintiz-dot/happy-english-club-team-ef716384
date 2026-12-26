@@ -6,11 +6,19 @@
 import { supabase } from "@/integrations/supabase/client";
 import { hanoiNow } from "@/lib/voiceAward/lessonNow";
 import { PINKY_CONFIG, stripWakePrefix } from "./brand";
-import type { PinkyRosterStudent } from "./names";
-import { recordPinkyServerMs, type PinkyLang } from "./prefs";
+import { spellRosterNames, type PinkyRosterStudent } from "./names";
+import { getPinkyPrefs, recordPinkyServerMs, type PinkyLang } from "./prefs";
 import { parseQuickCommand } from "./quick";
 import { evaluatePinkyHitlBounds } from "./runner";
-import { buildCatalogSummary, buildScreenMap } from "./screenMap";
+import {
+  buildCatalogSummary,
+  buildScreenMap,
+  needsCrossScreenCatalog,
+  needsScreenDomContext,
+} from "./screenMap";
+import { base64ToBytes, floatToWavBase64, wavToFloat } from "@/lib/voiceAward/listener/wav";
+import { resampleTo16k } from "@/lib/voiceAward/listener/resample";
+import { denoise16kBuffer } from "./rnnoise";
 
 export interface PinkyHistoryTurn {
   said: string;
@@ -32,6 +40,8 @@ export interface PinkyPlanInput {
   replyTo?: { asked: string; answered: string } | null;
   conv?: boolean;
   requestKey?: string;
+  /** Optional 16 kHz WAV base64 for single-hop fused server transcription + planning when liveText is empty. */
+  audioWavBase64?: string;
 }
 
 export interface PinkyPlannedTurn {
@@ -56,12 +66,102 @@ function makeRequestKey(): string {
   return `pk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+const RECENT_HISTORY_INTENT_RE =
+  /(?<![\p{L}\p{N}])(?:recent|recently|last|history|ledger|who\s+got|who\s+earned|points?\s+today|homework|assignments?|due|vừa\s+rồi|gần\s+đây|lịch\s+sử|ai\s+được|ai\s+vừa|điểm\s+hôm\s+nay|bài\s+tập|hạn\s+nộp)(?![\p{L}\p{N}])/iu;
+
+interface SpeculativePlanEntry {
+  key: string;
+  createdAt: number;
+  promise: Promise<PinkyPlannedTurn>;
+}
+
+const SPECULATIVE_TTL_MS = 4_500;
+let speculativeEntry: SpeculativePlanEntry | null = null;
+
+function buildSpeculativeKey(input: PinkyPlanInput, cleanedText: string): string {
+  const activeClassId = input.classes.find((c) => c.now)?.id ?? "none";
+  return `${input.lang}|${activeClassId}|${input.roster.length}|${input.pickedStudentRef || ""}|${cleanedText.toLowerCase()}`;
+}
+
+export function clearSpeculativePinkyPlan(): void {
+  speculativeEntry = null;
+}
+
+/**
+ * Starts `planPinkyInstruction` speculatively while the silence endpoint timer is still finishing
+ * so the plan is already resolved (`0 ms` remaining wait) the moment the audio clip cuts.
+ */
+export function prefetchPinkyPlan(input: PinkyPlanInput): void {
+  if (input.audioWavBase64 || input.replyTo || input.conv) return;
+  const cleanedText = stripWakePrefix(input.rawText, PINKY_CONFIG).trim();
+  if (!cleanedText || cleanedText.length < 3) return;
+  const key = buildSpeculativeKey(input, cleanedText);
+  if (speculativeEntry && speculativeEntry.key === key && Date.now() - speculativeEntry.createdAt < SPECULATIVE_TTL_MS) {
+    return;
+  }
+  const promise = executePlanPinkyInstruction(input);
+  promise.catch(() => undefined);
+  speculativeEntry = { key, createdAt: Date.now(), promise };
+}
+
+async function fetchClassHistorySnapshot(
+  classId: string,
+  roster: PinkyRosterStudent[],
+): Promise<{ ledger: any[]; homework: Array<{ ref: string; title: string; due?: string }> }> {
+  const [{ data: txRows }, { data: hwRows }] = await Promise.all([
+    supabase
+      .from("point_transactions")
+      .select("id, student_id, points_earned, type, notes, created_at")
+      .eq("class_id", classId)
+      .order("created_at", { ascending: false })
+      .limit(15),
+    supabase
+      .from("homeworks")
+      .select("id, title, due_date")
+      .eq("class_id", classId)
+      .order("created_at", { ascending: false })
+      .limit(8),
+  ]);
+  const refByStudentId = new Map(roster.map((s) => [s.id, s.ref]));
+  const ledger = (txRows ?? []).map((tx: any, idx: number) => ({
+    ref: `p${idx + 1}`,
+    student: refByStudentId.get(String(tx.student_id || "")),
+    points: Number(tx.points_earned || 0),
+    skill: String(tx.type || ""),
+    why: String(tx.notes || "").slice(0, 60),
+    when: String(tx.created_at || "").slice(0, 19),
+  }));
+  const homework = (hwRows ?? []).map((hw: any, idx: number) => ({
+    ref: `h${idx + 1}`,
+    title: String(hw.title || "").slice(0, 100),
+    ...(hw.due_date ? { due: String(hw.due_date).slice(0, 10) } : {}),
+  }));
+  return { ledger, homework };
+}
+
 export async function planPinkyInstruction(
+  input: PinkyPlanInput,
+): Promise<PinkyPlannedTurn> {
+  const cleanedText = stripWakePrefix(input.rawText, PINKY_CONFIG).trim();
+  if (!input.audioWavBase64 && !input.replyTo && !input.conv && cleanedText) {
+    const key = buildSpeculativeKey(input, cleanedText);
+    if (speculativeEntry && speculativeEntry.key === key && Date.now() - speculativeEntry.createdAt < SPECULATIVE_TTL_MS) {
+      const hit = speculativeEntry;
+      speculativeEntry = null;
+      return hit.promise;
+    }
+  }
+  speculativeEntry = null;
+  return executePlanPinkyInstruction(input);
+}
+
+async function executePlanPinkyInstruction(
   input: PinkyPlanInput,
 ): Promise<PinkyPlannedTurn> {
   const t0 = performance.now();
   const cleanedText = stripWakePrefix(input.rawText, PINKY_CONFIG).trim();
-  if (!cleanedText) {
+  const hasFusedAudio = Boolean(!cleanedText && input.audioWavBase64);
+  if (!cleanedText && !hasFusedAudio) {
     return {
       source: "quick",
       cleanedText: "",
@@ -75,11 +175,12 @@ export async function planPinkyInstruction(
     };
   }
 
-  // 1. Try <5 ms on-device quick parser unless we are in an open follow-up reply (`replyTo` / `conv`)
-  if (!input.replyTo && !input.conv) {
+  // 1. Try <3 ms on-device quick parser unless we are in an open follow-up reply (`replyTo` / `conv`) or raw-audio fusion
+  if (cleanedText && !input.replyTo && !input.conv) {
     const quick = parseQuickCommand(cleanedText, {
       roster: input.roster,
       teams: input.teams,
+      pickedStudentRef: input.pickedStudentRef,
       hasOpenCard: input.hasOpenCard,
       cfg: PINKY_CONFIG,
     });
@@ -118,7 +219,7 @@ export async function planPinkyInstruction(
     }
   }
 
-  // 2. Full AI planning & classroom Q&A via `pinky-assist` (`mode: "helper"`)
+  // 2. Full AI planning & classroom Q&A (or single-hop fused Whisper-Turbo + plan) via `pinky-assist` (`mode: "helper"`)
   const nowHanoi = hanoiNow();
   const weekday = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Ho_Chi_Minh",
@@ -127,15 +228,56 @@ export async function planPinkyInstruction(
   const hh = String(Math.floor(nowHanoi.minutes / 60)).padStart(2, "0");
   const mm = String(nowHanoi.minutes % 60).padStart(2, "0");
 
-  const screenMap = buildScreenMap();
-  const catalogTxt = screenMap ? buildCatalogSummary(input.lang) : "";
+  // Only scrape DOM controls & attach 23-screen catalog when the utterance actually targets UI controls
+  const includeDomMap = !hasFusedAudio && needsScreenDomContext(cleanedText);
+  const screenMap = includeDomMap ? buildScreenMap() : "";
+  const catalogTxt = screenMap && needsCrossScreenCatalog(cleanedText) ? buildCatalogSummary(input.lang) : "";
   const rk = input.requestKey || makeRequestKey();
+
+  // Optional client RNNoise pass only when fused audio is sent AND user explicitly enabled noiseClean
+  let audioPayload: string | undefined;
+  let audioNamesHint: string | undefined;
+  if (hasFusedAudio && input.audioWavBase64) {
+    audioPayload = input.audioWavBase64;
+    if (getPinkyPrefs().noiseClean) {
+      try {
+        const bytes = base64ToBytes(input.audioWavBase64);
+        const parsed = wavToFloat(bytes);
+        const s16 = parsed.sampleRate === 16000 ? parsed.samples : resampleTo16k(parsed.samples, parsed.sampleRate);
+        const cleaned = await denoise16kBuffer(s16);
+        audioPayload = floatToWavBase64(cleaned, 16000);
+      } catch {
+        audioPayload = input.audioWavBase64;
+      }
+    }
+    audioNamesHint = input.roster
+      .flatMap((s) => [s.name, ...(s.nicknames ?? [])])
+      .filter(Boolean)
+      .slice(0, 90)
+      .join(", ");
+  }
+
+  // Pre-attach lightweight ledger/homework snapshot upfront when history/homework is asked so `{ more: true }` never triggers a 2nd round-trip
+  const currentClass = input.classes.find((c) => c.now);
+  let upfrontLedger: any[] | undefined;
+  let upfrontHomework: Array<{ ref: string; title: string; due?: string }> | undefined;
+  const preloadHistory = Boolean(currentClass && cleanedText && RECENT_HISTORY_INTENT_RE.test(cleanedText));
+  if (preloadHistory && currentClass) {
+    try {
+      const snap = await fetchClassHistorySnapshot(currentClass.id, input.roster);
+      upfrontLedger = snap.ledger;
+      if (snap.homework.length) upfrontHomework = snap.homework;
+    } catch {
+      /* fall back to on-demand `{ more: true }` */
+    }
+  }
 
   const baseBody: Record<string, unknown> = {
     mode: "helper",
     rk,
     lang: input.lang,
     instruction: cleanedText,
+    ...(audioPayload ? { audio: audioPayload, names: audioNamesHint } : {}),
     today: nowHanoi.date,
     weekday,
     time: `${hh}:${mm}`,
@@ -157,59 +299,36 @@ export async function planPinkyInstruction(
     timer: input.timer ?? null,
     undo: input.undoDescription || "",
     screen: input.pathname ? { path: input.pathname } : undefined,
-    map: screenMap,
-    cat: catalogTxt,
+    ...(screenMap ? { map: screenMap } : {}),
+    ...(catalogTxt ? { cat: catalogTxt } : {}),
+    ...(upfrontLedger ? { ledger: upfrontLedger } : {}),
+    ...(upfrontHomework ? { homework: upfrontHomework } : {}),
     history: input.history ?? [],
     reply_to: input.replyTo ?? undefined,
     conv: input.conv === true,
-    left: ["ledger"],
+    left: hasFusedAudio && !upfrontLedger ? ["ledger"] : [],
   };
 
   let { data, error } = await supabase.functions.invoke("pinky-assist", {
     body: baseBody,
   });
 
-  // If the AI requested omitted recent ledger/homework data (`{ more: true }`), fetch recent transactions & homeworks and re-invoke
-  if (!error && data?.more === true) {
-    const currentClass = input.classes.find((c) => c.now);
-    let ledger: any[] = [];
-    let homework: Array<{ ref: string; title: string; due?: string }> = [];
-    if (currentClass) {
-      const [{ data: txRows }, { data: hwRows }] = await Promise.all([
-        supabase
-          .from("point_transactions")
-          .select("id, student_id, points_earned, type, notes, created_at")
-          .eq("class_id", currentClass.id)
-          .order("created_at", { ascending: false })
-          .limit(25),
-        supabase
-          .from("homeworks")
-          .select("id, title, due_date")
-          .eq("class_id", currentClass.id)
-          .order("created_at", { ascending: false })
-          .limit(10),
-      ]);
-      const refByStudentId = new Map(input.roster.map((s) => [s.id, s.ref]));
-      ledger = (txRows ?? []).map((tx: any, idx: number) => ({
-        ref: `p${idx + 1}`,
-        student: refByStudentId.get(String(tx.student_id || "")),
-        points: Number(tx.points_earned || 0),
-        skill: String(tx.type || ""),
-        why: String(tx.notes || "").slice(0, 60),
-        when: String(tx.created_at || "").slice(0, 19),
-      }));
-      homework = (hwRows ?? []).map((hw, idx) => ({
-        ref: `h${idx + 1}`,
-        title: String(hw.title || "").slice(0, 100),
-        ...(hw.due_date ? { due: String(hw.due_date).slice(0, 10) } : {}),
-      }));
-    }
+  const resolvedCleanedText =
+    typeof data?.heard === "string" && data.heard.trim()
+      ? spellRosterNames(stripWakePrefix(data.heard, PINKY_CONFIG), input.roster).trim()
+      : cleanedText;
+
+  // Fallback second-pass only when fused audio turned out to ask for omitted ledger/homework data
+  if (!error && data?.more === true && currentClass) {
+    const snap = await fetchClassHistorySnapshot(currentClass.id, input.roster);
     const second = await supabase.functions.invoke("pinky-assist", {
       body: {
         ...baseBody,
+        audio: undefined,
+        instruction: resolvedCleanedText,
         rk: `${rk}_more`,
-        ledger,
-        ...(homework.length ? { homework } : {}),
+        ledger: snap.ledger,
+        ...(snap.homework.length ? { homework: snap.homework } : {}),
         left: [],
       },
     });
@@ -227,7 +346,7 @@ export async function planPinkyInstruction(
         : `${PINKY_CONFIG.assistantName} could not reach the assistant service right now. Please try again.`;
     return {
       source: "ai",
-      cleanedText,
+      cleanedText: resolvedCleanedText,
       steps: [],
       say: msg,
       answer: "",
@@ -253,7 +372,7 @@ export async function planPinkyInstruction(
 
   return {
     source: "ai",
-    cleanedText,
+    cleanedText: resolvedCleanedText,
     steps,
     say: typeof data.say === "string" ? data.say : "",
     answer: typeof data.answer === "string" ? data.answer : "",

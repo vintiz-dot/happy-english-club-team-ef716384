@@ -523,7 +523,12 @@ export class ListenerEngine {
         return;
       }
       const manual = this.trigger === "key" || this.trigger === "button";
-      if (manual && elapsed < MAX_CLIP_S) {
+      const customEndFrames = this.hooks.endSilenceFrames ? this.hooks.endSilenceFrames() : null;
+      const liveConfirmedEarly =
+        customEndFrames !== null &&
+        customEndFrames < END_SILENCE_FRAMES &&
+        this.cmdSpeech >= TALK_BLIP_FRAMES;
+      if (manual && elapsed < MAX_CLIP_S && !liveConfirmedEarly) {
         if (this.cmdQuietRun >= END_SILENCE_FRAMES && this.cmdSpeech < TALK_BLIP_FRAMES) {
           // A click or a knock, then quiet: not the first word. Wait for it again; the wait still
           // ends TALK_WAIT_S after the press (the next frame says "nothing said" if that has passed).
@@ -535,9 +540,8 @@ export class ListenerEngine {
         // Little said so far: the teacher may be looking for the name.
         if (this.cmdSpeech < TALK_SHORT_FRAMES && this.cmdQuietRun < TALK_SHORT_END_FRAMES) return;
       }
-      const endFrames = this.hooks.endSilenceFrames
-        ? Math.max(END_SILENCE_FRAMES, this.hooks.endSilenceFrames())
-        : END_SILENCE_FRAMES;
+      const endFrames =
+        customEndFrames !== null ? Math.max(34, customEndFrames) : END_SILENCE_FRAMES;
       if (this.cmdQuietRun >= endFrames || elapsed >= MAX_CLIP_S) this.finishClip();
       return;
     }

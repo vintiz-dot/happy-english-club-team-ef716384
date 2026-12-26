@@ -38,6 +38,7 @@ import {
   evaluatePinkyPlanBounds,
   extractNormalizedContext,
   formatRagContextForPrompt,
+  isPinkyAppGuideQuery,
   isPinkyPolicyOrHandbookQuery,
   normalizePinkyPlan,
   scanPinkyInboundPayloads,
@@ -236,6 +237,23 @@ function stripFences(raw: string): string {
   return raw.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, "").trim();
 }
 
+function withTimeoutSignal(timeoutMs: number, parent?: AbortSignal): { signal: AbortSignal; done: () => void } {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(new Error("timeout")), timeoutMs);
+  const onParentAbort = () => ac.abort(parent?.reason);
+  if (parent) {
+    if (parent.aborted) ac.abort(parent.reason);
+    else parent.addEventListener("abort", onParentAbort, { once: true });
+  }
+  return {
+    signal: ac.signal,
+    done: () => {
+      clearTimeout(timer);
+      if (parent) parent.removeEventListener("abort", onParentAbort);
+    },
+  };
+}
+
 async function callGeminiOnce(
   gkey: string,
   opts: {
@@ -248,11 +266,12 @@ async function callGeminiOnce(
     json?: boolean;
     tools?: unknown[];
     timeoutMs?: number;
+    signal?: AbortSignal;
   },
   stats: TimingStats,
 ): Promise<{ text: string; sources?: Array<{ title: string; uri: string }> }> {
   const t0 = performance.now();
-  const gen: Record<string, unknown> = { maxOutputTokens: opts.budget };
+  const gen: Record<string, unknown> = { maxOutputTokens: opts.budget, temperature: 0 };
   if (opts.json !== false) gen.responseMimeType = "application/json";
   if (/^gemini-2\.5-/.test(opts.model)) {
     gen.thinkingConfig = { thinkingBudget: 0 };
@@ -267,22 +286,27 @@ async function callGeminiOnce(
 
   const attemptFetch = async (withThinking: boolean) => {
     const cfg = withThinking ? gen : (({ thinkingConfig: _tc, ...rest }) => rest)(gen);
-    return fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${opts.model}:generateContent`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": gkey },
-        signal: AbortSignal.timeout(opts.timeoutMs ?? 12_000),
-        body: JSON.stringify({
-          ...(opts.systemInstruction
-            ? { systemInstruction: { parts: [{ text: opts.systemInstruction }] } }
-            : {}),
-          contents: [{ role: "user", parts: [{ text: opts.content }, ...mediaParts] }],
-          generationConfig: cfg,
-          ...(opts.tools ? { tools: opts.tools } : {}),
-        }),
-      },
-    );
+    const ctl = withTimeoutSignal(opts.timeoutMs ?? 12_000, opts.signal);
+    try {
+      return await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${opts.model}:generateContent`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": gkey },
+          signal: ctl.signal,
+          body: JSON.stringify({
+            ...(opts.systemInstruction
+              ? { systemInstruction: { parts: [{ text: opts.systemInstruction }] } }
+              : {}),
+            contents: [{ role: "user", parts: [{ text: opts.content }, ...mediaParts] }],
+            generationConfig: cfg,
+            ...(opts.tools ? { tools: opts.tools } : {}),
+          }),
+        },
+      );
+    } finally {
+      ctl.done();
+    }
   };
 
   let res = await attemptFetch(true);
@@ -324,6 +348,51 @@ async function callGeminiOnce(
   return { text, ...(sources.length ? { sources } : {}) };
 }
 
+async function callGroqJsonOnce(
+  groqKey: string,
+  content: string,
+  budget: number,
+  stats: TimingStats,
+  opts: { systemInstruction?: string; timeoutMs?: number; signal?: AbortSignal } = {},
+): Promise<{ parsed: any; via: string }> {
+  const t0 = performance.now();
+  const messages = opts.systemInstruction
+    ? [
+        { role: "system", content: opts.systemInstruction },
+        { role: "user", content },
+      ]
+    : [{ role: "user", content }];
+  const ctl = withTimeoutSignal(opts.timeoutMs ?? 8_000, opts.signal);
+  try {
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${groqKey}`,
+      },
+      signal: ctl.signal,
+      body: JSON.stringify({
+        model: GROQ_MODEL,
+        temperature: 0,
+        max_tokens: Math.max(384, budget),
+        response_format: { type: "json_object" },
+        messages,
+      }),
+    });
+    stats.calls += 1;
+    stats.aiMs += performance.now() - t0;
+    stats.model = GROQ_MODEL;
+    if (!res.ok) throw new Error(`Groq_${res.status}`);
+    const j = await res.json();
+    const text = String(j?.choices?.[0]?.message?.content ?? "");
+    stats.inTok += Number(j?.usage?.prompt_tokens) || 0;
+    stats.outTok += Number(j?.usage?.completion_tokens) || 0;
+    return { parsed: JSON.parse(stripFences(text)), via: "groq" };
+  } finally {
+    ctl.done();
+  }
+}
+
 async function askJsonLadder(
   gkey: string,
   groqKey: string,
@@ -335,10 +404,12 @@ async function askJsonLadder(
     models?: readonly string[];
     images?: string[];
     timeoutMs?: number;
+    hedgeMs?: number;
   } = {},
 ): Promise<{ parsed: any; via: string }> {
   const defaultLadder = opts.models ?? G_FAST_MODELS;
   const primaryModel = defaultLadder[0] ?? GEMINI_FAST;
+  const effectiveBudget = Math.max(384, budget);
   const cfg = await resolveTaskConfig("pinky-assist:helper", {
     functionName: "pinky-assist",
     provider: "google",
@@ -363,11 +434,11 @@ async function askJsonLadder(
         provider: "google",
         modelId: primaryModel,
         mode: "fast",
-        maxTokens: Math.max(1536, budget),
+        maxTokens: effectiveBudget,
       },
       system: opts.systemInstruction ?? "",
       userContent,
-      maxTokens: Math.max(1536, budget),
+      maxTokens: effectiveBudget,
       timeoutMs: opts.timeoutMs ?? 12_000,
     });
     stats.calls += 1;
@@ -379,6 +450,73 @@ async function askJsonLadder(
     return { parsed: routed.data, via: `${routed.provider}:${routed.model}` };
   }
 
+  // 450 ms hedged fast-tier race: if Gemini Flash-Lite hits a tail-latency spike > hedgeMs and Groq is available,
+  // fire Groq in parallel and take whichever valid JSON finishes first (canceling the slower leg).
+  const canHedge =
+    Boolean(opts.hedgeMs && opts.hedgeMs > 0 && gkey && groqKey && !cfg.hasOverride && !(opts.images && opts.images.length));
+  if (canHedge) {
+    const gemAc = new AbortController();
+    const groqAc = new AbortController();
+    let hedgeTimer: ReturnType<typeof setTimeout> | null = null;
+    try {
+      const prevIn = stats.inTok;
+      const prevOut = stats.outTok;
+      const prevThink = stats.thinkTok;
+      const callT0 = Date.now();
+      const gemPromise = callGeminiOnce(
+        gkey,
+        {
+          model: primaryModel,
+          content,
+          systemInstruction: opts.systemInstruction,
+          budget: effectiveBudget,
+          timeoutMs: opts.timeoutMs ?? 8_000,
+          signal: gemAc.signal,
+        },
+        stats,
+      ).then(({ text }) => {
+        const parsed = JSON.parse(stripFences(text));
+        recordLlmUsage({
+          taskKey: "pinky-assist:helper",
+          functionName: "pinky-assist",
+          provider: "google",
+          modelId: primaryModel,
+          mode: cfg.mode,
+          inputTokens: stats.inTok - prevIn,
+          outputTokens: stats.outTok - prevOut + (stats.thinkTok - prevThink),
+          reasoningTokens: stats.thinkTok - prevThink,
+          latencyMs: Date.now() - callT0,
+          status: "ok",
+        });
+        return { parsed, via: primaryModel };
+      });
+
+      const groqHedgePromise = new Promise<{ parsed: any; via: string }>((resolve, reject) => {
+        hedgeTimer = setTimeout(() => {
+          callGroqJsonOnce(groqKey, content, effectiveBudget, stats, {
+            systemInstruction: opts.systemInstruction,
+            timeoutMs: 6_000,
+            signal: groqAc.signal,
+          }).then(
+            (r) => resolve({ parsed: r.parsed, via: "groq+hedge" }),
+            reject,
+          );
+        }, opts.hedgeMs);
+      });
+
+      const winner = await Promise.any([gemPromise, groqHedgePromise]);
+      if (hedgeTimer) clearTimeout(hedgeTimer);
+      gemAc.abort();
+      groqAc.abort();
+      return winner;
+    } catch {
+      if (hedgeTimer) clearTimeout(hedgeTimer);
+      gemAc.abort();
+      groqAc.abort();
+      /* fall through to standard ladder recovery */
+    }
+  }
+
   const planModels = cfg.hasOverride && cfg.provider === "google"
     ? [cfg.modelId, ...defaultLadder.filter((m) => m !== cfg.modelId)]
     : [...defaultLadder];
@@ -386,7 +524,7 @@ async function askJsonLadder(
   let lastErr: unknown = null;
   if (gkey) {
     for (const model of planModels) {
-      let curBudget = Math.max(1536, budget);
+      let curBudget = effectiveBudget;
       for (let attempt = 1; attempt <= 2; attempt++) {
         try {
           const prevIn = stats.inTok;
@@ -422,14 +560,14 @@ async function askJsonLadder(
           lastErr = err;
           const msg = String((err as Error)?.message || err);
           if (attempt === 1 && msg === "Gemini_cut_off") {
-            curBudget = Math.min(16_000, curBudget * 2);
+            curBudget = Math.min(16_000, Math.max(1536, curBudget * 2));
             continue;
           }
           if (msg === "Gemini_404" || msg === "Gemini_400") {
             break; // try next model in ladder
           }
           if (attempt === 1 && (msg === "Gemini_500" || msg === "Gemini_503")) {
-            await new Promise((r) => setTimeout(r, 600));
+            await new Promise((r) => setTimeout(r, 400));
             continue;
           }
           break;
@@ -439,39 +577,14 @@ async function askJsonLadder(
   }
 
   if (groqKey && !(opts.images && opts.images.length)) {
-    const t0 = performance.now();
-    const messages = opts.systemInstruction
-      ? [
-          { role: "system", content: opts.systemInstruction },
-          { role: "user", content },
-        ]
-      : [{ role: "user", content }];
-    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${groqKey}`,
-      },
-      signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000),
-      body: JSON.stringify({
-        model: GROQ_MODEL,
-        temperature: 0.1,
-        max_tokens: budget,
-        response_format: { type: "json_object" },
-        messages,
-      }),
-    });
-    stats.calls += 1;
-    stats.aiMs += performance.now() - t0;
-    stats.model = GROQ_MODEL;
-    if (res.ok) {
-      const j = await res.json();
-      const text = String(j?.choices?.[0]?.message?.content ?? "");
-      stats.inTok += Number(j?.usage?.prompt_tokens) || 0;
-      stats.outTok += Number(j?.usage?.completion_tokens) || 0;
-      return { parsed: JSON.parse(stripFences(text)), via: "groq" };
+    try {
+      return await callGroqJsonOnce(groqKey, content, effectiveBudget, stats, {
+        systemInstruction: opts.systemInstruction,
+        timeoutMs: opts.timeoutMs ?? 10_000,
+      });
+    } catch (err) {
+      lastErr = err;
     }
-    lastErr = new Error(`Groq_${res.status}`);
   }
 
   throw lastErr ?? new Error("no_ai_key");
@@ -511,6 +624,140 @@ function collectTtsAudioChunks(node: any, out: string[]): void {
   for (const v of Object.values(node)) {
     if (v && typeof v === "object") collectTtsAudioChunks(v, out);
   }
+}
+
+const OTHER_SCRIPTS_RE =
+  /[\u0370-\u03ff\u0400-\u04ff\u0590-\u05ff\u0600-\u06ff\u0900-\u097f\u0e00-\u0e7f\u1100-\u11ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+const STT_HALLUCINATION_RE =
+  /^(?:thank you(?: for watching)?|thanks for watching|please subscribe|subtitles by|amara\.org|you|bye\.?)$/i;
+
+/**
+ * Fast two-ear bilingual English + Vietnamese WAV transcription shared by `mode: "hear"`
+ * and single-hop fused `mode: "helper"` (`body.audio`):
+ *   1. Groq `whisper-large-v3-turbo` primary (~170-230 ms) when `GROQ_API_KEY` is configured
+ *      (unless an explicit admin override pins `pinky-assist:hear` to Google).
+ *   2. Gemini `gemini-2.5-flash-lite` fallback with custom student-name hints.
+ */
+async function transcribeAudioClip(opts: {
+  audioBase64: string;
+  lang: "en" | "vi" | null;
+  prompt: string;
+  names: string;
+  engine?: unknown;
+  gkey: string;
+  groqKey: string;
+  stats: TimingStats;
+}): Promise<{ ok: boolean; text: string; via: string; error?: string }> {
+  const b64 = opts.audioBase64;
+  if (!b64 || b64.length > 1_600_000) {
+    return { ok: false, text: "", via: "none", error: "bad_audio" };
+  }
+  let bytes: Uint8Array;
+  try {
+    const bin = atob(b64);
+    bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  } catch {
+    return { ok: false, text: "", via: "none", error: "bad_audio" };
+  }
+
+  const hearCfg = await resolveTaskConfig("pinky-assist:hear", {
+    functionName: "pinky-assist",
+    provider: "google",
+    modelId: GEMINI_FAST,
+    mode: "instant",
+  });
+
+  const preferGeminiOverride =
+    opts.engine === "gemini" || (hearCfg.hasOverride && hearCfg.provider === "google");
+
+  const tryWhisper = async (): Promise<{ text: string; via: string } | null> => {
+    if (!opts.groqKey) return null;
+    const vocabPrompt = opts.names
+      ? `${PINKY_CONFIG.assistantName}, ${PINKY_CONFIG.appName}, ${opts.names}`.slice(0, 600)
+      : opts.prompt;
+    for (const model of ["whisper-large-v3-turbo", "whisper-large-v3"]) {
+      const fd = new FormData();
+      fd.append("file", new File([bytes], "speech.wav", { type: "audio/wav" }));
+      fd.append("model", model);
+      fd.append("response_format", "json");
+      fd.append("temperature", "0");
+      if (vocabPrompt) fd.append("prompt", vocabPrompt);
+      if (opts.engine === "whisper" && opts.lang) fd.append("language", opts.lang);
+      const w0 = performance.now();
+      try {
+        const rr = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${opts.groqKey}` },
+          body: fd,
+          signal: AbortSignal.timeout(Math.min(8_000, 3_500 + Math.round(bytes.length / 32_000) * 220)),
+        });
+        opts.stats.calls += 1;
+        opts.stats.aiMs += performance.now() - w0;
+        opts.stats.model = model;
+        if (rr.status === 404 || rr.status === 400) continue;
+        if (!rr.ok) break;
+        const j = await rr.json().catch(() => ({}));
+        const heardText = clipText(j?.text, 1000);
+        if (!OTHER_SCRIPTS_RE.test(heardText) && !STT_HALLUCINATION_RE.test(heardText.trim())) {
+          return { text: heardText, via: "whisper" };
+        }
+      } catch {
+        break;
+      }
+    }
+    return null;
+  };
+
+  const tryGeminiAudio = async (): Promise<{ text: string; via: string } | null> => {
+    if (!opts.gkey || opts.engine === "whisper") return null;
+    const hearModels =
+      hearCfg.hasOverride && hearCfg.provider === "google"
+        ? [hearCfg.modelId, ...G_FAST_MODELS.filter((m) => m !== hearCfg.modelId)]
+        : [...G_FAST_MODELS];
+    const ask = buildHearPrompt({ lang: opts.lang, names: opts.names }, PINKY_CONFIG);
+    const timeoutMs = Math.min(10_000, 4_000 + Math.round(bytes.length / 32_000) * 240);
+    for (const model of hearModels) {
+      try {
+        const prevIn = opts.stats.inTok;
+        const prevOut = opts.stats.outTok;
+        const callT0 = Date.now();
+        const { text } = await callGeminiOnce(
+          opts.gkey,
+          { model, content: ask, budget: 256, audioBase64: b64, timeoutMs },
+          opts.stats,
+        );
+        recordLlmUsage({
+          taskKey: "pinky-assist:hear",
+          functionName: "pinky-assist",
+          provider: "google",
+          modelId: model,
+          mode: hearCfg.mode,
+          inputTokens: opts.stats.inTok - prevIn,
+          outputTokens: opts.stats.outTok - prevOut,
+          latencyMs: Date.now() - callT0,
+          status: "ok",
+        });
+        const parsed = JSON.parse(stripFences(text));
+        const heardText = clipText(parsed?.text, 1000);
+        if (!OTHER_SCRIPTS_RE.test(heardText) && !STT_HALLUCINATION_RE.test(heardText.trim())) {
+          return { text: heardText, via: "gemini" };
+        }
+        break;
+      } catch (err) {
+        const msg = String((err as Error)?.message || err);
+        if (msg === "Gemini_404" || msg === "Gemini_400") continue;
+        break;
+      }
+    }
+    return null;
+  };
+
+  const first = preferGeminiOverride ? await tryGeminiAudio() : await tryWhisper();
+  if (first) return { ok: true, ...first };
+  const second = preferGeminiOverride ? await tryWhisper() : await tryGeminiAudio();
+  if (second) return { ok: true, ...second };
+  return { ok: true, text: "", via: "none" };
 }
 
 function buildGuardrailRefusalSay(lang: unknown): string {
@@ -775,110 +1022,92 @@ Deno.serve(async (req: Request): Promise<Response> => {
   /* ---- mode: "hear" — two-ear bilingual English + Vietnamese WAV transcription ---- */
   if (rawMode === "hear") {
     const b64 = String(body?.audio || "");
-    if (!b64 || b64.length > 1_600_000) {
-      return jsonResp({ error: "bad_audio" }, 400, timing, undefined, traceId);
-    }
-    let bytes: Uint8Array;
-    try {
-      const bin = atob(b64);
-      bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    } catch {
-      return jsonResp({ error: "bad_audio" }, 400, timing, undefined, traceId);
-    }
-
     const lang = body?.lang === "vi" || body?.lang === "en" ? body.lang : null;
     const prompt = clipText(body?.prompt, 800);
     const names = clipText(body?.names, 1500) || prompt;
-    // Reject non-Latin/non-Vietnamese script hallucinations
-    const OTHER_SCRIPTS = /[\u0370-\u03ff\u0400-\u04ff\u0590-\u05ff\u0600-\u06ff\u0900-\u097f\u0e00-\u0e7f\u1100-\u11ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
-
-    if (gkey && body?.engine !== "whisper") {
-      const hearCfg = await resolveTaskConfig("pinky-assist:hear", {
-        functionName: "pinky-assist",
-        provider: "google",
-        modelId: GEMINI_FAST,
-        mode: "instant",
-      });
-      const hearModels = hearCfg.hasOverride && hearCfg.provider === "google"
-        ? [hearCfg.modelId, ...G_FAST_MODELS.filter((m) => m !== hearCfg.modelId)]
-        : [...G_FAST_MODELS];
-      const ask = buildHearPrompt({ lang, names }, PINKY_CONFIG);
-      const timeoutMs = Math.min(12_000, 4_500 + Math.round(bytes.length / 32_000) * 260);
-      for (const model of hearModels) {
-        try {
-          const prevIn = stats.inTok;
-          const prevOut = stats.outTok;
-          const callT0 = Date.now();
-          const { text } = await callGeminiOnce(
-            gkey,
-            { model, content: ask, budget: 1024, audioBase64: b64, timeoutMs },
-            stats,
-          );
-          recordLlmUsage({
-            taskKey: "pinky-assist:hear",
-            functionName: "pinky-assist",
-            provider: "google",
-            modelId: model,
-            mode: hearCfg.mode,
-            inputTokens: stats.inTok - prevIn,
-            outputTokens: stats.outTok - prevOut,
-            latencyMs: Date.now() - callT0,
-            status: "ok",
-          });
-          const parsed = JSON.parse(stripFences(text));
-          const heardText = clipText(parsed?.text, 1000);
-          if (!OTHER_SCRIPTS.test(heardText)) {
-            return jsonResp({ text: heardText, via: "gemini" }, 200, timing, undefined, traceId);
-          }
-          break;
-        } catch (err) {
-          const msg = String((err as Error)?.message || err);
-          if (msg === "Gemini_404" || msg === "Gemini_400") continue;
-          break;
-        }
-      }
+    const stt = await transcribeAudioClip({
+      audioBase64: b64,
+      lang,
+      prompt,
+      names,
+      engine: body?.engine,
+      gkey,
+      groqKey,
+      stats,
+    });
+    if (!stt.ok) {
+      return jsonResp({ error: stt.error }, 400, timing, undefined, traceId);
     }
-
-    if (groqKey) {
-      for (const model of ["whisper-large-v3-turbo", "whisper-large-v3"]) {
-        const fd = new FormData();
-        fd.append("file", new File([bytes], "speech.wav", { type: "audio/wav" }));
-        fd.append("model", model);
-        fd.append("response_format", "json");
-        fd.append("temperature", "0");
-        if (prompt) fd.append("prompt", prompt);
-        if (lang) fd.append("language", lang);
-        const w0 = performance.now();
-        try {
-          const rr = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
-            method: "POST",
-            headers: { Authorization: `Bearer ${groqKey}` },
-            body: fd,
-            signal: AbortSignal.timeout(Math.min(14_000, 6_000 + Math.round(bytes.length / 32_000) * 300)),
-          });
-          stats.calls += 1;
-          stats.aiMs += performance.now() - w0;
-          stats.model = model;
-          if (rr.status === 404 || rr.status === 400) continue;
-          if (!rr.ok) break;
-          const j = await rr.json().catch(() => ({}));
-          const heardText = clipText(j?.text, 1000);
-          if (!OTHER_SCRIPTS.test(heardText)) {
-            return jsonResp({ text: heardText, via: "whisper" }, 200, timing, undefined, traceId);
-          }
-        } catch {
-          break;
-        }
-      }
-    }
-
-    return jsonResp({ text: "", via: "none" }, 200, timing, undefined, traceId);
+    return jsonResp({ text: stt.text, via: stt.via }, 200, timing, undefined, traceId);
   }
 
-  /* ---- mode: "helper" — 9-layer AI planner & classroom Q&A ---- */
+  /* ---- mode: "helper" — 9-layer AI planner & classroom Q&A (supports single-hop fused `body.audio`) ---- */
   if (rawMode === "helper") {
-    const rawIns = String(body?.instruction ?? "");
+    let rawIns = String(body?.instruction ?? "");
+    let fusedHeardVia = "";
+    let fusedHeardText = "";
+    if (!rawIns.trim() && typeof body?.audio === "string" && body.audio.length > 0) {
+      const lang = body?.lang === "vi" || body?.lang === "en" ? body.lang : null;
+      const rosterNames = Array.isArray(body?.students)
+        ? body.students
+            .slice(0, 60)
+            .flatMap((s: any) => [s?.name, ...(Array.isArray(s?.nicknames) ? s.nicknames : [])])
+            .filter(Boolean)
+            .join(", ")
+        : "";
+      const names = clipText(body?.names, 1500) || clipText(rosterNames, 1500);
+      const stt = await transcribeAudioClip({
+        audioBase64: body.audio,
+        lang,
+        prompt: names,
+        names,
+        gkey,
+        groqKey,
+        stats,
+      });
+      if (!stt.ok) {
+        return jsonResp({ error: stt.error }, 400, timing, undefined, traceId);
+      }
+      fusedHeardVia = stt.via;
+      fusedHeardText = stt.text.trim();
+      if (!fusedHeardText) {
+        emitPinkyTrace({
+          event: "hec_pinky_trace",
+          trace_id: traceId,
+          mode: safeMode,
+          caller_role: callerRole,
+          prompt_version: PINKY_PROMPT_VERSION,
+          prompt_hash: PINKY_PROMPT_HASH,
+          kb_version: ACTIVE_KB_VERSION,
+          router_tier: "non_llm",
+          model: stats.model || "none",
+          cache_hit: false,
+          rag_chunk_ids: [],
+          no_verified_context: false,
+          step_ops: [],
+          hitl_required: false,
+          guardrail_blocked: false,
+          guardrail_categories: [],
+          latency_ms: Math.max(0, Math.round(performance.now() - t0)),
+        });
+        return jsonResp(
+          {
+            assistant: PINKY_CONFIG.assistantName,
+            heard: "",
+            say: "",
+            steps: [],
+            none: true,
+            via: `${stt.via}+empty`,
+          },
+          200,
+          timing,
+          undefined,
+          traceId,
+        );
+      }
+      rawIns = fusedHeardText;
+    }
+
     const sanitizedIns = sanitizeInboundText(rawIns, { wrapPastedUntrusted: true });
     const ins = sanitizedIns.text.slice(0, 700).trim();
     if (!ins) return jsonResp({ error: "empty_instruction" }, 400, timing, undefined, traceId);
@@ -973,13 +1202,23 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
 
     // Layer 5: Separate dedicated systemInstruction from user/context `<data>` prompt
-    const systemInstruction = buildPinkyHelperSystemInstruction(body?.lang, PINKY_CONFIG);
+    const isAppGuide = isPinkyAppGuideQuery(ins);
+    const isQuestionLike =
+      ins.includes("?") ||
+      isPolicyQuery ||
+      isAppGuide ||
+      /^(?:who|what|which|how|why|when|where|can\s+you|tell\s+me|do\s+we|is\s+there|are\s+there|ai|bao\s+nhiêu|mấy|những\s+ai|làm\s+sao|như\s+thế\s+nào)(?![\p{L}\p{N}])/iu.test(
+        ins,
+      );
+    const systemInstruction = buildPinkyHelperSystemInstruction(body?.lang, PINKY_CONFIG, {
+      includeAppGuide: isAppGuide,
+    });
     const prompt = buildPinkyHelperPrompt(sanitizedBody, PINKY_CONFIG, ctx, {
       ragResult,
       ragContext,
       noVerifiedContext: isPolicyQuery && ragNoVerified,
     });
-    const budget = images.length ? 3000 : 2200;
+    const budget = images.length ? 2000 : isQuestionLike ? 900 : 480;
 
     // Layer 6: Fast primary (`gemini-2.5-flash-lite`) vs escalated (`gemini-2.5-flash`) for multi-chunk policy synthesis
     const needsPolicySynthesisEscalation =
@@ -1043,10 +1282,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
         systemInstruction,
         models: initialModels,
         images: images.length ? images : undefined,
-        timeoutMs: images.length ? 22_000 : 10_000,
+        timeoutMs: images.length ? 22_000 : 8_000,
+        hedgeMs: routerTier === "fast" ? 450 : 0,
       });
       rawPlan = res.parsed;
-      via = res.via;
+      via = fusedHeardVia ? `${fusedHeardVia}+${res.via}` : res.via;
     } catch (err) {
       if (guardrailBlocked) {
         const safeRefusal = sanitizeOutboundReply(buildGuardrailRefusalSay(body?.lang), callerRole);
@@ -1263,6 +1503,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return jsonResp(
       {
         assistant: PINKY_CONFIG.assistantName,
+        ...(fusedHeardText ? { heard: sanitizeOutboundReply(fusedHeardText, callerRole) } : {}),
         say: finalSay,
         ...(finalAnswer ? { answer: finalAnswer } : {}),
         steps: finalSteps,
