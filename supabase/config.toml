@@ -378,3 +378,7 @@ verify_jwt = true
 # Admin > LLM API Control Center (21 Dec 2026): live provider /models discovery, secret check & model health test.
 [functions.llm-control]
 verify_jwt = true
+
+# Admin bar School Wi-Fi social media & YouTube filter switch (26 Dec 2026). Admin JWT only.
+[functions.school-wifi]
+verify_jwt = true

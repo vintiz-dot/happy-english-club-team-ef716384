@@ -8,6 +8,7 @@ import { ChangePassword } from "@/components/auth/ChangePassword";
 import NotificationBell from "@/components/NotificationBell";
 // Voice points' header pill (staff only; renders nothing for anyone else or when voice points is off).
 import { VoiceStatusPill } from "@/components/voiceAward/VoiceStatusPill";
+import { SchoolWifiSwitch } from "@/components/admin/SchoolWifiSwitch";
 import { supabase } from "@/integrations/supabase/client";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useIdentity, initialsOf } from "@/hooks/useIdentity";
@@ -636,6 +637,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
               <span className={ivory ? "min-w-0 break-words font-display text-hec-h3 font-medium leading-tight text-hec-ink" : "min-w-0 break-words font-semibold"}>{phoneTitle}</span>
             </div>
             <div className={ivory ? "flex shrink-0 items-center gap-1" : "flex items-center gap-2"}>
+              <SchoolWifiSwitch compact />
               <VoiceStatusPill />
               <NotificationBell />
               {/* Ivory: Change password is in the account menu. The old look has no account menu, so it keeps the button. */}
@@ -711,6 +713,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
           rightSlot={
             <>
               <ProfileSwitcher />
+              <SchoolWifiSwitch />
               <VoiceStatusPill />
               <NotificationBell />
               {!ivory && <ChangePassword />}

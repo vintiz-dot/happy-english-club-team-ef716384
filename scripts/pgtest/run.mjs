@@ -878,6 +878,11 @@ const SUITES = [
     file: "llm-control.test.mjs",
     migrations: ["20261221163000_llm_api_control_center.sql"],
   },
+  {
+    name: "school wifi switch",
+    file: "school-wifi.test.mjs",
+    migrations: ["20261226163000_school_wifi_control.sql"],
+  },
   { name: "reception holidays", file: "reception-holidays.test.mjs", migrations: [] },
 ];
 
