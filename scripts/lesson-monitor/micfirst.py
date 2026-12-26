@@ -1,5 +1,15 @@
-"""Naming by mic first, in SHADOW (10 Dec 2026, the thread "Fix voice naming using kept lesson audio"). Numbers only:
-nothing here names anyone, and nothing here is stored.
+"""Naming by mic first (10 Dec 2026, the thread "Fix voice naming using kept lesson audio"), LIVE since 23 Dec 2026.
+
+Live (owner, 23 Dec 2026: "do 1 and 2"): on the hand-checked test set (450 settled turns over 7 lessons; the bar in
+gold_score.py is 300 turns, 99 % of the names right and none wrong) the rule with the second voice model
+(3dspeaker_eres2netv2, LIVE_MODEL) and floor_q 0.15 named 133 turns right and none wrong (0.10 named one teacher clip
+as a child). live_names() gives exactly what decisions() marks as named for that model; multimic.mic_first_live puts
+those clips in one 'mic_first' voice group per child, and the database names the group (answer_source 'auto',
+20261223110000) unless the child is paused or without consent. Such a group never teaches a voiceprint by itself.
+measure() still reports the numbers below beside it (mics.enrol.mic_first). Any change to the rule needs the probe
+and gold_score.py run again on the server before it goes live.
+
+What follows is how the rule was built and measured in shadow.
 
 Why: over the 7 lessons kept on 10 Dec 2026 the stored voiceprints named 4.4 % of the children's speech, while 41 % of
 it was clearly loudest on ONE mic. A mic names its child if the lesson knows who holds it. The mic board does not say
@@ -65,6 +75,7 @@ import voice
 
 SR = 16000
 SECOND = "3dspeaker_eres2netv2"   # the model that told short clips apart best on the kept lessons; measured beside the shown one
+LIVE_MODEL = SECOND               # the model whose names went live (23 Dec 2026): the one the hand-checked set passed with
 TEACHER = "\x00teacher"           # the teacher as one more class in a voice choice: never a child, never reported
 
 SETTINGS = {
@@ -91,7 +102,9 @@ SETTINGS = {
     # a measured one (a turn is read aloud in one minute; later speech is another minute and another way of
     # speaking, so it sits lower): floor_check and by_floor report every quantile in "floors", so it is chosen
     # from lessons.
-    "floor_q": 0.10,
+    # 0.15 since 23 Dec 2026: chosen on the hand-checked set (450 turns: 0.10 gave 155 right and 1 wrong, a teacher's
+    # clip; 0.15 gave 133 right and 0 wrong with the second model). Higher only removes names.
+    "floor_q": 0.15,
     "floors": (0.0, 0.10, 0.25, 0.50),
     "floor_min_clips": 3,     # fewer anchor clips than this: no floor, so that child's voice confirms nothing
     # The teacher without the lapel (the teacher's track was silent, weak or missing in 4 of the 5 lessons of
@@ -720,6 +733,31 @@ def measure(results: list[dict], rest: list[dict], act: dict, taps: list | None,
         part["voice_model"] = v["model"]
         out[v["key"]] = part
     return dict(_r(out), lead_db=s["lead_db"], margin=s["margin"], floor_q=s["floor_q"])
+
+
+def live_names(results: list[dict], seats: attribute.Seats, ready: dict | None, model: str = LIVE_MODEL,
+               s: dict = SETTINGS) -> dict[int, str]:
+    """{index into results: child} for the clips outside the children's own turns that the rule NAMES with this voice
+    model: exactly the rows decisions() marks named for it (named() is the one rule). {} for a lesson without a turn,
+    or when the model gave no voice in this lesson (no voice, no name). Holds children: it never leaves the process."""
+    if ready is None:
+        return {}
+    v = next((x for x in ready["voices"] if x["model"] == model), None)
+    if v is None:
+        return {}
+    bound, faint, passed, extra = ready["bound"], ready["faint"], ready["passed"], ready["extra"]
+    floors = None if v["scores"] is None else floors_at(v["scores"], s["floor_q"])
+    out: dict[int, str] = {}
+    for i in ready["rest_ix"]:
+        r = results[i]
+        if not clear(r, s):
+            continue
+        turn, board = candidates(bound, passed, seats, r["mics"][0], mid(r), faint=faint)
+        got = decide(vec_of(i, r, model, extra), turn, board, v["cents"], s["margin"], floors)
+        who = named(got, turn, board, s)
+        if who:
+            out[i] = who
+    return out
 
 
 def decisions(results: list[dict], seats: attribute.Seats, ready: dict | None, rec: str | None = None,

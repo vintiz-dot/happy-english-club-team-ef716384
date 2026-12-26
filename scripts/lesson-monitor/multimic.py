@@ -980,12 +980,24 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     egroups = egroups + rgroups
     tref = lk.act.get("teacher_ref") or {"ok": True, "reason": None}
     veto = adult_voice_veto(lk.act, tracks, lk.teacher_spans, results, inside, embedders, prints, turns, rturns)
-    rest = [r for r, i in zip(results, inside) if not i and not r.get("adult")]
-    # the enrolment groups count toward the offered maximum, so the voice groups get what is left of it
+    # mic first, LIVE since 23 Dec 2026: prepared once on the clips outside every turn (exactly as the hand-checked set
+    # judged it); the clips it names (micfirst.live_names, after the adult veto) go into one 'mic_first' group per
+    # child, which the database names by itself (nightly.auto_name_mic_first). HEC_MIC_FIRST_LIVE=0 turns it off.
+    mf_rest, mf_ready, mf_live = mic_first_live(results, lk, turns, rturns, seats, tracks, embedders, allowed, klass,
+                                                rid, log)
+    rest_all = [r for r, i in zip(results, inside) if not i and not r.get("adult")]
+    plain = [r for r in rest_all if not r.get("mf")]
+    rest = plain + [r for r in rest_all if r.get("mf")]   # one list: the ordinary groups index its first part
+    # the enrolment groups count toward the offered maximum, so the voice groups get what is left of it (a mic-first
+    # group is answered by the database, not asked)
     budget = dict(attribute.SETTINGS, max_groups=max(0, attribute.SETTINGS["max_groups"] - len(egroups)))
-    groups = merge_groups(attribute.make_groups(rest, rid, budget, prints=prints, roster=klass), rest, egroups)
+    groups = merge_groups(attribute.make_groups(plain, rid, budget, prints=prints, roster=klass)
+                          + mic_first_groups(rest, len(plain)), rest, egroups)
     same_lesson = same_lesson_shadow(results, rest, rgroups, rturns, rid, log)
-    mic_first = mic_first_shadow(results, rest, lk, turns, rturns, seats, tracks, embedders, allowed, rid, log)
+    mic_first = mic_first_shadow(results, mf_rest if mf_rest is not None else rest, lk, turns, rturns, seats, tracks,
+                                 embedders, allowed, rid, log, ready=mf_ready)
+    if mic_first is not None and mf_live is not None:
+        mic_first["live"] = mf_live
     n_read = reading_decisions(groups, rid, list(embedders), allowed, seats, calib=calib, log=log)
     n_roll = roll_call_decisions(groups, rid, allowed, seats, log=log)
     short_n, short_s = attribute.not_offered(rest)
@@ -1152,12 +1164,15 @@ def same_lesson_shadow(results: list[dict], rest: list[dict], rgroups: list[dict
 
 
 def mic_first_shadow(results: list[dict], rest: list[dict], lk: "Lark", turns: list[tuple], rturns: list[tuple], seats,
-                     tracks: dict, embedders: dict, allowed: set[str], rid: str, log=None) -> dict | None:
+                     tracks: dict, embedders: dict, allowed: set[str], rid: str, log=None,
+                     ready: dict | None = None) -> dict | None:
     """micfirst.measure for the report (mics.enrol.mic_first): what naming by the child's own mic first, and by this
-    lesson's voices second, would do. In shadow: it names nothing, and a problem leaves the numbers out."""
+    lesson's voices second, does. ready: micfirst.prepare's answer when mic_first_live made it already. A problem
+    leaves the numbers out."""
     try:
         import micfirst
-        out = micfirst.measure(results, rest, lk.act, turns, rturns, seats, tracks, embedders, lk.teacher_spans, allowed)
+        out = micfirst.measure(results, rest, lk.act, turns, rturns, seats, tracks, embedders, lk.teacher_spans, allowed,
+                               ready=ready)
     except Exception as e:  # noqa: BLE001 - a measurement never stops a lesson
         if log:
             log(f"{rid} lark: mic-first shadow left out: error_{type(e).__name__.lower()}"[:120])
@@ -1170,6 +1185,99 @@ def mic_first_shadow(results: list[dict], rest: list[dict], lk: "Lark", turns: l
             f"{r['speech_s']} s outside the turns {r['one_s']} s at a mic with one child, {r['choose_s']} s for a voice "
             f"to choose, {r['nobody_s']} s nobody known, {r['low_lead_s']} s no clear mic; held out by mic: "
             f"{m.get('right_s', 0.0)} s right, {m.get('wrong_s', 0.0)} s wrong")
+    return out
+
+
+MIC_FIRST_LIVE_ENV = "HEC_MIC_FIRST_LIVE"   # "0" / "off": the rule is measured only, as before 23 Dec 2026
+
+
+def mic_first_on() -> bool:
+    import os
+    return os.environ.get(MIC_FIRST_LIVE_ENV, "1").strip().lower() not in ("0", "off", "false", "no")
+
+
+def mic_first_live(results: list[dict], lk: "Lark", turns: list[tuple], rturns: list[tuple], seats, tracks: dict,
+                   embedders: dict, allowed: set[str] | None, klass: set[str] | None, rid: str,
+                   log=None) -> tuple[list | None, dict | None, dict | None]:
+    """Mic first, LIVE (owner, 23 Dec 2026: \"do 1 and 2\", after the hand-checked set passed with 133 right and 0 wrong).
+    (the clips outside every turn, micfirst.prepare's answer, the report's counts or None).
+
+    The clips outside every tap and roll-call / reading part are prepared exactly as micfirst_probe.py prepared them
+    for the hand-checked set, and the clips micfirst.live_names names get r["mf"] = the child, except: a clip the adult
+    voice veto took for the teacher or the assistant (r["adult"]), a clip the stored voiceprints name as ANOTHER child
+    (two rules disagreeing: unsure rather than wrong), and a child without voiceprint consent or not in the class.
+    Counts only in what is returned (never a child). Never stops a lesson: a problem names nothing and says so."""
+    log = log or pc.log
+    try:
+        import micfirst
+        spans = [(float(t[1]), float(t[2])) for t in list(turns or []) + list(rturns or [])]
+        outside = [r for r in results if not any(a <= (float(r["a"]) + float(r["e"])) / 2.0 < b for a, b in spans)]
+        ready = micfirst.prepare(results, outside, lk.act, turns, rturns, seats, tracks, embedders, lk.teacher_spans,
+                                 allowed)
+    except Exception as e:  # noqa: BLE001 - the lesson goes on with no mic-first names
+        log(f"{rid} lark: mic first left out: error_{type(e).__name__.lower()}"[:120])
+        return None, None, None
+    if ready is None:
+        return outside, None, None
+    if not mic_first_on():
+        return outside, ready, {"on": False}
+    info = {"on": True, "voice_model": micfirst.LIVE_MODEL, "clips": 0, "seconds": 0.0, "children": 0,
+            "adult_s": 0.0, "disagree_s": 0.0, "not_in_class_s": 0.0}
+    try:
+        names = micfirst.live_names(results, seats, ready)
+    except Exception as e:  # noqa: BLE001
+        log(f"{rid} lark: mic first names left out: error_{type(e).__name__.lower()}"[:120])
+        return outside, ready, dict(info, error=f"error_{type(e).__name__.lower()}"[:40])
+    kids: set[str] = set()
+    for i, who in sorted(names.items()):
+        r = results[i]
+        d = max(0.0, float(r["e"]) - float(r["a"]))
+        if r.get("adult"):
+            info["adult_s"] += d
+        elif r.get("named") and r["named"] != who:
+            info["disagree_s"] += d
+        elif (allowed is not None and who not in allowed) or (klass is not None and who not in klass):
+            info["not_in_class_s"] += d
+        else:
+            r["mf"] = who
+            info["clips"] += 1
+            info["seconds"] += d
+            kids.add(who)
+    info["children"] = len(kids)
+    for k in ("seconds", "adult_s", "disagree_s", "not_in_class_s"):
+        info[k] = round(info[k], 1)
+    log(f"{rid} lark: mic first names {info['clips']} clip(s), {info['seconds']} s, of {info['children']} child(ren)"
+        + (f"; left unnamed: adult {info['adult_s']} s, prints disagree {info['disagree_s']} s" if info["adult_s"]
+           or info["disagree_s"] else ""))
+    return outside, ready, info
+
+
+def mic_first_groups(rest: list[dict], start: int, shown: str | None = None) -> list[dict]:
+    """One voice group per child for the clips mic_first_live named (rest[start:], each with r["mf"]), kind
+    'mic_first', suggested as that child, in the shape make_groups gives (keys M1, M2 ...: merge_groups numbers them
+    with the others). The database names them (nightly.auto_name_mic_first); they never teach a voiceprint by
+    themselves. A group's voice is the weighted mean of its clips that have one (a short clip may have none)."""
+    import voice
+    shown = shown or voice.SETTINGS["shown_model"]
+    by: dict[str, list[int]] = {}
+    for i in range(start, len(rest)):
+        if rest[i].get("mf"):
+            by.setdefault(rest[i]["mf"], []).append(i)
+    out = []
+    for n, (sid, idx) in enumerate(sorted(by.items(), key=lambda kv: float(rest[kv[1][0]]["a"])), start=1):
+        w = {i: max(0.0, float(rest[i]["e"]) - float(rest[i]["a"])) for i in idx}
+        voiced = [i for i in idx if rest[i].get("vecs")]
+        models = set.intersection(*[set(rest[i]["vecs"]) for i in voiced]) if voiced else set()
+        vecs = {m: voice.unit(np.sum([np.asarray(rest[i]["vecs"][m], dtype=np.float64) * w[i] for i in voiced], axis=0))
+                for m in sorted(models)}
+        key = f"M{n}"
+        for i in idx:
+            rest[i]["group"] = key
+        mics = [rest[i]["mics"][0] for i in idx if rest[i].get("mics")]
+        out.append({"key": key, "segments": idx, "lines": [], "seconds": round(sum(w.values()), 1),
+                    "vec": vecs.get(shown), "vecs": vecs, "suggested": sid, "score": None, "blind": False,
+                    "guesses": {}, "mic": attribute.most_common(mics) if mics else None, "seated": [],
+                    "seated_by": None, "kind": "mic_first", "teach": False})
     return out
 
 

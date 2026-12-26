@@ -829,7 +829,7 @@ def group_kind(rid: str, a: dict, g: dict | None, marks: dict | None = None) -> 
     # the most specific wins: a database that defaulted an older group to 'voice' does not hide a roll call the
     # pending file or the engine's record knows about
     for k in (a.get("kind"), (g or {}).get("kind")):
-        if k in ("enrol", "roll_call", "reading"):
+        if k in ("enrol", "roll_call", "reading", "mic_first"):
             return k
     if (g or {}).get("parts"):
         return "reading" if any(p.get("c") == "script" for p in g["parts"]) else "roll_call"
@@ -915,6 +915,10 @@ def learn_from_answers(api, ctx: dict) -> int:
             auto = answered_by_auto(a)
             if not auto:
                 _note_audit(rid, a, g)
+            # a mic-first group the database named by itself (23 Dec 2026) is a name in the report, never a sample: a
+            # voiceprint learns from a teacher's answer, a clean roll call or a trusted reading only
+            if auto and kind == "mic_first":
+                continue
             if a.get("may_learn") and g and a.get("student_id") in ctx["allowed"]:
                 taught = 0
                 # a voice roll call's group gives one sample per part (read, talk); any other group its one vector.
@@ -1106,7 +1110,7 @@ def finish_voice(api, row: dict, res) -> None:
         for g in res["groups"]:
             d = {"key": g["key"], "seconds": g["seconds"], "lines": len(g["lines"]), "suggested": g["suggested"],
                  "score": g["score"]}
-            if g.get("kind") in ("enrol", "roll_call", "reading"):   # no kind = an ordinary voice group (D4)
+            if g.get("kind") in ("enrol", "roll_call", "reading", "mic_first"):   # no kind = an ordinary voice group (D4)
                 d["kind"] = g["kind"]
             if g.get("wait"):   # a daily reading or a roll call waiting for the teacher, and why (autoteach.py's code)
                 d["wait"] = g["wait"]
@@ -1115,6 +1119,15 @@ def finish_voice(api, row: dict, res) -> None:
         if bad:
             pc.log(f"{rid} voice groups: {len(bad)} figure(s) were not numbers (NaN/inf), saved as empty: {', '.join(bad)}")
         saved = save_voice_groups(api, rid, groups)
+        if not saved and any(d.get("kind") == "mic_first" for d in groups):
+            # a database from before 20261223110000 refuses the kind: save them as ordinary groups with their
+            # suggestion (the teacher answers them, as before) rather than lose the lesson's groups
+            pc.log(f"{rid} voice groups: saved again without the mic-first kind (20261223110000 not applied yet)")
+            groups = [{k: v for k, v in d.items() if not (k == "kind" and v == "mic_first")} for d in groups]
+            for g in res["groups"]:
+                if g.get("kind") == "mic_first":
+                    g["kind"] = None
+            saved = save_voice_groups(api, rid, groups)
     except ApiError as e:
         pc.log(f"{rid} voice groups not saved (HTTP {e.status}); the report has none to name")
         saved = False
@@ -1128,7 +1141,8 @@ def finish_voice(api, row: dict, res) -> None:
                                            "kind": g.get("kind"), "eligible": g.get("eligible"), "wait": g.get("wait"),
                                            "student": g.get("suggested") if g.get("kind") in AUTO_KINDS else None,
                                            "detail": _auto_detail(g)})
-        for g in res["groups"]}, shown_model, ch=ch, cal=res.get("cal"))
+        # a mic-first group of short clips only has no voice to keep (nothing could be learned from it anyway)
+        for g in res["groups"] if g.get("vec") is not None or g.get("vecs")}, shown_model, ch=ch, cal=res.get("cal"))
     n = 0
     for model, by_child in (res.get("samples_by_model") or {shown_model: res["samples"]}).items():
         for sid, items in by_child.items():
@@ -1144,7 +1158,48 @@ def finish_voice(api, row: dict, res) -> None:
         if gone:
             pc.log(f"{rid} voices: {gone} sample(s) the lesson's earlier run learned by itself taken back out")
         auto_teach(api, row, res)
+        auto_name_mic_first(api, row, res)
 
+
+def auto_name_mic_first(api, row: dict, res) -> list[str]:
+    """Mic first, live (owner, 23 Dec 2026): each 'mic_first' group (multimic.mic_first_groups: the clips a child's own
+    mic carried and this lesson's own voice of the child agreed with) is named by the database
+    (lesson_monitor_auto_name_voice_groups, 20261223110000), which checks consent again and that the child is not
+    paused. Its lines then count as the child's own speech in the report, the highlights and the learning journey.
+    Nothing is learned here, and learn_from_answers never learns from such an answer. A database without the kind
+    answers "not_reading" (they stay suggestions for the teacher). Returns the named keys. Never stops anything."""
+    if not res:
+        return []
+    rid = row["recording_id"]
+    mine = [g for g in res.get("groups") or [] if g.get("kind") == "mic_first" and g.get("suggested")]
+    allowed = (VOICE or {}).get("allowed")
+    if allowed is not None:
+        mine = [g for g in mine if g["suggested"] in allowed]
+    if not mine:
+        return []
+    import micfirst
+    payload = [{"key": g["key"], "student": g["suggested"],
+                "detail": dict({"model": micfirst.LIVE_MODEL}, **({"mic": g["mic"]} if g.get("mic") else {}))}
+               for g in mine]
+    try:
+        r = api.rpc("lesson_monitor_auto_name_voice_groups", {"p_recording": rid, "p_groups": payload}) or {}
+    except Exception as e:  # noqa: BLE001
+        if db_missing(e):
+            log_missing_once("auto_name", "voices: the database cannot name readings yet (20261201170000 not pasted); "
+                                          "every reading waits for the teacher")
+        else:
+            pc.log(f"{rid} mic-first names not given: error_{type(e).__name__.lower()}"[:120])
+        return []
+    keys = {g["key"] for g in mine}
+    named = [k for k in (r.get("named") or []) if k in keys] if isinstance(r, dict) else []
+    whys: dict[str, int] = {}
+    for x in (r.get("refused") or []) if isinstance(r, dict) else []:
+        if isinstance(x, dict):
+            w = str(x.get("why") or "refused")[:32]
+            whys[w] = whys.get(w, 0) + 1
+    pc.log(f"{rid} mic first: {len(named)} of {len(mine)} child(ren) named in the report"
+           + (f", waiting: {', '.join(f'{k} {v}' for k, v in sorted(whys.items()))}" if whys else ""))
+    return named
 
 SAVE_GROUPS_WAITS = (5, 20)  # seconds between tries of saving a report's voice groups (network, timeout or 5xx only)
 
