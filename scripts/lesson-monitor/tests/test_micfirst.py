@@ -267,7 +267,7 @@ def test_the_numbers_of_a_lesson():
                               "over_3s": {"speech_s": 33.0, "clear_s": 29.0, "named_s": 16.0}}
     # mic3 has two children: nothing here is "many"
     assert s["many"] == {"named_s": 0.0, "teacher_s": 0.0, "unsure_s": 0.0, "none_s": 0.0}
-    assert "second" not in got and (got["lead_db"], got["margin"], got["floor_q"]) == (6.0, 0.05, 0.1)
+    assert "second" not in got and (got["lead_db"], got["margin"], got["floor_q"]) == (6.0, 0.05, 0.15)
 
 
 def test_held_out_decides_each_turn_without_it():
@@ -633,3 +633,134 @@ def test_a_lark_lesson_reports_what_naming_by_mic_would_do(pilot_root, monkeypat
     text = json.dumps(body["mics"])
     assert KA not in json.dumps(got) and not FORBIDDEN.search(text)
     assert "same_lesson" in body["mics"]["enrol"]              # the other shadow is untouched
+
+
+# ------------------------------------------------------------------ live since 23 Dec 2026
+def as_second(results):
+    """The same clips with their voice from the live model (3dspeaker_eres2netv2) instead of the shown one."""
+    return [dict(r, vecs={micfirst.SECOND: v for v in r["vecs"].values()}) for r in results]
+
+
+def test_the_floor_and_the_model_are_the_ones_the_hand_checked_set_passed_with():
+    # 450 settled turns (23 Dec 2026): 133 right, 0 wrong with these; 0.10 named a teacher's clip as a child
+    assert micfirst.SETTINGS["floor_q"] == 0.15 and micfirst.LIVE_MODEL == "3dspeaker_eres2netv2" == micfirst.SECOND
+    assert micfirst.SETTINGS["margin"] == 0.05 and micfirst.SETTINGS["many_children"] == 3
+
+
+def test_live_names_are_exactly_what_the_list_for_the_hand_checked_set_names():
+    act, taps, results, rest = lesson()
+    board = seats(**{KA: "mic2", KB: "mic1"})
+    ready = micfirst.prepare(results, rest, act, taps, [], board, shown="ecapa")
+    rows = micfirst.decisions(results, board, ready)
+    named = {(r["a"], r["who"]) for r in rows if r["named"] and r["model"] == "shown"}
+    got = micfirst.live_names(results, board, ready, model="ecapa")
+    assert {(results[i]["a"], who) for i, who in got.items()} == named == {
+        (200.0, KA), (208.0, KB), (214.0, KC), (220.0, KD)}
+    # the live model gave no voice in this lesson: no voice, no name
+    assert micfirst.live_names(results, board, ready) == {}
+    assert micfirst.live_names(results, board, None) == {}
+    # with the live model's voices, the same clips
+    live = as_second(results)
+    ready2 = micfirst.prepare(live, live[len(results) - len(rest):], act, taps, [], board, shown="ecapa")
+    assert {(live[i]["a"], w) for i, w in micfirst.live_names(live, board, ready2).items()} == named
+
+
+def test_mic_first_live_names_clips_but_never_an_adults_a_disputed_or_a_strangers():
+    act, taps, results, rest = lesson()
+    live = as_second(results)
+    board = seats(**{KA: "mic2", KB: "mic1"})
+    at = {r["a"]: r for r in live}
+    at[214.0]["adult"] = "lapel"                       # the adult veto took KC's clip for the teacher
+    lk = multimic.Lark(True, act=act, teacher_spans=[])
+    lines = []
+    outside, ready, info = multimic.mic_first_live(live, lk, taps, [], board, {}, {}, None, {KA, KB, KC}, "rec-1",
+                                                   lines.append)
+    assert ready is not None and all(not any(a <= (r["a"] + r["e"]) / 2 < b for _, a, b in taps) for r in outside)
+    # 200 s: KA. 208 s: the prints say KA, the rule says KB: unsure. 214 s: an adult. 220 s: KD is not in the class.
+    assert {r["a"]: r["mf"] for r in live if r.get("mf")} == {200.0: KA}
+    assert info == {"on": True, "voice_model": "3dspeaker_eres2netv2", "clips": 1, "seconds": 5.0, "children": 1,
+                    "adult_s": 4.0, "disagree_s": 4.0, "not_in_class_s": 3.0}
+    assert lines == ["rec-1 lark: mic first names 1 clip(s), 5.0 s, of 1 child(ren); left unnamed: adult 4.0 s, "
+                     "prints disagree 4.0 s"]
+    assert not any(k in json.dumps(info) for k in (KA, KB, KC, KD)) and not FORBIDDEN.search(json.dumps(info))
+
+
+def test_mic_first_live_can_be_switched_off_and_never_stops_the_lesson(monkeypatch):
+    act, taps, results, rest = lesson()
+    live = as_second(results)
+    board = seats(**{KA: "mic2", KB: "mic1"})
+    lk = multimic.Lark(True, act=act, teacher_spans=[])
+    monkeypatch.setenv(multimic.MIC_FIRST_LIVE_ENV, "0")
+    _, ready, info = multimic.mic_first_live(live, lk, taps, [], board, {}, {}, None, None, "rec-1", lambda *_: None)
+    assert ready is not None and info == {"on": False} and not any(r.get("mf") for r in live)
+    monkeypatch.delenv(multimic.MIC_FIRST_LIVE_ENV)
+    lines = []
+    monkeypatch.setattr(micfirst, "prepare", lambda *a, **k: 1 / 0)
+    assert multimic.mic_first_live(live, lk, taps, [], board, {}, {}, None, None, "rec-1", lines.append) == (None, None, None)
+    assert lines == ["rec-1 lark: mic first left out: error_zerodivisionerror"]
+
+
+def test_the_named_clips_become_one_mic_first_group_per_child():
+    rest = [clip(10, 12, "mic3", e(3)),                                         # an ordinary clip
+            dict(clip(20, 24, "mic1", e(1)), mf=KA), dict(clip(30, 30.8, "mic1"), mf=KA),    # 0.8 s: no voice
+            dict(clip(15, 17, "mic2", e(4)), mf=KB)]
+    groups = multimic.mic_first_groups(rest, 1)
+    assert [(g["key"], g["suggested"], g["segments"], g["seconds"], g["mic"], g["kind"]) for g in groups] == [
+        ("M1", KB, [3], 2.0, "mic2", "mic_first"), ("M2", KA, [1, 2], 4.8, "mic1", "mic_first")]
+    assert np.allclose(groups[1]["vec"], e(1)) and set(groups[1]["vecs"]) == {"ecapa"}
+    assert all(g["teach"] is False and g["blind"] is False and g["score"] is None for g in groups)
+    assert [r.get("group") for r in rest] == [None, "M2", "M2", "M1"]
+    # merged with the others they are numbered in the order first heard, and their clips follow the new keys
+    merged = multimic.merge_groups([{"key": "G1", "segments": [0], "lines": []}] + groups, rest, [])
+    assert [(g["key"], g.get("kind")) for g in merged] == [("G1", None), ("G2", "mic_first"), ("G3", "mic_first")]
+    assert [r.get("group") for r in rest] == [None, "G3", "G3", "G2"]
+    # a group of short clips only has no voice at all
+    assert multimic.mic_first_groups([dict(clip(1, 1.5, "mic1"), mf=KA)], 0)[0]["vec"] is None
+
+
+def mic_first_group(key="G4", sid=KA, mic="mic2", voiced=True):
+    v = e(1, 0.05, 2)
+    return {"key": key, "segments": [], "lines": [], "seconds": 9.0, "suggested": sid, "score": None,
+            "vec": v if voiced else None, "vecs": {"ecapa": v} if voiced else {}, "kind": "mic_first", "teach": False,
+            "blind": False, "guesses": {}, "mic": mic, "seated": [], "seated_by": None}
+
+
+def test_a_mic_first_group_is_named_by_the_database_and_teaches_no_voiceprint(pilot_root, monkeypatch):
+    import voiceprints
+    from test_daily_reading import ROW, AutoApi
+    monkeypatch.setattr(nightly, "VOICE", {"allowed": {KA}})
+    api = AutoApi()
+    res = {"groups": [mic_first_group(), mic_first_group("G5", KB), mic_first_group("G6", KA, "mic1", voiced=False)],
+           "samples": {}, "shown_model": "ecapa", "ch": "lark"}
+    nightly.finish_voice(api, ROW, res)
+    sent = {g["key"]: g for g in api.saved[0]}
+    assert {k: g.get("kind") for k, g in sent.items()} == {"G4": "mic_first", "G5": "mic_first", "G6": "mic_first"}
+    # only consenting children are sent to be named, with the model and the mic (no vector, no score)
+    assert api.auto == [{"p_recording": "rec-auto", "p_groups": [
+        {"key": "G4", "student": KA, "detail": {"model": "3dspeaker_eres2netv2", "mic": "mic2"}},
+        {"key": "G6", "student": KA, "detail": {"model": "3dspeaker_eres2netv2", "mic": "mic1"}}]}]
+    # nothing is learned when it is named, nor later from the automatic answer
+    assert voiceprints.load(KA) is None and api.learned == []
+    pend = voiceprints.load_pending("rec-auto")["groups"]
+    assert set(pend) == {"G4", "G5"} and pend["G4"]["kind"] == "mic_first"     # G6 has no voice to keep
+    for r in api.rows.values():
+        r["kind"] = "mic_first"
+    assert nightly.learn_from_answers(api, {"allowed": {KA}}) == 0
+    assert voiceprints.load(KA) is None and api.learned == [["G4", "G6"]]     # marked, so it is not read again
+
+
+def test_a_database_without_the_kind_still_gets_the_lessons_groups(pilot_root, monkeypatch):
+    from supa import ApiError
+    from test_daily_reading import ROW, AutoApi
+    monkeypatch.setattr(nightly, "VOICE", {"allowed": {KA}})
+
+    class OldDb(AutoApi):
+        def rpc(self, fn, args=None):
+            if fn == "lesson_monitor_save_voice_groups" and any(g.get("kind") == "mic_first" for g in args["p_groups"]):
+                raise ApiError(400, "A group's kind is voice, enrol, roll_call or reading")
+            return super().rpc(fn, args)
+    api = OldDb()
+    res = {"groups": [mic_first_group()], "samples": {}, "shown_model": "ecapa", "ch": "lark"}
+    nightly.finish_voice(api, ROW, res)
+    assert api.saved == [[{"key": "G4", "seconds": 9.0, "lines": 0, "suggested": KA, "score": None}]]
+    assert api.auto == []                     # an ordinary suggestion now: the teacher answers it, as before

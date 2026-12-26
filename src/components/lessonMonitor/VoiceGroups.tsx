@@ -21,7 +21,9 @@ import { groupQuickYes, isRollCallGroup, waitWords } from "@/lib/voiceRollCall";
  * child the teacher TAPPED, not a guess: "Tapped as <child>", and why a reading waits. It follows the lesson report's
  * rule (quickYes): a filled one-tap "Yes" only for a reading nothing points away from; any other such group offers an
  * outline "Yes" once the teacher has played it (with no audio left, the tapped child is in the list instead). A
- * reading the lesson monitor named by itself says "Learned by itself". Ordinary voice groups are as they were.
+ * reading the lesson monitor named by itself says "Learned by itself". A group the mic-first rule named (kind 'mic_first',
+ * 20261223110000: the child's own mic carried it and the child's own voice of this lesson agreed) says "Named by the child's
+ * own mic and voice"; "Not this child" (any other answer) takes it back. Ordinary voice groups are as they were.
  */
 export function VoiceGroups({ reportId, rows, voices, lines, kids, nameOf, play, hints, spans }: {
   reportId: string;
@@ -97,7 +99,11 @@ export function VoiceGroups({ reportId, rows, voices, lines, kids, nameOf, play,
                       {g.answer === "child" && g.student_id ? nameOf(g.student_id)
                         : g.answer === "several" ? VOICE_WORDING.several : g.answer === "teacher" ? VOICE_WORDING.teacher : VOICE_WORDING.unknown}
                     </span>
-                    {row.answer_source === "auto" ? <span className="text-hec-caption text-hec-ink-soft">Learned by itself</span> : null}
+                    {row.answer_source === "auto" ? (
+                      <span className="text-hec-caption text-hec-ink-soft">
+                        {row.kind === "mic_first" ? "Named by the child's own mic and voice" : "Learned by itself"}
+                      </span>
+                    ) : null}
                   </>
                 ) : g.suggested_student ? (
                   <span className="rounded-hec-sm bg-hec-brass/10 px-2 py-0.5 text-hec-caption text-hec-ink">
