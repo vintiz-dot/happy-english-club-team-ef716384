@@ -15,7 +15,7 @@ import { codeShown, zaloLink } from "@/lib/zaloBot";
 
 const KEY = ["lesson-pack", "zalo-card"] as const;
 
-export function TeacherZaloCard({ eveningTime }: { eveningTime?: string }) {
+export function TeacherZaloCard({ eveningTime, isTaOnly = false }: { eveningTime?: string; isTaOnly?: boolean }) {
   const qc = useQueryClient();
   const card = useQuery({
     queryKey: KEY, retry: false, staleTime: 20_000,
@@ -40,7 +40,9 @@ export function TeacherZaloCard({ eveningTime }: { eveningTime?: string }) {
       <Surface padding="sm" className="space-y-1">
         <p className="flex items-center gap-2 text-hec-body font-medium text-hec-ink"><MessageCircle aria-hidden="true" className="h-4 w-4" />Lesson updates on your Zalo</p>
         <p className="text-hec-small text-hec-ink-soft">
-          Not set up yet: the school has not connected its Zalo Bot (Admin, Fix it, "Lesson reports on Zalo"). Until then the bell on this site tells you at {at} that a run sheet is ready.
+          {isTaOnly
+            ? "Not set up yet: the school has not connected its Zalo Bot (Admin, Fix it, \"Lesson reports on Zalo\"). Your lesson pack opens here on the morning of class."
+            : `Not set up yet: the school has not connected its Zalo Bot (Admin, Fix it, "Lesson reports on Zalo"). Until then the bell on this site tells you at ${at} that a run sheet is ready.`}
         </p>
       </Surface>
     );
@@ -56,7 +58,9 @@ export function TeacherZaloCard({ eveningTime }: { eveningTime?: string }) {
       {c.linked ? (
         <>
           <p className="text-hec-small text-hec-ink-soft">
-            {c.bot_name || "The school's bot"} sends you each lesson's ready-to-print pack PDF and run sheet at {at} the evening before, a note when papers are printed (with the PDF attached if printing was missed), confirmation when lesson recordings or Lark mic uploads reach the server, and a link as soon as each lesson report is ready to review. Send STOP to the bot to turn it off.
+            {isTaOnly
+              ? `${c.bot_name || "The school's bot"} sends you a note on the day of class when your lesson's papers are printed (with the printable PDF attached if printing was missed). Send STOP to the bot to turn it off.`
+              : `${c.bot_name || "The school's bot"} sends you each lesson's ready-to-print pack PDF and run sheet at ${at} the evening before, a note when papers are printed (with the PDF attached if printing was missed), confirmation when lesson recordings or Lark mic uploads reach the server, and a link as soon as each lesson report is ready to review. Send STOP to the bot to turn it off.`}
           </p>
           <Button size="sm" variant="outline" className="min-h-hec-target" onClick={async () => {
             try { await unlinkZalo(); setNote("Disconnected. Your code below connects it again."); } catch (e) { setNote(packError(e)); }

@@ -1,26 +1,25 @@
 /**
- * /lesson-pack/:sessionId - one lesson's pack (owner, 10 Dec 2026): what the lesson is, its run sheet, the teacher's
- * copy, and the paper for the recall check at the start of class (last lesson's review quiz: one named sheet per
- * child and the answer key). The link in the 20:00 Zalo message and in the bell opens this page.
+ * /lesson-pack/:sessionId - one lesson's pack (owner, 10 Dec 2026; TA 48h expiry, 26 Dec 2026): what the lesson is,
+ * its run sheet, the teacher's copy, and the paper for the recall check at the start of class.
  *
- * Who may open it is decided by the database (lesson_pack_data): the lesson's own teachers and assistants, admins,
- * and the school laptop's account on the lesson's own day. The run sheet is built by fixed rules from what the app
- * already holds (src/lib/lessonPack/runSheet.ts); when the app cannot tell which lesson comes next it says so and
- * the teacher chooses.
- *
- * Paper: inside HEC Classroom, "Print now" prints the pile on the laptop's chosen printer. In a browser the same
- * documents download as PDFs (the browser cannot print without a dialog).
+ * Who may open it is decided by the database (lesson_pack_data):
+ *   - Admins and the class's lead teachers: any date, and may choose which deck the lesson uses.
+ *   - The school laptop's printing account: on the lesson's own day only, read/print only.
+ *   - Teaching assistants assigned to the lesson: ONLY from 00:00 on the lesson's own day until 48 hours after the
+ *     lesson ends, read/print only (no book-wide deck switcher), and wiped immediately once the 48 hours expire.
  */
 import { useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileDown, Loader2, Presentation, Printer } from "lucide-react";
+import { Clock, FileDown, FolderOpen, Loader2, Presentation, Printer } from "lucide-react";
 import Layout from "@/components/Layout";
 import { EmptyState, ErrorState, Page, PageHeader, Section, SkeletonCard, SkeletonText, StatusBadge, Surface } from "@/components/aurelia";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RunSheetView } from "@/components/lessonPack/RunSheetView";
+import { useAuth } from "@/hooks/useAuth";
+import { useTaMaterialAccess } from "@/hooks/useTaMaterialAccess";
 import { desktopPrint } from "@/lib/desktop";
 import { deviceId } from "@/lib/desktopCheckin";
 import { classBook } from "@/lib/lessonDecks/views";
@@ -28,6 +27,7 @@ import { bookFor, loadPack, packError, packMissing, setDeck, type Pack } from "@
 import { answerKey, buildPile, quizSheet, runSheetDoc } from "@/lib/lessonPack/paper";
 import { downloadPaper, printFullClassPackInBrowser, printPack } from "@/lib/lessonPack/printJob";
 import { courseLabel, pileWords, printStateWords, type PrintState } from "@/lib/lessonPack/runSheet";
+import { taExpiryLabel, taLessonWindow } from "@/lib/taLessonWindow";
 
 const TONE: Record<PrintState, "neutral" | "success" | "warn" | "danger" | "brass"> = {
   none: "neutral", claimed: "brass", printed: "success", nothing: "neutral", skipped: "neutral", failed: "danger", missed: "danger",
@@ -36,32 +36,82 @@ const select = "mt-1 block min-h-hec-target w-full max-w-xl rounded-hec-md borde
 
 export default function LessonPack() {
   const { sessionId = "" } = useParams();
+  const { role } = useAuth();
+  const taAccess = useTaMaterialAccess();
   const qc = useQueryClient();
   const key = useMemo(() => ["lesson-pack", "one", sessionId] as const, [sessionId]);
-  const pack = useQuery({ queryKey: key, queryFn: () => loadPack(sessionId), enabled: !!sessionId, retry: false, staleTime: 30_000 });
+  const pack = useQuery({
+    queryKey: key,
+    queryFn: () => loadPack(sessionId),
+    enabled: !!sessionId && !taAccess.checkingStaff,
+    retry: false,
+    staleTime: 30_000,
+  });
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [askAgain, setAskAgain] = useState(false);
   const bridge = desktopPrint();
 
   const body = () => {
-    if (pack.isLoading) return <div className="space-y-4"><SkeletonCard /><SkeletonText lines={6} /></div>;
+    if (taAccess.checkingStaff || pack.isLoading) return <div className="space-y-4"><SkeletonCard /><SkeletonText lines={6} /></div>;
     if (pack.isError) {
       const e = pack.error;
+      const msg = packError(e);
       if (packMissing(e)) return <EmptyState kind="processing" title="Lesson packs are not switched on yet" body="This part of the app arrives with the next update. Open the page again in a few minutes." />;
-      if (/for its teachers/i.test(packError(e))) return <EmptyState kind="forbidden" title="This lesson's pack is for its teachers" body="Open it signed in as the lesson's teacher or assistant, or ask an admin." />;
-      return <ErrorState title="The lesson pack could not be loaded" body={packError(e)} onRetry={() => void pack.refetch()} retrying={pack.isFetching} />;
+      if (/opens on the day of the lesson/i.test(msg)) {
+        return (
+          <EmptyState
+            kind="forbidden"
+            title="Not open yet"
+            body="For teaching assistants, a lesson pack opens on the morning of the lesson day so future lessons stay out of view until today."
+            action={<Button asChild variant="outline" className="min-h-hec-target"><Link to="/lesson-packs">Back to today's lesson packs</Link></Button>}
+          />
+        );
+      }
+      if (/expired 48 hours after/i.test(msg)) {
+        return (
+          <EmptyState
+            kind="forbidden"
+            title="This lesson pack has expired"
+            body="Lesson packs and resources for teaching assistants remain available for 48 hours after class ends and are then wiped automatically."
+            action={<Button asChild variant="outline" className="min-h-hec-target"><Link to="/lesson-packs">Back to today's lesson packs</Link></Button>}
+          />
+        );
+      }
+      if (/for its teachers/i.test(msg)) return <EmptyState kind="forbidden" title="This lesson's pack is for its teachers" body="Open it signed in as the lesson's teacher or assistant, or ask an admin." />;
+      return <ErrorState title="The lesson pack could not be loaded" body={msg} onRetry={() => void pack.refetch()} retrying={pack.isFetching} />;
     }
     const p = pack.data as Pack | null;
     if (!p?.data) return <EmptyState kind="none" title="No such lesson" body="This lesson is not in the timetable any more." />;
-    return loaded(p);
+
+    const isTaRestricted = taAccess.isTaOnly || Boolean(p.data.ta_only) || (role !== "admin" && Boolean(p.data.ta_window));
+    if (taAccess.isTaOnly || p.data.ta_only) {
+      const liveWin = taLessonWindow(p.data.session, taAccess.nowUtcMs);
+      if (liveWin && !liveWin.open) {
+        return (
+          <EmptyState
+            kind="forbidden"
+            title={liveWin.state === "upcoming" ? "Not open yet" : "This lesson pack has expired"}
+            body={
+              liveWin.state === "upcoming"
+                ? "For teaching assistants, a lesson pack opens on the morning of the lesson day."
+                : "Lesson packs and resources for teaching assistants remain available for 48 hours after class ends and are then wiped automatically."
+            }
+            action={<Button asChild variant="outline" className="min-h-hec-target"><Link to="/lesson-packs">Back to today's lesson packs</Link></Button>}
+          />
+        );
+      }
+    }
+
+    return loaded(p, isTaRestricted);
   };
 
-  function loaded(p: Pack) {
+  function loaded(p: Pack, isTaRestricted: boolean) {
     const d = p.data, sheet = p.sheet;
-    const book = bookFor(p, classBook(d.session.curriculum));
+    const book = isTaRestricted ? null : bookFor(p, classBook(d.session.curriculum));
     const pile = buildPile(d, sheet, { spare: d.settings.spare_copies, runSheetOnPaper: d.settings.run_sheet_on_paper });
     const state = d.print.state;
+    const taWin = taAccess.isTaOnly || d.ta_only ? taLessonWindow(d.session, taAccess.nowUtcMs) : null;
     const refresh = () => qc.invalidateQueries({ queryKey: ["lesson-pack"] });
     const act = async (name: string, fn: () => Promise<string | void>) => {
       setBusy(name); setNote(null);
@@ -76,27 +126,41 @@ export default function LessonPack() {
       return out.said;
     });
     const units = book ? [...new Set(book.decks.map((x) => x.unit))] : [];
+    const slidesHref = `/teacher/books?view=decks&class=${encodeURIComponent(d.session.class_id)}&session=${encodeURIComponent(d.session.id)}`;
+    const resourcesHref = `/teacher/resources?class=${encodeURIComponent(d.session.class_id)}&session=${encodeURIComponent(d.session.id)}`;
+
     return (
       <div className="space-y-10">
         <Surface padding="md" className="space-y-4">
-          <div className="space-y-1">
-            <p className="text-hec-caption font-medium uppercase tracking-wide text-hec-ink-soft">This lesson</p>
-            {sheet.lesson ? (
-              <>
-                <h2 className="font-display text-hec-h2 font-medium text-hec-ink">{sheet.lesson.title}</h2>
-                <p className="text-hec-body text-hec-ink-soft">{sheet.lesson.course}{sheet.lesson.pages ? ` · ${sheet.lesson.pages}` : ""}</p>
-                <p className="text-hec-small text-hec-ink-soft">{sheet.lesson.why}</p>
-              </>
-            ) : (
-              <p className="text-hec-body text-hec-ink">{sheet.lessonNote}</p>
-            )}
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="space-y-1">
+              <p className="text-hec-caption font-medium uppercase tracking-wide text-hec-ink-soft">This lesson</p>
+              {sheet.lesson ? (
+                <>
+                  <h2 className="font-display text-hec-h2 font-medium text-hec-ink">{sheet.lesson.title}</h2>
+                  <p className="text-hec-body text-hec-ink-soft">{sheet.lesson.course}{sheet.lesson.pages ? ` · ${sheet.lesson.pages}` : ""}</p>
+                  <p className="text-hec-small text-hec-ink-soft">{sheet.lesson.why}</p>
+                </>
+              ) : (
+                <p className="text-hec-body text-hec-ink">{sheet.lessonNote}</p>
+              )}
+            </div>
+            {taWin?.open ? (
+              <StatusBadge tone="neutral" icon={Clock} nowrap={false}>
+                {taExpiryLabel(taWin.expiresAtUtcMs, taAccess.nowUtcMs)}
+              </StatusBadge>
+            ) : null}
           </div>
           {sheet.lesson && (sheet.lesson.objectives.length || sheet.lesson.focus.length) ? (
             <ul className="list-disc space-y-1 pl-5 text-hec-body text-hec-ink">
               {[...sheet.lesson.objectives, ...sheet.lesson.focus].map((o) => <li key={o}>{o}</li>)}
             </ul>
           ) : null}
-          {book ? (
+          {isTaRestricted ? (
+            !sheet.lesson ? (
+              <p className="text-hec-small text-hec-ink-soft">The class's teacher chooses which lesson deck is taught here.</p>
+            ) : null
+          ) : book ? (
             <div>
               <Label htmlFor="lesson-pack-deck" className="text-hec-caption text-hec-ink-soft">Not the right lesson? Choose it</Label>
               <select id="lesson-pack-deck" className={select} disabled={!!busy} value={d.deck.chosen ?? ""}
@@ -115,20 +179,25 @@ export default function LessonPack() {
           ) : (
             <p className="text-hec-small text-hec-ink-soft">This class has no book with slides in the app, so there is no lesson to choose here.</p>
           )}
-          {p.deck ? (
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" className="min-h-hec-target" disabled={!!busy} onClick={() => void act("copy", async () => {
-                const { printDeck } = await import("@/components/lessonDecks/DeckPlayer");
-                await printDeck(p.deck!.deck, d.roster.map((r) => r.name), p.deck!.unit, "teacher");
-              })}>
-                {busy === "copy" ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <FileDown aria-hidden="true" className="h-4 w-4" />}
-                Teacher's copy (PDF)
-              </Button>
-              <Button variant="outline" className="min-h-hec-target" asChild>
-                <a href="/teacher/books?view=decks"><Presentation aria-hidden="true" className="h-4 w-4" />Open the slides</a>
-              </Button>
-            </div>
-          ) : null}
+          <div className="flex flex-wrap gap-2">
+            {p.deck ? (
+              <>
+                <Button variant="outline" className="min-h-hec-target" disabled={!!busy} onClick={() => void act("copy", async () => {
+                  const { printDeck } = await import("@/components/lessonDecks/DeckPlayer");
+                  await printDeck(p.deck!.deck, d.roster.map((r) => r.name), p.deck!.unit, "teacher");
+                })}>
+                  {busy === "copy" ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <FileDown aria-hidden="true" className="h-4 w-4" />}
+                  Teacher's copy (PDF)
+                </Button>
+                <Button variant="outline" className="min-h-hec-target" asChild>
+                  <Link to={slidesHref}><Presentation aria-hidden="true" className="h-4 w-4" />Open the slides</Link>
+                </Button>
+              </>
+            ) : null}
+            <Button variant="outline" className="min-h-hec-target" asChild>
+              <Link to={resourcesHref}><FolderOpen aria-hidden="true" className="h-4 w-4" />Lesson resources</Link>
+            </Button>
+          </div>
         </Surface>
 
         <Section title="On paper" description="Eco-friendly A4 duplex pack (maximum 2 papers per child): last lesson's recall check on 1 sheet (front & back), plus an optional homework sheet only for children who have not submitted in the app." size="md">

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { useTaMaterialAccess } from "@/hooks/useTaMaterialAccess";
 import { useTeacherClasses } from "@/hooks/useTeacherClasses";
 import { useTodayLessons } from "@/hooks/useTodayLessons";
 import { nowBangkok } from "@/lib/date";
@@ -63,6 +64,7 @@ import {
   Layers,
 } from "lucide-react";
 import { LessonDecksPanel } from "@/components/lessonDecks/LessonDecksPanel";
+import { TaActiveLessonMaterials } from "@/components/lessonDecks/TaActiveLessonMaterials";
 import { FlipbookFrame } from "@/components/lessonDecks/FlipbookFrame";
 import { useClassDeckState } from "@/components/lessonDecks/useClassDeckState";
 import { flipbookUrl, pageInUrl } from "@/lib/lessonDecks/bookPages";
@@ -86,6 +88,7 @@ interface ClassItem {
 
 export default function TeacherBooks() {
   const { user, role } = useAuth();
+  const taAccess = useTaMaterialAccess();
   const { toast } = useToast();
   const [params, setParams] = useSearchParams();
   const isAdmin = role === "admin";
@@ -231,7 +234,9 @@ export default function TeacherBooks() {
   // Load teacher entity & flipbooks. Keyed on the user's id, not the user object: a token
   // refresh or tab refocus hands out a new object for the same person.
   const userId = user?.id;
+  const skipTeacherLoad = taAccess.checkingStaff || taAccess.isTaOnly;
   useEffect(() => {
+    if (skipTeacherLoad) return;
     async function loadData() {
       if (!userId) return;
       try {
@@ -291,7 +296,7 @@ export default function TeacherBooks() {
     }
 
     loadData();
-  }, [userId, toast]);
+  }, [userId, skipTeacherLoad, toast]);
 
   // Sync fullscreen change with state
   useEffect(() => {
@@ -530,6 +535,24 @@ export default function TeacherBooks() {
     if (activeBook.class_id) void place.save({ flipbook_page: n, flipbook_id: activeBook.id }, true);
   };
   const bookSrc = activeBook ? flipbookUrl(activeBook.url, shownPage) : "";
+
+  // Teaching assistants only see today's active lesson deck & class book (48-hour expiry window), never the full catalog or Manage books.
+  if (taAccess.checkingStaff || taAccess.isTaOnly) {
+    return (
+      <Layout title="Lesson decks & books">
+        <TaActiveLessonMaterials
+          activeLessons={taAccess.activeLessons}
+          nowUtcMs={taAccess.nowUtcMs}
+          today={taAccess.today}
+          isLoading={taAccess.isLoading}
+          isError={taAccess.isError}
+          error={taAccess.error}
+          isFetching={taAccess.isFetching}
+          onRetry={() => void taAccess.refetch()}
+        />
+      </Layout>
+    );
+  }
 
   // Return loading screen
   if ((loading && !hasLoadedRef.current) || !entryReady) {

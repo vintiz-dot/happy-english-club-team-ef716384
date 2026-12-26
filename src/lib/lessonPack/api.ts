@@ -24,8 +24,14 @@ async function out<T>(call: PromiseLike<{ data: unknown; error: unknown }>): Pro
   return data as T;
 }
 
+export type PackDataWithWindow = PackData & {
+  ta_only?: boolean;
+  ta_window?: boolean;
+  expires_at?: string | null;
+};
+
 export const readDays = (from?: string, to?: string) => out<PackDays>(db.rpc("lesson_pack_days", { p_from: from ?? null, p_to: to ?? null }));
-export const readPackData = (sessionId: string) => out<PackData>(db.rpc("lesson_pack_data", { p_session: sessionId }));
+export const readPackData = (sessionId: string) => out<PackDataWithWindow>(db.rpc("lesson_pack_data", { p_session: sessionId }));
 export const setDeck = (sessionId: string, deckId: string | null) => out<null>(db.rpc("lesson_pack_set_deck", { p_session: sessionId, p_deck: deckId }));
 export const claimPrint = (sessionId: string, device: string, force = false) =>
   out<{ ok: boolean; state: string; why?: string }>(db.rpc("lesson_pack_print_claim", { p_session: sessionId, p_device: device, p_force: force }));
@@ -85,7 +91,7 @@ export async function loadDeck(deckId: string): Promise<{ deck: Deck; unit: Unit
 }
 
 export interface Pack {
-  data: PackData;
+  data: PackDataWithWindow;
   catalog: PackCatalog;
   suggestion: Suggestion;
   outline: DeckOutline | null;

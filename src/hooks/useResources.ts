@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { ITEMS_PER_PAGE } from "@/lib/resourceConstants";
+import { nowHanoiDateKey, shiftIsoDays } from "@/lib/taLessonWindow";
 import Fuse from "fuse.js";
 
 /**
@@ -32,6 +33,7 @@ export interface Resource {
   pyp_themes: string[];
   vocab_tags: string[];
   uploaded_by: string;
+  session_id?: string | null;
   created_at: string;
   updated_at: string;
   class_ids?: string[];
@@ -45,6 +47,7 @@ export interface ResourceFormData {
   pyp_themes: string[];
   vocab_tags: string[];
   class_ids: string[];
+  session_id?: string | null;
   file?: File;
   external_url?: string;
 }
@@ -53,12 +56,13 @@ export interface ResourceFormData {
 /*  Fetch resources (teacher — sees all)                               */
 /* ------------------------------------------------------------------ */
 
-export function useTeacherResources() {
+export function useTeacherResources(options?: { enabled?: boolean }) {
   const { user } = useAuth();
+  const extraEnabled = options?.enabled ?? true;
 
   return useQuery({
     queryKey: ["teacher-resources", user?.id],
-    enabled: !!user,
+    enabled: !!user && extraEnabled,
     queryFn: async () => {
       // Fetch resources
       const { data: resources, error } = await db
@@ -231,23 +235,28 @@ export function useCreateResource() {
         fileType = data.file.type;
       }
 
-      // Insert resource row
+      // Insert resource row (include session_id only when chosen so uploads work before and after migration)
+      const insertPayload: Record<string, unknown> = {
+        title: data.title,
+        description: data.description || null,
+        file_name: fileName,
+        file_size: fileSize,
+        file_type: fileType,
+        storage_key: storageKey,
+        external_url: data.external_url || null,
+        visibility: data.visibility,
+        blooms_levels: data.blooms_levels,
+        pyp_themes: data.pyp_themes,
+        vocab_tags: data.vocab_tags,
+        uploaded_by: user.id,
+      };
+      if (data.session_id) {
+        insertPayload.session_id = data.session_id;
+      }
+
       const { data: resource, error } = await db
         .from("resources")
-        .insert({
-          title: data.title,
-          description: data.description || null,
-          file_name: fileName,
-          file_size: fileSize,
-          file_type: fileType,
-          storage_key: storageKey,
-          external_url: data.external_url || null,
-          visibility: data.visibility,
-          blooms_levels: data.blooms_levels,
-          pyp_themes: data.pyp_themes,
-          vocab_tags: data.vocab_tags,
-          uploaded_by: user.id,
-        })
+        .insert(insertPayload)
         .select("id")
         .single();
 
@@ -327,6 +336,9 @@ export function useUpdateResource() {
         updatePayload.file_name = fileName;
         updatePayload.file_size = fileSize;
         updatePayload.file_type = fileType;
+      }
+      if (data.session_id !== undefined) {
+        updatePayload.session_id = data.session_id || null;
       }
 
       const { error } = await db
@@ -415,10 +427,10 @@ export function useVocabAutocomplete() {
 /*  Download signed URL                                                 */
 /* ------------------------------------------------------------------ */
 
-export async function getResourceSignedUrl(storageKey: string): Promise<string> {
+export async function getResourceSignedUrl(storageKey: string, expiresInSeconds = 3600): Promise<string> {
   const { data, error } = await supabase.storage
     .from("resources")
-    .createSignedUrl(storageKey, 3600); // 1 hour expiry
+    .createSignedUrl(storageKey, expiresInSeconds);
 
   if (error || !data?.signedUrl) throw error || new Error("Failed to get signed URL");
   return data.signedUrl;
@@ -437,6 +449,31 @@ export function useClasses() {
         .select("id, name")
         .eq("is_active", true)
         .order("name");
+      if (error) throw error;
+      return data || [];
+    },
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/*  Fetch recent & upcoming sessions of a class for lesson linking      */
+/* ------------------------------------------------------------------ */
+
+export function useClassSessionsForResource(classId: string | null) {
+  return useQuery({
+    queryKey: ["resource-class-sessions", classId],
+    enabled: !!classId,
+    queryFn: async () => {
+      const today = nowHanoiDateKey();
+      const { data, error } = await supabase
+        .from("sessions")
+        .select("id, date, start_time, end_time, status")
+        .eq("class_id", classId!)
+        .neq("status", "Canceled")
+        .gte("date", shiftIsoDays(today, -1))
+        .lte("date", shiftIsoDays(today, 30))
+        .order("date", { ascending: true })
+        .order("start_time", { ascending: true });
       if (error) throw error;
       return data || [];
     },

@@ -26,14 +26,23 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Upload, X, Link2, FileText, Plus, Check, FolderUp, Files, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { dayLabel, timeRange } from "@/lib/lessonPack/runSheet";
 import { BLOOMS_LEVELS, PYP_THEMES, getFileTypeInfo } from "@/lib/resourceConstants";
 import {
   useCreateResource,
   useUpdateResource,
   useVocabAutocomplete,
   useClasses,
+  useClassSessionsForResource,
   type Resource,
   type ResourceFormData,
 } from "@/hooks/useResources";
@@ -103,13 +112,15 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editResource?: Resource | null;
+  initialClassId?: string | null;
+  initialSessionId?: string | null;
 }
 
 /* ------------------------------------------------------------------ */
 /*  Component                                                           */
 /* ------------------------------------------------------------------ */
 
-export function ResourceUploadDialog({ open, onOpenChange, editResource }: Props) {
+export function ResourceUploadDialog({ open, onOpenChange, editResource, initialClassId, initialSessionId }: Props) {
   const isEdit = !!editResource;
 
   // Form state
@@ -124,6 +135,7 @@ export function ResourceUploadDialog({ open, onOpenChange, editResource }: Props
   const [vocabTags, setVocabTags] = useState<string[]>([]);
   const [vocabInput, setVocabInput] = useState("");
   const [selectedClasses, setSelectedClasses] = useState<string[]>([]);
+  const [selectedSessionId, setSelectedSessionId] = useState<string>("none");
   const [allClasses, setAllClasses] = useState(false);
   const [vocabPopoverOpen, setVocabPopoverOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -131,6 +143,8 @@ export function ResourceUploadDialog({ open, onOpenChange, editResource }: Props
 
   // Data hooks
   const { data: classes = [] } = useClasses();
+  const singleClassId = !allClasses && selectedClasses.length === 1 ? selectedClasses[0] : null;
+  const { data: classSessions = [] } = useClassSessionsForResource(singleClassId);
   const { data: existingTags = [] } = useVocabAutocomplete();
   const createMutation = useCreateResource();
   const updateMutation = useUpdateResource();
@@ -146,12 +160,15 @@ export function ResourceUploadDialog({ open, onOpenChange, editResource }: Props
       setSelectedPyp(editResource.pyp_themes);
       setVocabTags(editResource.vocab_tags);
       setSelectedClasses(editResource.class_ids || []);
+      setSelectedSessionId(editResource.session_id || "none");
       setAllClasses(false);
       setFiles([]);
     } else if (open && !editResource) {
       resetForm();
+      if (initialClassId) setSelectedClasses([initialClassId]);
+      if (initialSessionId) setSelectedSessionId(initialSessionId);
     }
-  }, [open, editResource]);
+  }, [open, editResource, initialClassId, initialSessionId]);
 
   const resetForm = () => {
     setTitle("");
@@ -165,6 +182,7 @@ export function ResourceUploadDialog({ open, onOpenChange, editResource }: Props
     setVocabTags([]);
     setVocabInput("");
     setSelectedClasses([]);
+    setSelectedSessionId("none");
     setAllClasses(false);
   };
 
@@ -172,8 +190,16 @@ export function ResourceUploadDialog({ open, onOpenChange, editResource }: Props
   useEffect(() => {
     if (allClasses) {
       setSelectedClasses(classes.map((c: any) => c.id));
+      setSelectedSessionId("none");
     }
   }, [allClasses, classes]);
+
+  // Clear session link if class selection stops matching a single class
+  useEffect(() => {
+    if (!singleClassId && selectedSessionId !== "none") {
+      setSelectedSessionId("none");
+    }
+  }, [singleClassId, selectedSessionId]);
 
   const toggleClass = (classId: string) => {
     setSelectedClasses((prev) =>
@@ -270,6 +296,13 @@ export function ResourceUploadDialog({ open, onOpenChange, editResource }: Props
       return;
     }
 
+    const resolvedSessionField: { session_id?: string | null } =
+      singleClassId && selectedSessionId !== "none"
+        ? { session_id: selectedSessionId }
+        : isEdit && editResource?.session_id
+          ? { session_id: null }
+          : {};
+
     const shared = {
       description: description.trim() || undefined,
       visibility,
@@ -277,6 +310,7 @@ export function ResourceUploadDialog({ open, onOpenChange, editResource }: Props
       pyp_themes: selectedPyp,
       vocab_tags: vocabTags,
       class_ids: selectedClasses,
+      ...resolvedSessionField,
     };
 
     if (isBatch) {
@@ -614,6 +648,28 @@ export function ResourceUploadDialog({ open, onOpenChange, editResource }: Props
                 <p className="text-hec-small text-hec-ink-soft">Choose at least one class before you save.</p>
               )}
             </div>
+
+            {singleClassId && classSessions.length > 0 ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="res-session-link">For a specific lesson (optional)</Label>
+                <Select value={selectedSessionId} onValueChange={setSelectedSessionId}>
+                  <SelectTrigger id="res-session-link">
+                    <SelectValue placeholder="All lessons of this class" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">General class resource (TA sees for 48h when uploaded for today's lesson)</SelectItem>
+                    {classSessions.map((s: any) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {dayLabel(s.date)} · {timeRange(s.start_time, s.end_time)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-hec-caption text-hec-ink-soft">
+                  Linking a lesson keeps this resource out of a teaching assistant's view until that lesson day, then wipes it from their view 48 hours after class ends.
+                </p>
+              </div>
+            ) : null}
           </section>
 
           {/* ---- Step 4: tags ---- */}

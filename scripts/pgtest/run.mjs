@@ -886,6 +886,27 @@ const SUITES = [
     migrations: ["20261226163000_school_wifi_control.sql"],
   },
   { name: "reception holidays", file: "reception-holidays.test.mjs", migrations: [] },
+  {
+    name: "ta 48h lesson expiry window",
+    file: "ta-lesson-expiry-window.test.mjs",
+    migrations: [
+      "20260508015301_630eb15d-0216-4476-aeb5-74a8bf333452.sql",
+      "20260508120000_add_resource_hub.sql",
+      "20260508130000_fix_resource_rls_for_families.sql",
+      "20260721090000_lesson_context_resources_aliases.sql",
+      "20261111110000_ta_standing_assignments_and_homework_upload.sql",
+      "20261113140000_creator_rows_need_class_staff.sql",
+      "20261116094000_teacher_storage_by_class.sql",
+      "20261122092000_class_deck_state.sql",
+      "20261209200000_zalo_lesson_reports.sql",
+      "20261209230000_parent_push_alerts.sql",
+      "20261210170000_parent_link_signup.sql",
+      "20261210180000_zalo_bot_reports.sql",
+      "20261210200000_lesson_packs.sql",
+      "20261222143000_lesson_pack_unsubmitted_homework.sql",
+      "20261226180000_ta_lesson_expiry_window.sql",
+    ],
+  },
 ];
 
 const run = (suite) =>

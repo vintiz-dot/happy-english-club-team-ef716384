@@ -19,7 +19,7 @@ import {
   Trash2,
   ChevronLeft,
   ChevronRight,
-  FolderOpen,
+  Clock,
   Eye,
   EyeOff,
   ExternalLink,
@@ -44,8 +44,10 @@ import {
   getResourceSignedUrl,
   type Resource,
 } from "@/hooks/useResources";
+import { useTaMaterialAccess } from "@/hooks/useTaMaterialAccess";
 import { ResourceUploadDialog } from "@/components/resources/ResourceUploadDialog";
 import { BLOOMS_LEVELS, PYP_THEMES, getFileTypeInfo } from "@/lib/resourceConstants";
+import { taExpiryLabel, taMayReadResource, taSignedUrlTtlSeconds } from "@/lib/taLessonWindow";
 import { toast } from "sonner";
 import { openHttpUrl } from "@/lib/safeUrl";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
@@ -80,23 +82,48 @@ function typeOf(resource: Resource): { word: string; Icon: LucideIcon } {
 }
 
 export default function TeacherResources() {
-  const { data: resources = [], isLoading, isError, refetch, isFetching } = useTeacherResources();
+  const taAccess = useTaMaterialAccess();
+  const isTaOnly = taAccess.isTaOnly;
+  const {
+    data: rawResources = [],
+    isLoading: resourcesLoading,
+    isError: resourcesError,
+    refetch,
+    isFetching,
+  } = useTeacherResources({ enabled: !taAccess.checkingStaff });
   const classesQuery = useClasses();
-  const classes = classesQuery.data ?? [];
+  const allClasses = classesQuery.data ?? [];
   const deleteMutation = useDeleteResource();
 
-  // Filters
+  // For a TA, scope visible classes and resources strictly to active 48-hour lessons (enforced in SQL + live clock).
+  const classes = useMemo(() => {
+    if (!isTaOnly) return allClasses;
+    const activeSet = new Set(taAccess.activeClassIds);
+    return allClasses.filter((c) => activeSet.has(c.id));
+  }, [isTaOnly, allClasses, taAccess.activeClassIds]);
+
+  const { resources, taExpiryByResource } = useMemo(() => {
+    if (!isTaOnly) {
+      return { resources: rawResources, taExpiryByResource: new Map<string, number>() };
+    }
+    const allowed: Resource[] = [];
+    const expiryMap = new Map<string, number>();
+    for (const r of rawResources) {
+      const check = taMayReadResource(r, taAccess.activeLessons, taAccess.nowUtcMs);
+      if (check.allowed) {
+        allowed.push(r);
+        if (check.expiresAtUtcMs !== null) expiryMap.set(r.id, check.expiresAtUtcMs);
+      }
+    }
+    return { resources: allowed, taExpiryByResource: expiryMap };
+  }, [isTaOnly, rawResources, taAccess.activeLessons, taAccess.nowUtcMs]);
+
+  // Filters (class lives in ?class= in the URL, below)
+  const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
   const [bloomFilter, setBloomFilter] = useState<string>("all");
   const [pypFilter, setPypFilter] = useState<string>("all");
   const [visFilter, setVisFilter] = useState<string>("all");
-  // "For class" (C1, 30 Nov 2026): the resources made for one class, from the class ids each resource already
-  // carries (no new read). C2 TCH (R5 Minor 16): the class lives in the address, `?class=<id>` (the parameter every
-  // teacher page reads), so Back and a reload keep a class picked by hand, as the grading list does. A lesson link
-  // (`?session=`) starts it on the lesson's class and says so; picking a class by hand writes `?class=` and drops
-  // the lesson; "every class" or Reset removes it. A class that is not among the teacher's classes shows every
-  // class, and the note says so (as before).
-  const [page, setPage] = useState(1);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const linkCtx = readPageContext(searchParams);
@@ -133,9 +160,9 @@ export default function TeacherResources() {
   // Class name lookup map
   const classNameMap = useMemo(() => {
     const map = new Map<string, string>();
-    for (const c of classes) map.set(c.id, c.name);
+    for (const c of allClasses) map.set(c.id, c.name);
     return map;
-  }, [classes]);
+  }, [allClasses]);
 
   // Apply filters
   const filtered = useMemo(() => {
@@ -146,14 +173,14 @@ export default function TeacherResources() {
     if (pypFilter !== "all") {
       result = result.filter((r) => r.pyp_themes.includes(pypFilter));
     }
-    if (visFilter !== "all") {
+    if (!isTaOnly && visFilter !== "all") {
       result = result.filter((r) => r.visibility === visFilter);
     }
     if (classFilter !== "all") {
       result = result.filter((r) => (r.class_ids || []).includes(classFilter));
     }
     return result;
-  }, [resources, bloomFilter, pypFilter, visFilter, classFilter]);
+  }, [resources, bloomFilter, pypFilter, visFilter, classFilter, isTaOnly]);
 
   // Fuzzy search
   const searched = useResourceSearch(filtered, query);
@@ -162,7 +189,7 @@ export default function TeacherResources() {
   const { paged, totalPages, currentPage, totalItems } = usePagination(searched, page);
 
   const handleDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || isTaOnly) return;
     try {
       await deleteMutation.mutateAsync(deleteTarget);
       toast.success("Resource deleted");
@@ -173,6 +200,20 @@ export default function TeacherResources() {
   };
 
   const handleDownload = async (resource: Resource) => {
+    let ttlSeconds = 3600;
+    if (isTaOnly) {
+      const check = taMayReadResource(resource, taAccess.activeLessons, taAccess.nowUtcMs);
+      if (!check.allowed) {
+        toast.error("This lesson's resources have expired after 48 hours");
+        return;
+      }
+      ttlSeconds = taSignedUrlTtlSeconds(check.expiresAtUtcMs, taAccess.nowUtcMs);
+      if (ttlSeconds <= 0) {
+        toast.error("This lesson's resources have expired after 48 hours");
+        return;
+      }
+    }
+
     if (resource.external_url) {
       openHttpUrl(resource.external_url);
       return;
@@ -180,7 +221,7 @@ export default function TeacherResources() {
     if (!resource.storage_key) return;
     setDownloading(resource.id);
     try {
-      const url = await getResourceSignedUrl(resource.storage_key);
+      const url = await getResourceSignedUrl(resource.storage_key, ttlSeconds);
       window.open(url, "_blank", "noopener");
     } catch {
       toast.error("Could not download file");
@@ -189,9 +230,8 @@ export default function TeacherResources() {
     }
   };
 
-
   const anyFilter =
-    bloomFilter !== "all" || pypFilter !== "all" || visFilter !== "all" || classFilter !== "all" || query.trim() !== "";
+    bloomFilter !== "all" || pypFilter !== "all" || (!isTaOnly && visFilter !== "all") || classFilter !== "all" || query.trim() !== "";
   const resetFilters = () => {
     setQuery("");
     setBloomFilter("all");
@@ -202,9 +242,13 @@ export default function TeacherResources() {
     clearLink();
   };
   const openUpload = () => {
+    if (isTaOnly) return;
     setEditResource(null);
     setUploadOpen(true);
   };
+
+  const isLoading = taAccess.checkingStaff || resourcesLoading || (isTaOnly && taAccess.isLoading);
+  const isError = resourcesError || (isTaOnly && taAccess.isError);
 
   let listBody;
   if (isLoading) {
@@ -214,12 +258,29 @@ export default function TeacherResources() {
       <ErrorState
         title="Your resources could not be loaded"
         body="Nothing was changed. This is not the same as having no resources."
-        onRetry={() => void refetch()}
-        retrying={isFetching}
+        onRetry={() => {
+          void refetch();
+          if (isTaOnly) void taAccess.refetch();
+        }}
+        retrying={isFetching || taAccess.isFetching}
       />
     );
   } else if (resources.length === 0) {
-    listBody = (
+    listBody = isTaOnly ? (
+      taAccess.activeLessons.length === 0 ? (
+        <EmptyState
+          kind="none"
+          title="No active lesson resources right now"
+          body="Lesson resources open on the morning of your lesson today and remain available for 48 hours after class ends, then are wiped automatically."
+        />
+      ) : (
+        <EmptyState
+          kind="none"
+          title="No resources added for today's lesson"
+          body="Files or links your teacher adds for today's lesson appear here and stay available for 48 hours after class ends."
+        />
+      )
+    ) : (
       <EmptyState
         kind="none"
         title="No resources yet"
@@ -236,7 +297,9 @@ export default function TeacherResources() {
         title={onlyClass && filteredClassName ? `No resource is for ${filteredClassName} yet` : "No resource matches"}
         body={
           onlyClass
-            ? "Resources appear here once you choose this class for them (Add a resource, step 3)."
+            ? isTaOnly
+              ? "No resources have been added for this lesson yet."
+              : "Resources appear here once you choose this class for them (Add a resource, step 3)."
             : "Try a different search or clear the filters."
         }
         action={<Button variant="outline" className="min-h-hec-target" onClick={resetFilters}>{onlyClass ? "Show every class" : "Clear the filters"}</Button>}
@@ -260,12 +323,11 @@ export default function TeacherResources() {
             ...resource.vocab_tags,
           ];
           const isOpenLink = !!resource.external_url;
+          const taExpiryMs = isTaOnly ? taExpiryByResource.get(resource.id) : undefined;
 
           return (
             <li key={resource.id}>
               <Surface padding="md" className="flex flex-col gap-4 sm:flex-row sm:items-start">
-                {/* Just the tile: the type in words is the first item of the line under the title (R1 m10: the
-                    112 px column left a dead gap). */}
                 <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-hec-md bg-hec-sunken text-hec-ink-soft sm:flex">
                   <TypeIcon className="h-5 w-5" aria-hidden="true" />
                 </span>
@@ -273,16 +335,21 @@ export default function TeacherResources() {
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
                     <h3 className={cn(NAME, "min-w-0 flex-1 basis-48 text-hec-body font-semibold text-hec-ink [overflow-wrap:anywhere]")}>{resource.title}</h3>
-                    <StatusBadge tone="neutral" icon={resource.visibility === "private" ? EyeOff : Eye}>
-                      {resource.visibility === "private" ? "Private" : "Shared"}
-                    </StatusBadge>
+                    {isTaOnly && taExpiryMs !== undefined ? (
+                      <StatusBadge tone="neutral" icon={Clock} nowrap={false}>
+                        {taExpiryLabel(taExpiryMs, taAccess.nowUtcMs)}
+                      </StatusBadge>
+                    ) : (
+                      <StatusBadge tone="neutral" icon={resource.visibility === "private" ? EyeOff : Eye}>
+                        {resource.visibility === "private" ? "Private" : "Shared"}
+                      </StatusBadge>
+                    )}
                   </div>
                   <p className="flex flex-wrap items-center gap-x-1 text-hec-small text-hec-ink-soft tabular-nums">
                     <TypeIcon className="h-4 w-4 shrink-0 sm:hidden" aria-hidden="true" />
                     {typeWord}
                     {resource.file_size ? ` · ${(resource.file_size / 1024 / 1024).toFixed(1)} MB` : ""}
                     {" · Added "}
-                    {/* d MMM yyyy, as every other list (R1 m10) */}
                     {format(new Date(resource.created_at), "d MMM yyyy")}
                   </p>
                   {classNames.length > 0 ? (
@@ -299,7 +366,6 @@ export default function TeacherResources() {
                   ) : null}
                 </div>
 
-                {/* The three actions on one line beside the text (R2 craft: stacked, each row was 200 px tall). */}
                 <div className="flex flex-wrap items-center gap-1 sm:shrink-0 sm:flex-nowrap sm:justify-end">
                   <Button
                     variant="outline"
@@ -317,25 +383,29 @@ export default function TeacherResources() {
                     )}
                     {downloading === resource.id ? "Opening..." : isOpenLink ? "Open the link" : "Download"}
                   </Button>
-                  <Button
-                    variant="ghost"
-                    className="min-h-hec-target gap-2"
-                    onClick={() => {
-                      setEditResource(resource);
-                      setUploadOpen(true);
-                    }}
-                    aria-label={`Edit ${resource.title}`}
-                  >
-                    <Pencil className="h-4 w-4" aria-hidden="true" /> Edit
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className="min-h-hec-target gap-2 text-hec-danger hover:bg-hec-danger-tint hover:text-hec-danger"
-                    onClick={() => setDeleteTarget(resource)}
-                    aria-label={`Delete ${resource.title}`}
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete
-                  </Button>
+                  {!isTaOnly ? (
+                    <>
+                      <Button
+                        variant="ghost"
+                        className="min-h-hec-target gap-2"
+                        onClick={() => {
+                          setEditResource(resource);
+                          setUploadOpen(true);
+                        }}
+                        aria-label={`Edit ${resource.title}`}
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden="true" /> Edit
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        className="min-h-hec-target gap-2 text-hec-danger hover:bg-hec-danger-tint hover:text-hec-danger"
+                        onClick={() => setDeleteTarget(resource)}
+                        aria-label={`Delete ${resource.title}`}
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete
+                      </Button>
+                    </>
+                  ) : null}
                 </div>
               </Surface>
             </li>
@@ -351,19 +421,25 @@ export default function TeacherResources() {
         <PageHeader
           eyebrow="Teaching materials"
           title="Resources"
-          description="Files, folders and links for your classes. Share a resource with students, or keep it private."
+          description={
+            isTaOnly
+              ? "Files and links for today's lesson — available on the day of class and wiped automatically 48 hours after the lesson ends."
+              : "Files, folders and links for your classes. Share a resource with students, or keep it private."
+          }
           actions={
-            <Button onClick={openUpload} className="min-h-hec-target w-full sm:w-auto">
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Add a resource
-            </Button>
+            !taAccess.checkingStaff && !isTaOnly ? (
+              <Button onClick={openUpload} className="min-h-hec-target w-full sm:w-auto">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add a resource
+              </Button>
+            ) : undefined
           }
         />
 
         <PageContextNote note={linkNote} what="the list" onClear={() => pickClass("all")} />
 
         {/* ---- Filters ---- */}
-        {!isError ? (
+        {!isError && (!isTaOnly || resources.length > 0 || anyFilter) ? (
           <FilterBar
             query={query}
             onQueryChange={(v) => { setQuery(v); setPage(1); }}
@@ -373,7 +449,7 @@ export default function TeacherResources() {
             formatResultCount={(n) => (n === 1 ? "1 resource" : `${n} resources`)}
             onReset={anyFilter ? resetFilters : undefined}
           >
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className={cn("grid gap-3 sm:grid-cols-2", isTaOnly ? "lg:grid-cols-3" : "lg:grid-cols-4")}>
               <div className="space-y-1">
                 <Label htmlFor="resources-filter-class" className="text-hec-caption text-hec-ink-soft">For class</Label>
                 <Select value={classFilter} onValueChange={pickClass}>
@@ -416,19 +492,21 @@ export default function TeacherResources() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1">
-                <Label htmlFor="resources-filter-visibility" className="text-hec-caption text-hec-ink-soft">Who can see it</Label>
-                <Select value={visFilter} onValueChange={(v) => { setVisFilter(v); setPage(1); }}>
-                  <SelectTrigger id="resources-filter-visibility" className="w-full">
-                    <SelectValue placeholder="Who can see it" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Everything</SelectItem>
-                    <SelectItem value="shared">Shared</SelectItem>
-                    <SelectItem value="private">Private</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+              {!isTaOnly ? (
+                <div className="space-y-1">
+                  <Label htmlFor="resources-filter-visibility" className="text-hec-caption text-hec-ink-soft">Who can see it</Label>
+                  <Select value={visFilter} onValueChange={(v) => { setVisFilter(v); setPage(1); }}>
+                    <SelectTrigger id="resources-filter-visibility" className="w-full">
+                      <SelectValue placeholder="Who can see it" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Everything</SelectItem>
+                      <SelectItem value="shared">Shared</SelectItem>
+                      <SelectItem value="private">Private</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
             </div>
           </FilterBar>
         ) : null}
@@ -466,28 +544,33 @@ export default function TeacherResources() {
         )}
       </Page>
 
-      {/* ---- Upload / Edit Dialog ---- */}
-      <ResourceUploadDialog
-        open={uploadOpen}
-        onOpenChange={setUploadOpen}
-        editResource={editResource}
-      />
+      {/* ---- Upload / Edit Dialog (teachers & admins only) ---- */}
+      {!isTaOnly ? (
+        <>
+          <ResourceUploadDialog
+            open={uploadOpen}
+            onOpenChange={setUploadOpen}
+            editResource={editResource}
+            initialClassId={classFilter !== "all" ? classFilter : null}
+            initialSessionId={linkCtx.sessionId}
+          />
 
-      {/* ---- Delete Confirmation ---- */}
-      <ConfirmDestructiveDialog
-        open={!!deleteTarget}
-        onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
-        title={deleteTarget ? `Delete "${deleteTarget.title}"?` : "Delete this resource?"}
-        description={
-          deleteTarget
-            ? `"${deleteTarget.title}" will be removed${deleteTarget.storage_key ? ", with its file," : ""} and students can no longer open it. This cannot be undone.`
-            : "This cannot be undone."
-        }
-        keepLabel="Keep the resource"
-        actionLabel="Delete the resource"
-        busyLabel="Deleting..."
-        onConfirm={handleDelete}
-      />
+          <ConfirmDestructiveDialog
+            open={!!deleteTarget}
+            onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
+            title={deleteTarget ? `Delete "${deleteTarget.title}"?` : "Delete this resource?"}
+            description={
+              deleteTarget
+                ? `"${deleteTarget.title}" will be removed${deleteTarget.storage_key ? ", with its file," : ""} and students can no longer open it. This cannot be undone.`
+                : "This cannot be undone."
+            }
+            keepLabel="Keep the resource"
+            actionLabel="Delete the resource"
+            busyLabel="Deleting..."
+            onConfirm={handleDelete}
+          />
+        </>
+      ) : null}
     </Layout>
   );
 }

@@ -16,6 +16,8 @@ export interface DayLesson {
   status: string;
   teacher_name: string | null;
   mine: boolean;
+  ta_window?: boolean;
+  expires_at?: string | null;
   print_state: PrintState;
   print_at: string | null;
   print_claimed_at: string | null;
@@ -28,6 +30,7 @@ export interface PackDays {
   now: string;
   lessons: DayLesson[];
   admin: boolean;
+  ta_only?: boolean;
   prints_for_all: boolean;
   settings: { print_mode: "off" | "ask" | "auto"; print_minutes_before: number; spare_copies: number; two_sided: boolean; run_sheet_on_paper: boolean; evening_time: string; teacher_zalo: boolean };
 }

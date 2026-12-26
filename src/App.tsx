@@ -33,6 +33,8 @@ const DesktopCheckin = lazyRetry(() => import("./components/desktop/DesktopCheck
 const DesktopPrintAutopilot = lazyRetry(() => import("./components/desktop/DesktopPrintAutopilot").then((m) => ({ default: m.DesktopPrintAutopilot })));
 /** Points and attendance kept on this device while the server does not answer, sent by themselves (9 Dec 2026). */
 const ClassroomOutbox = lazyRetry(() => import("./components/classroom-tools/ClassroomOutbox").then((m) => ({ default: m.ClassroomOutbox })));
+/** Wipes TA lesson packs, decks, and resources from device storage and query cache 48 hours after class ends (26 Dec 2026). */
+const TaMaterialExpiryBoot = lazyRetry(() => import("./components/ta/TaMaterialExpiryBoot").then((m) => ({ default: m.TaMaterialExpiryBoot })));
 // Checkpoint 7 review (mobile sign-in performance): the profile picker (and the family copy it reads) is its own chunk,
 // and it, the announcements and the recorder's boot mount from the first sign-in on: a signed-out first visit (the
 // sign-in page) downloads none of them. They stay mounted after a sign-out, so each still sees the user go.
@@ -197,6 +199,7 @@ function AppContent() {
               <Suspense fallback={null}><ClassroomOutbox /></Suspense>
               <Suspense fallback={null}><HighlightUploadsBoot /></Suspense>
               <Suspense fallback={null}><LarkImportsBoot /></Suspense>
+              <Suspense fallback={null}><TaMaterialExpiryBoot /></Suspense>
               {isDesktop() && <Suspense fallback={null}><DesktopLarkMics /></Suspense>}
               {isDesktop() && <Suspense fallback={null}><DesktopCheckin /></Suspense>}
               {desktopPrint() && <Suspense fallback={null}><DesktopPrintAutopilot /></Suspense>}
