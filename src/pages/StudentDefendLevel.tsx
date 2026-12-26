@@ -20,6 +20,7 @@
  * level".
  */
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
@@ -52,6 +53,7 @@ import { useAgeBand } from "@/hooks/useAgeBand";
 import { useCopy } from "@/lib/copy/useCopy";
 import { fill } from "@/lib/copy/student";
 import { studentDefendCopy, type StudentDefendKey } from "@/lib/copy/studentDefend";
+import { studentDiagnosticCopy } from "@/lib/copy/studentDiagnostic";
 import { DefensePortfolio, type PortfolioData } from "@/components/cefr/DefensePortfolio";
 import { CatTestRunner } from "@/components/cefr/CatTestRunner";
 import { useDefenseProctoring } from "@/hooks/useDefenseProctoring";
@@ -133,6 +135,7 @@ const levelRank = (l?: string | null) => (l ? LEVEL_ORDER.indexOf(l) : -1);
 const SOURCE_KEY: Record<string, StudentDefendKey> = {
   manual: "defend.src.manual",
   level_defense_test: "defend.src.level_defense_test",
+  diagnostic_test: "defend.src.diagnostic_test",
   student_report: "defend.src.student_report",
   exam_report: "defend.src.exam_report",
 };
@@ -215,6 +218,21 @@ export default function StudentDefendLevel() {
     queryKey: ["cefr-defense-own"],
     queryFn: () => invokeDefense({ action: "get_state" }),
   });
+
+  const { data: diagState } = useQuery<any>({
+    queryKey: ["cefr-diagnostic-own"],
+    queryFn: async () => {
+      const { data, error } = await supabase.functions.invoke("cefr-diagnostic", {
+        body: { action: "student_get_state" },
+      });
+      if (error || data?.success === false) return null;
+      return data;
+    },
+    retry: false,
+  });
+  const pendingDiagnostic = (diagState?.tests || []).find(
+    (t: any) => t.status === "invited" || t.status === "in_progress",
+  );
 
   const claim = state?.claim;
   const tests: any[] = state?.tests || [];
@@ -499,6 +517,35 @@ export default function StudentDefendLevel() {
           />
         ) : (
           <>
+            {pendingDiagnostic && (
+              <Surface tone="sunken" padding="md" className="flex flex-col justify-between gap-4 border border-hec-brass/50 sm:flex-row sm:items-center">
+                <div className="min-w-0 space-y-1">
+                  <p className="text-hec-body font-semibold text-hec-ink">
+                    {studentDiagnosticCopy["diag.bannerTitle"].en}
+                    {viBeneath && (
+                      <span lang="vi" className="block text-hec-small font-normal text-hec-ink-soft">
+                        {studentDiagnosticCopy["diag.bannerTitle"].vi}
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-hec-small text-hec-ink-soft">
+                    {studentDiagnosticCopy["diag.bannerBody"].en}
+                    {viBeneath && (
+                      <span lang="vi" className="block text-hec-caption text-hec-ink-soft">
+                        {studentDiagnosticCopy["diag.bannerBody"].vi}
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <Button asChild className="min-h-hec-target shrink-0 gap-1.5">
+                  <Link to="/student/diagnostic">
+                    <span>{studentDiagnosticCopy["diag.bannerCta"].en}</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden />
+                  </Link>
+                </Button>
+              </Surface>
+            )}
+
             {/* The hero: the level a teacher approved or set. STU-PAGES-R2 (ruling 6): with no level on record but a
                 level being defended, the hero shows THAT level and whether the teacher has opened the defence, so it
                 never says "no level" above "Level you're defending: B1". "Not recorded" only when there is neither.

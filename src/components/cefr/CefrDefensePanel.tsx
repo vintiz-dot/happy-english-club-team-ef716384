@@ -23,7 +23,7 @@ import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import {
-  Loader2, Scale, FileQuestion, Sparkles, DoorOpen, ShieldAlert, ShieldCheck,
+  Loader2, Scale, FileQuestion, Sparkles, DoorOpen, ShieldAlert, ShieldCheck, Compass, Copy,
 } from "lucide-react";
 import {
   PROCTOR_EVENT_META,
@@ -152,6 +152,41 @@ export function CefrDefensePanel({ studentId, classId }: { studentId: string; cl
     queryFn: () => invokeDefense({ action: "get_state", student_id: studentId }),
   });
 
+  const { data: studentDiagData, refetch: refetchStudentDiag } = useQuery<any>({
+    queryKey: ["cefr-diagnostics-staff", studentId],
+    queryFn: async () => {
+      const { data, error } = await supabase.functions.invoke("cefr-diagnostic", {
+        body: { action: "staff_list", student_id: studentId },
+      });
+      if (error || data?.success === false) return null;
+      return data;
+    },
+    retry: false,
+  });
+
+  const assignDiagnosticMutation = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke("cefr-diagnostic", {
+        body: {
+          action: "staff_create",
+          student_id: studentId,
+          class_id: classId ?? null,
+          access_mode: "both",
+          include_writing: true,
+        },
+      });
+      if (error) throw new Error(error.message);
+      if (data?.success === false) throw new Error(data.error || "Could not open diagnostic");
+      return data;
+    },
+    onSuccess: () => {
+      toast.success("Diagnostic test opened — available in the student's portal and via shareable link");
+      void refetchStudentDiag();
+      queryClient.invalidateQueries({ queryKey: ["cefr-diagnostics-staff"] });
+    },
+    onError: (e: any) => toast.error("Couldn't open diagnostic", { description: e.message }),
+  });
+
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["cefr-defense", studentId] });
     queryClient.invalidateQueries({ queryKey: ["cefr-growth", studentId] });
@@ -274,6 +309,73 @@ export function CefrDefensePanel({ studentId, classId }: { studentId: string; cl
                 </>
               )}
             </div>
+
+            {/* New-student adaptive diagnostic shortcut when no level is claimed yet or a diagnostic exists */}
+            {(!claim || (studentDiagData?.diagnostics?.length ?? 0) > 0) && (() => {
+              const latestDiag = studentDiagData?.diagnostics?.[0] ?? null;
+              const diagUrl = latestDiag?.invite_token && typeof window !== "undefined"
+                ? `${window.location.origin}/diagnostic/${latestDiag.invite_token}`
+                : null;
+              return (
+                <div className="rounded-hec-md border border-hec-line bg-hec-sunken/50 p-3 space-y-2 text-hec-small">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <Compass className={k.icon} aria-hidden />
+                      <div>
+                        <p className="font-semibold text-hec-ink">New-student adaptive diagnostic</p>
+                        <p className={k.item}>
+                          {!latestDiag
+                            ? "No prior level needed — starts near their age/grade and adapts across Pre-A1 to C1."
+                            : latestDiag.approved_level
+                              ? `Placed & approved at ${latestDiag.approved_level}.`
+                              : latestDiag.status === "graded"
+                                ? `Completed — measured ${latestDiag.result?.level_estimate ?? latestDiag.result?.receptive_level} (approve draft below or review placement in Diagnostics).`
+                                : latestDiag.status === "submitted"
+                                  ? "Submitted via link — open New-student diagnostics to band writing and approve placement."
+                                  : latestDiag.status === "in_progress"
+                                    ? `Under way (${latestDiag.answered ?? 0} questions answered).`
+                                    : "Waiting for the student in their portal (/student/diagnostic) or via link."}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {diagUrl && latestDiag?.token_active && latestDiag.status !== "graded" && latestDiag.status !== "submitted" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="gap-1.5"
+                          onClick={() => {
+                            void navigator.clipboard.writeText(diagUrl).then(
+                              () => toast.success("Diagnostic link copied"),
+                              () => toast.error("Could not copy link"),
+                            );
+                          }}
+                        >
+                          <Copy className="h-3.5 w-3.5" aria-hidden />
+                          Copy link
+                        </Button>
+                      )}
+                      {(!latestDiag || latestDiag.status === "cancelled") && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="gap-1.5"
+                          disabled={assignDiagnosticMutation.isPending}
+                          onClick={() => assignDiagnosticMutation.mutate()}
+                        >
+                          {assignDiagnosticMutation.isPending ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                          ) : (
+                            <Compass className="h-3.5 w-3.5" aria-hidden />
+                          )}
+                          Open diagnostic test
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Let the child defend: they start the adaptive test themselves. */}
             <div className="rounded-hec-md border border-hec-line p-3 space-y-2">

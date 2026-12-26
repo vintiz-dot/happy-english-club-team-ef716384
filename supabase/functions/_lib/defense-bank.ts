@@ -52,13 +52,20 @@ export function liveByLevel(bank: CatBankItem[]): Record<string, number> {
   return out;
 }
 
-/** Questions this child answered in earlier tests (last year), to avoid asking them again. */
+/** Questions this child answered in earlier defense or diagnostic tests (last year), to avoid asking them again. */
 export async function seenBy(sb: Sb, studentId: string): Promise<Set<string>> {
   const since = new Date(Date.now() - 365 * 86_400_000).toISOString();
+  const out = new Set<string>();
   const { data, error } = await sb.from("defense_item_responses").select("item_id")
     .eq("student_id", studentId).gte("created_at", since).limit(5000);
   if (error) console.error("cefr-defense: earlier answers not read:", error.message);
-  return new Set((data || []).map((r: any) => String(r.item_id)));
+  for (const r of data || []) out.add(String(r.item_id));
+  try {
+    const { data: diagData } = await sb.from("cefr_diagnostic_item_responses").select("item_id")
+      .eq("student_id", studentId).gte("created_at", since).limit(5000);
+    for (const r of diagData || []) out.add(String(r.item_id));
+  } catch { /* diagnostic table may wait on migration */ }
+  return out;
 }
 
 /** Two live writing tasks at the level (else the nearest level that has them). Empty when the bank has none. */
@@ -187,6 +194,11 @@ export async function recalibrate(sb: Sb, itemIds: string[] | null, trigger: "ma
     const chunk = ids.slice(k, k + 200);
     responses.push(...await readAll(() => sb.from("defense_item_responses")
       .select("item_id, correct, theta_final, created_at").in("item_id", chunk).not("theta_final", "is", null).order("id"), "answers"));
+    try {
+      const { data: diagRows, error: diagErr } = await sb.from("cefr_diagnostic_item_responses")
+        .select("item_id, correct, theta_final, created_at").in("item_id", chunk).not("theta_final", "is", null).limit(5000);
+      if (!diagErr && Array.isArray(diagRows)) responses.push(...diagRows);
+    } catch { /* diagnostic table may wait on migration */ }
   }
   const byItem = new Map<string, Array<Observation & { at: string }>>();
   for (const r of responses) {

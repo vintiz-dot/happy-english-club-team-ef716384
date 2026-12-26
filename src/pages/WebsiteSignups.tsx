@@ -5,8 +5,9 @@
  * `20261207180000_website_signups.sql`; words and links are `src/lib/websiteSignups.ts`.
  */
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Mail, MessageCircle, Phone } from "lucide-react";
+import { Compass, Download, Mail, MessageCircle, Phone } from "lucide-react";
 import { toast } from "sonner";
 import Layout from "@/components/Layout";
 import { EmptyState, ErrorState, Page, PageHeader, SkeletonRows, StatusBadge } from "@/components/aurelia";
@@ -88,6 +89,28 @@ function SignupCard({ s, onSaved }: { s: WebsiteSignup; onSaved: () => void }) {
         {zalo ? <Button asChild variant="outline" size="sm" className="min-h-hec-target"><a href={zalo} target="_blank" rel="noopener noreferrer"><MessageCircle className="mr-1 h-4 w-4" aria-hidden />Zalo</a></Button> : null}
         {wa ? <Button asChild variant="outline" size="sm" className="min-h-hec-target"><a href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle className="mr-1 h-4 w-4" aria-hidden />WhatsApp</a></Button> : null}
         {s.email ? <Button asChild variant="outline" size="sm" className="min-h-hec-target"><a href={`mailto:${s.email}`}><Mail className="mr-1 h-4 w-4" aria-hidden />{s.email}</a></Button> : null}
+        {(() => {
+          const firstKid = kids[0];
+          const cand = firstKid?.name?.trim() || (s.parent_name ? `${s.parent_name}'s child` : "");
+          if (!cand) return null;
+          const gradeNum = firstKid?.grade ? /(\d{1,2})/.exec(firstKid.grade)?.[1] : undefined;
+          const qs = new URLSearchParams({
+            tab: "level-defense",
+            sub: "diagnostics",
+            candidate: cand,
+            ...(gradeNum ? { grade: gradeNum } : {}),
+            ...(s.phone ? { contact: `${s.parent_name ? `${s.parent_name} · ` : ""}${s.phone}` } : {}),
+            signup: s.id,
+          });
+          return (
+            <Button asChild variant="outline" size="sm" className="min-h-hec-target">
+              <Link to={`/admin?${qs.toString()}`}>
+                <Compass className="mr-1 h-4 w-4" aria-hidden />
+                Diagnostic link
+              </Link>
+            </Button>
+          );
+        })()}
       </div>
       {s.contact_by ? <p className="text-hec-small text-hec-ink-soft">Prefers {CONTACT_LABEL[s.contact_by]}.</p> : null}
 

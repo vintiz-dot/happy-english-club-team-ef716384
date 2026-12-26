@@ -40,6 +40,7 @@ const SOURCE_LABEL: Record<string, string> = {
   ai_report: "From the AI progress report",
   level_defense_evidence: "From the assistant's evidence audit",
   level_defense_test: "From the level defence test, graded by the assistant",
+  diagnostic_test: "From the new-student adaptive diagnostic test",
 };
 
 interface DraftRow {
@@ -93,6 +94,7 @@ export function CefrDraftsCard({ studentId, classId }: Props) {
     queryClient.invalidateQueries({ queryKey: ["cefr-growth", sid] });
     queryClient.invalidateQueries({ queryKey: ["cefr-defense", sid] });
     queryClient.invalidateQueries({ queryKey: ["level-defense-admin"] });
+    queryClient.invalidateQueries({ queryKey: ["cefr-diagnostics-staff"] });
   };
 
   const approve = useMutation({

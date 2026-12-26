@@ -27,7 +27,7 @@ const STOP: Record<string, string> = {
   bank_exhausted: "the bank had no more questions to ask",
 };
 
-export function CatResultCard({ result, target }: { result: any; target: string }) {
+export function CatResultCard({ result, target }: { result: any; target?: string | null }) {
   if (!result || result.engine !== "cat") return null;
   const probs: Record<string, number> = result.level_probs ?? {};
   const [lo, hi] = Array.isArray(result.interval) ? result.interval : [result.receptive_level, result.receptive_level];
@@ -47,8 +47,12 @@ export function CatResultCard({ result, target }: { result: any; target: string 
         <p className="text-hec-ink">
           Overall estimate <span className="font-semibold">{result.level_estimate}</span>
           {result.writing_capped ? ` (capped by the writing: the questions measured ${result.receptive_level})` : ""}
-          {" · "}
-          {result.defended ? `reaches ${target}` : `below ${target}`}
+          {target ? (
+            <>
+              {" · "}
+              {result.defended ? `reaches ${target}` : `below ${target}`}
+            </>
+          ) : null}
           {" · "}
           {Math.round((result.confidence ?? 0) * 100)}% sure of the measured level
         </p>

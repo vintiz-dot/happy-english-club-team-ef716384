@@ -11,6 +11,7 @@
  * standardized column stays empty and opening a defence says it needs it.
  */
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -57,6 +58,7 @@ import { ApprovedBadge, AssistantBadge, CaseBadge, LevelKindsKey, dayLabel } fro
 import { BulkDefencePanel, invokeBulkDefence, skippedWords } from "@/components/cefr/BulkDefencePanel";
 import { QuestionBankPanel } from "@/components/cefr/QuestionBankPanel";
 import { DefenseLiveMonitor } from "@/components/cefr/DefenseLiveMonitor";
+import { DiagnosticTestsPanel, invokeDiagnostic } from "@/components/cefr/DiagnosticTestsPanel";
 
 const LEVELS = ["Pre-A1", "A1", "A2", "B1", "B2", "C1"];
 /** One set_defense_bulk call changes at most this many children (cefr-defense BULK_LIMIT). */
@@ -153,6 +155,7 @@ function stateOf(r: Row, gaps: ReadGaps = NO_GAPS): string {
 export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" | "teacher" } = {}) {
   const qc = useQueryClient();
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("all");
   const [stateFilter, setStateFilter] = useState("all");
@@ -164,8 +167,19 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
   const [bulkProgress, setBulkProgress] = useState<string | null>(null);
   /** The bulk action waiting for the person's confirmation: true = open, false = close / keep closed. */
   const [confirmBulk, setConfirmBulk] = useState<boolean | null>(null);
-  /** Children (the list), Live monitor (students taking tests now), or the adaptive test's question bank. */
-  const [tab, setTab] = useState<"children" | "live" | "bank">("children");
+  /** Children (the list), Diagnostics (new & prospective students), Live monitor, or Question bank. */
+  const [tab, setTab] = useState<"children" | "diagnostics" | "live" | "bank">(() =>
+    searchParams.get("sub") === "diagnostics" ? "diagnostics" : "children",
+  );
+
+  const { data: diagOverview } = useQuery({
+    queryKey: ["cefr-diagnostics-staff"],
+    queryFn: () => invokeDiagnostic({ action: "staff_list" }),
+    retry: false,
+  });
+  const diagnosticsToPlace = (diagOverview?.diagnostics ?? []).filter(
+    (d: any) => (d.status === "graded" || d.status === "submitted") && !d.approved_level,
+  ).length;
 
   const { data, isLoading, error, refetch, isFetching } = useQuery<ListData>({
     queryKey: ["level-defense-admin", scope, user?.id ?? null],
@@ -444,6 +458,14 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
 
       <div className="mb-6 flex flex-wrap gap-2" role="group" aria-label="Level defence sections">
         <Button variant={tab === "children" ? "default" : "outline"} aria-pressed={tab === "children"} className="min-h-hec-target" onClick={() => setTab("children")}>Children</Button>
+        <Button variant={tab === "diagnostics" ? "default" : "outline"} aria-pressed={tab === "diagnostics"} className="min-h-hec-target gap-2" onClick={() => setTab("diagnostics")} data-defense-diagnostics-tab>
+          <span>New-student diagnostics</span>
+          {diagnosticsToPlace > 0 && (
+            <span className="rounded-full bg-hec-brass px-2 py-0.5 text-xs font-semibold tabular-nums text-white">
+              {diagnosticsToPlace}
+            </span>
+          )}
+        </Button>
         <Button variant={tab === "live" ? "default" : "outline"} aria-pressed={tab === "live"} className="min-h-hec-target gap-2" onClick={() => setTab("live")} data-defense-live-tab>
           <span>Live monitor</span>
           {rows.filter((r) => r.testRunning).length > 0 && (
@@ -457,6 +479,12 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
 
       {tab === "bank" ? (
         <QuestionBankPanel isAdmin={scope === "admin"} />
+      ) : tab === "diagnostics" ? (
+        <DiagnosticTestsPanel
+          isAdmin={scope === "admin"}
+          knownStudents={rows.map((r) => ({ studentId: r.studentId, name: r.name, classes: r.classes }))}
+          onOpenBankTab={() => setTab("bank")}
+        />
       ) : tab === "live" ? (
         <DefenseLiveMonitor
           classes={classes}

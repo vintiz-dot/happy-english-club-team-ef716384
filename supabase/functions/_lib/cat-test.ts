@@ -42,6 +42,11 @@ export interface CatAsked {
 
 export interface CatState {
   version: 1;
+  mode?: "defense" | "diagnostic";
+  /** When false (quick diagnostic mode), MCQ completion moves straight to "done" instead of "writing". */
+  include_writing?: boolean;
+  /** Standard deviation of the selection prior around target_level (wider for open-ended diagnostics). */
+  select_prior_sd?: number;
   target_level: CatLevel;
   /** The prior of the REPORTED ability: the same for every child (CAT_RULES.scorePrior), not the level defended. */
   prior_mean: number;
@@ -68,6 +73,8 @@ export interface CatState {
 
 /** The bank is ready for the adaptive test when it holds enough checked questions overall and around the level. */
 export const CAT_READY = { minLive: 60, minNearLevel: 8 };
+/** Minimum bank coverage for a multi-level new-student diagnostic test across at least 3 CEFR bands. */
+export const DIAGNOSTIC_READY = { minLive: 36, minLevelsWithSix: 3 };
 
 export function bankReady(liveByLevel: Partial<Record<string, number>>, target: string): boolean {
   const total = CAT_LEVELS.reduce((s, l) => s + (liveByLevel[l] ?? 0), 0);
@@ -76,6 +83,56 @@ export function bankReady(liveByLevel: Partial<Record<string, number>>, target: 
   const near = [i - 1, i, i + 1].filter((k) => k >= 0 && k < CAT_LEVELS.length)
     .reduce((s, k) => s + (liveByLevel[CAT_LEVELS[k]] ?? 0), 0);
   return total >= CAT_READY.minLive && near >= CAT_READY.minNearLevel;
+}
+
+export function diagnosticBankReady(liveByLevel: Partial<Record<string, number>>): boolean {
+  const total = CAT_LEVELS.reduce((s, l) => s + (liveByLevel[l] ?? 0), 0);
+  const coveredBands = CAT_LEVELS.filter((l) => (liveByLevel[l] ?? 0) >= 6).length;
+  return total >= DIAGNOSTIC_READY.minLive && coveredBands >= DIAGNOSTIC_READY.minLevelsWithSix;
+}
+
+/**
+ * Warm starting CEFR level for a new student's first diagnostic question, based on explicit hint,
+ * school grade (MOET 1-12), or age. Only sets `select_theta` for initial question selection —
+ * `CAT_RULES.scorePrior` remains identical for every student so age/grade never biases the score.
+ */
+export function diagnosticStartLevel(opts?: {
+  startLevel?: string | null;
+  schoolGrade?: number | null;
+  age?: number | null;
+}): CatLevel {
+  if (opts?.startLevel && levelIndex(opts.startLevel) >= 0) {
+    return opts.startLevel as CatLevel;
+  }
+  const grade = typeof opts?.schoolGrade === "number" && Number.isFinite(opts.schoolGrade) ? opts.schoolGrade : null;
+  if (grade !== null) {
+    if (grade <= 2) return "Pre-A1";
+    if (grade <= 4) return "A1";
+    if (grade <= 7) return "A2";
+    return "B1";
+  }
+  const age = typeof opts?.age === "number" && Number.isFinite(opts.age) ? opts.age : null;
+  if (age !== null) {
+    if (age <= 7) return "Pre-A1";
+    if (age <= 9) return "A1";
+    if (age <= 12) return "A2";
+    return "B1";
+  }
+  return "A2";
+}
+
+export function startDiagnosticState(
+  opts: { startLevel?: CatLevel; includeWriting?: boolean },
+  rng: Rng,
+  now = new Date(),
+): CatState {
+  const base = startState(opts.startLevel ?? "A2", rng, now);
+  return {
+    ...base,
+    mode: "diagnostic",
+    include_writing: opts.includeWriting !== false,
+    select_prior_sd: CAT_RULES.scorePrior.sd,
+  };
 }
 
 export function startState(target: CatLevel, rng: Rng, now = new Date()): CatState {
@@ -106,13 +163,14 @@ export function startState(target: CatLevel, rng: Rng, now = new Date()): CatSta
 
 const scoredOf = (s: CatState) => s.asked.filter((a) => a.scored);
 
-/** Choose the next question, or end the questions (phase -> writing) when the test has measured enough. */
+/** Choose the next question, or end the questions (phase -> writing or done) when the test has measured enough. */
 export function advance(state: CatState, bank: CatBankItem[], seenBefore: Set<string>, rng: Rng): CatState {
   if (state.phase !== "mcq" || state.next) return state;
+  const nextPhase: CatState["phase"] = state.include_writing === false ? "done" : "writing";
   const scored = scoredOf(state);
   const est = { theta: state.theta, sem: state.sem, levelProbs: state.level_probs };
   const stop = shouldStop(scored.length, est);
-  if (stop) return { ...state, phase: "writing", stop_reason: stop };
+  if (stop) return { ...state, phase: nextPhase, stop_reason: stop };
 
   const skillCounts = Object.fromEntries(CAT_SKILLS.map((k) => [k, scored.filter((a) => a.skill === k).length])) as Record<CatSkill, number>;
   const pick = selectNext({
@@ -124,7 +182,7 @@ export function advance(state: CatState, bank: CatBankItem[], seenBefore: Set<st
     pretestDue: state.pretest_at.includes(state.asked.length + 1),
     rng,
   });
-  if (!pick) return { ...state, phase: "writing", stop_reason: "bank_exhausted" };
+  if (!pick) return { ...state, phase: nextPhase, stop_reason: "bank_exhausted" };
   const item = pick.item as CatBankItem;
   return { ...state, next: { item_id: item.id, skill: item.skill, level: item.level, b: item.b, scored: pick.scored } };
 }
@@ -151,8 +209,11 @@ export function recordAnswer(state: CatState, itemId: string, answer: number | n
   const all = [...state.asked, asked];
   const scored = all.filter((a) => a.scored).map((a) => ({ b: a.b, correct: a.correct }));
   const est = estimate(scored, state.prior_mean, state.prior_sd);
-  // Where to ask next: the same answers, with the prior around the level being defended.
-  const select = estimate(scored, levelCentre(state.target_level), CAT_RULES.priorSd);
+  // Where to ask next: the same answers, with the prior around the starting/defended level.
+  const selectSd = typeof state.select_prior_sd === "number" && state.select_prior_sd > 0
+    ? state.select_prior_sd
+    : CAT_RULES.priorSd;
+  const select = estimate(scored, levelCentre(state.target_level), selectSd);
   return { ...state, asked: all, next: null, select_theta: select.theta, theta: est.theta, sem: est.sem, level_probs: est.levelProbs };
 }
 

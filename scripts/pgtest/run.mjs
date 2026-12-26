@@ -222,6 +222,8 @@ const SUITES = [
   { name: "defend question bank", file: "defend-cat-bank-db.test.mjs", migrations: [] },
   // The starter bank (10 Dec 2026): 258 drafts, each a sound question, none live until a teacher approves.
   { name: "defend starter bank", file: "defend-starter-bank.test.mjs", migrations: [] },
+  // New-student adaptive diagnostic tests & placement drafts (26 Dec 2026).
+  { name: "adaptive diagnostic db", file: "adaptive-diagnostic-db.test.mjs", migrations: [] },
   // The public sign-up form offers no staff role (audit F-01).
   { name: "signup form (F-01)", file: "signup-form.test.mjs", migrations: [] },
   // Bug audit fixes (A31 recovery flow, A34/Minor 5 login streak, Minor 7b teacher+TA class access).

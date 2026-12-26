@@ -183,6 +183,13 @@ verify_jwt = true
 [functions.cefr-defense]
 verify_jwt = true
 
+# Adaptive diagnostic test for new & prospective students (26 Dec 2026).
+# Gateway checks the project JWT; inside, token_* routes run pure Rasch CAT
+# arithmetic with IP rate limiting (zero paid-vendor calls), while student_*
+# and staff_* routes are gated by requireSpender.
+[functions.cefr-diagnostic]
+verify_jwt = true
+
 [functions.class-leaderboard]
 verify_jwt = true
 

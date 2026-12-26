@@ -57,6 +57,7 @@ export const IVORY_ROUTES: IvoryRoute[] = [
   { path: "/student/lessons" },
   { path: "/student/lessons/:id" },
   { path: "/student/defend-level" },
+  { path: "/student/diagnostic" },
   { path: "/student/vocabulary" },
   { path: "/vocabulary" },
   // Shared with the admin's tuition list and a teacher's "access denied": the
@@ -124,6 +125,7 @@ export const IVORY_ROUTES: IvoryRoute[] = [
   { path: "/watch/:token" },
   { path: "/r/:token" },
   { path: "/cal/:token" },
+  { path: "/diagnostic/:token" },
   { path: "/claim" },
   { path: "/auth" },
   { path: "/auth/reset-password" },

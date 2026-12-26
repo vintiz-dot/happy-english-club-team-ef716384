@@ -14,7 +14,7 @@
  * fails when this list and the routes differ, so a new page lands here too.
  */
 export const APP_ROUTES: string[] = [
-  "/", "/auth", "/auth/reset-password", "/claim", "/dashboard", "/watch/:token", "/r/:token", "/cal/:token", "/feedback",
+  "/", "/auth", "/auth/reset-password", "/claim", "/dashboard", "/watch/:token", "/r/:token", "/cal/:token", "/diagnostic/:token", "/feedback",
   "/teacher/videos", "/students", "/students/:id", "/teachers", "/teachers/assistants/:id", "/teachers/:id", "/classes", "/families", "/families/:id",
   "/admin", "/admin/classes/:id", "/admin/tuition-review", "/admin/enrollment-requests", "/admin/website-signups", "/admin/voice-test-set", "/students/:id/tuition", "/teacher/dashboard", "/board-window/:classId", "/board-preview/:style", "/games-preview",
   "/teacher/classes/:id", "/teacher/payroll", "/teacher/attendance", "/teacher/assignments", "/teacher/journal",
@@ -23,7 +23,7 @@ export const APP_ROUTES: string[] = [
   "/teacher/speakers", "/teacher/speakers/:sessionId", "/teacher/voice-roll-call", "/teacher/voice-roll-call/:sessionId", "/teacher/voice-roll-call/class/:classId", "/teacher/recorder", "/teacher/recorder/phone", "/admin/student-work",
   "/teacher/my-student-works", "/teacher/highlights", "/teacher/smart-upload", "/teacher/transcripts", "/student/dashboard", "/student/assignments",
   "/student/journal", "/student/resources", "/student/my-work", "/student/class-gallery", "/student/videos", "/student/record",
-  "/student/language-support", "/student/lessons", "/student/lessons/:id", "/student/lesson-reports", "/student/journey", "/student/defend-level", "/student/games",
+  "/student/language-support", "/student/lessons", "/student/lessons/:id", "/student/lesson-reports", "/student/journey", "/student/defend-level", "/student/diagnostic", "/student/games",
   "/family/dashboard", "/schedule", "/tuition", "/vocabulary", "/student/vocabulary",
   "/lesson-packs", "/lesson-pack/:sessionId",
 ];
@@ -54,7 +54,7 @@ const ROUTE_LABELS: Record<string, string> = {
   assignments: "Assignments", journal: "Journal", payroll: "Payroll", leaderboards: "Leaderboard", profile: "Profile",
   "exam-reports": "Exam reports", "lesson-report": "Lesson report", "lesson-highlights": "Lesson highlights", "lesson-reports": "Lesson monitor", "class-reports": "Lesson reports", recorder: "Record & transcripts",
   speakers: "Who's speaking", tuition: "Tuition", "enrollment-requests": "Enrolment requests", "website-signups": "Website sign-ups", videos: "Video homework",
-  "level-defense": "Level defence", resources: "Resources", "vocabulary-audit": "Vocabulary audit", books: "Lesson decks & books",
+  "level-defense": "Level defence", diagnostic: "Diagnostic check", resources: "Resources", "vocabulary-audit": "Vocabulary audit", books: "Lesson decks & books",
   "language-support": "Language support", "smart-upload": "Smart upload", "student-work": "Student work",
   "my-student-works": "My student works", "tuition-review": "Tuition review", "voice-test-set": "Voice test set", "transcript-matching": "Transcript matching",
   phone: "Phone microphone",

@@ -41,6 +41,14 @@ export interface UseDefenseProctoringOptions {
   stage: ProctoringStageInfo;
   viBeneath?: boolean;
   invoke: (body: Record<string, unknown>) => Promise<unknown>;
+  /** Edge function endpoint for synchronous background keepalive fetches (defaults to "cefr-defense"). */
+  functionName?: "cefr-defense" | "cefr-diagnostic";
+  /** Optional mapper for keepalive/invoke payloads (e.g. token_proctor / student_proctor). */
+  transformPayload?: (payload: Record<string, unknown>) => Record<string, unknown>;
+  /** Allow keepalive using the publishable key when no user session exists (for /diagnostic/:token). */
+  allowAnonKeepalive?: boolean;
+  /** Expected pathname while active; navigating away in-app logs a leave event. */
+  expectedPathname?: string;
 }
 
 export interface UseDefenseProctoringResult {
@@ -97,6 +105,10 @@ export function useDefenseProctoring({
   stage,
   viBeneath = false,
   invoke,
+  functionName = "cefr-defense",
+  transformPayload,
+  allowAnonKeepalive = false,
+  expectedPathname = "/student/defend-level",
 }: UseDefenseProctoringOptions): UseDefenseProctoringResult {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [awayCount, setAwayCount] = useState(0);
@@ -107,6 +119,8 @@ export function useDefenseProctoring({
   stageRef.current = stage;
   const invokeRef = useRef(invoke);
   invokeRef.current = invoke;
+  const transformRef = useRef(transformPayload);
+  transformRef.current = transformPayload;
   const accessTokenRef = useRef<string | null>(null);
 
   const lastEventAtRef = useRef<Record<string, number>>({});
@@ -130,12 +144,12 @@ export function useDefenseProctoring({
     };
   }, [enabled]);
 
-  /** Synchronous keepalive POST directly to cefr-defense so iOS/Android transmit even after app backgrounding. */
+  /** Synchronous keepalive POST directly to edge function so iOS/Android transmit even after app backgrounding. */
   const sendKeepalive = useCallback((payload: Record<string, unknown>): boolean => {
-    const token = accessTokenRef.current;
+    const token = accessTokenRef.current ?? (allowAnonKeepalive ? SUPABASE_KEY : null);
     if (!token || !SUPABASE_URL || !SUPABASE_KEY) return false;
     try {
-      void fetch(`${SUPABASE_URL}/functions/v1/cefr-defense`, {
+      void fetch(`${SUPABASE_URL}/functions/v1/${functionName}`, {
         method: "POST",
         keepalive: true,
         headers: {
@@ -151,7 +165,7 @@ export function useDefenseProctoring({
     } catch {
       return false;
     }
-  }, []);
+  }, [allowAnonKeepalive, functionName]);
 
   const sendEvent = useCallback(
     (
@@ -168,7 +182,7 @@ export function useDefenseProctoring({
         lastEventAtRef.current[eventType] = now;
       }
       const st = opts.stageOverride ?? stageRef.current;
-      const payload: Record<string, unknown> = {
+      const rawPayload: Record<string, unknown> = {
         action: "proctor_event",
         test_id: testId,
         event_type: eventType,
@@ -183,6 +197,7 @@ export function useDefenseProctoring({
           ...(opts.clientEventId ? { client_event_id: opts.clientEventId } : {}),
         },
       };
+      const payload = transformRef.current ? transformRef.current(rawPayload) : rawPayload;
 
       if (opts.useKeepalive && sendKeepalive(payload)) return;
       void invokeRef.current(payload).catch(() => {
@@ -458,7 +473,7 @@ export function useDefenseProctoring({
     return () => {
       if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
       // If the student navigated to another in-app page while the test is still active, record that leave!
-      if (enabled && testId && window.location.pathname !== "/student/defend-level") {
+      if (enabled && testId && window.location.pathname !== expectedPathname) {
         recordLeave("tab_switch", "navigated_away");
       }
       document.removeEventListener("visibilitychange", handleVisibility);
@@ -476,7 +491,7 @@ export function useDefenseProctoring({
       window.removeEventListener("keydown", blockShortcuts, true);
       document.removeEventListener("fullscreenchange", handleFullscreen);
     };
-  }, [enabled, testId, sendEvent, warnChild, recordLeave, flushReturn]);
+  }, [enabled, testId, expectedPathname, sendEvent, warnChild, recordLeave, flushReturn]);
 
   const canFullscreen = typeof document !== "undefined" && typeof document.documentElement?.requestFullscreen === "function";
 

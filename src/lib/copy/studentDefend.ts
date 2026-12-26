@@ -73,6 +73,7 @@ export const studentDefendCopy = {
   // where the level on record came from
   "defend.src.manual": { en: "set by your teacher", vi: "do cô/thầy đặt cho con", draft: true },
   "defend.src.level_defense_test": { en: "from your defence test, checked by your teacher", vi: "từ bài kiểm tra bảo vệ của con, đã được cô/thầy kiểm tra", draft: true },
+  "defend.src.diagnostic_test": { en: "from your diagnostic test, checked by your teacher", vi: "từ bài kiểm tra đầu vào của con, đã được cô/thầy kiểm tra", draft: true },
   "defend.src.student_report": { en: "from your progress report, checked by your teacher", vi: "từ báo cáo tiến bộ của con, đã được cô/thầy kiểm tra", draft: true },
   "defend.src.exam_report": { en: "from your exam, checked by your teacher", vi: "từ bài thi của con, đã được cô/thầy kiểm tra", draft: true },
   "defend.src.other": { en: "checked by your teacher", vi: "đã được cô/thầy kiểm tra", draft: true },
