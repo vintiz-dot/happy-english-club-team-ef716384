@@ -59,6 +59,7 @@ const PUBLIC = {
   "/watch/:token": "a parent's secret video link, sent by a teacher (TeacherVideoDashboard)",
   "/r/:token": "a parent's secret lesson-report link, the button of the Zalo message (zalo-reports)",
   "/cal/:token": "a calendar link's page, from the class's Zalo group or the app's own card (CalendarSync)",
+  "/diagnostic/:token": "a new child's diagnostic test link, copied by staff from Level Defence > New-student diagnostics (DiagnosticTestsPanel) or a child's defence panel (CefrDefensePanel); in PUBLIC_PATHS",
   "/feedback": "the reception QR code (ReceptionTab)",
   "/board-preview/:style": "the display boards with made-up children, for checking a look (leaderboard AGENTS.md)",
 };
@@ -109,6 +110,7 @@ const CONTEXT = {
   },
   student: {
     "/student/lessons/:id": "Lessons > a lesson (StudentLessons)",
+    "/student/diagnostic": "Defend my level > 'Open diagnostic check', shown while a diagnostic is set for the child (StudentDefendLevel)",
   },
   family: {},
 };
@@ -135,6 +137,7 @@ const NOT_FOR = {
     "/schedule": "GlobalCalendar has no family branch; the child's timetable is /student/dashboard?tab=schedule",
     "/student/record": "the child's own recorder",
     "/student/defend-level": "the child's own level test",
+    "/student/diagnostic": "the child's own diagnostic test: cefr-diagnostic's student_* actions find the child by students.linked_user_id only",
     "/student/language-support": "the child's Picture Reader",
   },
 };

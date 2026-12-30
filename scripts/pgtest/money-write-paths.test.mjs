@@ -158,6 +158,11 @@ const PINNED = {
   'src/components/student/StudentProfileEdit.tsx students update': 2,
   'supabase/functions/create-family/index.ts families insert': 1,
   'supabase/functions/create-family/index.ts students insert': 1,
+  // New-student diagnostics (f56d72d55, 26 Dec 2026): read before pinning. staff_link_student, admin only (403
+  // otherwise), on a diagnostic the admin holds, creates the child's record when none exists: full_name,
+  // date_of_birth, notes, is_active only - no family, fee, discount or enrolment, so it reaches no bill until an
+  // admin enrols the child through the checked path. The table's audit trigger records the insert.
+  'supabase/functions/cefr-diagnostic/index.ts students insert': 1,
   'supabase/functions/link-student-user/index.ts families insert': 1,
   'supabase/functions/link-student-user/index.ts families update': 1,
   'supabase/functions/link-student-user/index.ts students update': 6,
