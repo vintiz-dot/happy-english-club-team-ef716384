@@ -3,16 +3,85 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>HEC Phone Mic - no connection</title>
+  <meta name="description" content="Happy English Club classroom phone microphone — offline status.">
+  <meta name="theme-color" content="#F7F2E9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0A111E" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>Offline · HEC Phone Mic</title>
   <style>
-    body { margin: 0; font: 18px/1.4 -apple-system, system-ui, sans-serif; background: #000; color: #eee; display: flex; min-height: 100vh; align-items: center; justify-content: center; text-align: center; padding: 24px; box-sizing: border-box; }
-    button { font: inherit; padding: 14px 24px; border-radius: 12px; border: 0; background: #2563eb; color: #fff; margin-top: 16px; }
+    :root {
+      --paper: #F7F2E9;
+      --ink: #131D35;
+      --ink-soft: #434E68;
+      --action: #131D35;
+      --on-action: #FBF8F1;
+      --ring: #74561A;
+      --shadow: 0 8px 20px -6px rgba(19, 29, 53, 0.24);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #0A111E;
+        --ink: #EFE8D7;
+        --ink-soft: #B2BDCE;
+        --action: #EFE8D7;
+        --on-action: #0A111E;
+        --ring: #DAB972;
+        --shadow: 0 8px 20px -6px rgba(4, 9, 18, 0.55);
+      }
+    }
+    html, body {
+      margin: 0;
+      overflow-x: clip;
+      background: var(--paper);
+      color: var(--ink);
+      font: 400 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      display: flex;
+      min-height: 100vh;
+      min-height: 100svh;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: calc(24px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
+      box-sizing: border-box;
+    }
+    main { max-width: 22rem; isolation: isolate; }
+    h1 { margin: 0 0 8px; font-size: 22px; font-weight: 600; line-height: 1.25; }
+    p { margin: 0 0 20px; font-size: 16px; color: var(--ink-soft); }
+    button {
+      display: inline-flex;
+      min-height: 48px;
+      align-items: center;
+      justify-content: center;
+      font: inherit;
+      font-size: 16px;
+      font-weight: 600;
+      padding: 0 24px;
+      border-radius: 12px;
+      border: 0;
+      background: var(--action);
+      color: var(--on-action);
+      white-space: nowrap;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease-out;
+    }
+    button:active { transform: scale(0.98); }
+    button:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+    @media (prefers-reduced-motion: reduce) {
+      button { transition: none; }
+      button:active { transform: none; }
+    }
   </style>
 </head>
 <body>
-  <div>
-    <p>The school site could not be reached. Check the Wi-Fi, then try again.</p>
-    <button onclick="location.replace('https://user.hanoienglish.com/teacher/recorder/phone')">Try again</button>
-  </div>
+  <main role="alert">
+    <h1>No connection</h1>
+    <p>Cannot reach Happy English Club. Check Wi-Fi and reconnect.</p>
+    <button type="button" onclick="location.replace('https://user.hanoienglish.com/teacher/recorder/phone')">Reconnect</button>
+  </main>
 </body>
 </html>

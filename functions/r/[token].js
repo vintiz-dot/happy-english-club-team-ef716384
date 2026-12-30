@@ -21,7 +21,11 @@ export async function onRequestGet(context) {
   const token = String(context.params?.token ?? "");
   const type = answer.headers.get("Content-Type") || "";
   if (!TOKEN.test(token) || !type.includes("text/html") || typeof HTMLRewriter === "undefined") return answer;
-  const page = new HTMLRewriter()
+  let origin = "https://user.hanoienglish.com";
+  try {
+    if (context.request?.url) origin = new URL(context.request.url).origin;
+  } catch { /* fallback origin */ }
+  const rewriter = new HTMLRewriter()
     .on('link[rel="manifest"]', { element(el) { el.setAttribute("href", manifestHref(token)); } })
     .on("title", { element(el) { el.setInnerContent(REPORT_TITLE); } })
     .on('meta[property="og:title"]', { element(el) { el.setAttribute("content", REPORT_TITLE); } })
@@ -29,8 +33,9 @@ export async function onRequestGet(context) {
     .on('meta[property="og:description"]', { element(el) { el.setAttribute("content", REPORT_DESCRIPTION); } })
     .on('meta[name="twitter:description"]', { element(el) { el.setAttribute("content", REPORT_DESCRIPTION); } })
     .on('meta[name="description"]', { element(el) { el.setAttribute("content", REPORT_DESCRIPTION); } })
-    .on("head", { element(el) { el.append('<meta name="robots" content="noindex" />', { html: true }); } })
-    .transform(answer);
+    .on('meta[property="og:url"]', { element(el) { el.setAttribute("content", `${origin}/`); } })
+    .on("head", { element(el) { el.append('<meta name="robots" content="noindex" />', { html: true }); } });
+  const page = rewriter.transform(answer);
   const out = new Response(page.body, page);
   out.headers.set("Referrer-Policy", "no-referrer");
   out.headers.set("X-Robots-Tag", "noindex");

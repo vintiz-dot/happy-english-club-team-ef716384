@@ -62,7 +62,9 @@ export const StatusBadge = React.forwardRef<HTMLSpanElement, StatusBadgeProps>(
         ref={ref}
         className={cn(
           // A whole label keeps its pill whole too (no max-width that would let the words spill out of it).
-          "inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-hec-caption font-medium",
+          "inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-hec-caption",
+          tone === "neutral" ? "font-medium" : "font-semibold",
+          tone === "brass" && "bg-hec-brass/10",
           whole ? "max-w-none" : "max-w-full",
           TONE_PANEL[tone],
           TONE_TEXT[tone],

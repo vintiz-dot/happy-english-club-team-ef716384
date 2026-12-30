@@ -33,6 +33,7 @@ public class HecPhoneMicPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "read", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "haptic", returnType: CAPPluginReturnPromise),
     ]
 
     /// What the page receives: 16-bit, 48 kHz, mono (the recorder's format for the teacher track).
@@ -95,6 +96,27 @@ public class HecPhoneMicPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func status(_ call: CAPPluginCall) { call.resolve(statusDict()) }
+
+    /// Light tactile feedback for UI micro-interactions, respecting iOS Reduce Motion.
+    @objc func haptic(_ call: CAPPluginCall) {
+        let kind = call.getString("kind") ?? "tap"
+        DispatchQueue.main.async {
+            if !UIAccessibility.isReduceMotionEnabled {
+                switch kind {
+                case "success":
+                    let gen = UINotificationFeedbackGenerator()
+                    gen.notificationOccurred(.success)
+                case "error":
+                    let gen = UINotificationFeedbackGenerator()
+                    gen.notificationOccurred(.error)
+                default:
+                    let gen = UIImpactFeedbackGenerator(style: .light)
+                    gen.impactOccurred()
+                }
+            }
+            call.resolve()
+        }
+    }
 
     private func statusDict() -> [String: Any] {
         let p: String

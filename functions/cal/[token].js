@@ -66,13 +66,30 @@ async function calendarText(answer) {
   }
 }
 
+export const CALENDAR_TITLE = "Thêm lịch học · Happy English Club";
+export const CALENDAR_DESCRIPTION =
+  "Thêm lịch học và hạn nộp bài tập vào Lịch iPhone, Google Calendar hoặc Outlook · Sync Happy English Club lessons to your phone calendar.";
+
 export async function onRequest(context) {
   const method = context.request.method;
   const param = String(context.params?.token ?? "");
   if (!/\.ics$/i.test(param)) {
     // The page with the buttons: the app, through the site's fallback.
     const page = await context.next();
-    const out = new Response(page.body, page);
+    const type = page.headers.get("Content-Type") || "";
+    const transformed =
+      TOKEN.test(param) && type.includes("text/html") && typeof HTMLRewriter !== "undefined"
+        ? new HTMLRewriter()
+            .on("title", { element(el) { el.setInnerContent(CALENDAR_TITLE); } })
+            .on('meta[property="og:title"]', { element(el) { el.setAttribute("content", CALENDAR_TITLE); } })
+            .on('meta[name="twitter:title"]', { element(el) { el.setAttribute("content", CALENDAR_TITLE); } })
+            .on('meta[property="og:description"]', { element(el) { el.setAttribute("content", CALENDAR_DESCRIPTION); } })
+            .on('meta[name="twitter:description"]', { element(el) { el.setAttribute("content", CALENDAR_DESCRIPTION); } })
+            .on('meta[name="description"]', { element(el) { el.setAttribute("content", CALENDAR_DESCRIPTION); } })
+            .on("head", { element(el) { el.append('<meta name="robots" content="noindex" />', { html: true }); } })
+            .transform(page)
+        : page;
+    const out = new Response(transformed.body, transformed);
     out.headers.set("Referrer-Policy", "no-referrer");
     out.headers.set("X-Robots-Tag", "noindex");
     return out;

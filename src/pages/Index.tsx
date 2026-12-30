@@ -38,7 +38,7 @@ const Index = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-hec-paper">
+      <div className="min-h-svh flex items-center justify-center bg-hec-paper">
         <PageLoading />
       </div>
     );
@@ -52,7 +52,7 @@ const Index = () => {
 
   // Signed in with no role yet: a teacher's sign-up waits for the school to add the role.
   return (
-    <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-hec-paper"><PageLoading /></div>}>
+    <Suspense fallback={<div className="flex min-h-svh items-center justify-center bg-hec-paper"><PageLoading /></div>}>
     <Layout>
       <div className="mx-auto max-w-xl space-y-3 rounded-hec-lg border border-hec-line bg-hec-surface p-6 text-hec-ink shadow-hec-1">
         <h1 className="font-display text-hec-h2 font-medium text-hec-ink">Your account is being set up</h1>

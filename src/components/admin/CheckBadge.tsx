@@ -1,3 +1,4 @@
+import { NumberPop } from "@/components/fx/NumberPop";
 import { cn } from "@/lib/utils";
 
 /**
@@ -24,11 +25,11 @@ export function CheckBadge({ total, lines, dot, className }: { total: number; li
       aria-label={label}
       title={label}
       className={cn(
-        "relative z-10 ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-hec-danger-fill px-1.5 text-hec-caption font-semibold tabular-nums text-hec-on-danger",
+        "relative z-10 ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-hec-danger-fill px-1.5 text-hec-caption font-semibold tabular-nums text-hec-on-danger shadow-hec-danger",
         className,
       )}
     >
-      {total > 99 ? "99+" : total}
+      <NumberPop value={total > 99 ? "99+" : total} />
     </span>
   );
 }

@@ -49,12 +49,12 @@ export function SchoolMark({ size = "md", className }: { size?: keyof typeof HEI
 /** The mark and the school's name on one line: the masthead of every front-door and system screen. */
 export function SchoolName({ size = "md" }: { size?: "sm" | "md" }) {
   return (
-    <span className="flex min-w-0 items-center gap-3">
+    <span className={cn("flex min-w-0 items-center", size === "sm" ? "gap-2 sm:gap-3" : "gap-3")}>
       <SchoolMark size={size} />
       <span
         className={cn(
-          "min-w-0 font-display font-medium text-hec-ink",
-          size === "sm" ? "text-hec-h3" : "text-hec-h2",
+          "min-w-0 whitespace-nowrap font-display font-medium text-hec-ink",
+          size === "sm" ? "text-hec-body sm:text-hec-h3" : "text-hec-h2",
         )}
       >
         Happy English Club

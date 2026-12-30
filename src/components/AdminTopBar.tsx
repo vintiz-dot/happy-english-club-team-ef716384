@@ -19,7 +19,7 @@ import { buildCrumbs, pageTitle } from "@/lib/breadcrumbs";
 import { shortcutLabel } from "@/lib/navSections";
 
 const KBD_CLASS =
-  "ml-1 hidden lg:inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground";
+  "ml-1 hidden lg:inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-xs font-medium text-muted-foreground";
 // The same key hint on a listed route (DESIGN_SYSTEM tokens; nothing under 13 px).
 const KBD_CLASS_IVORY =
   "ml-1 hidden h-6 select-none items-center gap-1 rounded-hec-sm border border-hec-line bg-hec-sunken px-2 font-mono text-hec-caption text-hec-ink-soft lg:inline-flex";
@@ -78,6 +78,7 @@ export function AdminTopBar({ title, rightSlot }: AdminTopBarProps) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteQuery, setPaletteQuery] = useState("");
   const ivory = useIvory();
   const { role } = useAuth();
 
@@ -112,6 +113,7 @@ export function AdminTopBar({ title, rightSlot }: AdminTopBarProps) {
 
   const go = (path: string) => {
     setPaletteOpen(false);
+    setPaletteQuery("");
     navigate(path);
   };
 
@@ -195,8 +197,13 @@ export function AdminTopBar({ title, rightSlot }: AdminTopBarProps) {
         {!ivory && <div className="hairline-gradient absolute inset-x-0 bottom-0 h-px" />}
       </header>
 
-      <CommandDialog open={paletteOpen} onOpenChange={setPaletteOpen}>
-        <CommandInput placeholder="Jump to a page or run an action…" className={ivory ? PALETTE_INPUT_IVORY : undefined} />
+      <CommandDialog open={paletteOpen} onOpenChange={(next) => { setPaletteOpen(next); if (!next) setPaletteQuery(""); }}>
+        <CommandInput
+          placeholder="Jump to a page or run an action…"
+          value={paletteQuery}
+          onValueChange={setPaletteQuery}
+          className={ivory ? PALETTE_INPUT_IVORY : undefined}
+        />
         <CommandList>
           {/* className only on a listed route: CommandEmpty lets a passed className replace its own. */}
           <CommandEmpty {...(ivory ? { className: PALETTE_EMPTY_IVORY } : {})}>No results.</CommandEmpty>

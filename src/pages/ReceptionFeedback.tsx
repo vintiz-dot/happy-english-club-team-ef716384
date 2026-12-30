@@ -24,7 +24,7 @@
  * Send. The checks, the words and the insert are unchanged.
  */
 import { useEffect, useRef, useState } from "react";
-import { Check, CheckCircle2, Star } from "lucide-react";
+import { Check, Star } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { SchoolName } from "@/components/auth/SchoolMark";
@@ -34,6 +34,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useMotionLevel } from "@/components/fx/motion";
+import { ShimmerText, SuccessCheck, TextSwap } from "@/components/fx";
+import { haptics } from "@/lib/haptics";
+import { syncRouteMeta } from "@/lib/routeMeta";
 
 const db = supabase as any;
 const RELATIONS = [
@@ -85,6 +88,13 @@ export default function ReceptionFeedback() {
   // No "I am a..." chosen is a reason: the group is marked invalid.
   const relationInvalid = problems.includes("relation");
   const doneRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    syncRouteMeta({
+      title: "Feedback",
+      description: "Share feedback with Happy English Club.",
+      canonicalPath: "/feedback",
+    });
+  }, []);
   // The form unmounts on success: focus goes to the thank-you message, not to the page body.
   useEffect(() => {
     if (sent) doneRef.current?.focus();
@@ -123,7 +133,7 @@ export default function ReceptionFeedback() {
   };
 
   return (
-    <div className="min-h-screen bg-hec-paper text-hec-ink">
+    <div className="min-h-svh overflow-x-clip bg-hec-paper text-hec-ink">
       <main className="mx-auto max-w-lg px-4 py-8 sm:py-12">
         <header className="mb-8 space-y-6">
           {/* The school's one lockup, as on sign-in, reset and the system screens. */}
@@ -135,7 +145,7 @@ export default function ReceptionFeedback() {
 
         {sent ? (
           <div ref={doneRef} tabIndex={-1} role="status" className="space-y-3 rounded-hec-lg border border-hec-line bg-hec-surface px-5 py-10 text-center outline-none">
-            <CheckCircle2 className="mx-auto h-12 w-12 text-hec-leaf" aria-hidden />
+            <SuccessCheck size={48} haptic className="mx-auto flex" />
             <p className="text-hec-h3 text-hec-ink">Thank you. The centre has your message.</p>
             <p lang="vi" className="text-hec-small text-hec-ink-soft">Cảm ơn bạn. Trung tâm đã nhận được góp ý của bạn.</p>
             <div className="mx-auto max-w-sm space-y-1 border-t border-hec-line pt-3 text-hec-small text-hec-ink-soft">
@@ -181,7 +191,7 @@ export default function ReceptionFeedback() {
                 below the fold behind the sticky Send. Each field it names is also marked invalid where it is. */}
             {problems.length > 0 ? (
               <div id="fb-error" ref={alertRef} tabIndex={-1} role="alert"
-                className="scroll-mt-4 space-y-2 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-danger outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
+                className="scroll-mt-4 space-y-2 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-danger outline-none motion-safe:animate-hec-shake focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
                 <ul className="space-y-2">
                   {problems.map((p) => {
                     const w = p === "message" ? WORDS.tooShort : WORDS.chooseRelation;
@@ -191,7 +201,7 @@ export default function ReceptionFeedback() {
               </div>
             ) : error ? (
               <div id="fb-error" ref={alertRef} tabIndex={-1} role="alert"
-                className="scroll-mt-4 space-y-2 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-danger outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
+                className="scroll-mt-4 space-y-2 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-danger outline-none motion-safe:animate-hec-shake focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
                 <Two en={error.en} vi={error.vi} viClassName="text-hec-danger" />
                 {sendFailed ? <Two en={WORDS.kept.en} vi={WORDS.kept.vi} viClassName="text-hec-ink-soft" /> : null}
               </div>
@@ -208,12 +218,12 @@ export default function ReceptionFeedback() {
                 {[1, 2, 3, 4, 5].map((n) => (
                   <label key={n}
                     className={cn(
-                      "flex h-12 w-12 cursor-pointer items-center justify-center rounded-hec-md",
+                      "flex h-12 w-12 cursor-pointer items-center justify-center rounded-hec-md transition-transform duration-hec-hover ease-hec motion-safe:active:scale-[0.88]",
                       "[&:has(:focus-visible)]:outline [&:has(:focus-visible)]:outline-2 [&:has(:focus-visible)]:outline-offset-2 [&:has(:focus-visible)]:outline-hec-ring",
                     )}>
-                    <input type="radio" name="fb-rating" value={n} checked={rating === n} className="sr-only" onChange={() => setRating(n)} />
+                    <input type="radio" name="fb-rating" value={n} checked={rating === n} className="sr-only" onChange={() => { haptics.tap(); setRating(n); }} />
                     <span className="sr-only">{n} {n === 1 ? "star" : "stars"}, <span lang="vi">{n} sao</span></span>
-                    <Star className={`h-9 w-9 ${n <= rating ? "fill-hec-brass text-hec-brass" : "text-hec-line-strong"}`} aria-hidden />
+                    <Star className={`h-9 w-9 transition-colors duration-hec-hover ease-hec ${n <= rating ? "fill-hec-brass text-hec-brass" : "text-hec-line-strong"}`} aria-hidden />
                   </label>
                 ))}
               </div>
@@ -291,12 +301,16 @@ export default function ReceptionFeedback() {
             {/* The send button stays reachable on a phone: it sticks to the bottom of the visible area, so it sits
                 just above the on-screen keyboard while a field is being typed in. */}
             <div className="sticky bottom-0 -mx-4 border-t border-hec-line bg-hec-paper px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
-              <Button type="submit" className="h-auto min-h-hec-target w-full whitespace-normal bg-hec-action py-3 text-base text-hec-on-action hover:bg-hec-action/90" disabled={busy}>
-                <Two
-                  en={busy ? "Sending..." : sendFailed ? "Try again" : "Send"}
-                  vi={busy ? "Đang gửi..." : sendFailed ? "Thử lại" : "Gửi"}
-                  viClassName="text-hec-caption text-current opacity-80"
-                />
+              <Button type="submit" className="h-auto min-h-hec-target w-full whitespace-normal bg-hec-action py-3 text-base text-hec-on-action shadow-hec-action hover:bg-hec-action/90" disabled={busy}>
+                <TextSwap stateKey={busy ? "busy" : sendFailed ? "retry" : "idle"}>
+                  <ShimmerText active={busy}>
+                    <Two
+                      en={busy ? "Sending..." : sendFailed ? "Try again" : "Send"}
+                      vi={busy ? "Đang gửi..." : sendFailed ? "Thử lại" : "Gửi"}
+                      viClassName="text-hec-caption text-current opacity-80"
+                    />
+                  </ShimmerText>
+                </TextSwap>
               </Button>
             </div>
           </form>

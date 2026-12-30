@@ -13,6 +13,7 @@
  */
 import { useMemo } from "react";
 import type { BoardEntry } from "@/components/shared/PodiumBoard";
+import { getAvatarUrl } from "@/lib/avatars";
 import {
   BOARD_KEY_OF,
   SERVER_KEY_OF,
@@ -51,7 +52,7 @@ export function boardRowsFrom(
       name: r.name || "Unknown",
       shortName: shortNameOf(r.name || "Unknown"),
       initial: initialOf(r.name || "?"),
-      avatarUrl: r.avatar_url ?? null,
+      avatarUrl: getAvatarUrl(r.avatar_url ?? null) || null,
       // 0 = no rank (no points); the boards show "–" and keep the podium for ranked children.
       rank: shownRank(board, r, active) ?? 0,
       tied: isTied(board, r, active),
@@ -90,7 +91,7 @@ export function toBoardEntries(board: ServerBoard | null | undefined): BoardEntr
     is_self: !!r.is_self,
     level: r.level ?? null,
     all_time: r.all_time ?? null,
-    students: { full_name: r.name, avatar_url: r.avatar_url ?? null },
+    students: { full_name: r.name, avatar_url: getAvatarUrl(r.avatar_url ?? null) || null },
   }));
 }
 

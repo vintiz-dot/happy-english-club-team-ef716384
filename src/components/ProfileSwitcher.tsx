@@ -222,7 +222,7 @@ export default function ProfileSwitcher() {
           <ChevronDown className={ivory ? "h-4 w-4 shrink-0 text-hec-ink-soft" : "h-4 w-4 opacity-50"} />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className={ivory ? "w-72 max-w-[calc(100vw-2rem)]" : "w-56"}>
+      <DropdownMenuContent align="end" className={ivory ? "w-80 max-w-[calc(100vw-2rem)]" : "w-56"}>
         {ivory && (
           <DropdownMenuLabel className="text-hec-caption font-medium text-hec-ink-soft">
             {isFamily ? (
@@ -273,18 +273,18 @@ export default function ProfileSwitcher() {
               </span>
               {/* The current child is marked with a word as well as a tick (status is never a mark alone). */}
               {current && (
-                <span className={ivory ? "ml-auto flex shrink-0 items-center gap-1 text-hec-caption text-hec-ink-soft" : "ml-auto flex items-center gap-1 text-xs"}>
-                  <Check className={ivory ? "h-4 w-4 text-hec-brass" : "h-4 w-4"} aria-hidden />
+                <span className={ivory ? "ml-auto flex shrink-0 items-center gap-1.5 text-right text-hec-caption leading-tight text-hec-ink-soft" : "ml-auto flex items-center gap-1 text-xs"}>
+                  <Check className={ivory ? "h-4 w-4 shrink-0 text-hec-brass" : "h-4 w-4"} aria-hidden />
                   {isFamily ? (
-                    <>
-                      <span lang="vi">{familyCopy["switcher.viewing"].vi}</span>
-                      <span className="text-hec-ink-faint">· {familyCopy["switcher.viewing"].en}</span>
-                    </>
+                    <span className="flex flex-col items-end">
+                      <span lang="vi" className="font-medium text-hec-ink">{familyCopy["switcher.viewing"].vi}</span>
+                      <span className="text-hec-ink-faint">{familyCopy["switcher.viewing"].en}</span>
+                    </span>
                   ) : (
-                    <>
-                      <span>{familyCopy["switcher.viewing"].en}</span>
-                      <span lang="vi" className="text-hec-ink-faint">· {familyCopy["switcher.viewing"].vi}</span>
-                    </>
+                    <span className="flex flex-col items-end">
+                      <span className="font-medium text-hec-ink">{familyCopy["switcher.viewing"].en}</span>
+                      <span lang="vi" className="text-hec-ink-faint">{familyCopy["switcher.viewing"].vi}</span>
+                    </span>
                   )}
                 </span>
               )}

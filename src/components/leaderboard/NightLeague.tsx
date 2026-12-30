@@ -63,6 +63,7 @@ import {
   type BoardRow,
   type BoardViewProps,
 } from "./types";
+import { getAvatarUrl } from "@/lib/avatars";
 import { rowCount } from "./restPaging";
 import { useRestPaging } from "./useRestPaging";
 
@@ -330,42 +331,48 @@ export function NightLeague({
 
   /* --------------------------------------------------- shared fragments */
 
-  const avatar = (row: BoardRow, fontSize: number) => (
-    <>
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          borderRadius: "50%",
-          background: row.color,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontFamily: HEAD,
-          fontWeight: 800,
-          fontSize,
-          lineHeight: 1,
-          color: "#FFFFFF",
-        }}
-      >
-        {row.initial}
-      </div>
-      {row.avatarUrl ? (
-        <img
-          src={row.avatarUrl}
-          alt=""
+  const avatar = (row: BoardRow, fontSize: number) => {
+    const resolvedAvatar = getAvatarUrl(row.avatarUrl ?? null);
+    return (
+      <>
+        <div
           style={{
             position: "absolute",
             inset: 0,
-            width: "100%",
-            height: "100%",
             borderRadius: "50%",
-            objectFit: "cover",
+            background: row.color,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontFamily: HEAD,
+            fontWeight: 800,
+            fontSize,
+            lineHeight: 1,
+            color: "#FFFFFF",
           }}
-        />
-      ) : null}
-    </>
-  );
+        >
+          {row.initial}
+        </div>
+        {resolvedAvatar ? (
+          <img
+            src={resolvedAvatar}
+            alt=""
+            onError={(e) => {
+              e.currentTarget.style.display = "none";
+            }}
+            style={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              borderRadius: "50%",
+              objectFit: "cover",
+            }}
+          />
+        ) : null}
+      </>
+    );
+  };
 
   const nameTags = (row: BoardRow, size: number) => {
     const tags: string[] = [];

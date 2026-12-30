@@ -1,6 +1,8 @@
 import * as React from "react";
 import { CircleAlert, RotateCw } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ErrorShake } from "@/components/fx/ErrorShake";
+import { TextSwap } from "@/components/fx/TextSwap";
 import { FOCUS, type HeadingLevel } from "./shared";
 
 export interface ErrorStateProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "title"> {
@@ -41,11 +43,12 @@ export const ErrorState = React.forwardRef<HTMLDivElement, ErrorStateProps>(
     ref,
   ) => {
     return (
-      <div
+      <ErrorShake
         ref={ref}
+        active={!retrying}
         role="alert"
         className={cn(
-          "flex min-w-0 flex-col gap-4 rounded-hec-lg border border-hec-danger/30 bg-hec-danger-tint p-4 sm:flex-row sm:items-start sm:p-6",
+          "flex min-w-0 flex-col gap-4 rounded-hec-lg border border-hec-danger/35 bg-hec-danger-tint p-4 sm:flex-row sm:items-start sm:p-6",
           className,
         )}
         {...rest}
@@ -67,15 +70,17 @@ export const ErrorState = React.forwardRef<HTMLDivElement, ErrorStateProps>(
             onClick={onRetry}
             disabled={retrying}
             className={cn(
-              "inline-flex min-h-hec-target min-w-hec-target shrink-0 items-center justify-center gap-2 rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken disabled:cursor-not-allowed disabled:opacity-60",
+              "inline-flex min-h-hec-target min-w-hec-target shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 text-hec-small font-medium text-hec-ink shadow-hec-1 transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken disabled:cursor-not-allowed disabled:opacity-60",
               FOCUS,
             )}
           >
-            <RotateCw aria-hidden="true" className={cn("h-4 w-4", retrying && "motion-safe:animate-spin")} />
-            {retrying ? retryingLabel : retryLabel}
+            <RotateCw aria-hidden="true" className={cn("h-4 w-4 shrink-0", retrying && "motion-safe:animate-spin")} />
+            <TextSwap stateKey={retrying ? "retrying" : "idle"}>
+              {retrying ? retryingLabel : retryLabel}
+            </TextSwap>
           </button>
         ) : null}
-      </div>
+      </ErrorShake>
     );
   },
 );

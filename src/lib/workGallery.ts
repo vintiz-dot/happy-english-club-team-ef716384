@@ -44,7 +44,7 @@ export interface ClassWorkItem {
   kind: "file" | "link" | "video";
   file_name: string | null;
   external_url: string | null;
-  students: { id: string; name: string }[];
+  students: { id?: string; name: string; avatar_url?: string | null }[];
   work_at: string;
   is_teamwork: boolean;
 }

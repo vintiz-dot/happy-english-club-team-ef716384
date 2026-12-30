@@ -18,6 +18,7 @@ import { ExternalLink, FileText, Link2, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { safeHttpUrl } from "@/lib/safeUrl";
 import { EmptyState, ErrorState, Section } from "@/components/aurelia";
+import { AvatarGroup, Tilt3D } from "@/components/fx";
 import { PaperCard, PaperMedia } from "@/components/student/walls/PaperCard";
 import { BiText } from "@/components/student/walls/BiText";
 import { LkText } from "@/components/student/looking/LkText";
@@ -115,7 +116,10 @@ export function ClassWorkGallery({ studentId, forParent = false }: { studentId?:
     queryKey: ["class-work-gallery", studentId],
     enabled: !!studentId,
     queryFn: async () => {
-      const { data, error } = await (supabase as any).rpc("class_work_gallery", { p_student_id: studentId });
+      const { data, error } = await supabase.rpc(
+        "class_work_gallery" as never,
+        { p_student_id: studentId } as never,
+      );
       if (error) throw error;
       return (data ?? []) as ClassWorkItem[];
     },
@@ -161,6 +165,7 @@ export function ClassWorkGallery({ studentId, forParent = false }: { studentId?:
     <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {items.map((i) => (
         <li key={i.share_id} className="h-full min-w-0">
+          <Tilt3D maxTilt={3} glare={false} className="h-full">
           <PaperCard className="flex h-full flex-col">
             <PaperMedia>
               <SharedPicture
@@ -172,7 +177,17 @@ export function ClassWorkGallery({ studentId, forParent = false }: { studentId?:
                 })}
               />
             </PaperMedia>
-            <div className="space-y-1 p-3">
+            <div className="space-y-1.5 p-3">
+              {i.students.length > 1 ? (
+                <AvatarGroup
+                  members={i.students.map((s, idx) => ({
+                    id: s.id ?? `${i.share_id}-${idx}`,
+                    name: s.name,
+                    avatarUrl: s.avatar_url ?? null,
+                  }))}
+                  size="sm"
+                />
+              ) : null}
               <p className="flex items-start gap-1 whitespace-normal break-words text-hec-small font-medium text-hec-ink">
                 {i.is_teamwork && <Users className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-label="Team" />}
                 <span className="min-w-0">{studentNames(i.students)}</span>
@@ -180,6 +195,7 @@ export function ClassWorkGallery({ studentId, forParent = false }: { studentId?:
               <p className="whitespace-normal break-words text-hec-caption text-hec-ink-soft">{i.title} · {dayjs(i.work_at).format("D MMM YYYY")}</p>
             </div>
           </PaperCard>
+          </Tilt3D>
         </li>
       ))}
     </ul>

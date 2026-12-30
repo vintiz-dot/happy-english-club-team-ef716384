@@ -5,6 +5,7 @@
  * falling back cleanly to inked initials when `avatarUrl` is null (privacy/initials mode) or fails to load.
  */
 import { useEffect, useState } from "react";
+import { getAvatarUrl } from "@/lib/avatars";
 import { studentInitials } from "@/lib/arcade/playerAvatars";
 import type { ModePlayer } from "./modes/mode";
 
@@ -35,11 +36,12 @@ export interface GameAvatarProps {
 
 export function GameAvatar({ name, avatarUrl, colour, className = "hb-face", badgeText }: GameAvatarProps) {
   const [failed, setFailed] = useState(false);
+  const resolvedUrl = avatarUrl ? getAvatarUrl(avatarUrl) : "";
   useEffect(() => {
     setFailed(false);
-  }, [avatarUrl]);
+  }, [resolvedUrl]);
 
-  const showImg = !badgeText && !!avatarUrl && !failed;
+  const showImg = !badgeText && !!resolvedUrl && !failed;
   const text = badgeText ?? studentInitials(name);
 
   return (
@@ -51,7 +53,7 @@ export function GameAvatar({ name, avatarUrl, colour, className = "hb-face", bad
     >
       {showImg ? (
         <img
-          src={avatarUrl!}
+          src={resolvedUrl}
           alt=""
           className="hb-face-img"
           draggable={false}

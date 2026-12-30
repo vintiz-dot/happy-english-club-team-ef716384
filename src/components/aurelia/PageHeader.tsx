@@ -2,6 +2,7 @@ import * as React from "react";
 import { Link } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { TextReveal } from "@/components/fx/TextReveal";
 import { EYEBROW, FOCUS, NAME, type HeadingLevel } from "./shared";
 
 /** One step of the breadcrumb trail. The last step is the current page and is not a link. */
@@ -40,6 +41,8 @@ export interface PageHeaderProps extends Omit<React.HTMLAttributes<HTMLElement>,
   breadcrumb?: BreadcrumbStep[];
   /** "display" (default, 28-40 px) or "hero" (36-56 px; one per landing page at most). */
   size?: "display" | "hero";
+  /** Masked word entrance on hero titles (< 320 ms). Defaults to true when `size === "hero"` and `title` is a string. */
+  revealTitle?: boolean;
   /** The heading element. Default "h1". */
   as?: HeadingLevel;
 }
@@ -103,6 +106,7 @@ export const PageHeader = React.forwardRef<HTMLElement, PageHeaderProps>(
       actionsPlacement = "beside",
       breadcrumb,
       size = "display",
+      revealTitle,
       as = "h1",
       className,
       ...rest
@@ -111,6 +115,8 @@ export const PageHeader = React.forwardRef<HTMLElement, PageHeaderProps>(
   ) => {
     const titleRow = actionsPlacement === "title" && !!actions;
     const below = actionsPlacement === "below" || titleRow;
+    const shouldReveal = (revealTitle ?? size === "hero") && typeof title === "string";
+    const renderedTitle = shouldReveal ? <TextReveal text={title} /> : title;
     return (
       <header ref={ref} className={cn("min-w-0 space-y-4", className)} {...rest}>
         {breadcrumb && breadcrumb.length > 0 ? <Crumbs steps={breadcrumb} /> : null}
@@ -147,7 +153,7 @@ export const PageHeader = React.forwardRef<HTMLElement, PageHeaderProps>(
                     size === "hero" ? "text-hec-hero" : "text-hec-display",
                   ),
                 },
-                title,
+                renderedTitle,
               )
             )}
             {description ? (

@@ -21,6 +21,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import { Lightbulb, RotateCcw, Volume2 } from "lucide-react";
 import { EmptyState, SkeletonCard, StatusBadge, Surface } from "@/components/aurelia";
+import { CardStack, ConfettiBurst, SuccessCheck } from "@/components/fx";
 import { InkCheck } from "@/components/fx/InkCheck";
 import { dur, ease, useMotionLevel } from "@/components/fx/motion";
 import { pressClass } from "@/components/fx/Pressable";
@@ -240,8 +241,9 @@ export function SrsReviewDeck() {
   if (!current && !verdict) {
     const line = words(`vocab.${doneCount > 0 ? "finish" : "none"}.${band}` as VocabCopyKey);
     return frame(doneCount > 0 ? <Bi k="srs.progressDone" vars={{ done: doneCount }} /> : null, (
-      <Surface tone="quiet" padding="lg" className="space-y-3 text-center" role="status">
-        {band !== "teen" && <InkCheck size={big ? 56 : 40} className="mx-auto text-hec-leaf" />}
+      <Surface tone="quiet" padding="lg" className="relative space-y-3 overflow-visible text-center" role="status">
+        {doneCount > 0 && band !== "teen" ? <ConfettiBurst active spread={96} /> : null}
+        {band !== "teen" && <SuccessCheck size={big ? 52 : 40} haptic={doneCount > 0} className="mx-auto flex" />}
         <p className={cn("mx-auto max-w-sm font-display font-medium text-hec-ink [[data-hec-scale=young]_&]:font-bold", big ? "text-hec-h1" : "text-hec-h2")}>{line.en}</p>
         {viBeneath && <p className="mx-auto max-w-sm text-hec-body text-hec-ink-soft">{line.vi}</p>}
       </Surface>
@@ -284,6 +286,7 @@ export function SrsReviewDeck() {
   return frame(<Bi k={progress.key} vars={progress.vars} />, (
     <>
       {/* Flip card: the front is the question, the back is the answer, each labelled in words */}
+      <CardStack depth={Math.max(0, dueCards.length - 1)}>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={shown.id + (verdict ? "-v" : flipped ? "-b" : "-f")}
@@ -346,6 +349,7 @@ export function SrsReviewDeck() {
           )}
         </motion.div>
       </AnimatePresence>
+      </CardStack>
 
       {/* A listen button on a vocabulary card, for the two youngest bands */}
       {big && isVocab && !flipped && !verdict && (

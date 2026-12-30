@@ -77,7 +77,7 @@ export default function GamesPreview() {
   }
 
   return (
-    <div className="min-h-screen bg-hec-paper py-6 text-hec-ink">
+    <div className="min-h-svh overflow-x-clip bg-hec-paper py-6 text-hec-ink">
       <Page variant="workspace">
         <SpeakWords vi={vi}>
           <PageHeader eyebrow={`Preview · ${chosen.name}`} title={<T k="title" viClassName="font-sans" />} description={lead.en} />

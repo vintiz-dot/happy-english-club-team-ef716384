@@ -81,7 +81,7 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         // C11 (R14-LI-AUTH Minor 3): placed as the loader and the offline screen are, in the middle of the screen. A failed
         // route takes its own Layout with it, so this fills the screen anyway; half a screen put it at the top.
-        <div data-hec-theme="ivory" className="grid min-h-screen place-items-center bg-hec-paper p-4 text-hec-ink" role="status">
+        <div data-hec-theme="ivory" className="grid min-h-svh place-items-center bg-hec-paper p-4 text-hec-ink" role="status">
           <div className="flex flex-col items-center space-y-4 text-center">
             <p className="text-hec-body font-medium text-hec-ink">
               <span className="block">{words.en}</span>
@@ -158,7 +158,7 @@ export class ErrorBoundary extends Component<Props, State> {
     return (
       // C11 (R14-LI-AUTH Minor 3): in the middle of the screen, as the loader and the offline screen (the same parts, placed
       // one way); it sat at the top of a 1280 screen while they were centred.
-      <div data-hec-theme="ivory" className="grid min-h-screen place-items-center bg-hec-paper px-4 py-8 text-hec-ink" role="alert">
+      <div data-hec-theme="ivory" className="grid min-h-svh place-items-center bg-hec-paper px-4 py-8 text-hec-ink" role="alert">
         <div className="w-full max-w-md space-y-6">
           {/* C1: the school's mark and name. A failed page took its own shell with it (pages render their Layout), so
               this is the only sign of whose app this is. */}
@@ -208,5 +208,5 @@ export class ErrorBoundary extends Component<Props, State> {
 
 // the one focus-ring recipe (round 3, R2-AUTH Minor 12); ivory.ts imports nothing
 const FOCUS_RING = FOCUS;
-const PRIMARY = `inline-flex min-h-hec-target items-center justify-center rounded-hec-md bg-hec-action px-5 py-2 text-center text-hec-body font-medium text-hec-on-action transition-colors duration-hec-hover ease-hec hover:bg-hec-action/90 ${FOCUS_RING}`;
+const PRIMARY = `inline-flex min-h-hec-target items-center justify-center rounded-hec-md bg-hec-action px-5 py-2 text-center text-hec-body font-medium text-hec-on-action shadow-hec-action transition-colors duration-hec-hover ease-hec hover:bg-hec-action/90 ${FOCUS_RING}`;
 const SECONDARY = `inline-flex min-h-hec-target items-center justify-center rounded-hec-md border border-hec-line-strong bg-hec-raised px-5 py-2 text-center text-hec-body font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken ${FOCUS_RING}`;

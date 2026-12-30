@@ -16,6 +16,8 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, Check, Copy } from "lucide-react";
 import { StatusBadge, Surface } from "@/components/aurelia";
+import { FOCUS } from "@/components/aurelia/shared";
+import { IconSwap, TextSwap } from "@/components/fx";
 import { Button } from "@/components/ui/button";
 import { OWN_HOSTS } from "@/lib/fileHost";
 import { agoWords, classMessage, deviceOf, pageUrl } from "@/lib/calendarFeed/add";
@@ -84,7 +86,7 @@ function LinkTools({
         <select
           id={id} value={link.lang === "en" ? "en" : "vi"} disabled={busy}
           onChange={(e) => run(classId, "make", e.target.value === "en" ? "en" : "vi")}
-          className="min-h-hec-target rounded-hec-md border border-hec-line bg-hec-surface px-3 text-hec-body text-hec-ink"
+          className={`min-h-hec-target rounded-hec-md border border-hec-line-strong bg-hec-surface px-3 text-hec-body text-hec-ink ${FOCUS}`}
         >
           <option value="vi">Tiếng Việt</option>
           <option value="en">English</option>
@@ -122,7 +124,7 @@ function ClassLinks({ classes, busy, run }: { classes: ClassLink[]; busy: boolea
         <label htmlFor="calendar-class" className="sr-only">Class</label>
         <select
           id="calendar-class" value={picked} onChange={(e) => { setPicked(e.target.value); setCopied(false); }}
-          className="min-h-hec-target rounded-hec-md border border-hec-line bg-hec-surface px-3 text-hec-body text-hec-ink"
+          className={`min-h-hec-target rounded-hec-md border border-hec-line-strong bg-hec-surface px-3 text-hec-body text-hec-ink ${FOCUS}`}
         >
           <option value="">Choose a class</option>
           {classes.map((c) => <option key={c.id} value={c.id}>{c.name}{c.token ? " (has a link)" : ""}</option>)}
@@ -141,8 +143,12 @@ function ClassLinks({ classes, busy, run }: { classes: ClassLink[]; busy: boolea
             <Button className="min-h-hec-target" onClick={async () => {
               try { await navigator.clipboard.writeText(classMessage(cls.name, cls.token ?? "", site)); setCopied(true); window.setTimeout(() => setCopied(false), 2500); } catch { setCopied(false); }
             }}>
-              {copied ? <Check aria-hidden="true" className="h-4 w-4" /> : <Copy aria-hidden="true" className="h-4 w-4" />}
-              <span aria-live="polite">{copied ? "Copied" : "Copy the message for Zalo"}</span>
+              <IconSwap stateKey={copied}>
+                {copied ? <Check aria-hidden="true" className="h-4 w-4" /> : <Copy aria-hidden="true" className="h-4 w-4" />}
+              </IconSwap>
+              <TextSwap stateKey={copied ? "copied" : "copy"} live>
+                {copied ? "Copied" : "Copy the message for Zalo"}
+              </TextSwap>
             </Button>
             <Button asChild variant="outline" className="min-h-hec-target">
               <a href={pageUrl(cls.token, site)} target="_blank" rel="noopener noreferrer">See the page parents open</a>

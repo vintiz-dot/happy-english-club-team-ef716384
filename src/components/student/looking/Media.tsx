@@ -12,10 +12,10 @@ export const TILE_RATIO = "aspect-[4/3]";
 
 /** A fixed-shape box: the picture, a placeholder or a link tile sits inside it. */
 export function MediaBox({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn("relative w-full overflow-hidden bg-hec-sunken", TILE_RATIO, className)}>{children}</div>;
+  return <div className={cn("compositing-group relative w-full overflow-hidden bg-hec-sunken", TILE_RATIO, className)}>{children}</div>;
 }
 
-/** The picture itself: transparent until it has loaded, then a quick fade. A broken picture says so in words. */
+/** The picture itself: skeleton shimmer until decoded, then a crisp composited cross-fade. A broken picture says so in words. */
 export function FadeImage({ src, alt, missing }: { src: string; alt: string; missing: string }) {
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   if (state === "failed") {
@@ -27,18 +27,27 @@ export function FadeImage({ src, alt, missing }: { src: string; alt: string; mis
     );
   }
   return (
-    <img
-      src={src}
-      alt={alt}
-      loading="lazy"
-      decoding="async"
-      onLoad={() => setState("ready")}
-      onError={() => setState("failed")}
-      className={cn(
-        "absolute inset-0 h-full w-full object-cover transition-opacity duration-hec-overlay ease-hec",
-        state === "ready" ? "opacity-100" : "opacity-0",
-      )}
-    />
+    <>
+      <span
+        aria-hidden="true"
+        className={cn(
+          "hec-skeleton pointer-events-none absolute inset-0 bg-hec-sunken transition-opacity duration-hec-overlay ease-hec",
+          state === "ready" ? "opacity-0" : "opacity-100",
+        )}
+      />
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        onLoad={() => setState("ready")}
+        onError={() => setState("failed")}
+        className={cn(
+          "absolute inset-0 h-full w-full object-cover transition-opacity duration-hec-overlay ease-hec",
+          state === "ready" ? "opacity-100" : "opacity-0",
+        )}
+      />
+    </>
   );
 }
 

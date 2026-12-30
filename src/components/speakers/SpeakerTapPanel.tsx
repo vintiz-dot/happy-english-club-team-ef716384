@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CircleDot, GraduationCap, Loader2, MessagesSquare, MicOff, Undo2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { getAvatarUrl } from "@/lib/avatars";
 import { cn } from "@/lib/utils";
 import { MovedToMic } from "@/components/recorder/MicMapBoard";
 import { useSpeakerMarks, type SpeakerKid } from "@/hooks/useSpeakerMarks";
@@ -132,7 +133,7 @@ export function SpeakerTapPanel({ sessionId, embedded = false }: { sessionId: st
                 onClick={() => void send(tapOne(state, { kind: "student", id: k.student_id }))}
                 onLongPress={() => void send(tap(state, { kind: "student", id: k.student_id }))}>
                 {k.avatar_url
-                  ? <img src={k.avatar_url} alt="" className={cn("rounded-full object-cover", embedded ? "h-9 w-9" : "h-14 w-14")} />
+                  ? <img src={getAvatarUrl(k.avatar_url)} alt="" className={cn("rounded-full object-cover", embedded ? "h-9 w-9" : "h-14 w-14")} />
                   : <span className={cn("rounded-full bg-muted text-foreground flex items-center justify-center font-bold", embedded ? "h-9 w-9 text-base" : "h-14 w-14 text-xl")}>{k.full_name.slice(0, 1)}</span>}
                 <span className="break-words text-center leading-tight">{k.full_name}</span>
               </Tile>

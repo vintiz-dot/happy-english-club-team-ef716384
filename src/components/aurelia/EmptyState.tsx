@@ -1,6 +1,7 @@
 import * as React from "react";
 import { CloudOff, Hourglass, Inbox, Lock, SearchX, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ShimmerText } from "@/components/fx/ShimmerText";
 import type { HeadingLevel } from "./shared";
 
 /**
@@ -12,11 +13,11 @@ import type { HeadingLevel } from "./shared";
 export type EmptyKind = "none" | "filtered" | "processing" | "forbidden" | "failed";
 
 const KIND: Record<EmptyKind, { icon: LucideIcon; title: string; body: string }> = {
-  none: { icon: Inbox, title: "Nothing here yet", body: "When there is something to show, it will appear here." },
-  filtered: { icon: SearchX, title: "Nothing matches", body: "Try a different search or clear a filter." },
-  processing: { icon: Hourglass, title: "Still being prepared", body: "This appears here as soon as it is ready." },
-  forbidden: { icon: Lock, title: "Not available to you", body: "Ask the school office if you think you should see this." },
-  failed: { icon: CloudOff, title: "This could not be loaded", body: "Check the connection and open the page again." },
+  none: { icon: Inbox, title: "Nothing here yet", body: "New items appear here as soon as they are added." },
+  filtered: { icon: SearchX, title: "No matching results", body: "Adjust your search or clear a filter." },
+  processing: { icon: Hourglass, title: "Preparing now…", body: "Results appear here automatically once ready." },
+  forbidden: { icon: Lock, title: "Access restricted", body: "Contact the school office if you need access." },
+  failed: { icon: CloudOff, title: "Could not load data", body: "Check your connection and reload the page." },
 };
 
 export interface EmptyStateProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "title"> {
@@ -59,7 +60,7 @@ export const EmptyState = React.forwardRef<HTMLDivElement, EmptyStateProps>(
           <span
             aria-hidden="true"
             className={cn(
-              "mb-1 inline-flex items-center justify-center rounded-full bg-hec-sunken text-hec-ink-soft dark:bg-hec-raised",
+              "mb-1 inline-flex items-center justify-center rounded-full bg-hec-sunken text-hec-ink-soft",
               compact ? "h-10 w-10" : "h-12 w-12",
             )}
           >
@@ -74,7 +75,7 @@ export const EmptyState = React.forwardRef<HTMLDivElement, EmptyStateProps>(
               compact ? "text-hec-h3" : "text-hec-h2",
             ),
           },
-          title ?? spec.title,
+          kind === "processing" ? <ShimmerText>{title ?? spec.title}</ShimmerText> : (title ?? spec.title),
         )}
         <div className="min-w-0 space-y-2 text-pretty text-hec-small text-hec-ink-soft">{body ?? spec.body}</div>
         {action ? <div className={compact ? "pt-1" : "pt-3"}>{action}</div> : null}

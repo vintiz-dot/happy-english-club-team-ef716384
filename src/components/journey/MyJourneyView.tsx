@@ -224,12 +224,12 @@ export function MyJourneyView({ studentId, audience, givenName }: {
                     <p className="text-hec-small text-hec-ink-soft">{lessonDay(h.item_date)}</p>
                     {viFirst && (h.detail as any).quote_vi ? (
                       <>
-                        <blockquote lang="vi" className="mt-1 text-hec-h3 font-medium leading-snug tracking-tight text-hec-ink">{String((h.detail as any).quote_vi)}</blockquote>
-                        <p className="mt-1 text-hec-small text-hec-ink-soft">"{String((h.detail as any).quote)}"</p>
+                        <blockquote lang="vi" className="hang-quote mt-1 text-hec-h3 font-medium leading-snug tracking-tight text-hec-ink">{String((h.detail as any).quote_vi)}</blockquote>
+                        <p className="hang-quote mt-1 text-hec-small text-hec-ink-soft">"{String((h.detail as any).quote)}"</p>
                       </>
                     ) : (
                       <>
-                        <blockquote className="mt-1 text-hec-h3 font-medium leading-snug tracking-tight text-hec-ink">"{String((h.detail as any).quote)}"</blockquote>
+                        <blockquote className="hang-quote mt-1 text-hec-h3 font-medium leading-snug tracking-tight text-hec-ink">"{String((h.detail as any).quote)}"</blockquote>
                         {(h.detail as any).quote_vi ? <p lang="vi" className="mt-1 text-hec-small text-hec-ink-soft">{String((h.detail as any).quote_vi)}</p> : null}
                       </>
                     )}

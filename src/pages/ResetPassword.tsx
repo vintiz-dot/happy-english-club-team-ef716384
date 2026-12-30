@@ -3,11 +3,13 @@ import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { ArrowRight, CheckCircle, KeyRound, LinkIcon, TriangleAlert, UserRound } from "lucide-react";
+import { ArrowRight, KeyRound, LinkIcon, TriangleAlert, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FOCUS } from "@/components/student/nova/ivory";
 import { authCopy } from "@/lib/copy/auth";
 import { Disclosure } from "@/components/fx/Disclosure";
+import { SuccessCheck } from "@/components/fx/SuccessCheck";
+import { syncRouteMeta } from "@/lib/routeMeta";
 import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
 import { AuthField, FormAlert, PasswordInput } from "@/components/auth/AuthField";
 import { BiLine, authEn, authText } from "@/components/auth/BiLine";
@@ -148,6 +150,13 @@ const ResetPassword = () => {
     const t = window.setTimeout(() => setGaveUp((g) => g ?? "slow"), SLOW_MS);
     return () => window.clearTimeout(t);
   }, [ready, urlError]);
+
+  useEffect(() => {
+    syncRouteMeta({
+      title: "Choose a new password",
+      canonicalPath: "/auth/reset-password",
+    });
+  }, []);
 
   // After success the form unmounts: focus goes to the message, not to the page body.
   useEffect(() => {
@@ -292,9 +301,7 @@ const ResetPassword = () => {
     return (
       <AuthFrame>
         <div ref={doneRef} tabIndex={-1} role="status" aria-live="polite" className="space-y-4 outline-none">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-hec-leaf/30 bg-hec-leaf-tint">
-            <CheckCircle aria-hidden="true" className="h-6 w-6 text-hec-leaf" />
-          </span>
+          <SuccessCheck size={48} haptic />
           <AuthHeading
             title={<BiLine k="reset.doneTitle" viClassName="mt-1 font-sans text-hec-small" />}
             sub={<BiLine k="reset.doneBody" viClassName="text-hec-caption" />}
@@ -419,8 +426,8 @@ const ResetPassword = () => {
           error={confirmPassword.length > 0 && !passwordsMatch ? authText("reset.mismatch") : null}
           helper={
             confirmPassword.length > 0 && passwordsMatch && passwordValid ? (
-              <span className="flex items-start gap-1 text-hec-leaf">
-                <CheckCircle aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
+              <span className="flex items-start gap-1.5 text-hec-leaf">
+                <SuccessCheck size={16} disc={false} className="mt-1" />
                 <BiLine k="reset.match" viClassName="text-hec-caption text-hec-leaf" />
               </span>
             ) : undefined

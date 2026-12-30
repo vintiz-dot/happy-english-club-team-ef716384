@@ -167,6 +167,10 @@ export default {
         "hec-1": "var(--hec-shadow-1)",
         "hec-2": "var(--hec-shadow-2)",
         "hec-3": "var(--hec-shadow-3)",
+        "hec-action": "var(--hec-shadow-action)",
+        "hec-brass": "var(--hec-shadow-brass)",
+        "hec-leaf": "var(--hec-shadow-leaf)",
+        "hec-danger": "var(--hec-shadow-danger)",
       },
       minHeight: {
         "hec-target": "var(--hec-target)",
@@ -272,6 +276,24 @@ export default {
           "0%": { opacity: "1", translate: "0 0" },
           "100%": { opacity: "0", translate: "0 8px" },
         },
+        // Anchor-origin menu / popover spring morph (180ms, no layout thrash)
+        "hec-menu-in": {
+          "0%": { opacity: "0", scale: "0.95" },
+          "100%": { opacity: "1", scale: "1" },
+        },
+        "hec-menu-out": {
+          "0%": { opacity: "1", scale: "1" },
+          "100%": { opacity: "0", scale: "0.97" },
+        },
+        // Crisp damped horizontal spring shake for validation errors (280ms)
+        "hec-shake": {
+          "0%, 100%": { translate: "0 0" },
+          "16%": { translate: "-6px 0" },
+          "34%": { translate: "5px 0" },
+          "52%": { translate: "-3.5px 0" },
+          "70%": { translate: "2px 0" },
+          "86%": { translate: "-1px 0" },
+        },
         "bounce-subtle": {
           "0%, 100%": {
             transform: "translateY(0)",
@@ -365,6 +387,9 @@ export default {
         // C10 lead (R13-TEACHER N10): dialogs on the semantic overlay token (MOTION_SYSTEM: 280 ms), leaving faster.
         "hec-in": "hec-in var(--hec-motion-overlay, 280ms) var(--hec-ease, ease-out) both",
         "hec-out": "hec-out var(--hec-motion-menu, 180ms) var(--hec-ease, ease-out) both",
+        "hec-menu-in": "hec-menu-in var(--hec-motion-menu, 180ms) cubic-bezier(0.22, 1.08, 0.36, 1) both",
+        "hec-menu-out": "hec-menu-out var(--hec-motion-hover, 140ms) var(--hec-ease, ease-out) both",
+        "hec-shake": "hec-shake var(--hec-motion-overlay, 280ms) var(--hec-ease, ease-out) both",
         "bounce-subtle": "bounce-subtle 0.6s ease-in-out",
         "float-gentle": "float-gentle 3s ease-in-out infinite",
         "shimmer": "shimmer 2s linear infinite",

@@ -23,6 +23,35 @@ html, body {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
+  overflow-x: clip;
+}
+
+/* Slashed zeros & tabular numerals on all code blocks, IDs, timestamps, metrics, and prices */
+code, kbd, samp, pre, .font-mono, [data-code], .code-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: slashed-zero tabular-nums;
+  font-feature-settings: "zero" 1, "tnum" 1;
+}
+
+time, [data-metric] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Optical hanging punctuation on testimonials, pull quotes, and blockquotes */
+blockquote, q, .hang-quote, [data-quote] {
+  hanging-punctuation: first allow-end last;
+}
+@supports not (hanging-punctuation: first) {
+  .hang-quote {
+    text-indent: -0.4em;
+    padding-left: 0.4em;
+  }
+}
+
+/* Isolated compositing group so overlapping layers fade as one unit without inner bleed */
+.compositing-group,
+.isolate-fade {
+  isolation: isolate;
 }
 
 /* Long-list scroll perf — let the browser skip offscreen rendering */
@@ -64,23 +93,23 @@ html, body {
    working untouched.
    ==================================================================== */
 :root, [data-hec-board], [data-hec-document], #hec-print-report {
-  /* Signature gradient sets — used sparingly for emphasis */
-  --gradient-aurora: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 50%, #facc15 100%);
-  --gradient-citrus: linear-gradient(135deg, #f59e0b 0%, #f43f5e 100%);
-  --gradient-glacier: linear-gradient(135deg, #06b6d4 0%, #6366f1 100%);
-  --gradient-mint: linear-gradient(135deg, #10b981 0%, #06b6d4 100%);
-  --gradient-night: linear-gradient(180deg, #0f172a 0%, #1e3a8a 100%);
+  /* Signature gradient sets — multi-stop non-linear eased curves to eliminate midpoint banding */
+  --gradient-aurora: linear-gradient(135deg, #1e3a8a 0%, #254edb 22%, #3b82f6 48%, #7cb8f8 72%, #eab308 88%, #facc15 100%);
+  --gradient-citrus: linear-gradient(135deg, #f59e0b 0%, #f68c16 20%, #f76e2a 48%, #f65345 76%, #f43f5e 100%);
+  --gradient-glacier: linear-gradient(135deg, #06b6d4 0%, #19a3df 22%, #3888ea 50%, #5172ef 78%, #6366f1 100%);
+  --gradient-mint: linear-gradient(135deg, #10b981 0%, #0db893 24%, #09b8a9 52%, #07b7c1 78%, #06b6d4 100%);
+  --gradient-night: linear-gradient(180deg, #0f172a 0%, #121e3c 24%, #162755 52%, #1a3170 78%, #1e3a8a 100%);
 
-  /* Surface tiers — clear depth hierarchy */
+  /* Surface tiers — hue-tinted neutrals locked to brand hue (no dead pure gray) */
   --surface-1: 250 30% 99%;            /* page background */
-  --surface-2: 0 0% 100%;              /* card */
+  --surface-2: 250 33% 99.6%;          /* card */
   --surface-3: 250 20% 98%;            /* raised panel */
 
-  /* Premium shadow scale */
-  --shadow-1: 0 1px 2px rgba(15, 10, 30, 0.04);
-  --shadow-2: 0 4px 12px -2px rgba(15, 10, 30, 0.06), 0 2px 4px -1px rgba(15, 10, 30, 0.03);
-  --shadow-3: 0 12px 32px -8px rgba(120, 80, 200, 0.18), 0 4px 8px -2px rgba(15, 10, 30, 0.04);
-  --shadow-4: 0 24px 48px -12px rgba(120, 80, 200, 0.28);
+  /* Premium shadow scale — tinted toward brand indigo/navy */
+  --shadow-1: 0 1px 2px hsl(245 45% 12% / 0.05);
+  --shadow-2: 0 4px 12px -2px hsl(245 45% 14% / 0.07), 0 2px 4px -1px hsl(245 45% 12% / 0.04);
+  --shadow-3: 0 12px 32px -8px hsl(252 48% 36% / 0.18), 0 4px 8px -2px hsl(245 45% 12% / 0.05);
+  --shadow-4: 0 24px 48px -12px hsl(252 48% 34% / 0.28);
 
   /* Motion */
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -91,14 +120,23 @@ html, body {
   --dur-slow: 320ms;
 }
 
+@supports (background: linear-gradient(in oklch, #000, #fff)) {
+  :root, [data-hec-board] {
+    --gradient-citrus: linear-gradient(135deg in oklch, #f59e0b 0%, #f6732d 50%, #f43f5e 100%);
+    --gradient-glacier: linear-gradient(135deg in oklch, #06b6d4 0%, #3b8ef0 50%, #6366f1 100%);
+    --gradient-mint: linear-gradient(135deg in oklch, #10b981 0%, #0ab8ac 50%, #06b6d4 100%);
+    --gradient-night: linear-gradient(180deg in oklch, #0f172a 0%, #162858 50%, #1e3a8a 100%);
+  }
+}
+
 .dark, .dark [data-hec-board] {
-  --surface-1: 260 35% 7%;
-  --surface-2: 260 30% 11%;
-  --surface-3: 260 25% 14%;
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-2: 0 4px 12px -2px rgba(0, 0, 0, 0.5);
-  --shadow-3: 0 12px 32px -8px rgba(0, 0, 0, 0.55);
-  --shadow-4: 0 24px 48px -12px rgba(0, 0, 0, 0.65);
+  --surface-1: 250 32% 7%;
+  --surface-2: 250 28% 11%;
+  --surface-3: 250 24% 14%;
+  --shadow-1: 0 1px 2px hsl(245 55% 3% / 0.42);
+  --shadow-2: 0 4px 12px -2px hsl(245 55% 3% / 0.52);
+  --shadow-3: 0 12px 32px -8px hsl(245 55% 3% / 0.58);
+  --shadow-4: 0 24px 48px -12px hsl(245 55% 3% / 0.68);
 }
 
 @layer utilities {
@@ -181,18 +219,18 @@ All colors MUST be HSL.
     --background: 250 30% 98%;
     --foreground: 250 25% 15%;
 
-    /* Clean glass surfaces with playful warmth */
-    --card: 0 0% 100%;
+    /* Clean glass surfaces with playful warmth — hue-tinted to 250 */
+    --card: 250 33% 99.6%;
     --card-foreground: 250 25% 15%;
-    --card-glass: 0 0% 100% / 0.6;
+    --card-glass: 250 33% 99.6% / 0.6;
 
-    --popover: 0 0% 100%;
+    --popover: 250 33% 99.6%;
     --popover-foreground: 250 25% 15%;
-    --popover-glass: 0 0% 100% / 0.7;
+    --popover-glass: 250 33% 99.6% / 0.7;
 
     /* Vibrant violet primary - playful yet premium */
     --primary: 224 64% 33%;
-    --primary-foreground: 0 0% 100%;
+    --primary-foreground: 224 45% 99%;
     --primary-glass: 224 64% 33% / 0.1;
     
     --secondary: 180 60% 95%;
@@ -366,9 +404,9 @@ All colors MUST be HSL.
     --input: 240 8% 12%;
     --ring: 224 50% 40%;
 
-    --shadow-glass: 0 8px 32px 0 rgba(0, 0, 0, 0.4);
-    --shadow-glass-sm: 0 2px 12px 0 rgba(0, 0, 0, 0.3);
-    --shadow-glass-lg: 0 16px 48px 0 rgba(0, 0, 0, 0.5);
+    --shadow-glass: 0 8px 32px 0 hsl(232 50% 4% / 0.45);
+    --shadow-glass-sm: 0 2px 12px 0 hsl(232 50% 4% / 0.34);
+    --shadow-glass-lg: 0 16px 48px 0 hsl(232 50% 3% / 0.56);
 
     --sidebar-background: 240 10% 8%;
     --sidebar-foreground: 220 10% 85%;
@@ -411,7 +449,7 @@ All colors MUST be HSL.
       radial-gradient(ellipse at 50% 50%, hsla(var(--gradient-middle), 0.02) 0%, transparent 60%);
     background-attachment: fixed;
     position: relative;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   /* Gemini dark body — subtle blue vignette at top */
@@ -498,15 +536,13 @@ All colors MUST be HSL.
     box-shadow: var(--shadow-glass-lg), 0 1px 0 0 rgba(255, 255, 255, 0.6) inset;
   }
   
-  /* Liquid animated background */
+  /* Liquid animated background — GPU/background-position only, no main-thread filter repaint */
   @keyframes gradient-flow {
     0%, 100% {
       background-position: 0% 50%;
-      filter: hue-rotate(0deg);
     }
     50% {
       background-position: 100% 50%;
-      filter: hue-rotate(5deg);
     }
   }
 
@@ -569,13 +605,26 @@ All colors MUST be HSL.
   animation: slide-up 0.3s ease-out;
 }
 
-/* Liquid gradient backgrounds */
+/* Multi-stop eased gradient backgrounds */
 .gradient-primary {
-  background: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--gradient-middle)) 100%);
+  background: linear-gradient(
+    135deg,
+    hsl(var(--primary)) 0%,
+    hsl(223 70% 40%) 24%,
+    hsl(222 78% 49%) 52%,
+    hsl(221 82% 56%) 78%,
+    hsl(var(--gradient-middle)) 100%
+  );
 }
 
 .gradient-card {
-  background: linear-gradient(135deg, hsla(var(--card-glass)) 0%, hsla(var(--muted-glass)) 100%);
+  background: linear-gradient(
+    135deg,
+    hsla(var(--card-glass)) 0%,
+    hsla(var(--card) / 0.56) 28%,
+    hsla(var(--muted) / 0.48) 68%,
+    hsla(var(--muted-glass)) 100%
+  );
 }
 
 .gradient-mesh {
@@ -789,11 +838,11 @@ All colors MUST be HSL.
   }
 }
 
-/* Smooth transitions for theme changes */
-* {
-  transition-property: background-color, border-color, color, fill, stroke;
-  transition-duration: 200ms;
-  transition-timing-function: ease-out;
+/* Targeted smooth colour transitions on interactive controls (avoids 60fps style-recalc thrash on every DOM node) */
+:where(button, a, input, select, textarea, label, [role="button"], [role="tab"], [role="menuitem"], [role="checkbox"], [role="switch"], [role="radio"]) {
+  transition-property: background-color, border-color, color, fill, stroke, opacity, transform;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Reduced motion support */
@@ -1431,9 +1480,9 @@ All colors MUST be HSL.
   --studio-lilac-ink:  270 44% 84%;
   --studio-rose-ink:   344 54% 84%;
 
-  --studio-shadow-sm: 0 1px 2px hsl(0 0% 0% / 0.4);
-  --studio-shadow:    0 1px 2px hsl(0 0% 0% / 0.4), 0 10px 24px -14px hsl(0 0% 0% / 0.6);
-  --studio-shadow-lg: 0 2px 4px hsl(0 0% 0% / 0.5), 0 28px 56px -24px hsl(0 0% 0% / 0.7);
+  --studio-shadow-sm: 0 1px 2px hsl(36 35% 3% / 0.42);
+  --studio-shadow:    0 1px 2px hsl(36 35% 3% / 0.42), 0 10px 24px -14px hsl(36 40% 3% / 0.62);
+  --studio-shadow-lg: 0 2px 4px hsl(36 35% 3% / 0.52), 0 28px 56px -24px hsl(36 40% 2% / 0.72);
 }
 
 @layer components {
@@ -1609,18 +1658,22 @@ All colors MUST be HSL.
   .hec-rise    { animation: hec-rise 1.4s ease-in-out infinite; }
 
   /* Placeholder block. Shaped like the content it stands in for, so
-     the layout does not jump when the real thing arrives. */
+     the layout does not jump when the real thing arrives. Organic 7-stop non-linear eased shimmer. */
   .hec-placeholder {
     background-image: linear-gradient(
-      90deg,
+      102deg,
       hsl(var(--muted)) 0%,
-      hsl(var(--muted)) 38%,
-      hsl(var(--primary) / 0.1) 50%,
-      hsl(var(--muted)) 62%,
+      hsl(var(--muted)) 28%,
+      hsl(var(--primary) / 0.03) 38%,
+      hsl(var(--primary) / 0.08) 46%,
+      hsl(var(--primary) / 0.11) 50%,
+      hsl(var(--primary) / 0.08) 54%,
+      hsl(var(--primary) / 0.03) 62%,
+      hsl(var(--muted)) 72%,
       hsl(var(--muted)) 100%
     );
     background-size: 260% 100%;
-    animation: hec-sheen 1.9s ease-in-out infinite;
+    animation: hec-sheen 1.85s cubic-bezier(0.4, 0, 0.2, 1) infinite;
     border-radius: 0.5rem;
   }
 }
@@ -1708,12 +1761,16 @@ All colors MUST be HSL.
   --hec-scrim: 222 48% 10%;       /* behind a dialog, at /50 */
   --hec-shadow-tint: 222 48% 14%;
 
-  /* Elevation: ink-tinted, layered, soft */
+  /* Elevation: ink-tinted, layered, soft + hue-tinted shadows for coloured actions & badges */
   --hec-shadow-1: 0 1px 1px hsl(var(--hec-shadow-tint) / 0.04), 0 1px 2px hsl(var(--hec-shadow-tint) / 0.06);
   --hec-shadow-2: 0 1px 2px hsl(var(--hec-shadow-tint) / 0.05), 0 6px 16px -6px hsl(var(--hec-shadow-tint) / 0.1),
     0 16px 32px -16px hsl(var(--hec-shadow-tint) / 0.12);
   --hec-shadow-3: 0 2px 4px hsl(var(--hec-shadow-tint) / 0.06), 0 16px 32px -10px hsl(var(--hec-shadow-tint) / 0.16),
     0 40px 72px -28px hsl(var(--hec-shadow-tint) / 0.24);
+  --hec-shadow-action: 0 1px 2px hsl(222 55% 10% / 0.14), 0 8px 20px -6px hsl(222 58% 14% / 0.24);
+  --hec-shadow-brass: 0 1px 2px hsl(40 68% 18% / 0.16), 0 8px 22px -6px hsl(40 65% 24% / 0.28);
+  --hec-shadow-leaf: 0 1px 2px hsl(101 62% 16% / 0.14), 0 8px 20px -6px hsl(101 60% 22% / 0.22);
+  --hec-shadow-danger: 0 1px 2px hsl(358 78% 22% / 0.16), 0 8px 22px -6px hsl(358 76% 30% / 0.28);
 }
 
 /* ---- Dark: its own theme, not an inversion ---- */
@@ -1758,12 +1815,16 @@ All colors MUST be HSL.
   --hec-shadow-tint: 220 60% 2%;
 
   /* On dark a shadow alone does not read as height; the lighter surface does
-     the work and the shadow only seats it. */
+     the work and the shadow only seats it, tinted toward the underlying hue. */
   --hec-shadow-1: 0 1px 1px hsl(var(--hec-shadow-tint) / 0.3), 0 1px 2px hsl(var(--hec-shadow-tint) / 0.4);
   --hec-shadow-2: 0 1px 2px hsl(var(--hec-shadow-tint) / 0.4), 0 6px 16px -6px hsl(var(--hec-shadow-tint) / 0.5),
     0 16px 32px -16px hsl(var(--hec-shadow-tint) / 0.5);
   --hec-shadow-3: 0 2px 4px hsl(var(--hec-shadow-tint) / 0.5), 0 16px 32px -10px hsl(var(--hec-shadow-tint) / 0.6),
     0 40px 72px -28px hsl(var(--hec-shadow-tint) / 0.7);
+  --hec-shadow-action: 0 1px 2px hsl(var(--hec-shadow-tint) / 0.45), 0 8px 20px -6px hsl(42 42% 55% / 0.16);
+  --hec-shadow-brass: 0 1px 2px hsl(var(--hec-shadow-tint) / 0.45), 0 8px 22px -6px hsl(40 62% 38% / 0.3);
+  --hec-shadow-leaf: 0 1px 2px hsl(var(--hec-shadow-tint) / 0.45), 0 8px 20px -6px hsl(95 55% 32% / 0.26);
+  --hec-shadow-danger: 0 1px 2px hsl(var(--hec-shadow-tint) / 0.45), 0 8px 22px -6px hsl(3 72% 35% / 0.34);
 }
 
 /* ---- Both themes: type, shape, motion, and the bridge to the old names ---- */
@@ -2223,11 +2284,15 @@ html[data-hec-motion="off"] *::after {
   transition-duration: 0.01ms !important;
 }
 
-/* C9 lead (R8-TEACHER N7): a toast arrives within the teacher's 200 ms (the `tab` token), not sonner 1.7's own
-   400 ms; transform, opacity, height, box-shadow in sonner's order. Off and reduced motion still zero it above. */
+/* C9 lead (R8-TEACHER N7): a toast arrives within 200 ms (the `tab` token) with a crisp spring curve
+   and isolated compositing so stacked toasts reflow and fade cleanly without overlap bleed. */
+[data-sonner-toaster] {
+  isolation: isolate;
+}
 [data-sonner-toast] {
-  /* C10 lead (R13-TEACHER N10): height does not animate (transform, opacity and clip-path only, MOTION_SYSTEM s.6). */
+  isolation: isolate;
   transition-duration: var(--hec-motion-tab, 200ms), var(--hec-motion-tab, 200ms), 0s, var(--hec-motion-hover, 140ms);
+  transition-timing-function: cubic-bezier(0.22, 1.12, 0.36, 1), cubic-bezier(0.22, 1, 0.36, 1), linear, ease-out;
 }
 
 /* C12 lead (A41): sign-in's first screen as HTML (index.html, rendered at build time from the real page), shown as a
@@ -2293,22 +2358,153 @@ html[data-hec-motion="off"] .hec-page-enter {
   animation: none;
 }
 
-/* ---- Skeleton: a slow opacity pulse, no shimmer sweep. The loading
-   indicator is the one loop the system allows. Still when motion is off. ---- */
-@keyframes hec-skeleton-pulse {
-  from { opacity: 1; }
-  to { opacity: 0.55; }
+/* ---- Organic skeleton shimmer: soft, non-linear 7-stop eased gradient sweep on a GPU-composited pseudo-layer
+   (transform + opacity only, zero background-position repaint, still when motion is off or reduced). ---- */
+@keyframes hec-organic-sweep {
+  0%   { transform: translate3d(-115%, 0, 0); }
+  100% { transform: translate3d(115%, 0, 0); }
+}
+:where(.hec-skeleton) {
+  position: relative;
 }
 .hec-skeleton {
-  animation: hec-skeleton-pulse 1.6s var(--hec-ease-in-out, ease-in-out) infinite alternate;
+  overflow: hidden;
+  isolation: isolate;
 }
-html[data-hec-motion="off"] .hec-skeleton {
+.hec-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform;
+  background-image: linear-gradient(
+    102deg,
+    transparent 0%,
+    hsl(var(--hec-raised) / 0.06) 22%,
+    hsl(var(--hec-raised) / 0.22) 38%,
+    hsl(var(--hec-raised) / 0.48) 50%,
+    hsl(var(--hec-raised) / 0.22) 62%,
+    hsl(var(--hec-raised) / 0.06) 78%,
+    transparent 100%
+  );
+  animation: hec-organic-sweep 1.75s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.dark .hec-skeleton::after {
+  background-image: linear-gradient(
+    102deg,
+    transparent 0%,
+    hsl(var(--hec-ink) / 0.02) 22%,
+    hsl(var(--hec-ink) / 0.06) 38%,
+    hsl(var(--hec-ink) / 0.11) 50%,
+    hsl(var(--hec-ink) / 0.06) 62%,
+    hsl(var(--hec-ink) / 0.02) 78%,
+    transparent 100%
+  );
+}
+html[data-hec-motion="off"] .hec-skeleton::after {
   animation: none;
+  content: none;
+}
+
+/* ---- Shimmer text: subtle sweeping specular sheen across active processing labels or callout badges ---- */
+@keyframes hec-text-sheen {
+  0%   { background-position: 135% 50%; }
+  100% { background-position: -35% 50%; }
+}
+.hec-shimmer-text {
+  background-image: linear-gradient(
+    105deg,
+    currentColor 0%,
+    currentColor 34%,
+    hsl(var(--hec-brass)) 46%,
+    hsl(var(--hec-raised)) 50%,
+    hsl(var(--hec-brass)) 54%,
+    currentColor 66%,
+    currentColor 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: hec-text-sheen 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+html[data-hec-motion="off"] .hec-shimmer-text,
+html[data-hec-motion="calm"] .hec-shimmer-text {
+  animation: none;
+  background-image: none;
+  -webkit-text-fill-color: currentColor;
+}
+
+/* ---- Non-linear eased scroll masks (eliminates hard linear midpoint banding on scroll fades) ---- */
+.eased-mask-bottom {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 calc(100% - 3rem),
+    rgba(0, 0, 0, 0.86) calc(100% - 2.25rem),
+    rgba(0, 0, 0, 0.54) calc(100% - 1.5rem),
+    rgba(0, 0, 0, 0.22) calc(100% - 0.75rem),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 calc(100% - 3rem),
+    rgba(0, 0, 0, 0.86) calc(100% - 2.25rem),
+    rgba(0, 0, 0, 0.54) calc(100% - 1.5rem),
+    rgba(0, 0, 0, 0.22) calc(100% - 0.75rem),
+    transparent 100%
+  );
+}
+.eased-fade-right {
+  background: linear-gradient(
+    to right,
+    hsl(var(--hec-paper)) 0%,
+    hsl(var(--hec-paper) / 0.96) 18%,
+    hsl(var(--hec-paper) / 0.82) 38%,
+    hsl(var(--hec-paper) / 0.54) 58%,
+    hsl(var(--hec-paper) / 0.22) 78%,
+    hsl(var(--hec-paper) / 0.05) 92%,
+    transparent 100%
+  );
+}
+.eased-fade-left {
+  background: linear-gradient(
+    to left,
+    hsl(var(--hec-paper)) 0%,
+    hsl(var(--hec-paper) / 0.96) 18%,
+    hsl(var(--hec-paper) / 0.82) 38%,
+    hsl(var(--hec-paper) / 0.54) 58%,
+    hsl(var(--hec-paper) / 0.22) 78%,
+    hsl(var(--hec-paper) / 0.05) 92%,
+    transparent 100%
+  );
+}
+
+/* ---- Animated checkbox path draw ---- */
+@keyframes hec-check-draw {
+  from { stroke-dashoffset: 24; opacity: 0.4; }
+  to   { stroke-dashoffset: 0; opacity: 1; }
+}
+.hec-check-path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: hec-check-draw var(--hec-motion-menu, 180ms) var(--hec-ease-draw, cubic-bezier(0.65, 0, 0.35, 1)) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .hec-page-enter,
-  .hec-skeleton {
+  .hec-skeleton,
+  .hec-skeleton::after,
+  .hec-shimmer-text,
+  .hec-check-path {
     animation: none !important;
+  }
+  .hec-skeleton::after {
+    content: none !important;
+  }
+  .hec-shimmer-text {
+    background-image: none !important;
+    -webkit-text-fill-color: currentColor !important;
   }
 }

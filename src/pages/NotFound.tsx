@@ -6,6 +6,7 @@ import { FOCUS } from "@/components/student/nova/ivory";
 import { useAuth } from "@/hooks/useAuth";
 import { SchoolName } from "@/components/auth/AuthFrame";
 import { BiLine } from "@/components/auth/BiLine";
+import { syncRouteMeta } from "@/lib/routeMeta";
 
 /**
  * The page for an address the app does not have. It says so in words (English with the Vietnamese
@@ -23,13 +24,14 @@ const NotFound = () => {
 
   useEffect(() => {
     console.error("404 Error: User attempted to access non-existent route:", location.pathname);
+    syncRouteMeta({ title: "Page not found (404)" });
   }, [location.pathname]);
 
   const canGoBack = location.key !== "default";
   const signedOut = !loading && !user;
 
   return (
-    <main className="min-h-screen bg-hec-paper px-4 py-6 text-hec-ink sm:px-8 sm:py-12">
+    <main className="min-h-svh overflow-x-clip bg-hec-paper px-4 py-6 text-hec-ink sm:px-8 sm:py-12">
       <div className="mx-auto flex w-full max-w-xl flex-col gap-12">
         <SchoolName size="sm" />
         <div className="space-y-6">
@@ -44,7 +46,7 @@ const NotFound = () => {
             <p className="text-hec-caption text-hec-ink-soft">
               <BiLine k="notFound.address" viClassName="text-hec-caption" />
             </p>
-            <p className="mt-1 break-all font-mono text-hec-small text-hec-ink">{location.pathname}</p>
+            <p data-code="" className="mt-1 break-all font-mono text-hec-small text-hec-ink">{location.pathname}</p>
           </div>
           {/* C1: what the person can do next, in words, before the buttons that do it. Said only once the session
               has been read, so it never claims "your home page" to a visitor and then changes its mind. */}

@@ -12,7 +12,7 @@ const PopoverTrigger = PopoverPrimitive.Trigger;
 const PopoverContent = React.forwardRef<
   React.ElementRef<typeof PopoverPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>
->(({ className, align = "center", sideOffset = 4, ...props }, ref) => {
+>(({ className, align = "center", sideOffset = 4, collisionPadding = 8, ...props }, ref) => {
   // into the fullscreen element while there is one, else document.body (as before)
   const [container, contentRef] = useOverlayContainer(ref);
   const ivory = useIvory();
@@ -22,11 +22,12 @@ const PopoverContent = React.forwardRef<
     ref={contentRef}
     align={align}
     sideOffset={sideOffset}
+    collisionPadding={collisionPadding}
     className={cn(
       ivory
-        ? "z-[100] w-72 max-w-[calc(100vw-2rem)] rounded-hec-md border border-hec-line bg-hec-raised p-4 text-hec-ink shadow-hec-2 outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-hec-2"
+        ? "compositing-group z-[100] w-72 max-w-[calc(100vw-2rem)] rounded-hec-md border border-hec-line bg-hec-raised p-4 text-hec-ink shadow-hec-2 outline-none [transform-origin:var(--radix-popover-content-transform-origin)] data-[state=open]:animate-hec-menu-in data-[state=closed]:animate-hec-menu-out"
         : cn(
-            "glass nova-tip z-[100] w-72 rounded-2xl p-4 text-popover-foreground shadow-q4 outline-none",
+            "compositing-group z-[100] w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-popover p-4 text-popover-foreground shadow-xl outline-none",
             "[transform-origin:var(--radix-popover-content-transform-origin)]",
             "data-[state=open]:animate-spring-in data-[state=closed]:animate-spring-out",
           ),

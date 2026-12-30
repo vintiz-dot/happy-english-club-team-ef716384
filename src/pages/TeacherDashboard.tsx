@@ -751,7 +751,7 @@ function TeacherDashboardInner() {
         {/* The profile is not a task of the day, so it is at the page's foot (every width), not at the top. */}
         {teacherProfile && (
           <p>
-            <TextLink onClick={() => setShowEditProfile(true)}>Edit your profile</TextLink>
+            <TextLink onClick={() => setShowEditProfile(true)} arrow>Edit your profile</TextLink>
           </p>
         )}
       </Page>
@@ -759,7 +759,7 @@ function TeacherDashboardInner() {
       {/* Edit Profile Dialog */}
       {teacherProfile && (
         <Dialog open={showEditProfile} onOpenChange={setShowEditProfile}>
-          <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogContent className="max-w-4xl max-h-[85dvh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Edit Your Profile</DialogTitle>
             </DialogHeader>

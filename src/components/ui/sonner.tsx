@@ -22,18 +22,19 @@ const Toaster = ({ ...props }: ToasterProps) => {
       // bar, the assistant), and every bottom offset tried covered one of them (R9 N5, R10 / R11-TEACHER N2, R11-FAMILY).
       // Top-right from sonner's 600 px, top-centre across the width below it.
       position="top-right"
+      swipeDirections={["right", "top"]}
       offset={{ top: "calc(var(--hec-sticky-top, 0px) + 8px)", right: 16 }}
       mobileOffset={{ top: "calc(var(--hec-sticky-top, 0px) + 8px)", left: 16, right: 16 }}
-      className="toaster group"
+      className="toaster group compositing-group"
       toastOptions={{
         classNames: {
           toast:
-            "group toast group-[.toaster]:rounded-hec-lg group-[.toaster]:border group-[.toaster]:border-hec-line group-[.toaster]:bg-hec-raised group-[.toaster]:font-sans group-[.toaster]:text-hec-small group-[.toaster]:text-hec-ink group-[.toaster]:shadow-hec-3 [[data-hec-motion=off]_&]:!transition-none",
+            "compositing-group group toast group-[.toaster]:rounded-hec-lg group-[.toaster]:border group-[.toaster]:border-hec-line group-[.toaster]:bg-hec-raised group-[.toaster]:font-sans group-[.toaster]:text-hec-small group-[.toaster]:text-hec-ink group-[.toaster]:shadow-hec-3 [[data-hec-motion=off]_&]:!transition-none",
           description: "group-[.toast]:text-hec-ink-soft",
           actionButton:
-            "group-[.toast]:!h-auto group-[.toast]:!min-h-hec-target group-[.toast]:!rounded-hec-md group-[.toast]:!bg-hec-action group-[.toast]:!px-3 group-[.toast]:!text-hec-small group-[.toast]:font-medium group-[.toast]:!text-hec-on-action group-[.toast]:focus-visible:outline group-[.toast]:focus-visible:outline-2 group-[.toast]:focus-visible:outline-offset-2 group-[.toast]:focus-visible:outline-hec-ring",
+            "group-[.toast]:!h-auto group-[.toast]:!min-h-hec-target group-[.toast]:whitespace-nowrap group-[.toast]:!rounded-hec-md group-[.toast]:!bg-hec-action group-[.toast]:!px-3 group-[.toast]:!text-hec-small group-[.toast]:font-medium group-[.toast]:!text-hec-on-action group-[.toast]:focus-visible:outline group-[.toast]:focus-visible:outline-2 group-[.toast]:focus-visible:outline-offset-2 group-[.toast]:focus-visible:outline-hec-ring",
           cancelButton:
-            "group-[.toast]:!h-auto group-[.toast]:!min-h-hec-target group-[.toast]:!rounded-hec-md group-[.toast]:!bg-hec-sunken group-[.toast]:!px-3 group-[.toast]:!text-hec-small group-[.toast]:!text-hec-ink group-[.toast]:focus-visible:outline group-[.toast]:focus-visible:outline-2 group-[.toast]:focus-visible:outline-offset-2 group-[.toast]:focus-visible:outline-hec-ring",
+            "group-[.toast]:!h-auto group-[.toast]:!min-h-hec-target group-[.toast]:whitespace-nowrap group-[.toast]:!rounded-hec-md group-[.toast]:!bg-hec-sunken group-[.toast]:!px-3 group-[.toast]:!text-hec-small group-[.toast]:!text-hec-ink group-[.toast]:focus-visible:outline group-[.toast]:focus-visible:outline-2 group-[.toast]:focus-visible:outline-offset-2 group-[.toast]:focus-visible:outline-hec-ring",
         },
       }}
       {...props}

@@ -22,6 +22,7 @@ import { SchoolName } from "@/components/auth/SchoolMark";
 
 export function OfflineFallback() {
   const [stillOffline, setStillOffline] = useState(false);
+  const [tries, setTries] = useState(0);
   // C12 (A41): the offline screen is shown, never hidden under sign-in's HTML first paint.
   useLayoutEffect(() => {
     dropFirstPaint();
@@ -30,6 +31,7 @@ export function OfflineFallback() {
   const handleRetry = () => {
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       setStillOffline(true);
+      setTries((n) => n + 1);
       return;
     }
     window.location.reload();
@@ -41,7 +43,7 @@ export function OfflineFallback() {
   const still = shellCopy["offline.still"];
 
   return (
-    <div data-hec-theme="ivory" className="grid min-h-screen place-items-center bg-hec-paper px-4 py-8 text-hec-ink">
+    <div data-hec-theme="ivory" className="grid min-h-svh place-items-center bg-hec-paper px-4 py-8 text-hec-ink">
       <main className="w-full max-w-md space-y-6">
         {/* C1: the school's mark and name, as on every front-door and system screen (the picture stays out of the
             way if it cannot load offline; the name still says whose screen this is). */}
@@ -68,7 +70,7 @@ export function OfflineFallback() {
         <button
           type="button"
           onClick={handleRetry}
-          className={`inline-flex min-h-hec-target w-full items-center justify-center gap-2 rounded-hec-md bg-hec-action px-6 py-2 text-hec-body font-medium text-hec-on-action transition-colors duration-hec-hover ease-hec hover:bg-hec-action/90 sm:w-auto ${FOCUS}`}
+          className={`inline-flex min-h-hec-target w-full items-center justify-center gap-2 rounded-hec-md bg-hec-action px-6 py-2 text-hec-body font-medium text-hec-on-action shadow-hec-action transition-colors duration-hec-hover ease-hec hover:bg-hec-action/90 sm:w-auto ${FOCUS}`}
         >
           <RefreshCw aria-hidden="true" className="h-4 w-4 shrink-0" />
           <span className="text-left">
@@ -78,7 +80,7 @@ export function OfflineFallback() {
             </span>
           </span>
         </button>
-        <p role="status" aria-live="polite" className="text-hec-small text-hec-ink-soft">
+        <p key={tries} role="status" aria-live="polite" className={`text-hec-small text-hec-ink-soft ${stillOffline ? "motion-safe:animate-hec-shake" : ""}`}>
           {stillOffline ? (
             <>
               <span className="block">{still.en}</span>

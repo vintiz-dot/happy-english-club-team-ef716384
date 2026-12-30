@@ -26,6 +26,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { ChevronDown, Printer } from "lucide-react";
+import { FOCUS } from "@/components/aurelia/shared";
+import { ErrorShake, ShimmerText, TextSwap } from "@/components/fx";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { desktopPrint } from "@/lib/desktop";
@@ -143,30 +145,40 @@ export function DesktopPrintAutopilot() {
   return (
     <div
       role="status" aria-live="polite" data-print-notice=""
-      className="fixed bottom-20 left-4 z-[55] w-[min(20rem,calc(100vw-2rem))] rounded-lg border border-hec-line bg-hec-surface text-hec-ink shadow-hec-2 text-sm"
+      className="compositing-group fixed bottom-20 left-4 z-[55] w-[min(20rem,calc(100vw-2rem))] rounded-hec-lg border border-hec-line bg-hec-surface text-hec-small text-hec-ink shadow-hec-2"
     >
       <button
-        type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left font-medium"
-        aria-expanded={!folded} onClick={() => setFolded((f) => !f)}
+        type="button"
+        className={`flex min-h-hec-target w-full items-center gap-2 rounded-hec-lg px-3 py-2 text-left font-medium transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken ${FOCUS}`}
+        aria-expanded={!folded}
+        onClick={() => setFolded((f) => !f)}
       >
-        <Printer className="h-4 w-4 shrink-0" aria-hidden />
-        <span className="flex-1 truncate">{printing ? "Printing" : "Print"} for {a.lesson.class_name}, {at.split("-")[0]}{printing ? "" : "?"}</span>
-        <ChevronDown className={folded ? "h-4 w-4 shrink-0 rotate-180" : "h-4 w-4 shrink-0"} aria-hidden />
+        <Printer className="h-4 w-4 shrink-0 text-hec-brass" aria-hidden />
+        <span className="min-w-0 flex-1 break-words">{printing ? "Printing" : "Print"} for {a.lesson.class_name}, {at.split("-")[0]}{printing ? "" : "?"}</span>
+        <ChevronDown className={`h-4 w-4 shrink-0 transition-transform duration-hec-menu ease-hec ${folded ? "rotate-180" : ""}`} aria-hidden />
       </button>
       {folded ? null : (
-        <div className="space-y-2 px-3 pb-3 text-hec-ink-soft">
+        <div className="space-y-2 border-t border-hec-line px-3 pb-3 pt-2 text-hec-ink-soft">
           <p>A cover page, {a.pile}.</p>
           {a.printer
             ? <p>Printer: <span className="font-medium text-hec-ink">{a.printer}</span></p>
-            : <p className="text-hec-danger">No printer is chosen on this laptop. <Link className="underline" to="/lesson-packs" onClick={() => setFolded(true)}>Choose the printer</Link>, then press Print here.</p>}
-          {a.error ? <p className="text-hec-danger">The last try did not print: {a.error}</p> : null}
+            : <p className="text-hec-danger">No printer is chosen on this laptop. <Link className={`font-medium text-hec-brass underline underline-offset-4 ${FOCUS}`} to="/lesson-packs" onClick={() => setFolded(true)}>Choose printer</Link>, then press Print here.</p>}
+          {a.error ? (
+            <ErrorShake active={a.error}>
+              <p className="text-hec-danger">The last try did not print: {a.error}</p>
+            </ErrorShake>
+          ) : null}
           <div className="flex flex-wrap gap-2 pt-1">
             <Button size="sm" disabled={printing || !a.printer} aria-busy={printing} onClick={async () => {
               setPrinting(true);
               const r = await printOne(a.pack, dev, Date.now()).catch((e) => ({ ok: false, said: String(e?.message ?? e) }));
               setPrinting(false);
               if (r.ok) { toast.success(`${a.lesson.class_name}: ${r.said}`); close(); } else { setFolded(false); setAsking({ ...a, error: r.said }); }
-            }}>{printing ? "Printing" : "Print"}</Button>
+            }}>
+              <TextSwap stateKey={printing ? "printing" : "print"}>
+                <ShimmerText active={printing}>{printing ? "Printing" : "Print"}</ShimmerText>
+              </TextSwap>
+            </Button>
             <Button size="sm" variant="outline" disabled={printing} onClick={async () => {
               try { await printDone(a.lesson.id, dev, "skipped", {}); } catch { /* asked again at the next look */ }
               refresh();

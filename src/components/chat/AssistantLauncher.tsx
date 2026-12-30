@@ -23,6 +23,7 @@ import { AssistantChat } from "./AssistantChat";
 import { Button } from "@/components/ui/button";
 import { Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { GooeyFab } from "@/components/fx/GooeyFab";
 import { useMotionLevel } from "@/components/fx/motion";
 import { familyCopy } from "@/lib/copy/family";
 import { momentOnBody, useMomentOnBody } from "@/lib/momentOnBody";
@@ -86,7 +87,7 @@ export function AssistantLauncher() {
         >
           <div
             className={cn(
-              "flex h-[min(70dvh,560px)] flex-col rounded-hec-lg border border-hec-line bg-hec-raised text-hec-ink shadow-hec-3",
+              "compositing-group flex h-[min(70dvh,560px)] flex-col rounded-hec-lg border border-hec-line bg-hec-raised text-hec-ink shadow-hec-3",
               // An overlay opens in the overlay time (280 ms), and follows the app's motion level:
               // full = fade and a short rise, calm = fade only, off = no entrance (review R2 m8).
               motion === "full" && "animate-in fade-in slide-in-from-bottom-2 duration-hec-overlay ease-hec",
@@ -119,22 +120,24 @@ export function AssistantLauncher() {
           </div>
         </div>
       )}
-      <button
+      <GooeyFab
         ref={bubbleRef}
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-label={open ? "Close the AI assistant" : "Open the AI assistant"}
-        aria-expanded={open}
+        open={open}
+        onOpenChange={setOpen}
+        openLabel="Open the AI assistant"
+        closeLabel="Close the AI assistant"
+        closedIcon={<Sparkles className="h-5 w-5 text-hec-brass" aria-hidden="true" />}
         className={cn(
-          "fixed right-4 z-50 inline-flex h-12 w-12 items-center justify-center rounded-full border border-hec-line bg-hec-surface text-hec-ink shadow-hec-2 transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken md:right-6",
-          "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
+          "fixed right-4 z-50 md:right-6",
           // The bar publishes its real height (the early band's bar is taller): sit just above it.
           aboveBar ? "bottom-[calc(var(--hec-bottom-bar,3.75rem)+1rem)] md:bottom-6" : "bottom-[calc(1rem+env(safe-area-inset-bottom))] md:bottom-6",
           momentUp && "hidden",
         )}
-      >
-        {open ? <X className="h-5 w-5" /> : <Sparkles className="h-5 w-5 text-hec-brass" />}
-      </button>
+        buttonClassName={cn(
+          "bg-hec-surface text-hec-ink shadow-hec-2 hover:bg-hec-sunken",
+          momentUp && "hidden",
+        )}
+      />
     </>
   );
 }

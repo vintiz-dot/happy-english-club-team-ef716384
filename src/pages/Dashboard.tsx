@@ -32,7 +32,7 @@ export default function Dashboard() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-svh flex items-center justify-center bg-hec-paper">
         <PageLoading />
       </div>
     );

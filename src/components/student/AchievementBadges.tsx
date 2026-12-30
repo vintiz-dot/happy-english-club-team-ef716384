@@ -10,6 +10,7 @@
 import { createElement, type ReactNode } from "react";
 import { Award, BookOpen, CalendarCheck, CalendarDays, HelpCircle, Lock, Star, type LucideIcon } from "lucide-react";
 import { Bi } from "@/components/student/band/Bi";
+import { Tilt3D } from "@/components/fx/Tilt3D";
 import { CARD_TITLE, FOCUS } from "@/components/student/nova/ivory";
 import { cn } from "@/lib/utils";
 import { useAgeBand } from "@/hooks/useAgeBand";
@@ -165,7 +166,7 @@ const KIND_ICON: Record<Badge["category"], LucideIcon> = {
 
 function Medallion({ badge, featured, unknown = false }: { badge: Badge; featured: boolean; unknown?: boolean }) {
   const Icon = KIND_ICON[badge.category];
-  return (
+  const disc = (
     <span
       aria-hidden
       className={cn(
@@ -173,7 +174,7 @@ function Medallion({ badge, featured, unknown = false }: { badge: Badge; feature
         unknown
           ? "border-2 border-hec-line-strong bg-hec-sunken text-hec-ink-soft"
           : badge.earned
-          ? "border-[3px] border-hec-brass bg-hec-surface text-hec-ink shadow-hec-1"
+          ? "border-[3px] border-hec-brass bg-hec-surface text-hec-ink shadow-hec-brass"
           : "border-2 border-dashed border-hec-line-strong bg-transparent text-hec-ink-faint",
         featured && "outline outline-2 outline-offset-4 outline-hec-brass",
       )}
@@ -191,6 +192,14 @@ function Medallion({ badge, featured, unknown = false }: { badge: Badge; feature
       )}
     </span>
   );
+  if (badge.earned && !unknown) {
+    return (
+      <Tilt3D maxTilt={6} perspective={640} className="rounded-full">
+        {disc}
+      </Tilt3D>
+    );
+  }
+  return disc;
 }
 
 export function AchievementBadges({

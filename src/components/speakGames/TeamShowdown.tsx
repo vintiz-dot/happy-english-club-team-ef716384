@@ -26,6 +26,7 @@ import {
   classResults, confirmAnswer, isOver, makeBoard, makeTeams, pickSquare, speaker, speakingTeam, startShowdown, winner,
   type Player, type Showdown, type TeamIndex,
 } from "@/lib/speakGames/showdown";
+import { getAvatarUrl } from "@/lib/avatars";
 import { studentInitials } from "@/lib/arcade/playerAvatars";
 import { sfx } from "@/lib/speakGames/sfx";
 import { Cheer, ScorePop, type CheerLine, type Pop } from "./Juice";
@@ -171,7 +172,7 @@ export function TeamShowdown({
                   {teams[t].map((p) => (
                     <li key={p.id} className="inline-flex items-center gap-2 rounded-full border border-hec-line-strong bg-hec-raised py-1 pl-1.5 pr-3 text-hec-body text-hec-ink">
                       <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full border border-hec-line bg-hec-sunken text-hec-caption font-bold text-hec-ink">
-                        {p.avatarUrl ? <img src={p.avatarUrl} alt="" className="h-full w-full object-cover" /> : studentInitials(p.label)}
+                        {p.avatarUrl ? <img src={getAvatarUrl(p.avatarUrl)} alt="" className="h-full w-full object-cover" /> : studentInitials(p.label)}
                       </span>
                       <span>{p.label}</span>
                     </li>
@@ -238,7 +239,7 @@ export function TeamShowdown({
         <div className="mx-auto flex w-full max-w-3xl flex-col items-center gap-4">
           <div className={cn("inline-flex items-center gap-3 rounded-full border-2 py-1.5 pl-2 pr-5 text-center text-hec-h3 font-medium", TEAM[team].ring, TEAM[team].text)}>
             <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full border border-hec-line-strong bg-hec-sunken text-hec-small font-bold text-hec-ink">
-              {who?.avatarUrl ? <img src={who.avatarUrl} alt="" className="h-full w-full object-cover" /> : studentInitials(who?.label ?? "")}
+              {who?.avatarUrl ? <img src={getAvatarUrl(who.avatarUrl)} alt="" className="h-full w-full object-cover" /> : studentInitials(who?.label ?? "")}
             </span>
             <p>
               {playing.stealing

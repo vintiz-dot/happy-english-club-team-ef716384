@@ -29,6 +29,7 @@ import { useCopy } from "@/lib/copy/useCopy";
 import { Share2, Star, Zap, Flame } from "lucide-react";
 import { toast } from "sonner";
 import { tryMakeDocument, imageAsPngDataUri } from "@/lib/hecDocs";
+import { ShimmerText, TextSwap, Tilt3D } from "@/components/fx";
 
 interface ProfileShareCardProps {
   name: string;
@@ -149,9 +150,10 @@ export function ProfileShareCard({
   return (
     <div className="space-y-4">
       {/* The card that is saved as an image: ink, ivory type, one brass rule. */}
+      <Tilt3D maxTilt={4} className="rounded-hec-lg">
       <div
         ref={cardRef}
-        className="relative overflow-hidden rounded-hec-lg bg-hec-action p-6 text-hec-on-action shadow-hec-2"
+        className="relative overflow-hidden rounded-hec-lg bg-hec-action p-6 text-hec-on-action shadow-hec-action"
       >
         <div className="relative flex items-start gap-4">
           {/* Avatar */}
@@ -164,7 +166,7 @@ export function ProfileShareCard({
           <div className="min-w-0 flex-1 space-y-1">
             <h3 className="whitespace-normal break-words text-balance font-display text-hec-h1 font-medium [hyphens:none]">{name}</h3>
             {statusMessage && (
-              <p className="break-words text-hec-small italic text-hec-on-action/80">"{statusMessage}"</p>
+              <p className="hang-quote break-words text-hec-small italic text-hec-on-action/80">"{statusMessage}"</p>
             )}
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {title ? <span className="text-hec-small font-medium">{title}</span> : null}
@@ -228,6 +230,7 @@ export function ProfileShareCard({
           Happy English Club
         </p>
       </div>
+      </Tilt3D>
 
       {streakFailed && !streakKnown && (
         <p className="text-hec-small text-hec-ink-soft">
@@ -239,16 +242,20 @@ export function ProfileShareCard({
         type="button"
         onClick={handleShare}
         disabled={saving || !streakKnown}
-        className="inline-flex min-h-hec-target w-full items-center justify-center gap-2 rounded-hec-md border border-hec-line-strong bg-hec-raised px-6 text-hec-body font-medium text-hec-ink transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+        className="inline-flex min-h-hec-target w-full items-center justify-center gap-2 whitespace-nowrap rounded-hec-md border border-hec-line-strong bg-hec-raised px-6 text-hec-body font-medium text-hec-ink transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
       >
-        {saving ? (
-          <Bi k="card.saving" viClassName="hidden" />
-        ) : (
-          <>
-            <Share2 className="h-4 w-4" aria-hidden />
-            <Bi k="card.share" viClassName="text-hec-caption" />
-          </>
-        )}
+        <TextSwap stateKey={saving ? "saving" : "share"}>
+          {saving ? (
+            <ShimmerText active>
+              <Bi k="card.saving" viClassName="hidden" />
+            </ShimmerText>
+          ) : (
+            <>
+              <Share2 className="h-4 w-4 shrink-0" aria-hidden />
+              <Bi k="card.share" viClassName="text-hec-caption" />
+            </>
+          )}
+        </TextSwap>
       </button>
     </div>
   );

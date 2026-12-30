@@ -139,7 +139,7 @@ export function StudentJourneyTab({
                           <p className="text-hec-small text-hec-ink-soft">
                             {d.date ? lessonDay(d.date) : "A lesson"}{d.classId ? ` · ${classNameOf(d.classId)}` : ""} · {d.tag.en}
                           </p>
-                          <blockquote className="text-hec-body font-medium text-hec-ink">"{d.quote}"</blockquote>
+                          <blockquote className="hang-quote text-hec-body font-medium text-hec-ink">"{d.quote}"</blockquote>
                           {d.quoteVi ? <p className="text-hec-small text-hec-ink-soft">{d.quoteVi}</p> : null}
                           <p className="text-hec-small text-hec-ink-soft">Found from {d.source}.</p>
                         </div>

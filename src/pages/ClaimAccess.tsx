@@ -25,14 +25,14 @@
  * is router state on the navigation to /auth, so the sign-in page can say the
  * password IS saved and which login to use (lead's ruling 3).
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { oauthReturnPath } from "@/lib/oauth-return-path";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
+import { RefreshCw, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { authCopy, type AuthCopyKey } from "@/lib/copy/auth";
 import { BRASS_LINK, SUBMIT_DISABLED } from "@/components/auth/recipes";
@@ -40,6 +40,8 @@ import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
 import { AuthField, FormAlert, PasswordInput } from "@/components/auth/AuthField";
 import { BiLine, authEn, authText, type BiText } from "@/components/auth/BiLine";
 import type { ClaimArrivalState } from "@/components/auth/claimArrival";
+import { SuccessCheck } from "@/components/fx/SuccessCheck";
+import { syncRouteMeta } from "@/lib/routeMeta";
 
 const MIN_PASSWORD = 6;
 
@@ -220,6 +222,14 @@ export default function ClaimAccess() {
   // in" link can hand it to the sign-in page (router state, as the signInErr branch does; never the URL).
   const savedEmail = useRef<string | null>(null);
 
+  useEffect(() => {
+    syncRouteMeta({
+      title: "Use access card",
+      description: "Redeem your printed Happy English Club access card and set your password.",
+      canonicalPath: "/claim",
+    });
+  }, []);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFailure(null);
@@ -333,6 +343,7 @@ export default function ClaimAccess() {
                 clearFor("code");
               }}
               placeholder="XXXXX-XXXXX"
+              data-code=""
               className="min-h-14 text-center font-mono text-hec-h2 tracking-widest"
               autoComplete="off"
               spellCheck={false}
@@ -385,8 +396,8 @@ export default function ClaimAccess() {
           error={confirmError}
           helper={
             confirmMatches ? (
-              <span className="flex items-start gap-1 text-hec-leaf">
-                <CheckCircle2 aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
+              <span className="flex items-start gap-1.5 text-hec-leaf">
+                <SuccessCheck size={16} disc={false} className="mt-1" />
                 <BiLine k="claim.matchLive" viClassName="text-hec-caption text-hec-leaf" />
               </span>
             ) : undefined

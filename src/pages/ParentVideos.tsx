@@ -9,6 +9,7 @@
  * read that failed for any other reason (with Retry). The request is
  * unchanged; only the thrown error is labelled so the page can tell them apart.
  */
+import { useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { BadgeCheck, Link2Off } from "lucide-react";
@@ -18,6 +19,7 @@ import { EYEBROW, NAME } from "@/components/aurelia/shared";
 import { FamilyBi } from "@/components/family/FamilyBi";
 import { familyCopy } from "@/lib/copy/family";
 import { dayjs } from "@/lib/date";
+import { syncRouteMeta } from "@/lib/routeMeta";
 import { cn } from "@/lib/utils";
 
 interface PublicVideo { id: string; title: string; date: string; url: string; grade: string | null; feedback: string | null }
@@ -50,8 +52,15 @@ export default function ParentVideos() {
   const badLink = isError && error instanceof Error && error.message === LINK_NOT_FOUND;
   const name = data?.student?.name;
 
+  useEffect(() => {
+    syncRouteMeta({
+      title: name ? `Video bài tập · ${name}` : "Video bài tập · Video homework",
+      description: "Xem video bài tập đã được giáo viên nhận xét tại Happy English Club · Approved video homework and teacher notes.",
+    });
+  }, [name]);
+
   return (
-    <div className="min-h-screen bg-hec-paper text-hec-ink">
+    <div className="min-h-svh overflow-x-clip bg-hec-paper text-hec-ink">
       <Page as="main" variant="reading">
         <header className="space-y-2 text-center">
           <p className={EYEBROW}>{familyCopy["videos.eyebrow"].en}</p>

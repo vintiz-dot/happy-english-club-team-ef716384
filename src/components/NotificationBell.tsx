@@ -12,6 +12,7 @@ import { useNavigate } from "react-router-dom";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { useAuth } from "@/hooks/useAuth";
 import { useIvory } from "@/hooks/useIvory";
+import { NumberPop } from "@/components/fx/NumberPop";
 import { cn } from "@/lib/utils";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -203,9 +204,9 @@ export default function NotificationBell() {
           {unreadCount > 0 && (
             <Badge
               variant="destructive"
-              className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 text-xs"
+              className="absolute -top-1 -right-1 h-5 min-w-5 flex items-center justify-center px-1 py-0 text-xs shadow-hec-danger"
             >
-              {unreadCount}
+              <NumberPop value={unreadCount} />
             </Badge>
           )}
         </Button>
@@ -226,7 +227,7 @@ export default function NotificationBell() {
             )}
           </div>
 
-          <ScrollArea className="h-[min(70vh,500px)]">
+          <ScrollArea className="h-[min(70dvh,500px)]">
             {notifications.length === 0 ? (
               <div className="text-center py-12 px-4">
                 <Bell className={ivory ? "mx-auto mb-3 h-12 w-12 text-hec-ink-faint" : "h-12 w-12 mx-auto mb-3 text-muted-foreground/50"} />
@@ -264,11 +265,11 @@ export default function NotificationBell() {
 
                         <div className="flex-1 min-w-0 space-y-1">
                           {/* The title can carry a child's name: it wraps in the system, never clamped. */}
-                          <p className={ivory ? "whitespace-normal break-words text-hec-small font-semibold text-hec-ink" : "text-sm font-semibold leading-tight line-clamp-2"}>
+                          <p className={ivory ? "whitespace-normal break-words text-hec-small font-semibold text-hec-ink" : "whitespace-normal break-words text-sm font-semibold leading-tight"}>
                             {notification.title}
                           </p>
                           {notification.message && (
-                            <p className={ivory ? "break-words text-hec-caption font-normal text-hec-ink-soft" :"text-xs text-muted-foreground line-clamp-2"}>
+                            <p className={ivory ? "break-words text-hec-caption font-normal text-hec-ink-soft" : "break-words text-xs text-muted-foreground"}>
                               {notification.message}
                             </p>
                           )}

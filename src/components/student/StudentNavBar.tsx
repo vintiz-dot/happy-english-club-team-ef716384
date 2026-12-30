@@ -284,7 +284,7 @@ export function StudentNavBar() {
                     IVORY_FOCUS,
                   )}
                 >
-                  {active && <span aria-hidden className="absolute left-1/2 top-0 h-0.5 w-6 -translate-x-1/2 rounded-full bg-hec-brass" />}
+                  {active && <span aria-hidden className="absolute left-1/2 top-0 h-[2.5px] w-7 -translate-x-1/2 rounded-full bg-hec-brass" />}
                   <Icon className={cn("shrink-0", early && !small ? "h-8 w-8" : "h-5 w-5")} aria-hidden />
                   <span className={BAR_LABEL}><Bi k={item.copy} viClassName={BAR_VI} /></span>
                 </button>
@@ -304,7 +304,7 @@ export function StudentNavBar() {
                   IVORY_FOCUS,
                 )}
               >
-                {isMoreActive && <span aria-hidden className="absolute left-1/2 top-0 h-0.5 w-6 -translate-x-1/2 rounded-full bg-hec-brass" />}
+                {isMoreActive && <span aria-hidden className="absolute left-1/2 top-0 h-[2.5px] w-7 -translate-x-1/2 rounded-full bg-hec-brass" />}
                 <MoreHorizontal className="h-5 w-5 shrink-0" aria-hidden />
                 <span className={BAR_LABEL}><Bi k="nav.more" viClassName={BAR_VI} /></span>
               </button>
@@ -325,7 +325,7 @@ export function StudentNavBar() {
     "aria-[current=page]:font-medium aria-[current=page]:text-hec-ink",
     IVORY_FOCUS,
   );
-  const MARK = <span aria-hidden className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-hec-brass" />;
+  const MARK = <span aria-hidden className="absolute inset-x-3 bottom-0 h-[2.5px] rounded-full bg-hec-brass" />;
   return (
     <nav
       data-hec-theme="ivory"
@@ -335,7 +335,7 @@ export function StudentNavBar() {
       <div className="container relative mx-auto px-4">
         {canScrollLeft && (
           <div className="pointer-events-none absolute bottom-0 left-1 top-0 z-20 flex items-center">
-            <div className="absolute inset-y-0 -left-1 w-16 bg-gradient-to-r from-hec-paper via-hec-paper/90 to-transparent" />
+            <div className="eased-fade-right absolute inset-y-0 -left-1 w-16" />
             <button
               type="button"
               onClick={() => scrollByAmount(-220)}
@@ -356,7 +356,7 @@ export function StudentNavBar() {
         <div
           ref={railRef}
           onScroll={updateScrollState}
-          className="-mx-3 flex items-stretch gap-1 overflow-x-auto scrollbar-hide"
+          className="-mx-3 flex items-stretch gap-1 overflow-x-auto overscroll-x-contain scrollbar-hide"
         >
           {slots.map((slot) => {
             if (slot.kind === "link") {
@@ -414,7 +414,7 @@ export function StudentNavBar() {
 
         {canScrollRight && (
           <div className="pointer-events-none absolute bottom-0 right-1 top-0 z-20 flex items-center justify-end">
-            <div className="absolute inset-y-0 -right-1 w-16 bg-gradient-to-l from-hec-paper via-hec-paper/90 to-transparent" />
+            <div className="eased-fade-left absolute inset-y-0 -right-1 w-16" />
             <button
               type="button"
               onClick={() => scrollByAmount(220)}

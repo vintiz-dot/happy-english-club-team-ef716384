@@ -501,7 +501,7 @@ function ChildSection({ v, studentId, onOpenBig, audience }: {
       </div>
 
       {c.highlight ? (
-        <blockquote className="border-l-2 border-hec-brass-fill pl-4 py-0.5">
+        <blockquote className="hang-quote border-l-2 border-hec-brass-fill pl-4 py-0.5">
           <Bi text={c.highlight} viFirst={viFirst} className="font-display text-hec-h3 font-medium leading-snug text-hec-ink" />
         </blockquote>
       ) : (

@@ -15,11 +15,12 @@
  */
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Heart, Play } from "lucide-react";
+import { Play } from "lucide-react";
 import { dayjs } from "@/lib/date";
 import { signedVideoUrl, videoDb } from "@/lib/video/recorder";
 import { SignedVideo } from "./SignedVideo";
 import { SkeletonCard } from "@/components/aurelia";
+import { LikeButton } from "@/components/fx/LikeButton";
 import { PaperCard, PaperMedia } from "@/components/student/walls/PaperCard";
 import { BiText } from "@/components/student/walls/BiText";
 import { Emoji } from "@/components/student/walls/Emoji";
@@ -43,14 +44,30 @@ interface WallItem {
 
 function Poster({ path }: { path: string | null }) {
   const [url, setUrl] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     let live = true;
+    setLoaded(false);
     if (path) signedVideoUrl(path).then((u) => live && setUrl(u));
     return () => {
       live = false;
     };
   }, [path]);
-  return url ? <img src={url} alt="" className="h-full w-full object-cover" /> : <div className="h-full w-full bg-hec-sunken" />;
+  return (
+    <div className="compositing-group relative h-full w-full bg-hec-sunken">
+      {path && !loaded ? (
+        <span aria-hidden="true" className="hec-skeleton pointer-events-none absolute inset-0 bg-hec-sunken" />
+      ) : null}
+      {url ? (
+        <img
+          src={url}
+          alt=""
+          onLoad={() => setLoaded(true)}
+          className={`h-full w-full object-cover transition-opacity duration-hec-overlay ease-hec ${loaded ? "opacity-100" : "opacity-0"}`}
+        />
+      ) : null}
+    </div>
+  );
 }
 
 /**
@@ -161,16 +178,13 @@ export function ClassVideoWall({
                     )}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => !v.mine && heart.mutate(v.id)}
+                <LikeButton
+                  liked={v.hearted}
+                  count={v.hearts}
                   disabled={v.mine}
-                  className="flex min-h-hec-target min-w-hec-target shrink-0 items-center justify-center gap-1 rounded-hec-md text-hec-small text-hec-ink disabled:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-                >
-                  <span className="sr-only">{v.hearted ? wallsCopy["videos.unheart"].en : wallsCopy["videos.heart"].en}</span>
-                  <Heart aria-hidden="true" className={`h-5 w-5 ${v.hearted ? "fill-current text-hec-brass" : "text-hec-ink-soft"}`} />
-                  {v.hearts > 0 && <span className="tabular-nums">{v.hearts}</span>}
-                </button>
+                  label={v.hearted ? wallsCopy["videos.unheart"].en : wallsCopy["videos.heart"].en}
+                  onToggle={() => !v.mine && heart.mutate(v.id)}
+                />
               </div>
             </PaperCard>
           ))}

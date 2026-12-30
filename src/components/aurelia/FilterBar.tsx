@@ -1,6 +1,8 @@
 import * as React from "react";
-import { Search, X } from "lucide-react";
+import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DissolveClearButton } from "@/components/fx/DissolveClear";
+import { NumberPop } from "@/components/fx/NumberPop";
 import { FOCUS } from "./shared";
 
 export interface FilterBarProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "onChange"> {
@@ -82,22 +84,15 @@ export const FilterBar = React.forwardRef<HTMLDivElement, FilterBarProps>(
                   FOCUS,
                 )}
               />
-              {query ? (
-                <button
-                  type="button"
-                  aria-label={clearLabel}
-                  onClick={() => {
-                    onQueryChange("");
-                    inputRef.current?.focus();
-                  }}
-                  className={cn(
-                    "absolute right-0 top-0 inline-flex min-h-hec-target min-w-hec-target items-center justify-center rounded-hec-md text-hec-ink-soft transition-colors duration-hec-hover ease-hec hover:text-hec-ink",
-                    FOCUS,
-                  )}
-                >
-                  <X aria-hidden="true" className="h-5 w-5" />
-                </button>
-              ) : null}
+              <DissolveClearButton
+                visible={Boolean(query)}
+                label={clearLabel}
+                onClick={() => {
+                  onQueryChange("");
+                  inputRef.current?.focus();
+                }}
+                className="absolute right-0 top-0"
+              />
             </div>
           </div>
           {children ? (
@@ -108,7 +103,7 @@ export const FilterBar = React.forwardRef<HTMLDivElement, FilterBarProps>(
               type="button"
               onClick={onReset}
               className={cn(
-                "inline-flex min-h-hec-target items-center justify-center rounded-hec-md px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken sm:justify-start",
+                "inline-flex min-h-hec-target shrink-0 items-center justify-center whitespace-nowrap rounded-hec-md px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken sm:justify-start",
                 FOCUS,
               )}
             >
@@ -117,7 +112,15 @@ export const FilterBar = React.forwardRef<HTMLDivElement, FilterBarProps>(
           ) : null}
         </div>
         <p id={countId} aria-live="polite" className="min-h-[1.5em] text-hec-small tabular-nums text-hec-ink-soft">
-          {resultCount !== undefined ? formatResultCount(resultCount) : ""}
+          {resultCount !== undefined
+            ? formatResultCount === defaultCount
+              ? (
+                  <>
+                    <NumberPop value={resultCount} /> {resultCount === 1 ? "result" : "results"}
+                  </>
+                )
+              : formatResultCount(resultCount)
+            : ""}
         </p>
       </div>
     );

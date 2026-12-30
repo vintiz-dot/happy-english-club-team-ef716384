@@ -29,6 +29,7 @@ import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { BUTTON_SECONDARY } from "@/components/student/nova/ivory";
 import { CountTo } from "./DataReveal";
+import { ConfettiBurst } from "./ConfettiBurst";
 import { ease, easeDraw, motionDur, reward, useMotionLevel } from "./motion";
 
 // ---------------------------------------------------------------- particles: fixed, no randomness
@@ -149,13 +150,14 @@ export function AchievementReveal({
             }}
           >
             <motion.div
-              className="relative w-full max-w-sm rounded-hec-lg border border-hec-line bg-hec-raised p-6 text-center text-hec-ink shadow-hec-3 sm:p-8"
+              className="compositing-group relative w-full max-w-sm rounded-hec-lg border border-hec-line bg-hec-raised p-6 text-center text-hec-ink shadow-hec-3 sm:p-8"
               initial={still ? false : full ? { opacity: 0, y: 8 } : { opacity: 0 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: still ? 0 : motionDur.overlay, ease }}
             >
               {/* the medallion */}
               <div className="relative mx-auto" style={{ width: MEDAL, height: MEDAL }}>
+                <ConfettiBurst active={open && significant} spread={96} />
                 {particlesOn && (
                   <span aria-hidden="true" className="pointer-events-none absolute inset-0">
                     {PARTICLES.map((p, i) => (

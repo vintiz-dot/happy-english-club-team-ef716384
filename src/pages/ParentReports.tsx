@@ -39,6 +39,7 @@ import { alertsSetup, type AlertsSetup } from "@/lib/parentAlerts";
 import { deviceId, rememberLink, reportsPath, toParentSummary, type ParentSummary } from "@/lib/parentSignup";
 import { EMPTY_FLOW_STATE, parseReportFlowState, resolveGuideStep, sha256Hex } from "@/lib/parentReportFlow";
 import { toZaloCard } from "@/lib/zaloBot";
+import { syncRouteMeta } from "@/lib/routeMeta";
 
 const TOKEN = /^[0-9a-f]{32}$/;
 
@@ -187,10 +188,10 @@ export default function ParentReports() {
   const deciding = wellFormed && !badLink && (authLoading || (mayBeMine && mine.isLoading) || !!myChild);
 
   useEffect(() => {
-    if (typeof document === "undefined") return;
-    document.title = name
-      ? `Báo cáo buổi học · ${name} · Happy English Club`
-      : "Báo cáo buổi học · Happy English Club";
+    syncRouteMeta({
+      title: name ? `Báo cáo buổi học · ${name}` : "Báo cáo buổi học",
+      description: "Xem nhận xét buổi học, bài tập và tiến bộ của con tại Happy English Club.",
+    });
   }, [name]);
 
   const flowState = flow.data ?? EMPTY_FLOW_STATE;
@@ -222,7 +223,7 @@ export default function ParentReports() {
         : null;
 
   return (
-    <div className="min-h-screen bg-hec-paper text-hec-ink">
+    <div className="min-h-svh overflow-x-clip bg-hec-paper text-hec-ink">
       <a
         href="#parent-report-main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-hec-md focus:bg-hec-raised focus:px-4 focus:py-3 focus:text-hec-small focus:font-medium focus:text-hec-ink focus:shadow-lg focus:outline focus:outline-2 focus:outline-hec-ring"
@@ -340,7 +341,7 @@ export default function ParentReports() {
                   </Button>
                 </div>
                 <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
-                  <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-3xl bg-hec-raised text-hec-ink">
+                  <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-3xl bg-hec-raised text-hec-ink">
                     <SheetHeader className="pb-4 text-left">
                       <SheetTitle className="font-display text-hec-h2 font-medium text-hec-ink">
                         <span lang="vi">Cài đặt thông báo</span> · Alerts

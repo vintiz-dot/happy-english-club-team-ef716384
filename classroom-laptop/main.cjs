@@ -92,6 +92,7 @@ function createWindow(hidden) {
   win = new BrowserWindow({
     width: 1400, height: 900, minWidth: 900, minHeight: 600,
     show: !hidden,
+    backgroundColor: "#F7F2E9",
     title: "HEC Classroom",
     icon: icon(),
     autoHideMenuBar: true,

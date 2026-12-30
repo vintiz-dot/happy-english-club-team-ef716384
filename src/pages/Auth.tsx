@@ -19,6 +19,7 @@ import { readClaimArrival } from "@/components/auth/claimArrival";
 import { authCopy } from "@/lib/copy/auth";
 import { LINK_BUTTON } from "@/components/auth/recipes";
 import { takeFirstPaintTyping } from "@/lib/firstPaint";
+import { syncRouteMeta } from "@/lib/routeMeta";
 
 // What a visitor may say they are when they join. It is a note for the school
 // and nothing more: the database gives every self-made account the student
@@ -149,6 +150,11 @@ const Auth = () => {
   useEffect(() => {
     checkForAdmins();
   }, []);
+
+  useEffect(() => {
+    const title = mode === "signup" ? "Create account" : mode === "forgot" ? "Reset password" : "Sign in";
+    syncRouteMeta({ title, canonicalPath: "/auth" });
+  }, [mode]);
 
   // Demo access is a STUDENT sandbox account only, gated by a password an
   // admin sets in the dashboard. Nothing is hardcoded here: this app holds

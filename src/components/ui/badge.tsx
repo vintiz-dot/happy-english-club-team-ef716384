@@ -25,19 +25,19 @@ const badgeVariants = cva(
   },
 );
 
-// Ivory badge recipe (DESIGN_SYSTEM s.15): a label, not a button - no hover.
+// Ivory badge recipe (DESIGN_SYSTEM s.15): a label, not a button - no hover, unmistakable contrast & separation.
 const ivoryBadgeVariants = cva(
   "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-hec-caption font-medium",
   {
     variants: {
       variant: {
-        default: "border-hec-action bg-hec-action text-hec-on-action",
+        default: "border-hec-action bg-hec-action font-semibold text-hec-on-action shadow-hec-action",
         secondary: "border-hec-line bg-hec-sunken text-hec-ink-soft",
-        destructive: "border-hec-danger/30 bg-hec-danger-tint text-hec-danger",
-        outline: "border-hec-line bg-transparent text-hec-ink",
-        success: "border-hec-leaf/30 bg-hec-leaf-tint text-hec-leaf",
-        warning: "border-hec-warn/30 bg-hec-warn-tint text-hec-warn",
-        brass: "border-hec-brass/40 bg-transparent text-hec-brass",
+        destructive: "border-hec-danger/35 bg-hec-danger-tint font-semibold text-hec-danger",
+        outline: "border-hec-line-strong/60 bg-transparent text-hec-ink",
+        success: "border-hec-leaf/35 bg-hec-leaf-tint font-semibold text-hec-leaf",
+        warning: "border-hec-warn/35 bg-hec-warn-tint font-semibold text-hec-warn",
+        brass: "border-hec-brass/45 bg-hec-brass/10 font-semibold text-hec-brass",
       },
     },
     defaultVariants: {

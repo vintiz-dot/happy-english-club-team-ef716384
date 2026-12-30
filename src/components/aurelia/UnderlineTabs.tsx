@@ -51,8 +51,18 @@ export const UnderlineTabs = React.forwardRef<React.ElementRef<typeof TabsPrimit
     const level = useMotionLevel();
     const locked = useMotionLocked();
     const still = level === "off" || locked;
+    const [edges, setEdges] = React.useState<{ left: boolean; right: boolean }>({ left: false, right: false });
     // Where the underline was (in the strip's own coordinates, so a scroll of the strip does not count as a move).
     const lastSpot = React.useRef<{ left: number; width: number } | null>(null);
+
+    const updateEdges = React.useCallback(() => {
+      const strip = stripRef.current;
+      if (!strip) return;
+      const maxScroll = strip.scrollWidth - strip.clientWidth;
+      const left = strip.scrollLeft > 2;
+      const right = maxScroll - strip.scrollLeft > 2;
+      setEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+    }, []);
 
     React.useLayoutEffect(() => {
       const strip = stripRef.current;
@@ -113,6 +123,7 @@ export const UnderlineTabs = React.forwardRef<React.ElementRef<typeof TabsPrimit
         } else if (selected.right > bounds.right) {
           strip.scrollLeft += selected.right - bounds.right;
         }
+        updateEdges();
       };
       revealTab();
       if (typeof ResizeObserver === "undefined") {
@@ -123,7 +134,7 @@ export const UnderlineTabs = React.forwardRef<React.ElementRef<typeof TabsPrimit
       observer.observe(strip);
       observer.observe(tab);
       return () => observer.disconnect();
-    }, [active]);
+    }, [active, updateEdges]);
 
     return (
       <TabsPrimitive.Root
@@ -139,8 +150,12 @@ export const UnderlineTabs = React.forwardRef<React.ElementRef<typeof TabsPrimit
           <TabsPrimitive.List
             ref={stripRef}
             aria-label={label}
+            onScroll={updateEdges}
             className={cn(
-              "flex min-w-0 gap-x-6 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_0_hsl(var(--hec-line))] [scrollbar-width:thin]",
+              "flex min-w-0 gap-x-4 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_0_hsl(var(--hec-line))] [scrollbar-width:thin] sm:gap-x-5",
+              edges.left && edges.right && "[mask-image:linear-gradient(to_right,transparent,black_20px,black_calc(100%-24px),transparent)]",
+              edges.left && !edges.right && "[mask-image:linear-gradient(to_right,transparent,black_20px)]",
+              !edges.left && edges.right && "[mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]",
               listClassName,
             )}
           >

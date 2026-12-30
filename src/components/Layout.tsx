@@ -39,6 +39,8 @@ import { CheckBadge } from "@/components/admin/CheckBadge";
 import { useCheckProblems } from "@/hooks/useCheckProblems";
 import { problemLines } from "@/lib/checkProblems";
 import { buildCrumbs, pageTitle } from "@/lib/breadcrumbs";
+import { syncRouteMeta } from "@/lib/routeMeta";
+import { IconSwap } from "@/components/fx/IconSwap";
 
 interface LayoutProps {
   children: ReactNode;
@@ -226,11 +228,9 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
     if (typeof document === "undefined") return;
     // The class recorder page owns the tab title while it is open (DailyRecorder sets "Class recorder").
     if (location.pathname.startsWith("/teacher/recorder")) return;
-    // A recording's state stays in front of the name ("● RECORDING - ..."): the recorder writes it, we keep it.
-    const prefix = /^(● RECORDING|◌ ARMED|⚠ NOT RECORDING|◌ WAITING FOR THE SERVER) - /.exec(document.title)?.[0] ?? "";
     // C9 (R12-FAMILY, carried): a family's tab says the page in both languages, Vietnamese first.
     const named = familyTitle ? `${familyTitle.vi} · ${familyTitle.en}` : shownTitle;
-    document.title = `${prefix}${named} · Happy English Club`;
+    syncRouteMeta({ title: named });
   }, [shownTitle, familyTitle?.en, familyTitle?.vi, location.pathname]);
 
   // Persist sidebar state
@@ -255,7 +255,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
 
   if (hideNavigation) {
     return (
-      <div className="min-h-screen bg-background w-full flex flex-col">
+      <div className="min-h-svh bg-background w-full flex flex-col">
         <main className="flex-1 overflow-auto">{children}</main>
       </div>
     );
@@ -302,7 +302,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
       <MotionConfig reducedMotion="user">
         {/* The age band of the selected child (brief F2): data-hec-band / data-hec-scale on a wrapper, on the child's own pages only. */}
         <AgeBandProvider>
-        <div className="min-h-screen bg-hec-paper text-hec-ink">
+        <div className="min-h-svh w-full overflow-x-clip bg-hec-paper text-hec-ink">
           {skipNavigation}
           {/* The header and the desktop navigation row stick together as ONE block, so the row can never slide
               under a header that grew (a wrapped name, a 44 px control): no measured offsets, no shift on mount. */}
@@ -353,8 +353,8 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
               role === "student" || role === "family"
                 ? // Room below for the fixed bottom bar (its height is --hec-bottom-bar, set by the bar itself), the
                   // assistant button above it and the home indicator. lg:pb-24 too: lg:py-8 otherwise wins at 1024+.
-                  "container mx-auto overflow-x-clip px-4 py-4 md:py-6 lg:py-8 pb-[calc(var(--hec-bottom-bar,5.5rem)+4rem)] md:pb-24 lg:pb-24"
-                : "container mx-auto overflow-x-clip px-4 py-4 md:py-6 lg:py-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-24 lg:pb-24"
+                  "container mx-auto overflow-x-clip px-4 py-4 md:py-6 lg:py-8 pb-[calc(var(--hec-bottom-bar,5.5rem)+5.25rem)] md:pb-24 lg:pb-24"
+                : "container mx-auto overflow-x-clip px-4 py-4 md:py-6 lg:py-8 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-24 lg:pb-24"
             }
           >{children}</main>
           {/* The family home has its own assistant button in the page ("Ask a question"): one door, not two. */}
@@ -371,7 +371,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
     "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
   return (
     <MotionConfig reducedMotion="user">
-    <div className={ivory ? "min-h-screen w-full flex bg-hec-paper text-hec-ink" : "min-h-screen bg-background flex w-full"}>
+    <div className={ivory ? "min-h-svh w-full overflow-x-clip flex bg-hec-paper text-hec-ink" : "min-h-svh w-full overflow-x-clip bg-background flex"}>
       {skipNavigation}
       {!ivory && <AmbientBackground intensity="subtle" />}
       {/* Global Cmd+K / Ctrl+K command bar */}
@@ -388,8 +388,8 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
       <aside
         className={cn(
           ivory
-            ? "hidden md:flex flex-col border-r border-hec-line bg-hec-surface sticky top-0 h-screen"
-            : "hidden md:flex flex-col border-r border-border/60 bg-card/70 backdrop-blur-xl supports-[backdrop-filter]:bg-card/55 transition-all duration-300 sticky top-0 h-screen",
+            ? "hidden md:flex flex-col border-r border-hec-line bg-hec-surface sticky top-0 h-svh"
+            : "hidden md:flex flex-col border-r border-border/60 bg-card/70 backdrop-blur-xl supports-[backdrop-filter]:bg-card/55 transition-[width,background-color] duration-200 sticky top-0 h-svh",
           // Same widths in both looks: the page (and a display board scaled to it) keeps its size.
           sidebarOpen ? "w-56" : "w-16"
         )}
@@ -421,11 +421,13 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
             aria-label={sidebarOpen ? "Collapse the menu" : "Expand the menu"}
             aria-expanded={sidebarOpen}
           >
-            {sidebarOpen ? (
-              <ChevronLeft className="h-4 w-4 group-hover:text-royalGreen dark:group-hover:text-royalGreen-light transition-colors" />
-            ) : (
-              <ChevronRight className="h-4 w-4 group-hover:text-royalGreen dark:group-hover:text-royalGreen-light transition-colors" />
-            )}
+            <IconSwap stateKey={sidebarOpen}>
+              {sidebarOpen ? (
+                <ChevronLeft className="h-4 w-4 transition-colors" />
+              ) : (
+                <ChevronRight className="h-4 w-4 transition-colors" />
+              )}
+            </IconSwap>
           </Button>
         </div>
 
@@ -435,7 +437,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
           onScroll={(e) => setNavMoreBelow(moreBelow(e.currentTarget))}
           // A soft fade at the foot while more of the menu is below (R10-ADMIN N10: the last entry was cut in half by the
           // footer with nothing to say the menu scrolls). Gone once the end is in view.
-          className={cn("flex-1 p-2 space-y-1 overflow-y-auto", navMoreBelow && "[mask-image:linear-gradient(to_bottom,black_calc(100%-2.5rem),transparent)]")}
+          className={cn("flex-1 p-2 space-y-1 overflow-y-auto", navMoreBelow && "eased-mask-bottom")}
         >
           <TooltipProvider delayDuration={100}>
             {navGroups.map((group) => {
@@ -488,9 +490,9 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
                       layoutId="hec-nav-marker"
                       aria-hidden
                       transition={motionLevel === "off" ? { duration: 0 } : snappy}
-                      className="absolute inset-0 rounded-hec-md bg-hec-sunken"
+                      className="absolute inset-0 rounded-hec-md bg-hec-sunken shadow-hec-1"
                     >
-                      <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-hec-brass" />
+                      <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-hec-brass" />
                     </motion.span>
                   )}
                   <item.icon className="relative h-5 w-5 shrink-0" aria-hidden />
@@ -627,11 +629,13 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
                 aria-expanded={mobileMenuOpen}
               >
                 {!mobileMenuOpen && <CheckBadge total={checks.total} lines={badgeLines} dot />}
-                {mobileMenuOpen ? (
-                  <X className="h-5 w-5 group-hover:text-royalGreen dark:group-hover:text-royalGreen-light transition-colors" />
-                ) : (
-                  <Menu className="h-5 w-5 group-hover:text-royalGreen dark:group-hover:text-royalGreen-light transition-colors" />
-                )}
+                <IconSwap stateKey={mobileMenuOpen}>
+                  {mobileMenuOpen ? (
+                    <X className="h-5 w-5 transition-colors" />
+                  ) : (
+                    <Menu className="h-5 w-5 transition-colors" />
+                  )}
+                </IconSwap>
               </Button>
               {/* The page's name wraps onto a second line rather than pushing the bell and the account menu off. */}
               <span className={ivory ? "min-w-0 break-words font-display text-hec-h3 font-medium leading-tight text-hec-ink" : "min-w-0 break-words font-semibold"}>{phoneTitle}</span>

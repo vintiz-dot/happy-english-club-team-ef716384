@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { getSupabaseStorageUrl } from "@/lib/supabaseUrl";
 import { useCallback, useMemo, useState } from "react";
 
 export interface Announcement {
@@ -38,7 +39,10 @@ export function useAnnouncements() {
         .eq("is_active", true)
         .order("priority", { ascending: false });
       if (error) throw error;
-      return (data ?? []) as unknown as Announcement[];
+      return ((data ?? []) as unknown as Announcement[]).map((a) => ({
+        ...a,
+        image_url: a.image_url ? getSupabaseStorageUrl(a.image_url) : null,
+      }));
     },
     // Wait for the sign-in check to finish: before it does, `user` is null
     // and the key would be the signed-out one, so a signed-in page load
@@ -126,7 +130,7 @@ export function useAnnouncements() {
         // Class-level filter
         const classIds = a.target_class_ids ?? [];
         if (classIds.length > 0 && studentProfile) {
-          const enrolledClassIds = (studentProfile.enrollments ?? []).map((e: any) => e.class_id);
+          const enrolledClassIds = (studentProfile.enrollments ?? []).map((e: { class_id: string }) => e.class_id);
           if (!classIds.some((cid) => enrolledClassIds.includes(cid))) return false;
         }
 
@@ -157,7 +161,10 @@ export function useAdminAnnouncements() {
         .select("*")
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return (data ?? []) as unknown as Announcement[];
+      return ((data ?? []) as unknown as Announcement[]).map((a) => ({
+        ...a,
+        image_url: a.image_url ? getSupabaseStorageUrl(a.image_url) : null,
+      }));
     },
   });
 
@@ -165,7 +172,7 @@ export function useAdminAnnouncements() {
     mutationFn: async (announcement: Partial<Announcement>) => {
       const { error } = await supabase
         .from("site_announcements")
-        .insert(announcement as any);
+        .insert(announcement as never);
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin_announcements"] }),
@@ -175,7 +182,7 @@ export function useAdminAnnouncements() {
     mutationFn: async ({ id, ...updates }: Partial<Announcement> & { id: string }) => {
       const { error } = await supabase
         .from("site_announcements")
-        .update(updates as any)
+        .update(updates as never)
         .eq("id", id);
       if (error) throw error;
     },
@@ -197,7 +204,7 @@ export function useAdminAnnouncements() {
     mutationFn: async ({ id, is_active }: { id: string; is_active: boolean }) => {
       const { error } = await supabase
         .from("site_announcements")
-        .update({ is_active } as any)
+        .update({ is_active } as never)
         .eq("id", id);
       if (error) throw error;
     },

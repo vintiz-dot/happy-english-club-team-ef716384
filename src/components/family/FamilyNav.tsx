@@ -143,7 +143,7 @@ export function FamilyNav() {
                     )}
                   >
                     <NavText k={item.copy} />
-                    {current && <span aria-hidden className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-hec-brass" />}
+                    {current && <span aria-hidden className="absolute inset-x-3 bottom-0 h-[2.5px] rounded-full bg-hec-brass" />}
                   </Link>
                 </li>
               );
@@ -160,7 +160,7 @@ export function FamilyNav() {
                 >
                   <NavText k="family.more" />
                   <MoreHorizontal className="h-4 w-4 shrink-0" aria-hidden />
-                  {rowMoreActive && <span aria-hidden className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-hec-brass" />}
+                  {rowMoreActive && <span aria-hidden className="absolute inset-x-3 bottom-0 h-[2.5px] rounded-full bg-hec-brass" />}
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-72 max-w-[calc(100vw-2rem)]">
                   {rowMore.map((item) => {
@@ -258,7 +258,7 @@ export function FamilyNav() {
                     FOCUS,
                   )}
                 >
-                  {current && <span aria-hidden className="absolute left-1/2 top-0 h-0.5 w-6 -translate-x-1/2 rounded-full bg-hec-brass" />}
+                  {current && <span aria-hidden className="absolute left-1/2 top-0 h-[2.5px] w-7 -translate-x-1/2 rounded-full bg-hec-brass" />}
                   <Icon className="h-5 w-5" aria-hidden />
                   <NavText k={item.barCopy ?? item.copy} />
                 </Link>
@@ -278,7 +278,7 @@ export function FamilyNav() {
                 FOCUS,
               )}
             >
-              {phoneMoreActive && <span aria-hidden className="absolute left-1/2 top-0 h-0.5 w-6 -translate-x-1/2 rounded-full bg-hec-brass" />}
+              {phoneMoreActive && <span aria-hidden className="absolute left-1/2 top-0 h-[2.5px] w-7 -translate-x-1/2 rounded-full bg-hec-brass" />}
               <MoreHorizontal className="h-5 w-5" aria-hidden />
               <NavText k="family.more" />
             </button>

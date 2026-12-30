@@ -480,25 +480,27 @@ export function AureliaReportLeaderboardView({
                         </div>
                       </div>
 
-                      <div className="mt-3 flex items-center gap-3">
-                        <StudentAvatar row={row} size={isFirst ? "h-12 w-12" : "h-10 w-10"} />
-                        <p className={cn(NAME, "flex-1 text-hec-body font-semibold text-hec-ink")}>
-                          {row.name}
-                        </p>
-                      </div>
+                      <div className="mt-auto space-y-3 pt-3">
+                        <div className="flex min-h-[3rem] items-center gap-3">
+                          <StudentAvatar row={row} size={isFirst ? "h-12 w-12" : "h-10 w-10"} />
+                          <p className={cn(NAME, "flex-1 text-hec-body font-semibold text-hec-ink")}>
+                            {row.name}
+                          </p>
+                        </div>
 
-                      <div className="mt-3 flex items-baseline justify-between gap-2 border-t border-hec-line pt-2.5">
-                        <span className="text-hec-caption text-hec-ink-soft">
-                          {viFirst ? "Điểm" : "Points"}
-                        </span>
-                        <span className="flex items-baseline gap-1 whitespace-nowrap">
-                          <span className="text-hec-h1 font-semibold tabular-nums text-hec-ink">
-                            {formatPoints(row.points)}
-                          </span>
+                        <div className="flex items-baseline justify-between gap-2 border-t border-hec-line pt-2.5">
                           <span className="text-hec-caption text-hec-ink-soft">
-                            {viFirst ? unitVi : unitEn}
+                            {viFirst ? "Điểm" : "Points"}
                           </span>
-                        </span>
+                          <span className="flex items-baseline gap-1 whitespace-nowrap">
+                            <span className="text-hec-h1 font-semibold tabular-nums text-hec-ink">
+                              {formatPoints(row.points)}
+                            </span>
+                            <span className="text-hec-caption text-hec-ink-soft">
+                              {viFirst ? unitVi : unitEn}
+                            </span>
+                          </span>
+                        </div>
                       </div>
                     </>
                   );

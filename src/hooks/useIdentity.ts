@@ -22,6 +22,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { getAvatarUrl } from "@/lib/avatars";
 
 export interface Identity {
   /** Always something: a set name, a record's name, or the email prefix. */
@@ -84,10 +85,15 @@ export async function fetchIdentity(
     .eq("id", userId)
     .maybeSingle();
 
-  if (profile?.display_name?.trim()) {
+  const resolvedAvatar = (raw: string | null | undefined): string | null => {
+    const url = getAvatarUrl(raw ?? null);
+    return url || null;
+  };
+
+  if (profile?.display_name?.trim() && profile.avatar_url?.trim()) {
     return {
       name: profile.display_name.trim(),
-      avatarUrl: profile.avatar_url ?? null,
+      avatarUrl: resolvedAvatar(profile.avatar_url),
       email,
       source: "profile",
     };
@@ -101,19 +107,32 @@ export async function fetchIdentity(
     supabase.from("families").select("name").eq("primary_user_id", userId).maybeSingle(),
   ]);
 
+  const fallbackAvatar = resolvedAvatar(
+    profile?.avatar_url ?? teacher.data?.avatar_url ?? student.data?.avatar_url ?? null,
+  );
+
+  if (profile?.display_name?.trim()) {
+    return {
+      name: profile.display_name.trim(),
+      avatarUrl: fallbackAvatar,
+      email,
+      source: "profile",
+    };
+  }
+
   if (student.data?.full_name) {
-    return { name: student.data.full_name, avatarUrl: student.data.avatar_url ?? null, email, source: "student" };
+    return { name: student.data.full_name, avatarUrl: resolvedAvatar(student.data.avatar_url) ?? fallbackAvatar, email, source: "student" };
   }
   if (teacher.data?.full_name) {
-    return { name: teacher.data.full_name, avatarUrl: teacher.data.avatar_url ?? null, email, source: "teacher" };
+    return { name: teacher.data.full_name, avatarUrl: resolvedAvatar(teacher.data.avatar_url) ?? fallbackAvatar, email, source: "teacher" };
   }
   if (family.data?.name) {
-    return { name: family.data.name, avatarUrl: profile?.avatar_url ?? null, email, source: "family" };
+    return { name: family.data.name, avatarUrl: resolvedAvatar(profile?.avatar_url), email, source: "family" };
   }
 
   return {
     name: nameFromEmail(email),
-    avatarUrl: profile?.avatar_url ?? null,
+    avatarUrl: fallbackAvatar,
     email,
     source: "fallback",
   };

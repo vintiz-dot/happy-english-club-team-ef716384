@@ -51,8 +51,8 @@ const DialogContent = React.forwardRef<
           // properties), never `transform`, so the centring translate below
           // holds through the animation: no jump on open (tailwind.config.ts).
           ivory
-            ? "fixed left-[50%] top-[50%] z-[100] grid w-[calc(100%-2rem)] max-w-lg max-h-[85dvh] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 rounded-hec-lg border border-hec-line bg-hec-raised p-6 text-hec-ink shadow-hec-3 data-[state=open]:animate-hec-in data-[state=closed]:animate-hec-out"
-            : "glass-premium fixed left-[50%] top-[50%] z-[100] grid w-full max-w-lg max-h-[85vh] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 p-6 shadow-2xl data-[state=open]:animate-spring-in data-[state=closed]:animate-spring-out sm:rounded-2xl",
+            ? "compositing-group fixed left-[50%] top-[50%] z-[100] grid w-[calc(100%-2rem)] max-w-lg max-h-[85dvh] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 rounded-hec-lg border border-hec-line bg-hec-raised p-6 text-hec-ink shadow-hec-3 data-[state=open]:animate-hec-in data-[state=closed]:animate-hec-out"
+            : "compositing-group fixed left-[50%] top-[50%] z-[100] grid w-[calc(100%-2rem)] max-w-lg max-h-[85dvh] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl border border-border bg-background p-6 text-foreground shadow-2xl data-[state=open]:animate-spring-in data-[state=closed]:animate-spring-out",
           className,
         )}
         {...props}

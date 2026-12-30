@@ -133,7 +133,7 @@ interface TooltipContentProps
 const TooltipContent = React.forwardRef<
   React.ElementRef<typeof TooltipPrimitive.Content>,
   TooltipContentProps
->(({ className, sideOffset = 6, container, ...props }, ref) => {
+>(({ className, sideOffset = 6, collisionPadding = 8, container, ...props }, ref) => {
   const [fullscreen, contentRef] = useOverlayContainer(ref);
   const portalContainer = container ?? fullscreen;
   const ivory = useIvory();
@@ -142,14 +142,15 @@ const TooltipContent = React.forwardRef<
       <TooltipPrimitive.Content
         ref={contentRef}
         sideOffset={sideOffset}
+        collisionPadding={collisionPadding}
         className={cn(
           ivory
-            ? "z-[9999] max-w-[calc(100vw-2rem)] rounded-hec-sm bg-hec-action px-3 py-2 text-hec-caption text-hec-on-action shadow-hec-2 animate-in fade-in-0 duration-hec-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
+            ? "compositing-group z-[9999] max-w-[calc(100vw-2rem)] rounded-hec-sm bg-hec-action px-3 py-2 text-hec-caption font-medium text-hec-on-action shadow-hec-action [transform-origin:var(--radix-tooltip-content-transform-origin)] data-[state=delayed-open]:animate-hec-menu-in data-[state=instant-open]:animate-hec-menu-in data-[state=closed]:animate-hec-menu-out"
             : cn(
-                "nova-tip z-[9999] rounded-xl px-3 py-1.5 text-xs font-medium",
+                "compositing-group nova-tip z-[9999] rounded-xl px-3 py-1.5 text-xs font-medium",
                 "bg-popover/85 backdrop-blur-2xl text-popover-foreground",
                 "ring-1 ring-border/60",
-                "shadow-[0_12px_32px_-8px_rgba(59,130,246,0.30),0_4px_12px_-4px_rgba(0,0,0,0.20)]",
+                "shadow-[0_12px_32px_-8px_rgba(59,130,246,0.30),0_4px_12px_-4px_rgba(15,23,42,0.24)]",
                 "[transform-origin:var(--radix-tooltip-content-transform-origin)]",
                 "animate-spring-in data-[state=closed]:animate-spring-out",
               ),
@@ -212,13 +213,13 @@ const RichTooltipContent = React.forwardRef<
         <span className="flex items-center gap-2 text-[13px] font-semibold leading-tight">
           <span className="truncate">{title}</span>
           {shortcut && (
-            <kbd className="shrink-0 rounded border border-border/70 bg-muted/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+            <kbd className="shrink-0 rounded border border-border/70 bg-muted/80 px-1.5 py-0.5 font-mono text-xs font-medium text-muted-foreground">
               {shortcut}
             </kbd>
           )}
         </span>
         {description && (
-          <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">
+          <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
             {description}
           </span>
         )}

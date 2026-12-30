@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorState, NAME, Page, PageHeader, Section, SkeletonText, StatusBadge, TextLink } from "@/components/aurelia";
 import { supabase } from "@/integrations/supabase/client";
 import { useLessonInfo } from "@/hooks/useLessonReport";
+import { getAvatarUrl } from "@/lib/avatars";
 import { givenName } from "@/lib/givenName";
 import { cn } from "@/lib/utils";
 import {
@@ -256,7 +257,7 @@ export default function LessonHighlightsReview() {
                   <li key={c.id} className={cn("rounded-hec-lg border p-4 sm:p-5", drop ? "border-hec-line bg-hec-sunken" : "border-hec-line bg-hec-paper")}>
                     <div className={cn("flex items-start gap-4", drop && "opacity-60")}>
                       {kid?.avatar_url
-                        ? <img src={kid.avatar_url} alt="" className="h-16 w-16 shrink-0 rounded-full object-cover" />
+                        ? <img src={getAvatarUrl(kid.avatar_url) || undefined} alt="" className="h-16 w-16 shrink-0 rounded-full object-cover" />
                         : <span aria-hidden="true" className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-hec-sunken text-2xl font-bold text-hec-ink">{name.slice(0, 1)}</span>}
                       <div className="min-w-0 flex-1 space-y-2">
                         <p className={cn(NAME, "text-hec-body font-semibold text-hec-ink")} title={kid?.full_name}>{name}</p>

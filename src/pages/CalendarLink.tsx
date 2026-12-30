@@ -8,6 +8,7 @@
  * so. Inside Zalo's own browser a calendar button may do nothing, so the page first offers to open itself in the
  * phone's real browser (the same hand-over the report page uses).
  */
+import { useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, ExternalLink, Link2Off } from "lucide-react";
@@ -18,6 +19,7 @@ import { ParentBi } from "@/components/parent/ParentBi";
 import { deviceOf, inAppBrowser } from "@/lib/calendarFeed/add";
 import { FEED_TOKEN, SCHOOL, nameInFile } from "@/lib/calendarFeed/ics";
 import { browserHandover } from "@/lib/parentAlerts";
+import { syncRouteMeta } from "@/lib/routeMeta";
 
 /** "stopped" for a link that no longer exists; the calendar's name otherwise ("" when the file could not be read now). */
 async function look(token: string): Promise<{ stopped: boolean; name: string }> {
@@ -48,8 +50,15 @@ export default function CalendarLink() {
   const bad = !wellFormed || file.data?.stopped === true;
   const name = file.data?.name || SCHOOL;
 
+  useEffect(() => {
+    syncRouteMeta({
+      title: `${name} · Thêm lịch học`,
+      description: "Thêm lịch học và hạn nộp bài tập vào Lịch trên điện thoại · Add lessons and homework dates to your phone calendar.",
+    });
+  }, [name]);
+
   return (
-    <div className="min-h-screen bg-hec-paper text-hec-ink">
+    <div className="min-h-svh overflow-x-clip bg-hec-paper text-hec-ink">
       <Page as="main" variant="reading">
         <header className="space-y-2">
           <p className="text-hec-small font-medium uppercase tracking-wide text-hec-ink-soft">{SCHOOL}</p>

@@ -11,14 +11,13 @@ import { isClickBlocked, trackClickResult } from "@/lib/pendingClick";
 // system (OUTSIDE_ROUTES in src/lib/ivoryScope.ts: the recorder and audit
 // clips) and for print copies. Delete it when those are released.
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium ring-offset-background transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 premium-click hover:scale-[1.02] active:scale-[0.98] active:brightness-95 active:transition-transform active:duration-100 [[data-hec-motion=off]_&]:hover:scale-100 [[data-hec-motion=off]_&]:active:scale-100",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium ring-offset-background transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-hec-hover ease-hec focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 premium-click hover:scale-[1.02] active:scale-[0.98] active:brightness-95 active:transition-transform active:duration-100 [[data-hec-motion=off]_&]:hover:scale-100 [[data-hec-motion=off]_&]:active:scale-100",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90 shadow-md hover:shadow-lg backdrop-blur-xl",
-        // Kept exactly as before the rollout: only the outside routes (audit clips) and print
-        // copies read this string, and the owner keeps audit clips as it is today.
-        destructive: "glass-sm bg-destructive/90 text-destructive-foreground hover:bg-destructive shadow-md hover:shadow-lg",
+        default: "bg-primary text-primary-foreground hover:bg-primary/90 shadow-hec-action hover:shadow-hec-2 backdrop-blur-xl",
+        // Kept for outside routes and print copies, with hue-tinted danger shadow.
+        destructive: "glass-sm bg-destructive/90 text-destructive-foreground hover:bg-destructive shadow-hec-danger hover:shadow-hec-2",
         outline: "glass-sm hover:bg-warmGray hover:text-royalGreen dark:hover:bg-warmGray-dark dark:hover:text-royalGreen-light shadow-sm hover:shadow-md",
         secondary: "glass-sm bg-secondary/80 text-secondary-foreground hover:bg-secondary shadow-sm hover:shadow-md",
         ghost: "hover:glass-sm hover:bg-warmGray hover:text-royalGreen dark:hover:bg-warmGray-dark dark:hover:text-royalGreen-light",
@@ -26,7 +25,7 @@ const buttonVariants = cva(
         // New names (Ivory system); outside it they fall back to the nearest old look.
         quiet: "hover:glass-sm hover:bg-warmGray hover:text-royalGreen dark:hover:bg-warmGray-dark dark:hover:text-royalGreen-light",
         "destructive-quiet": "glass-sm text-destructive shadow-sm hover:shadow-md",
-        brass: "bg-primary text-primary-foreground hover:bg-primary/90 shadow-md hover:shadow-lg backdrop-blur-xl",
+        brass: "bg-primary text-primary-foreground hover:bg-primary/90 shadow-hec-brass hover:shadow-hec-2 backdrop-blur-xl",
       },
       size: {
         default: "h-10 px-4 py-2",
@@ -45,21 +44,21 @@ const buttonVariants = cva(
 const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
 
-// The Ivory recipe (docs/DESIGN_SYSTEM.md s.15). Every button is at least 44 px.
+// The Ivory recipe (docs/DESIGN_SYSTEM.md s.15). Every button is at least 44 px, single-line by default, with color-tinted shadows.
 const ivoryButtonVariants = cva(
-  `inline-flex min-h-hec-target min-w-hec-target items-center justify-center gap-2 whitespace-nowrap rounded-hec-md font-medium transition-colors duration-hec-1 ease-hec motion-safe:active:scale-[0.98] [[data-hec-motion=off]_&]:active:scale-100 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 ${FOCUS}`,
+  `inline-flex min-h-hec-target min-w-hec-target items-center justify-center gap-2 whitespace-nowrap rounded-hec-md font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-hec-1 ease-hec motion-safe:active:scale-[0.98] [[data-hec-motion=off]_&]:active:scale-100 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 ${FOCUS}`,
   {
     variants: {
       variant: {
-        default: "bg-hec-action text-hec-on-action hover:bg-hec-action/90 active:bg-hec-action/80",
-        destructive: "bg-hec-danger-fill text-hec-on-danger hover:bg-hec-danger-fill/90 active:bg-hec-danger-fill/75",
-        outline: "border border-hec-line-strong bg-hec-raised text-hec-ink hover:bg-hec-sunken",
+        default: "bg-hec-action text-hec-on-action shadow-hec-action hover:bg-hec-action/90 active:bg-hec-action/80",
+        destructive: "bg-hec-danger-fill text-hec-on-danger shadow-hec-danger hover:bg-hec-danger-fill/90 active:bg-hec-danger-fill/75",
+        outline: "border border-hec-line-strong bg-hec-raised text-hec-ink shadow-hec-1 hover:bg-hec-sunken",
         secondary: "bg-hec-sunken text-hec-ink hover:bg-hec-line",
         ghost: "text-hec-ink hover:bg-hec-sunken",
         link: "min-w-0 text-hec-brass underline-offset-4 hover:underline",
         quiet: "text-hec-ink hover:bg-hec-sunken",
         "destructive-quiet": "border border-hec-danger bg-transparent text-hec-danger hover:bg-hec-danger-tint",
-        brass: "bg-hec-brass-fill text-hec-on-brass hover:bg-hec-brass-fill/90",
+        brass: "bg-hec-brass-fill text-hec-on-brass shadow-hec-brass hover:bg-hec-brass-fill/90",
       },
       size: {
         default: "px-4 py-2 text-hec-body",
@@ -128,7 +127,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
     return (
       <Comp
-        className={cn((ivory ? ivoryButtonVariants : buttonVariants)({ variant, size, className }), busy && !asChild && "relative cursor-progress")}
+        className={cn((ivory ? ivoryButtonVariants : buttonVariants)({ variant, size, className }), busy && !asChild && "compositing-group relative cursor-progress")}
         ref={ref}
         onClick={handleClick}
         onMouseEnter={handleMouseEnter}

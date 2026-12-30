@@ -16,9 +16,9 @@ const HoverCardContent = React.forwardRef<
     align={align}
     sideOffset={sideOffset}
     className={cn(
-      "glass nova-tip z-50 w-64 rounded-2xl p-4 text-popover-foreground shadow-q4 outline-none",
+      "compositing-group z-50 w-64 rounded-hec-md border border-hec-line bg-hec-raised p-4 text-hec-ink shadow-hec-2 outline-none",
       "[transform-origin:var(--radix-hover-card-content-transform-origin)]",
-      "data-[state=open]:animate-spring-in data-[state=closed]:animate-spring-out",
+      "data-[state=open]:animate-hec-menu-in data-[state=closed]:animate-hec-menu-out",
       className,
     )}
     {...props}

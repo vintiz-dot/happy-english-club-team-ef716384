@@ -10,8 +10,30 @@
  */
 export const PROXY_MOUNT = "/sb";
 
+export const FALLBACK_DIRECT_SUPABASE_URL = "https://aswgmbefikhsnhogtryv.supabase.co";
+export const LEGACY_SUPABASE_HOST = "yxdcngazogqmrffllbkl.supabase.co";
+
 export const DIRECT_SUPABASE_URL: string =
   (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? "";
+
+function isHecSupabaseStorageOrigin(hostname: string, pathname: string, directUrl: string): string | null {
+  const h = hostname.toLowerCase();
+  let directHost = "aswgmbefikhsnhogtryv.supabase.co";
+  if (directUrl) {
+    try {
+      directHost = new URL(directUrl).hostname.toLowerCase();
+    } catch {
+      /* ignore malformed env override */
+    }
+  }
+  if ((h === LEGACY_SUPABASE_HOST || h === "aswgmbefikhsnhogtryv.supabase.co" || h === directHost) && pathname.startsWith("/storage/v1/")) {
+    return pathname;
+  }
+  if (isCloudflareProxyHost(h) && pathname.startsWith("/sb/storage/v1/")) {
+    return pathname.slice(PROXY_MOUNT.length);
+  }
+  return null;
+}
 
 export function isCloudflareProxyHost(hostname: string): boolean {
   const h = hostname.toLowerCase();
@@ -35,6 +57,53 @@ export function resolveSupabaseBaseUrl(
 export function getSupabaseBaseUrl(): string {
   const loc = typeof window !== "undefined" ? window.location : null;
   return resolveSupabaseBaseUrl(DIRECT_SUPABASE_URL, loc);
+}
+
+/**
+ * Rewrites any Supabase Storage URL (including retired project refs such as
+ * `yxdcngazogqmrffllbkl.supabase.co` and direct `*.supabase.co` storage links)
+ * onto the active environment's Supabase base URL:
+ *   - On Cloudflare Pages hosts (`user.hanoienglish.com`, `user.hanoienglish.vip`,
+ *     `*.happy-class-mate.pages.dev`): same-origin `/sb/storage/v1/...` so retired
+ *     project domains and Vietnam ISP `*.supabase.co` TLS stalls never break images.
+ *   - Locally (`localhost`) and in non-browser runtimes: `DIRECT_SUPABASE_URL`
+ *     (`https://aswgmbefikhsnhogtryv.supabase.co/storage/v1/...`).
+ */
+export function resolveSupabaseStorageUrl(
+  rawUrl: string | null | undefined,
+  directUrl: string = DIRECT_SUPABASE_URL,
+  loc?: { origin: string; hostname: string } | null,
+): string {
+  if (!rawUrl) return "";
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.startsWith("data:") || trimmed.startsWith("blob:")) {
+    return trimmed;
+  }
+  let storageSuffix: string | null = null;
+  if (trimmed.startsWith("/storage/v1/")) {
+    storageSuffix = trimmed;
+  } else if (trimmed.startsWith("/sb/storage/v1/")) {
+    storageSuffix = trimmed.slice(PROXY_MOUNT.length);
+  } else if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      const storagePath = isHecSupabaseStorageOrigin(parsed.hostname, parsed.pathname, directUrl);
+      if (storagePath) {
+        storageSuffix = `${storagePath}${parsed.search}${parsed.hash}`;
+      }
+    } catch {
+      return trimmed;
+    }
+  }
+  if (!storageSuffix) return trimmed;
+  const effectiveDirect = directUrl || FALLBACK_DIRECT_SUPABASE_URL;
+  const base = resolveSupabaseBaseUrl(effectiveDirect, loc).replace(/\/+$/, "");
+  return `${base}${storageSuffix}`;
+}
+
+export function getSupabaseStorageUrl(rawUrl: string | null | undefined): string {
+  const loc = typeof window !== "undefined" ? window.location : null;
+  return resolveSupabaseStorageUrl(rawUrl, DIRECT_SUPABASE_URL, loc);
 }
 
 /**

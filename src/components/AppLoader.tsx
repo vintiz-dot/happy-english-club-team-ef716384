@@ -56,7 +56,7 @@ export function AppLoader({ message = "Loading", delayMs = 0 }: AppLoaderProps) 
   const words = loaderWords(message);
 
   return (
-    <div data-hec-theme="ivory" className="grid min-h-screen w-full place-items-center bg-hec-paper px-6 text-hec-ink">
+    <div data-hec-theme="ivory" className="grid min-h-svh w-full place-items-center bg-hec-paper px-6 text-hec-ink">
       <div
         role="status"
         aria-live="polite"
@@ -70,7 +70,7 @@ export function AppLoader({ message = "Loading", delayMs = 0 }: AppLoaderProps) 
         <SchoolMark />
         <p className="mt-4 font-display text-hec-h3 font-medium text-hec-ink">Happy English Club</p>
         <p className="mt-1 text-hec-small text-hec-ink-soft">
-          <span className="block">{words.en}</span>
+          <span className={still ? "block" : "hec-shimmer-text block"}>{words.en}</span>
           <span lang="vi" className="block text-hec-caption">
             {words.vi}
           </span>

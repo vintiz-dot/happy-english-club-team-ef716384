@@ -23,6 +23,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { getAvatarUrl } from "@/lib/avatars";
 import {
   orderedRows,
   shownPoints,
@@ -371,8 +372,9 @@ function Row({
 function Avatar({ row }: { row: ServerRow }) {
   const size = "clamp(34px, 6vh, 68px)";
   const base = { width: size, height: size, borderRadius: "50%", flexShrink: 0 } as const;
-  if (row.avatar_url) {
-    return <img src={row.avatar_url} alt="" style={{ ...base, objectFit: "cover" }} />;
+  const src = getAvatarUrl(row.avatar_url ?? null);
+  if (src) {
+    return <img src={src} alt="" style={{ ...base, objectFit: "cover" }} />;
   }
   return (
     <div style={{ ...base, display: "flex", alignItems: "center", justifyContent: "center", background: TEAL, color: INDIGO_DEEP, fontWeight: 900, fontSize: "clamp(16px, 3vh, 34px)" }}>

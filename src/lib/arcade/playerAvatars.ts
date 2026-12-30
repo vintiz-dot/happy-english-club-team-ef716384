@@ -11,6 +11,8 @@
  *     and mask individual students for a session, while ALWAYS honoring a student's 'hidePhotoOnClassScreen' opt-out.
  *   - On Home Missions, show ONLY the playing child — never any classmate.
  */
+import { getSupabaseStorageUrl } from "@/lib/supabaseUrl";
+
 const PRESET_DB_PATHS = [
   "/src/assets/avatars/avatar-003.png",
   "/src/assets/avatars/avatar-006.png",
@@ -40,7 +42,9 @@ const PRESET_AVATAR_LIST: string[] = PRESET_DB_PATHS.map((p) => PRESET_AVATAR_MA
 
 function resolveAvatarAssetUrl(dbUrl: string | null): string {
   if (!dbUrl) return "";
-  return PRESET_AVATAR_MAP[dbUrl] || dbUrl;
+  const trimmed = dbUrl.trim();
+  if (!trimmed) return "";
+  return PRESET_AVATAR_MAP[trimmed] || getSupabaseStorageUrl(trimmed);
 }
 
 function resolveSeededPresetAvatarUrl(seed?: string): string {

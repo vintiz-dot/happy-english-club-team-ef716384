@@ -18,6 +18,7 @@ import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, GraduationCap, Keyboard, MicOff, Star, Undo2, Users, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { getAvatarUrl } from "@/lib/avatars";
 import { cn } from "@/lib/utils";
 import { givenName } from "@/lib/givenName";
 import { useSpeakerMarks, type SpeakerKid } from "@/hooks/useSpeakerMarks";
@@ -286,8 +287,9 @@ function Key({ k }: { k: string }) {
 }
 
 function Avatar({ kid }: { kid: SpeakerKid }) {
-  return kid.avatar_url
-    ? <img src={kid.avatar_url} alt="" className="h-6 w-6 rounded-full object-cover" />
+  const src = getAvatarUrl(kid.avatar_url);
+  return src
+    ? <img src={src} alt="" className="h-6 w-6 rounded-full object-cover" />
     : <span className="h-6 w-6 rounded-full bg-foreground/20 flex items-center justify-center text-xs font-bold" aria-hidden>{(givenName(kid.full_name) || kid.full_name).slice(0, 1)}</span>;
 }
 

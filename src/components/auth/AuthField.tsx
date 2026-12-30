@@ -11,9 +11,10 @@
  * (the form-level message, `role="alert"` for an error, `role="status"` for a notice).
  */
 import { forwardRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
-import { AlertCircle, CheckCircle2, Eye, EyeOff } from "lucide-react";
+import { AlertCircle, Eye, EyeOff } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { haptics } from "@/lib/haptics";
 import { FOCUS } from "@/components/student/nova/ivory";
 import { BiLine, authEn, type BiText } from "./BiLine";
 
@@ -49,7 +50,7 @@ export function AuthField({
       </label>
       {children(describedBy, !!error)}
       {/* Always mounted and empty until needed: a live region born together with its text is often not read out. */}
-      <div id={errorId} aria-live="polite" className={error ? "space-y-1" : "sr-only"}>
+      <div id={errorId} aria-live="polite" className={error ? "space-y-1 motion-safe:animate-hec-shake" : "sr-only"}>
         {error ? (
           <>
             <p className="flex items-start gap-2 text-hec-small text-hec-danger">
@@ -91,16 +92,36 @@ export const PasswordInput = forwardRef<HTMLInputElement, Omit<InputProps, "type
       <Input ref={ref} {...props} type={shown ? "text" : "password"} className={cn("pr-12", className)} />
       <button
         type="button"
-        onClick={() => setShown((s) => !s)}
+        onClick={() => {
+          haptics.tap();
+          setShown((s) => !s);
+        }}
         // One fixed name with a pressed state ("Show password, pressed"): the name does not flip as well.
         aria-label={authEn("field.showPassword")}
         aria-pressed={shown}
         className={cn(
-          "absolute right-0 top-1/2 inline-flex min-h-hec-target min-w-hec-target -translate-y-1/2 items-center justify-center rounded-hec-md text-hec-ink-soft transition-colors duration-hec-hover ease-hec hover:text-hec-ink",
+          "compositing-group absolute right-0 top-1/2 inline-flex min-h-hec-target min-w-hec-target -translate-y-1/2 items-center justify-center rounded-hec-md text-hec-ink-soft transition-colors duration-hec-hover ease-hec hover:text-hec-ink",
           FOCUS,
         )}
       >
-        {shown ? <EyeOff aria-hidden="true" className="h-4 w-4" /> : <Eye aria-hidden="true" className="h-4 w-4" />}
+        <span
+          aria-hidden="true"
+          className={cn(
+            "inline-flex items-center justify-center transition-[transform,opacity] duration-hec-hover ease-hec",
+            shown ? "scale-100 rotate-0 opacity-100" : "pointer-events-none absolute scale-75 -rotate-12 opacity-0",
+          )}
+        >
+          <EyeOff className="h-4 w-4" />
+        </span>
+        <span
+          aria-hidden="true"
+          className={cn(
+            "inline-flex items-center justify-center transition-[transform,opacity] duration-hec-hover ease-hec",
+            !shown ? "scale-100 rotate-0 opacity-100" : "pointer-events-none absolute scale-75 rotate-12 opacity-0",
+          )}
+        >
+          <Eye className="h-4 w-4" />
+        </span>
       </button>
     </div>
   );
@@ -144,14 +165,23 @@ export function FormAlert({
       role={live ? (error ? "alert" : "status") : undefined}
       className={cn(
         "flex items-start gap-3 rounded-hec-md border p-3 text-hec-small",
-        error ? "border-hec-danger/30 bg-hec-danger-tint text-hec-ink" : "border-hec-leaf/30 bg-hec-leaf-tint text-hec-ink",
+        error
+          ? "border-hec-danger/30 bg-hec-danger-tint text-hec-ink motion-safe:animate-hec-shake"
+          : "border-hec-leaf/30 bg-hec-leaf-tint text-hec-ink",
         className,
       )}
     >
       {error ? (
         <AlertCircle aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-hec-danger" />
       ) : (
-        <CheckCircle2 aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-hec-leaf" />
+        <span
+          aria-hidden="true"
+          className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-hec-leaf/30 bg-hec-leaf-tint text-hec-leaf"
+        >
+          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4.5 12.5L9.5 17.5L19.5 7" className="hec-check-path" />
+          </svg>
+        </span>
       )}
       <div className="min-w-0 space-y-2">
         <BiLine text={text} className="block font-medium" viClassName="text-hec-caption" />

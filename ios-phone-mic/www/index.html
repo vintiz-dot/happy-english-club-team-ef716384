@@ -3,15 +3,93 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>HEC Phone Mic</title>
+  <meta name="description" content="Happy English Club classroom phone microphone for teachers.">
+  <meta name="theme-color" content="#F7F2E9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0A111E" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta property="og:title" content="HEC Phone Mic · Happy English Club">
+  <meta property="og:description" content="Happy English Club classroom phone microphone for teachers.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://user.hanoienglish.com/teacher/recorder/phone">
+  <meta property="og:image" content="https://user.hanoienglish.com/images/og-share.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <title>HEC Phone Mic · Happy English Club</title>
   <style>
-    body { margin: 0; font: 18px/1.4 -apple-system, system-ui, sans-serif; background: #000; color: #eee; display: flex; min-height: 100vh; align-items: center; justify-content: center; text-align: center; padding: 24px; box-sizing: border-box; }
-    a { color: #8cf; }
+    :root {
+      --paper: #F7F2E9;
+      --surface: #FBF8F1;
+      --ink: #131D35;
+      --ink-soft: #434E68;
+      --line: #DFD8C8;
+      --action: #131D35;
+      --on-action: #FBF8F1;
+      --ring: #74561A;
+      --shadow: 0 8px 20px -6px rgba(19, 29, 53, 0.24);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #0A111E;
+        --surface: #111A2C;
+        --ink: #EFE8D7;
+        --ink-soft: #B2BDCE;
+        --line: #23304A;
+        --action: #EFE8D7;
+        --on-action: #0A111E;
+        --ring: #DAB972;
+        --shadow: 0 8px 20px -6px rgba(4, 9, 18, 0.55);
+      }
+    }
+    html, body {
+      margin: 0;
+      overflow-x: clip;
+      background: var(--paper);
+      color: var(--ink);
+      font: 400 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      display: flex;
+      min-height: 100vh;
+      min-height: 100svh;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: calc(24px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
+      box-sizing: border-box;
+    }
+    main { max-width: 22rem; isolation: isolate; }
+    p { margin: 0 0 18px; color: var(--ink-soft); }
+    a {
+      display: inline-flex;
+      min-height: 44px;
+      align-items: center;
+      justify-content: center;
+      padding: 0 22px;
+      border-radius: 12px;
+      background: var(--action);
+      color: var(--on-action);
+      font-size: 16px;
+      font-weight: 600;
+      text-decoration: none;
+      white-space: nowrap;
+      box-shadow: var(--shadow);
+      transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease-out;
+    }
+    a:active { transform: scale(0.98); }
+    a:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+    @media (prefers-reduced-motion: reduce) {
+      a { transition: none; }
+      a:active { transform: none; }
+    }
   </style>
 </head>
 <body>
   <!-- Shown only if the app was built without server.url. The app normally opens the school site's phone page. -->
-  <p>Opening the class recorder...<br><a href="https://user.hanoienglish.com/teacher/recorder/phone">Open it</a></p>
+  <main>
+    <p>Opening class recorder…</p>
+    <a href="https://user.hanoienglish.com/teacher/recorder/phone">Open recorder</a>
+  </main>
   <script>location.replace("https://user.hanoienglish.com/teacher/recorder/phone");</script>
 </body>
 </html>

@@ -15,6 +15,7 @@ import { ObsidianBoard } from "@/components/leaderboard/ObsidianBoard";
 import { AureliaReportLeaderboardView } from "@/components/parent/AureliaReportLeaderboard";
 import { BoardErrorBoundary } from "@/components/leaderboard/BoardErrorBoundary";
 import { Page } from "@/components/aurelia";
+import { getRandomAvatarUrl } from "@/lib/avatars";
 import { SERVER_KEY_OF, type ServerBoard } from "@/lib/leaderboard/board";
 import {
   BOARD_CATEGORIES,
@@ -71,6 +72,7 @@ function buildRows(bonus: Record<string, number>, category: BoardCategory["key"]
       shortName: shortNameOf(k.name),
       nickname: k.nickname,
       initial: initialOf(k.name),
+      avatarUrl: getRandomAvatarUrl(k.id),
       rank,
       tied,
       points: k.points,
@@ -161,7 +163,7 @@ export default function BoardPreview() {
       streak: null,
     };
     return (
-      <div data-hec-theme="ivory" className="min-h-screen bg-hec-paper text-hec-ink">
+      <div data-hec-theme="ivory" className="min-h-svh overflow-x-clip bg-hec-paper text-hec-ink">
         <Page as="main" variant="reading">
           <BoardErrorBoundary>
             <AureliaReportLeaderboardView
@@ -183,7 +185,7 @@ export default function BoardPreview() {
     const emptyPending = new Map<string, number>();
     const emptySelection = new Map<string, { id: string; name: string; avatarUrl?: string | null }>();
     return (
-      <div className="min-h-screen overflow-y-auto bg-[#040509] p-3 sm:p-6">
+      <div className="min-h-svh overflow-y-auto bg-[#040509] p-3 sm:p-6">
         <div className="mx-auto max-w-5xl">
           <BoardErrorBoundary>
             <ObsidianBoard

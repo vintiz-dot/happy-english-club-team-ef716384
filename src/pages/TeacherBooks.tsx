@@ -558,7 +558,7 @@ export default function TeacherBooks() {
   if ((loading && !hasLoadedRef.current) || !entryReady) {
     return (
       <Layout title="Lesson decks & books">
-        <div className="flex h-[calc(100vh-4rem)] items-center justify-center">
+        <div className="flex h-[calc(100svh-4rem)] items-center justify-center">
           <div className="flex flex-col items-center gap-3">
             <Loader2 className="h-10 w-10 animate-spin text-hec-ink-soft" />
             <p className="text-hec-body font-medium text-hec-ink-soft">Loading your lessons...</p>
@@ -570,7 +570,7 @@ export default function TeacherBooks() {
 
   return (
     <Layout title="Lesson decks & books">
-      <div className="min-h-screen bg-hec-paper p-4 md:p-6 flex flex-col w-full">
+      <div className="min-h-svh bg-hec-paper p-4 md:p-6 flex flex-col w-full">
         <Tabs value={view} onValueChange={setView} className="flex-1 flex flex-col min-h-0 gap-6 w-full">
           {/* Back and Title Bar */}
           <div className="flex flex-col gap-4 border-b border-hec-line pb-4 shrink-0 sm:flex-row sm:items-center sm:justify-between">
