@@ -26,13 +26,14 @@ const PRESET_DB_PATHS = [
   "/src/assets/avatars/avatar-055.png",
 ] as const;
 
-// Resolved by Vite in browser/production builds; safely skipped in Node esbuild SSR harnesses that omit a .png loader.
-const VITE_PRESET_GLOB: Record<string, string> =
-  typeof (import.meta as unknown as { glob?: unknown }).glob === "function"
-    ? (import.meta as unknown as {
-        glob: (p: string, o: { eager: true; import: "default" }) => Record<string, string>;
-      }).glob("/src/assets/avatars/*.png", { eager: true, import: "default" })
-    : {};
+// Resolved by Vite in browser/production builds; safely skipped in Node esbuild/Bun harnesses where `import.meta.glob` is not transformed.
+const VITE_PRESET_GLOB: Record<string, string> = (() => {
+  try {
+    return import.meta.glob<string>("/src/assets/avatars/*.png", { eager: true, import: "default" });
+  } catch {
+    return {};
+  }
+})();
 
 const PRESET_AVATAR_MAP: Record<string, string> = Object.fromEntries(
   PRESET_DB_PATHS.map((p) => [p, VITE_PRESET_GLOB[p] || p]),

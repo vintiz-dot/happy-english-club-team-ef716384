@@ -10,6 +10,7 @@
  *
  * `big` is the projector / class window version: larger type, more columns.
  */
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import type { BoardRow } from "./types";
 
@@ -73,16 +74,18 @@ export function EveryoneList({
                 >
                   {r.rank ? `${r.tied ? "=" : ""}${r.rank}` : "–"}
                 </span>
-                <span
-                  aria-hidden
-                  className={cn(
-                    "grid shrink-0 place-items-center rounded-full font-semibold text-white",
-                    big ? "h-12 w-12 text-xl" : "h-8 w-8 text-hec-small",
-                  )}
-                  style={{ background: r.color }}
+                <Avatar
+                  aria-hidden="true"
+                  className={cn("shrink-0 border border-hec-line", big ? "h-12 w-12" : "h-8 w-8")}
                 >
-                  {r.initial}
-                </span>
+                  <AvatarImage src={r.avatarUrl || undefined} alt="" />
+                  <AvatarFallback
+                    style={{ background: r.color }}
+                    className={cn("font-semibold text-white", big ? "text-xl" : "text-hec-small")}
+                  >
+                    {r.initial}
+                  </AvatarFallback>
+                </Avatar>
                 <span
                   className={cn(
                     "min-w-0 flex-1 whitespace-normal break-words font-medium text-hec-ink",

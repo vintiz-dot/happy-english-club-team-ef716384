@@ -14,13 +14,14 @@ const PRESET_AVATAR_PATHS = [
 ] as const;
 
 // Resolved to hashed asset URLs by Vite in dev/production builds; safely falls back to
-// the canonical path in Node esbuild SSR test harnesses that omit a `.png` loader.
-const VITE_AVATAR_GLOB: Record<string, string> =
-  typeof (import.meta as unknown as { glob?: unknown }).glob === "function"
-    ? (import.meta as unknown as {
-        glob: (p: string, o: { eager: true; import: "default" }) => Record<string, string>;
-      }).glob("/src/assets/avatars/*.png", { eager: true, import: "default" })
-    : {};
+// the canonical path in Node esbuild/Bun test harnesses where `import.meta.glob` is not transformed.
+const VITE_AVATAR_GLOB: Record<string, string> = (() => {
+  try {
+    return import.meta.glob<string>("/src/assets/avatars/*.png", { eager: true, import: "default" });
+  } catch {
+    return {};
+  }
+})();
 
 // Map database URLs to actual imported images
 export const avatarMap: Record<string, string> = Object.fromEntries(
