@@ -1,7 +1,7 @@
 import { dropFirstPaint } from "@/lib/firstPaint";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { CircleAlert, RefreshCw } from "lucide-react";
-import { isChunkLoadError, larkImportBusy, recorderBusy, reloadForNewVersion } from "@/lib/chunkReload";
+import { clearAppCaches, isChunkLoadError, larkImportBusy, recorderBusy, reloadForNewVersion } from "@/lib/chunkReload";
 import { shellCopy } from "@/lib/copy/shell";
 import type { CopyEntry } from "@/lib/copy/student";
 import { FOCUS } from "@/components/student/nova/ivory";
@@ -81,7 +81,7 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         // C11 (R14-LI-AUTH Minor 3): placed as the loader and the offline screen are, in the middle of the screen. A failed
         // route takes its own Layout with it, so this fills the screen anyway; half a screen put it at the top.
-        <div data-hec-theme="ivory" className="grid min-h-svh place-items-center bg-hec-paper p-4 text-hec-ink" role="status">
+        <div data-hec-theme="ivory" className="grid min-h-screen supports-[min-height:100svh]:min-h-svh place-items-center bg-hec-paper p-4 text-hec-ink" role="status">
           <div className="flex flex-col items-center space-y-4 text-center">
             <p className="text-hec-body font-medium text-hec-ink">
               <span className="block">{words.en}</span>
@@ -115,7 +115,14 @@ export class ErrorBoundary extends Component<Props, State> {
     const retryFirst = lark && !chunk;
     const back = this.props.resetKey !== undefined && canGoBack();
     const reload = (
-      <button key="reload" type="button" className={retryFirst ? SECONDARY : PRIMARY} onClick={() => window.location.reload()}>
+      <button
+        key="reload"
+        type="button"
+        className={retryFirst ? SECONDARY : PRIMARY}
+        onClick={() => {
+          void clearAppCaches().finally(() => window.location.reload());
+        }}
+      >
         <span>
           <span className="block">{reloadWords.en}</span>
           <span lang="vi" className={retryFirst ? "block text-hec-caption font-normal text-hec-ink-soft" : "block text-hec-caption font-normal"}>
@@ -158,7 +165,7 @@ export class ErrorBoundary extends Component<Props, State> {
     return (
       // C11 (R14-LI-AUTH Minor 3): in the middle of the screen, as the loader and the offline screen (the same parts, placed
       // one way); it sat at the top of a 1280 screen while they were centred.
-      <div data-hec-theme="ivory" className="grid min-h-svh place-items-center bg-hec-paper px-4 py-8 text-hec-ink" role="alert">
+      <div data-hec-theme="ivory" className="grid min-h-screen supports-[min-height:100svh]:min-h-svh place-items-center bg-hec-paper px-4 py-8 text-hec-ink" role="alert">
         <div className="w-full max-w-md space-y-6">
           {/* C1: the school's mark and name. A failed page took its own shell with it (pages render their Layout), so
               this is the only sign of whose app this is. */}

@@ -3,7 +3,7 @@
 // without end (Mars, 9 Dec). A new name drops every v1 cache when this worker takes over.
 // v3 (11 Dec 2026): new app icons under the same addresses (/icons/icon-192.png, -512); a new name drops the old
 // copies so the browser's icon check sees the new pictures, not the cached ones.
-const CACHE_NAME = "happy-class-mate-v4";
+const CACHE_NAME = "happy-class-mate-v5";
 
 // Is this response what the request asked for? A script or style sheet that comes back as a web page is never kept
 // and never served from the cache.
@@ -95,13 +95,26 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Handle SPA client-side routing (Navigation Mode)
+  // Handle SPA client-side routing (Navigation Mode): revalidate HTML against the network so a newly deployed
+  // bundle's index.html is picked up immediately instead of reading stale HTML from the browser's HTTP disk cache.
   if (event.request.mode === "navigate") {
+    const navReq =
+      typeof Request === "function"
+        ? new Request(event.request.url, { cache: "no-cache", credentials: "same-origin" })
+        : event.request;
     event.respondWith(
-      fetch(event.request).catch(() => {
-        console.log("[Service Worker] Serving /index.html as offline fallback");
-        return caches.match("/index.html");
-      })
+      fetch(navReq)
+        .then((res) => {
+          if (res && res.status === 200 && (res.headers.get("content-type") || "").toLowerCase().includes("html")) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => {
+          console.log("[Service Worker] Serving /index.html as offline fallback");
+          return caches.match("/index.html");
+        })
     );
     return;
   }

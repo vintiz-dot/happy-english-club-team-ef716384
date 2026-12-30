@@ -90,6 +90,11 @@ export async function clearAppCaches(): Promise<void> {
     const reg = await navigator.serviceWorker?.getRegistration();
     await reg?.update();
   } catch { /* no worker: nothing to update */ }
+  try {
+    if (typeof window !== "undefined" && typeof fetch === "function") {
+      await fetch(window.location.href, { cache: "reload", credentials: "same-origin" });
+    }
+  } catch { /* offline: reload falls back cleanly */ }
 }
 
 function safeSession(): StoreLike | null {
