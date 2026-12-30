@@ -65,7 +65,11 @@ export function reloadBlocked(): boolean {
  * Reload the current URL once for a stale chunk. False when it must not
  * (already tried for this URL a moment ago, a lesson is being recorded, or a Lark import is running).
  */
-export function reloadForNewVersion(store: StoreLike | null = safeSession(), nowMs = Date.now()): boolean {
+export function reloadForNewVersion(
+  store: StoreLike | null = safeSession(),
+  nowMs = Date.now(),
+  cause?: unknown,
+): boolean {
   if (typeof window === "undefined" || reloadBlocked()) return false;
   const url = window.location.pathname + window.location.search + window.location.hash;
   if (!mayReload(store?.getItem(RELOAD_KEY) ?? null, url, nowMs)) return false;
@@ -74,12 +78,12 @@ export function reloadForNewVersion(store: StoreLike | null = safeSession(), now
   // same bad copy and the page reloaded without end. Empty the app's own cache first (never the "hec-" feature
   // caches, such as the voice points model) and ask for the newest worker, then reload. At most 2 s.
   const done = () => window.location.reload();
-  Promise.race([clearAppCaches(), new Promise((r) => setTimeout(r, 2000))]).then(done, done);
+  Promise.race([clearAppCaches(cause), new Promise((r) => setTimeout(r, 2000))]).then(done, done);
   return true;
 }
 
 /** Drop the service worker's app cache (not the "hec-" feature caches) and ask the browser for the newest worker. */
-export async function clearAppCaches(): Promise<void> {
+export async function clearAppCaches(cause?: unknown): Promise<void> {
   try {
     if (typeof caches !== "undefined") {
       const names = await caches.keys();
@@ -93,6 +97,24 @@ export async function clearAppCaches(): Promise<void> {
   try {
     if (typeof window !== "undefined" && typeof fetch === "function") {
       await fetch(window.location.href, { cache: "reload", credentials: "same-origin" });
+      if (typeof document !== "undefined") {
+        const urls = new Set<string>(
+          Array.from(
+            document.querySelectorAll<HTMLLinkElement | HTMLScriptElement>(
+              'link[rel="modulepreload"][href], script[type="module"][src]',
+            ),
+          )
+            .map((el) => ("href" in el ? el.href : el.src))
+            .filter((u) => u && u.includes("/assets/")),
+        );
+        const msg = cause && typeof cause === "object" && "message" in cause ? String((cause as { message?: unknown }).message ?? "") : String(cause ?? "");
+        for (const m of msg.matchAll(/https?:\/\/[^\s"'<>]+\/assets\/[\w.-]+\.(?:m?js|css)|\/assets\/[\w.-]+\.(?:m?js|css)/g)) {
+          urls.add(m[0]);
+        }
+        await Promise.all(
+          Array.from(urls).map((u) => fetch(u, { cache: "reload", mode: "cors", credentials: "same-origin" }).catch(() => {})),
+        );
+      }
     }
   } catch { /* offline: reload falls back cleanly */ }
 }

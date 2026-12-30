@@ -3,7 +3,7 @@
 // without end (Mars, 9 Dec). A new name drops every v1 cache when this worker takes over.
 // v3 (11 Dec 2026): new app icons under the same addresses (/icons/icon-192.png, -512); a new name drops the old
 // copies so the browser's icon check sees the new pictures, not the cached ones.
-const CACHE_NAME = "happy-class-mate-v5";
+const CACHE_NAME = "happy-class-mate-v6";
 
 // Is this response what the request asked for? A script or style sheet that comes back as a web page is never kept
 // and never served from the cache.
@@ -144,8 +144,25 @@ self.addEventListener("fetch", (event) => {
         return cachedResponse;
       }
 
-      // If not in cache, fetch from network and cache
+      // If not in cache, fetch from network and cache.
+      // Self-heal poisoned browser HTTP disk cache entries: if an asset request (.js/.css/image/font) comes back as
+      // text/html from the browser's HTTP cache (e.g. cached during a deploy transition), re-fetch once with
+      // `cache: "reload"` to bypass and overwrite the poisoned HTTP cache entry with the real asset.
       return fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && !fitsRequest(event.request, networkResponse)) {
+            const reloadReq =
+              typeof Request === "function"
+                ? new Request(event.request.url, {
+                    cache: "reload",
+                    mode: event.request.mode === "navigate" ? "same-origin" : event.request.mode,
+                    credentials: event.request.credentials,
+                  })
+                : event.request;
+            return fetch(reloadReq);
+          }
+          return networkResponse;
+        })
         .then((networkResponse) => {
           // Verify valid response before caching
           if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== "basic" || !fitsRequest(event.request, networkResponse)) {

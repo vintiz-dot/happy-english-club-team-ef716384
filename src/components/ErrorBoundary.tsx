@@ -120,7 +120,7 @@ export class ErrorBoundary extends Component<Props, State> {
         type="button"
         className={retryFirst ? SECONDARY : PRIMARY}
         onClick={() => {
-          void clearAppCaches().finally(() => window.location.reload());
+          void clearAppCaches(error).finally(() => window.location.reload());
         }}
       >
         <span>
