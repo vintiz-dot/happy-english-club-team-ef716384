@@ -249,10 +249,10 @@ export async function synthesizeDefenseAudio(
   if (env.googleTtsApiKey) {
     try {
       const res = await f(
-        `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(env.googleTtsApiKey)}`,
+        `https://texttospeech.googleapis.com/v1/text:synthesize`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-goog-api-key": env.googleTtsApiKey },
           body: JSON.stringify({
             input: { ssml: buildGoogleDefenseSsml(script) },
             voice: { languageCode: "en-GB", name: "en-GB-Neural2-A" },

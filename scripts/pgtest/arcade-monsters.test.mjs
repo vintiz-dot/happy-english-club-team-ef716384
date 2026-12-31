@@ -505,6 +505,19 @@ console.log("ring: a champion grows with its crew's answers");
   eq("the fourth: full size", [s.roar.grew, s.roar.level, s.roar.power], [true, 3, 3]);
 }
 
+console.log("the last round: skipping never freezes the game");
+for (const [name, E] of [["keep", K], ["ring", G]]) for (const n of [1, 2, 3]) {
+  let s = E.begin(E.start({ players: kids(4), crews: 2, questions: set.slice(0, n), plan: L.planFor(4), gates: n, seed: 3 }));
+  if (name === "ring") s = G.met(s);
+  let guard = 0, same = 0;
+  const step = (v) => name === "keep" ? turn(v, RIGHT, () => null) : ringTurn(v, RIGHT);
+  while (!(s.phase === "ask" && s.current.boss) && s.phase !== "shout" && guard++ < 40) s = step(s);
+  ok(`${name}, ${n} question(s): the last round comes`, s.phase === "ask" && s.current.boss);
+  const keys = [E.turnKey(s)];
+  while (s.phase === "ask" && guard++ < 80) { s = E.answered(s, { ok: false, tryNo: 1, skipped: true }); if (s.phase === "ask") { if (keys.includes(E.turnKey(s))) same++; keys.push(E.turnKey(s)); } }
+  eq(`${name}, ${n} question(s): every skip gives a new card, and skipping them all ends in the shout`, [s.phase, same], ["shout", 0]);
+}
+
 console.log("ring: a miss, say it together, a skip");
 {
   let s = ringStart({ crews: 2 });

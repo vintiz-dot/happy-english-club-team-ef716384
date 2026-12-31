@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { reward, soft, stagger, useMotionLevel } from "@/components/fx/motion";
-import { albumOf, answered, begin, memberOf, met, roarDone, shouted, standings, start, stars, summary, wokeDone, RING, type RingState, type Woke } from "@/lib/arcade/modes/ring";
+import { albumOf, answered, begin, memberOf, met, roarDone, shouted, standings, start, stars, summary, turnKey, wokeDone, RING, type RingState, type Woke } from "@/lib/arcade/modes/ring";
 import { addToAlbum, readAlbum } from "@/lib/arcade/monsters/album";
 import { RARITY_NAME, loudling } from "@/lib/arcade/monsters/roster";
 import { stopVoice } from "@/lib/speakGames/voice";
@@ -466,7 +466,7 @@ export function RoarRing(p: RoarRingProps) {
 
         {asking && t && crew && child && (
           <QuestionGate
-            key={`${run.gate}:${run.log.length}:${t.q.id}`}
+            key={turnKey(run)}
             q={t.q} set={run.questions} plan={plan} answers={p.answers} ear={p.ear}
             who={{ id: child.id, name: child.name, avatarUrl: lookupPlayerAvatar(p.players, child), group: crew.name, colour: crew.colour }}
             label={t.boss ? "Roar at the Big Hush" : `Turn ${t.gate}`}

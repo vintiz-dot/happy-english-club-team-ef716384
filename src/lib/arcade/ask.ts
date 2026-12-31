@@ -8,6 +8,8 @@
  * Pure: the suite loads it with judge.ts and levels.ts (scripts/pgtest/arcade.test.mjs).
  */
 import { frameOf, rng, tapOptions, wayFor, type Way } from "./judge";
+import { normalise } from "../speakGames/hear";
+import { rightOption } from "./sheet";
 import type { Plan } from "./levels";
 import type { AnswerBy, GameAnswers, Question } from "./types";
 
@@ -121,10 +123,14 @@ export function afterMiss(ask: Ask, plan: Plan, a: Answer, rand: () => number): 
     // the tempting wrong answer, when the child fell for it: why it is wrong, before the second try
     if (q.trap && q.trapWhy && a.picked && a.picked.trim().toLowerCase() === q.trap.trim().toLowerCase()) ask.note = q.trapWhy;
     if (ask.way.by === "tap" && ask.way.options && ask.way.options.length > 2) {
-      // one wrong option goes: the one just tapped, or else any wrong one
-      const wrong = ask.way.options.filter((o) => !ask.struck.includes(o) && o !== a.picked);
-      if (a.picked && !ask.struck.includes(a.picked)) ask.struck.push(a.picked);
-      else if (wrong.length > 1) ask.struck.push(wrong[Math.floor(rand() * wrong.length)]);
+      // one wrong option goes: the one just tapped, or else any wrong one. Never the right answer (31 Dec 2026: with
+      // nothing tapped it was drawn from every option and took the right one a quarter of the time), and two always stay
+      const right = [q.answer, ...q.accept, rightOption(q) ?? ""].map(normalise);
+      const wrong = ask.way.options.filter((o) => !ask.struck.includes(o) && !right.includes(normalise(o)));
+      const left = ask.way.options.filter((o) => !ask.struck.includes(o)).length;
+      if (left > 2 && wrong.length) {
+        ask.struck.push(a.picked && wrong.includes(a.picked) ? a.picked : wrong[Math.floor(rand() * wrong.length)]);
+      }
     }
     return true;
   }

@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { reward, soft, stagger, useMotionLevel } from "@/components/fx/motion";
-import { ITEMS, KEEP, answered, begin, buy, leaveShop, memberOf, offers, preview, roarDone, shopper, shouted, shown, standings, start, stars, summary, waveDone, type Bought, type Item, type KeepState } from "@/lib/arcade/modes/keep";
+import { ITEMS, KEEP, answered, begin, buy, leaveShop, memberOf, offers, preview, roarDone, shopper, shouted, shown, standings, start, stars, summary, turnKey, waveDone, type Bought, type Item, type KeepState } from "@/lib/arcade/modes/keep";
 import { addToAlbum, readAlbum } from "@/lib/arcade/monsters/album";
 import { RARITY_NAME, loudling } from "@/lib/arcade/monsters/roster";
 import { stopVoice } from "@/lib/speakGames/voice";
@@ -526,7 +526,7 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
 
         {asking && t && crew && child && (
           <QuestionGate
-            key={`${run.gate}:${run.log.length}:${t.q.id}`}
+            key={turnKey(run)}
             q={t.q} set={run.questions} plan={plan} answers={p.answers} ear={p.ear}
             who={{ id: child.id, name: child.name, avatarUrl: lookupPlayerAvatar(p.players, child), group: crew.name, colour: crew.colour }}
             label={t.boss ? "Sing to the Big Hush" : `Round ${roundNo} · question ${questionNo} of ${roundSize}`}

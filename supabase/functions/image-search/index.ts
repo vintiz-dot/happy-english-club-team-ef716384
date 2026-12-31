@@ -151,8 +151,8 @@ async function fetchGoogleCSE(query: string, perPage: number): Promise<ImageResu
   const url =
     `https://www.googleapis.com/customsearch/v1` +
     `?q=${encodeURIComponent(query)}&searchType=image&num=${perPage}&safe=active` +
-    `&cx=${encodeURIComponent(cx)}&key=${encodeURIComponent(key)}`;
-  const res = await safeFetch(url);
+    `&cx=${encodeURIComponent(cx)}`;
+  const res = await safeFetch(url, { headers: { "x-goog-api-key": key } });
   if (!res) { console.warn("google CSE: failed or timed out"); return []; }
   try {
     const data = await res.json();

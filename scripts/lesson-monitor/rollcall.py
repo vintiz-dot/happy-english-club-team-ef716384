@@ -171,7 +171,7 @@ def script_stretches(act: dict, mic: str, a: float, b: float, s: dict = SETTINGS
     embedded."""
     es = enrol.SETTINGS
     F = segments.FRAME_S
-    i, j = int(a / F), int(b / F)
+    i, j = enrol.frames(act, a, b)
     mics, who, _ = enrol.frame_leader(act, i, j, es)
     if j <= i or mic not in mics:
         return []

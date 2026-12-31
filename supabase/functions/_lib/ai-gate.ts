@@ -16,7 +16,9 @@
  *   2. the account must hold one of the roles the function allows. An
  *      account with no role (a sign-up that asked for a staff role and is
  *      waiting for an admin) is refused - 403;
- *   3. a per-account rate limit (`_lib/rate-limit.ts`), keyed by function
+ *   3. a student account must be connected to a child on the school's list
+ *      (31 Dec 2026: 44 of 78 student accounts were not, and could spend);
+ *   4. a per-account rate limit (`_lib/rate-limit.ts`), keyed by function
  *      and by the user id from the token - never by anything in the body.
  * The service-role key is refused too: no function calls these nine, and a
  * key that can spend without limit is exactly what this closes. A function
@@ -57,6 +59,19 @@ export interface SpendGate {
   serviceLimit?: number;
 }
 
+/** Student accounts seen connected to a child: asked of the database once per instance. */
+const connected = new Set<string>();
+
+/** Is this student account connected to a child (students.linked_user_id)? null when it could not be asked. */
+export async function studentConnected(sb: ReturnType<typeof serviceClient>, userId: string): Promise<boolean | null> {
+  if (connected.has(userId)) return true;
+  const { data, error } = await sb.from("students").select("id").eq("linked_user_id", userId).limit(1);
+  if (error) return null;
+  if (!data?.length) return false;
+  connected.add(userId);
+  return true;
+}
+
 export async function requireSpender(
   req: Request,
   corsHeaders: Record<string, string>,
@@ -68,9 +83,10 @@ export async function requireSpender(
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
 
+  const sb = serviceClient();
   let caller: CallerIdentity | Response;
   try {
-    caller = await requireRole(req, serviceClient(), gate.roles ?? SIGNED_IN_ROLES, corsHeaders, {
+    caller = await requireRole(req, sb, gate.roles ?? SIGNED_IN_ROLES, corsHeaders, {
       allowServiceRole: gate.serviceLimit !== undefined,
     });
   } catch (e) {
@@ -86,6 +102,12 @@ export async function requireSpender(
     return caller;
   }
   if (!caller.userId) return json(401, "Unauthorized");
+
+  if (caller.roles.has("student") && ![...caller.roles].some((r) => r !== "student" && SIGNED_IN_ROLES.includes(r))) {
+    const linked = await studentConnected(sb, caller.userId).catch(() => null);
+    if (linked === null) return json(503, "Sign-in could not be checked. Please try again.");
+    if (!linked) return json(403, "This account is not connected to a student yet. Please ask your teacher.");
+  }
 
   const rl = checkRateLimit(`${gate.name}:${caller.userId}`, gate.limit, gate.windowMs, "user");
   if (rl.limited) return rateLimitResponse(rl.resetAt, corsHeaders);
