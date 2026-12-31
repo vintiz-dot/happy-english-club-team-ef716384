@@ -23,6 +23,7 @@ import {
   BRAND_DISPLAY_NAME,
   PINKY_CONFIG,
   formatWakeDisplay,
+  stripWakePrefix,
   type AssistantBrandConfig,
 } from "./pinky-config.ts";
 
@@ -460,6 +461,276 @@ export function hasExplicitPointsOrStarsWord(raw: string): boolean {
   ) {
     return true;
   }
+  return false;
+}
+
+/**
+ * True only when the utterance explicitly uses an attendance / register word in English or Vietnamese.
+ */
+export function hasExplicitAttendanceWord(raw: string): boolean {
+  const s = String(raw ?? "").trim();
+  if (!s) return false;
+  if (
+    /(?<![\p{L}\p{N}])(?:absent|present|late|here|excused|attendance|register|roll\s+call|in\s+class|off\s+sick|out\s+sick|tardy|on\s+time|vắng|nghỉ|muộn|trễ|có\s+mặt|đi\s+đủ|lớp\s+đủ|đi\s+học|đến\s+lớp|tới\s+lớp|chưa\s+đến|chưa\s+tới|điểm\s+danh|có\s+phép|không\s+phép)(?![\p{L}\p{N}])/iu.test(
+      s,
+    )
+  ) {
+    return true;
+  }
+  if (
+    /(?<![\p{L}\p{N}])(?:vang(?:\s+mat)?|nghi\s+hoc|di\s+muon|den\s+muon|co\s+mat|di\s+du|diem\s+danh)(?![\p{L}\p{N}])/iu.test(
+      s,
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+const NON_TODAY_TIME_RE =
+  /(?<![\p{L}\p{N}])(?:yesterday|the\s+day\s+before|last\s+(?:night|week|month|year|time|lesson|class|session|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:\d+|a|one|two|three|four|five|few)\s+(?:days?|weeks?|months?|lessons?|classes)\s+ago|tomorrow|next\s+(?:week|month|lesson|class|session|time|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|hôm\s+qua|hôm\s+kia|hôm\s+trước|buổi\s+trước|tiết\s+trước|lần\s+trước|tuần\s+trước|tháng\s+trước|năm\s+ngoái|ngày\s+mai|ngày\s+kia|buổi\s+sau|tiết\s+sau|tuần\s+sau|tuần\s+tới|tháng\s+sau)(?![\p{L}\p{N}])/iu;
+
+const EXCEPTION_TAIL_SPLIT_RE =
+  /(?<=[\p{L}\p{N}]\s+)(?:except(?:\s+for)?|apart\s+from|other\s+than|but\s+not|ngoại\s+trừ|trừ\s+bạn|trừ\s+em|không\s+tính|trừ(?!\s*\d))(?![\p{L}\p{N}])/iu;
+
+const COMMAND_CLAUSE_SPLIT_RE =
+  /\s*(?:;\s*|\s+(?:and\s+then|then|sau\s+đó|rồi\s+thì|rồi)\s+|\s+(?:and|và)\s+(?=(?:please\s+|hãy\s+|làm\s+ơn\s+)?(?:give|add|award|plus|grant|bonus|take|deduct|minus|remove|subtract|mark|start|set|open|cộng|thưởng|cho|tặng|trừ|bớt|điểm\s+danh|đánh\s+dấu|đặt|mở)(?![\p{L}\p{N}])))\s*/iu;
+
+const POLITE_COMMAND_PREFIX_RE =
+  /^(?:(?:please|kindly|ok|okay|alright|now|can\s+you|could\s+you|would\s+you|will\s+you|hãy|làm\s+ơn|vui\s+lòng|nhờ\s+bạn|giúp\s+(?:thầy|cô|tôi|mình))[\s,]+)+/iu;
+
+const POINTS_ACTION_VERB_RE =
+  /(?<![\p{L}\p{N}])(give|gives|add|adds|award|awards|grant|grants|take|takes|deduct|deducts|remove|removes|subtract|subtracts|cộng|thưởng|cho|tặng|trừ|bớt|cong|thuong|tru|bot)(?![\p{L}\p{N}])/iu;
+
+const VI_SURNAMES = new Set([
+  "nguyen", "tran", "le", "pham", "hoang", "huynh", "phan", "vu",
+  "vo", "dang", "bui", "do", "ho", "ngo", "duong", "ly",
+]);
+
+const SUBJECT_ALIAS_STOPWORDS = new Set([
+  "give", "add", "award", "plus", "grant", "bonus", "take", "deduct", "minus", "remove", "subtract",
+  "please", "kindly", "now", "hey", "pinky", "pinkie", "when", "after", "timer", "ends",
+  "cho", "cong", "thuong", "tang", "tru", "bot", "hay", "vui", "long", "khi", "het", "gio",
+]);
+
+/**
+ * True when an utterance is a question, conditional ("if ..."), or uncertain modal statement
+ * rather than a direct classroom command.
+ */
+export function isNonCommandPinkyQuestionOrHypothetical(
+  rawText: string,
+  cfg: AssistantBrandConfig = PINKY_CONFIG,
+): boolean {
+  const cleaned = stripWakePrefix(String(rawText ?? ""), cfg).trim();
+  if (!cleaned) return false;
+  if (cleaned.includes("?")) return true;
+
+  const noTrail = cleaned.replace(/[.!]+$/g, "").trim();
+  if (
+    /^(?:who|what|which|how|why|when(?!\s+the\s+timer\b)|where|is|are|was|were|did|does|do\s+(?:we|i|you|they)|has|have|had|should|shall|would\s+(?:i|we|they|it)|might|may\s+(?:i|we)|can\s+(?:i|we)|could\s+(?:i|we)|isn't|isnt|aren't|arent|wasn't|wasnt|weren't|werent|didn't|didnt|doesn't|doesnt|haven't|havent|hasn't|hasnt)(?![\p{L}\p{N}])/iu.test(
+      noTrail,
+    )
+  ) {
+    return true;
+  }
+
+  if (
+    /^(?:ai|bao\s+nhiêu|mấy|những\s+ai|làm\s+sao|như\s+thế\s+nào|tại\s+sao|vì\s+sao|khi\s+nào|bao\s+giờ|ở\s+đâu|có\s+phải|có\s+nên|liệu(?:\s+có)?)(?![\p{L}\p{N}])/iu.test(
+      noTrail,
+    )
+  ) {
+    return true;
+  }
+
+  if (
+    /(?<![\p{L}\p{N}])có\s+nên(?![\p{L}\p{N}])/iu.test(noTrail) ||
+    /(?<![\p{L}\p{N}])có\s+[\p{L}\p{N}\s]{1,45}\s+không(?:\s+ạ|\s+nhỉ)?$/iu.test(noTrail) ||
+    /(?<![\p{L}\p{N}])đã\s+[\p{L}\p{N}\s]{1,45}\s+chưa(?:\s+ạ|\s+nhỉ)?$/iu.test(noTrail) ||
+    /(?<![\p{L}\p{N}])(?:phải\s+không|đúng\s+không|hay\s+không|hay\s+sao|chưa\s+nhỉ|không\s+nhỉ|hả|hở|nhỉ|ư|chưa)$/iu.test(
+      noTrail,
+    )
+  ) {
+    return true;
+  }
+
+  if (
+    /(?<![\p{L}\p{N}])(?:if|unless|whether|suppose|assuming|in\s+case|might|maybe|perhaps|probably|possibly|nếu|giả\s+sử|nhỡ|lỡ\s+như|có\s+thể|có\s+lẽ|hình\s+như|dường\s+như|biết\s+đâu)(?![\p{L}\p{N}])/iu.test(
+      noTrail,
+    )
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function prefixHasStudentOrGroupSubject(
+  rawPrefix: string,
+  rosterStudents: ReadonlyArray<{ name: string; nicknames?: string[] }> = [],
+): boolean {
+  const stripped = rawPrefix.replace(POLITE_COMMAND_PREFIX_RE, "").replace(/[,:]+$/g, "").trim();
+  if (!stripped) return false;
+  // Allow delayed timer triggers ("when the timer ends", "after 5 minutes", "khi hết giờ") for the AI planner
+  if (
+    /^(?:when\s+the\s+timer(?:\s+ends|\s+finishes)?|after\s+the\s+timer(?:\s+ends)?|in\s+\d+\s*(?:sec|second|seconds|min|minute|minutes|hour|hours)|at\s+\d{1,2}:\d{2}|khi\s+hết\s+giờ|sau\s+\d+\s*(?:giây|phút|giờ))$/iu.test(
+      stripped,
+    )
+  ) {
+    return false;
+  }
+  if (
+    /(?<![\p{L}\p{N}])(?:everyone|everybody|whole\s+class|the\s+class|class|all\s+students|students|each\s+student|kids|children|someone|somebody|nobody|no\s+one|he|she|they|team\s*\d+|group\s*\d+|cả\s+lớp|mọi\s+người|tất\s+cả|các\s+em|các\s+bạn|các\s+con|học\s+sinh|bạn\s+ấy|em\s+ấy|họ|ai\s+đó|không\s+ai|đội\s*\d+|nhóm\s*\d+)(?![\p{L}\p{N}])/iu.test(
+      stripped,
+    )
+  ) {
+    return true;
+  }
+  const foldedPrefix = foldName(stripped);
+  if (!foldedPrefix) return false;
+  const padded = ` ${foldedPrefix} `;
+
+  for (const stu of rosterStudents) {
+    const candidates: string[] = [];
+    const full = foldName(stu.name);
+    if (full) {
+      candidates.push(full);
+      const parts = full.split(" ").filter(Boolean);
+      if (parts.length >= 2) {
+        const last = parts[parts.length - 1];
+        if (last.length >= 2) candidates.push(last);
+        candidates.push(`${parts[parts.length - 2]} ${parts[parts.length - 1]}`);
+        if (!VI_SURNAMES.has(parts[0]) && parts[0].length >= 2) {
+          candidates.push(parts[0]);
+        }
+      }
+    }
+    for (const nick of stu.nicknames ?? []) {
+      const fn = foldName(nick);
+      if (fn) candidates.push(fn);
+    }
+    for (const cand of candidates) {
+      if (!cand || SUBJECT_ALIAS_STOPWORDS.has(cand)) continue;
+      if (padded.includes(` ${cand} `)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * True when an utterance mentioning points/stars is negated, interrogative, conditional,
+ * past/future, a descriptive state/wish ("needs 3 more points"), an essay/discussion task
+ * ("give 3 points about the story", "write three points about dogs"), or student-to-student
+ * speech ("Student A give Student B 5 stars") — and therefore MUST NOT award or deduct points.
+ */
+export function isNonCommandPinkyPointsSpeech(
+  rawText: string,
+  rosterStudents: ReadonlyArray<{ name: string; nicknames?: string[] }> = [],
+  cfg: AssistantBrandConfig = PINKY_CONFIG,
+): boolean {
+  const cleaned = stripWakePrefix(String(rawText ?? ""), cfg).replace(/[.!]+$/g, "").trim();
+  if (!cleaned) return false;
+  if (isNonCommandPinkyQuestionOrHypothetical(cleaned, cfg)) return true;
+  if (NON_TODAY_TIME_RE.test(cleaned)) return true;
+
+  // Inspect main head before any "except / ngoại trừ / không tính" exclusion tail
+  const headBeforeExcept = EXCEPTION_TAIL_SPLIT_RE.test(cleaned)
+    ? (cleaned.split(EXCEPTION_TAIL_SPLIT_RE, 2)[0] || "").trim()
+    : cleaned;
+
+  // 1. Explicit negation in English or Vietnamese
+  if (
+    /(?<![\p{L}\p{N}])(?:don't|dont|do\s+not|didn't|didnt|did\s+not|doesn't|doesnt|does\s+not|haven't|havent|have\s+not|hasn't|hasnt|has\s+not|hadn't|hadnt|had\s+not|won't|wont|will\s+not|can't|cant|cannot|couldn't|couldnt|shouldn't|shouldnt|mustn't|mustnt|never|not\s+(?:give|giving|add|adding|award|awarding|grant|take|taking|deduct|deducting)|no\s+(?:more\s+)?(?:points?|stars?)|stop\s+(?:giving|adding|awarding|deducting)|without\s+(?:giving|adding|awarding))(?![\p{L}\p{N}])/iu.test(
+      headBeforeExcept,
+    ) ||
+    /(?<![\p{L}\p{N}])(?:đừng|chớ|không\s+(?:cộng|thưởng|cho|tặng|trừ|bớt|được|có|nhận|bị|nên|cần|phải)|chưa\s+(?:cộng|thưởng|cho|tặng|trừ|bớt|được|có|nhận)|chẳng\s+(?:cộng|thưởng|cho|tặng|được|có)|đâu\s+có\s+(?:cộng|thưởng|cho|được)|(?:dung|khong|chua)\s+(?:cong|thuong|cho|tang|tru|bot|duoc|nhan))(?![\p{L}\p{N}])/iu.test(
+      headBeforeExcept,
+    )
+  ) {
+    return true;
+  }
+
+  // Strip trailing "for <reason> / because <reason> / vì <reason>" before checking descriptive/task verbs
+  // so valid commands like "give X 10 points for writing" or "for reading page 5" keep working.
+  const headBeforeReason = headBeforeExcept.replace(
+    /(?<![\p{L}\p{N}])(?:for|because|vì)\s+[\p{L}\p{N}\s]{2,40}$/iu,
+    "",
+  ).trim();
+
+  // 2. Descriptive / wish / possession / past / 3rd-person narrative statements
+  if (
+    /(?<![\p{L}\p{N}])(?:need|needs|needed|want|wants|wanted|wish|wishes|hope|hopes|has|have|had|got|gotten|get|gets|received|receive|receives|earned|earn|earns|scored|gave|gives|added|adds|awarded|awards|granted|grants|took|takes|deducted|deducts|removed|removes|subtracted|subtracts|lost|loses|already|used\s+to)(?![\p{L}\p{N}])/iu.test(
+      headBeforeReason,
+    ) ||
+    /(?<![\p{L}\p{N}])(?:cần(?:\s+thêm)?|muốn(?:\s+thêm)?|ước|đang\s+có|đã\s+(?:có|được|nhận|cộng|thưởng|cho|tặng|trừ|bớt)|vừa\s+được|được\s+cộng|bị\s+trừ)(?![\p{L}\p{N}])/iu.test(
+      headBeforeReason,
+    ) ||
+    /(?<![\p{L}\p{N}])đã\s+[\p{L}\p{N}\s]{1,40}\s+rồi(?![\p{L}\p{N}])/iu.test(headBeforeExcept)
+  ) {
+    return true;
+  }
+
+  // 3. Essay / rubric / discussion "points about ..." & classroom task/reporting directives ("ask X to give 3 points...", "write three points...")
+  if (
+    /(?<![\p{L}\p{N}])(?:points?\s+(?:about|on|of|against|from\s+(?:the|this|that|your|our|chapter|unit|lesson|story|book|text|passage|article|paragraph|video)|in\s+(?:the|a|an|this|that|your|his|her|their|our|story|book|text|essay|paragraph|picture|article)|that\b|why\b|how\b)|(?:main|key|bullet|good|strong|important|talking|discussion|summary|grammar|story|different|similar)\s+points?)(?![\p{L}\p{N}])/iu.test(
+      cleaned,
+    ) ||
+    /(?<![\p{L}\p{N}])điểm\s+(?:về|khác(?:\s+nhau|\s+biệt)?|giống(?:\s+nhau)?|chung|chính|quan\s+trọng|nổi\s+bật|mới|lưu\s+ý|cần\s+nhớ|ngữ\s+pháp|trong\s+(?:bài|câu\s+chuyện|đoạn|bức\s+tranh|sách))(?![\p{L}\p{N}])/iu.test(
+      cleaned,
+    ) ||
+    /(?<![\p{L}\p{N}])(?:ask|asks|asked|tell|tells|told|remind|reminds|have|let|make)\s+[\p{L}\p{N}\s]{1,30}\s+to\s+(?:give|add|write|list|make|say|share|find|name|explain)(?![\p{L}\p{N}])/iu.test(
+      headBeforeReason,
+    ) ||
+    /(?<![\p{L}\p{N}])(?:write|writes|wrote|list|lists|explain|explains|discuss|mention|summarize|summarise|find|identify|describe|state|outline|present|share|nêu|kể|trình\s+bày|liệt\s+kê|tìm|so\s+sánh|phân\s+tích|ghi\s+ra|viết(?:\s+ra)?)\s+(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)\s+(?:[\p{L}]+\s+)?(?:points?|điểm)(?![\p{L}\p{N}])/iu.test(
+      headBeforeReason,
+    ) ||
+    /(?<![\p{L}\p{N}])(?:bảo|yêu\s+cầu|nhắc|gọi|mời|để)\s+[\p{L}\p{N}\s]{1,30}\s+(?:nêu|cho|đưa\s+ra|viết|kể|tìm|trình\s+bày|nói)(?![\p{L}\p{N}])/iu.test(
+      headBeforeReason,
+    )
+  ) {
+    return true;
+  }
+
+  // 4. Student or class subject BEFORE the award/deduct action verb ("Student A give Student B 5 stars", "Student A cho Student B 5 sao")
+  const clauses = headBeforeExcept.split(COMMAND_CLAUSE_SPLIT_RE).map((c) => c.trim()).filter(Boolean);
+  for (const clause of clauses) {
+    if (!hasExplicitPointsOrStarsWord(clause)) continue;
+    const verbMatch = POINTS_ACTION_VERB_RE.exec(clause);
+    if (verbMatch && verbMatch.index > 0) {
+      const prefix = clause.slice(0, verbMatch.index).trim();
+      if (prefixHasStudentOrGroupSubject(prefix, rosterStudents)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * True when an attendance-related utterance is a question ("is X absent", "X có vắng không"),
+ * conditional/hypothetical ("X might be late"), past/future report ("X was late yesterday", "hôm qua X đi muộn"),
+ * or negated mark command ("don't mark X absent") — and therefore MUST NOT change today's register.
+ */
+export function isNonCommandPinkyRegisterSpeech(
+  rawText: string,
+  cfg: AssistantBrandConfig = PINKY_CONFIG,
+): boolean {
+  const cleaned = stripWakePrefix(String(rawText ?? ""), cfg).replace(/[.!]+$/g, "").trim();
+  if (!cleaned) return false;
+  if (isNonCommandPinkyQuestionOrHypothetical(cleaned, cfg)) return true;
+  if (NON_TODAY_TIME_RE.test(cleaned)) return true;
+
+  if (
+    /^(?:please\s+)?(?:don't|dont|do\s+not|never|đừng|chớ|không)\s+(?:mark|set|put|record|đánh\s+dấu|điểm\s+danh|ghi(?:\s+nhận)?)\b/iu.test(
+      cleaned,
+    ) ||
+    /(?<![\p{L}\p{N}])(?:was|were|wasn't|wasnt|weren't|werent|had\s+been|used\s+to\s+be)\s+(?:not\s+)?(?:\d+\s*(?:minutes?|mins?)\s+)?(?:absent|late|present|here|in\s+class|off\s+sick|out\s+sick)(?![\p{L}\p{N}])/iu.test(
+      cleaned,
+    )
+  ) {
+    return true;
+  }
+
   return false;
 }
 
@@ -966,7 +1237,7 @@ Turn the teacher's request (English, Vietnamese, or mixed) into a short ordered 
 
 1. POINTS & STARS:
 {"do":"points","to":WHO,"points":N,"skill":SKILL,"reason":R}
-- ONLY emit a "points" step when the teacher explicitly says the word "point(s)", "star(s)", "điểm", or "sao". Ordinary classroom instructions ("give the class 2 minutes", "Nam take page 5", "open page 10") are NOT point commands — return "steps":[] (or {"none":true}).
+- ONLY emit a "points" step on a direct, clear award or deduct command when the teacher explicitly says "point(s)", "star(s)", "điểm", or "sao". Ordinary classroom instructions ("give the class 2 minutes", "take page 5"), negations ("don't give...", "did not get...", "không cộng...", "đừng cho..."), questions, conditionals ("if...", "nếu..."), past/wish statements ("needs 3 more points", "already has..."), writing/speaking ideas ("give 3 points about the story", "write three points about..."), and peer-to-peer speech ("Student A give Student B 5 stars") are NEVER point commands — return "steps":[] (or {"none":true}).
 - Positive N awards points/stars; negative N deducts points (1..500; never 0; omit "reason" when N < 0).
 - WHO: "class" (everyone present), "teams", "picked", {"team":"label"}, {"students":["s1",...]}, or {"group":G}.
 - SKILL: ${JSON.stringify(PINKY_SKILLS)} or null.
@@ -975,8 +1246,8 @@ Turn the teacher's request (English, Vietnamese, or mixed) into a short ordered 
 
 2. ATTENDANCE:
 {"do":"register","absent":["s1",...],"present":"rest"|["s2",...],"late":["s3",...]}
-- Whole class ("everyone is here except An"): "present":"rest","absent":["s1"]. Named only: list refs in "present"/"late"/"absent" ([] for unused).
-- Respect negations: "Nam is not absent" / "Nam không vắng" means Nam is PRESENT ("present":["s2"],"absent":[]), NEVER absent; "Nam is not here" / "Nam is not present" means Nam is ABSENT. Ordinary teaching talk ("present tense", "present your poster", "don't be late tomorrow", "nghỉ giải lao") is NOT attendance.
+- Whole class ("everyone is here except Student A"): "present":"rest","absent":["s1"]. Named only: list refs in "present"/"late"/"absent" ([] for unused).
+- Respect negations: "Student B is not absent" / "Student B không vắng" means Student B is PRESENT ("present":["s2"],"absent":[]), NEVER absent; "Student B is not here" / "Student B is not present" means Student B is ABSENT. Questions ("is X absent", "X có vắng không"), conditionals, past/future reports ("X was late yesterday", "hôm qua X đi muộn"), and ordinary teaching talk ("present tense", "present your poster", "don't be late tomorrow", "nghỉ giải lao") are NOT attendance commands — return "steps":[].
 
 3. CLASSROOM TOOLS:
 {"do":"timer","seconds":N,"start":true} (1..7200s); {"do":"teams","count":N} or {"do":"teams","size":S} or {"do":"teams","groups":[["s1","s2"]],"names":["..."]}; {"do":"pick"}; {"do":"dice","count":1|2}; {"do":"number","max":N}; {"do":"music","mood":"calm"|"energetic"|"space"|"off"}; {"do":"chime"}; {"do":"noise","on":true|false}; {"do":"leaderboard","period":"today"|"week"|"month"}; {"do":"screen","tool":"timer"|"teams"|"pick"|"dice"|"number"|"board"}; {"do":"close"}.
@@ -1167,6 +1438,7 @@ export function normalizePinkyPlan(
     hasLeftOut?: boolean;
     instruction?: string;
     allowPointsWithoutKeyword?: boolean;
+    allowRegisterWithoutKeyword?: boolean;
   } = {},
 ): NormalizedPlanResult {
   const checkedInstruction = typeof opts.instruction === "string" ? opts.instruction.trim() : "";
@@ -1174,6 +1446,16 @@ export function normalizePinkyPlan(
     Boolean(checkedInstruction) &&
     !opts.allowPointsWithoutKeyword &&
     !hasExplicitPointsOrStarsWord(checkedInstruction);
+  const blockUnintendedPoints =
+    Boolean(checkedInstruction) &&
+    isNonCommandPinkyPointsSpeech(checkedInstruction, ctx.students);
+  const blockRegisterWithoutKeyword =
+    Boolean(checkedInstruction) &&
+    !opts.allowRegisterWithoutKeyword &&
+    !hasExplicitAttendanceWord(checkedInstruction);
+  const blockUnintendedRegister =
+    Boolean(checkedInstruction) &&
+    isNonCommandPinkyRegisterSpeech(checkedInstruction);
   const instructionHasNegatedAbsent =
     Boolean(checkedInstruction) &&
     !/(?:except|apart\s+from|other\s+than|but\s+not|ngoại\s+trừ|trừ\s+bạn|trừ\s+em|không\s+tính)/iu.test(
@@ -1278,7 +1560,7 @@ export function normalizePinkyPlan(
     const w = cleanWait(x, LATER_OPS.has(op));
 
     if (op === "points") {
-      if (blockPointsWithoutKeyword) return null;
+      if (blockPointsWithoutKeyword || blockUnintendedPoints) return null;
       const hasSet = x.set != null && x.set !== "" && Number.isFinite(Number(x.set));
       const hasPts = Number.isFinite(Number(x.points)) && Math.round(Number(x.points)) !== 0;
       if (!hasSet && !hasPts) return null;
@@ -1341,6 +1623,7 @@ export function normalizePinkyPlan(
     }
 
     if (op === "register") {
+      if (blockRegisterWithoutKeyword || blockUnintendedRegister) return null;
       let absent = okRefs(x.absent);
       let late = okRefs(x.late);
       let present: "rest" | string[] =

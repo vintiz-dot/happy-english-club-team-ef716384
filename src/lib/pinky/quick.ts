@@ -12,6 +12,9 @@ import {
 } from "./brand";
 import {
   hasExplicitPointsOrStarsWord,
+  isNonCommandPinkyPointsSpeech,
+  isNonCommandPinkyQuestionOrHypothetical,
+  isNonCommandPinkyRegisterSpeech,
   normalizePinkySkill,
   type PinkyScreenId,
   type PinkySkill,
@@ -203,9 +206,9 @@ function uRe(inner: string, flags = "iu"): RegExp {
 /** True when a request is conditional, ranked, delayed, or a question that requires the cloud AI planner. */
 export function needsFullAiPlanner(text: string): boolean {
   const low = text.toLowerCase();
-  if (text.includes("?")) return true;
+  if (isNonCommandPinkyQuestionOrHypothetical(text)) return true;
   // Questions in EN or VI
-  if (/^(who|what|which|how|why|when|where|can you tell|tell me|do we|does|is there|are there|ai|bao nhiêu|mấy|những ai|làm sao|như thế nào|hãy cho biết)(?![\p{L}\p{N}])/iu.test(low)) {
+  if (/^(can you tell|tell me|hãy cho biết)(?![\p{L}\p{N}])/iu.test(low)) {
     return true;
   }
   // Ranked group filters, delayed triggers, reminders, or homework drafting
@@ -250,7 +253,7 @@ const CLAUSE_SPLIT_RE =
   /\s*(?:;\s*|\s+(?:and\s+then|then|sau\s+đó|rồi\s+thì|rồi)\s+|\s+(?:and|và)\s+(?=(?:give|add|award|plus|grant|take|deduct|minus|remove|subtract|start|set|pause|resume|reset|open|go\s+to|show|navigate|switch|pick|spin|roll|throw|ring|play|stop|split|divide|make|mark|cộng|thưởng|cho|tặng|trừ|bớt|đặt|bật|mở|dừng|tạm\s+dừng|tiếp\s+tục|chọn|quay|tung|đổ|rung|tắt|chia)(?![\p{L}\p{N}])))\s*/iu;
 
 const NON_POINT_PREFIX_NUM_RE =
-  /(?<![\p{L}\p{N}])(?:team|group|đội|nhóm|page|pages|p|pg|unit|lesson|chapter|exercise|ex|question|q|activity|task|part|section|step|line|slide|picture|pic|photo|image|figure|fig|table|row|column|item|number|no|grade|year|class|level|book|volume|track|audio|recording|clip|room|floor|stars|trang|bài|câu|phần|mục|chương|đoạn|dòng|hình|ảnh|bức|bảng|lớp|khối|phòng|tầng|bước)\s*#?\s*(?:\d{1,4}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)(?![\p{L}\p{N}])/giu;
+  /(?<![\p{L}\p{N}])(?:team|group|đội|nhóm|page|pages|p|pg|unit|lesson|chapter|exercise|ex|question|q|activity|task|part|section|step|line|slide|picture|pic|photo|image|figure|fig|table|row|column|item|number|no|grade|year|class|level|book|volume|track|audio|recording|clip|room|floor|stars|trang|bài|câu|phần|mục|chương|đoạn|dòng|hình|ảnh|bức|bảng|lớp|khối|phòng|tầng|bước)\s*#?\s*(?:\d{1,4}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)(?!\s*(?:points?|stars?|điểm|diem|sao)(?![\p{L}\p{N}]))(?![\p{L}\p{N}])/giu;
 
 const NON_POINT_SUFFIX_NUM_RE =
   /(?<![\p{L}\p{N}])(?:\d{1,4}|a|an|one|two|couple|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty|thirty|forty|fifty|sixty|một|hai|ba|bốn|tư|năm|lăm|sáu|bảy|tám|chín|mười)\s*(?:minutes?|mins?|seconds?|secs?|hours?|hrs?|days?|weeks?|months?|years?|times?|pages?|sentences?|words?|lines?|paragraphs?|questions?|exercises?|examples?|items?|things?|choices?|options?|letters?|syllables?|teams?|groups?|pairs?|children|kids?|boys?|girls?|people|books?|worksheets?|sheets?|copies|pencils?|pens?|markers?|cards?|dice|coins?|rounds?|turns?|tries|attempts?|steps?|laps?|percent|%|cm|mm|km|m|kg|g|vnd|đồng|nghìn|ngàn|triệu|phút|giây|giờ|tiếng|ngày|tuần|tháng|lần|trang|câu|từ|dòng|đoạn|bài|ví\s+dụ|ý|đội|nhóm|cặp|quyển|cuốn|tờ|phiếu|thẻ|vòng|lượt)(?![\p{L}\p{N}])/giu;
@@ -279,10 +282,9 @@ export function parseQuickCommand(
   const clauses = cleaned.split(CLAUSE_SPLIT_RE).map((c) => c.trim()).filter(Boolean);
   if (clauses.length >= 2 && clauses.length <= 6) {
     const combinedSteps: PinkyQuickStep[] = [];
-    let sawPointsClauseWithKeyword = false;
     for (const clause of clauses) {
-      if (hasExplicitPointsOrStarsWord(clause)) sawPointsClauseWithKeyword = true;
-      const sub = parseSingleQuickClause(clause, ctx, cfg, sawPointsClauseWithKeyword);
+      const inheritPoints = combinedSteps.some((st) => st.do === "points");
+      const sub = parseSingleQuickClause(clause, ctx, cfg, inheritPoints);
       if (!sub) return null;
       if (sub.ambiguousNote) {
         return { cleanedText: cleaned, steps: [], confidence: "low", ambiguousNote: sub.ambiguousNote };
@@ -500,8 +502,9 @@ function parseSingleQuickClause(
       low,
     )
   ) {
-    // Reject negated imperative ("don't mark Nam absent") and ordinary teaching uses of "present", "late", "here", "nghỉ"
+    // Reject negated imperative ("don't mark X absent"), past/future/question speech, and ordinary teaching uses of "present", "late", "here", "nghỉ"
     const isOrdinaryNonAttendance =
+      isNonCommandPinkyRegisterSpeech(cleaned, cfg) ||
       /^(?:please\s+)?(?:don't|dont|do\s+not|never|đừng|không)\s+(?:mark|set|put|record|đánh\s+dấu|điểm\s+danh|ghi)\b/iu.test(
         low,
       ) ||
@@ -524,13 +527,13 @@ function parseSingleQuickClause(
         "mark|record|register|attendance|điểm\\s+danh|đánh\\s+dấu|ghi\\s+nhận",
       ).test(low);
       const isNegatedAbsent = uRe(
-        "(?:not|isn't|isnt|aren't|arent|wasn't|wasnt|weren't|werent|never|no\\s+longer)\\s+absent|(?:không|chưa|chẳng|đâu\\s+có)\\s+(?:vắng(?:\\s+mặt)?|nghỉ(?:\\s+học)?)",
+        "(?:not|isn't|isnt|aren't|arent|never|no\\s+longer)\\s+absent|(?:không|chưa|chẳng|đâu\\s+có)\\s+(?:vắng(?:\\s+mặt)?|nghỉ(?:\\s+học)?)",
       ).test(low);
       const isNegatedHereOrPresent = uRe(
-        "(?:not|isn't|isnt|aren't|arent|wasn't|wasnt|weren't|werent)\\s+(?:here|present|in\\s+class)|(?:không|chưa)\\s+(?:có\\s+mặt|đi\\s+học|đến\\s+lớp|tới\\s+lớp|đến|tới)",
+        "(?:not|isn't|isnt|aren't|arent)\\s+(?:here|present|in\\s+class)|(?:không|chưa)\\s+(?:có\\s+mặt|đi\\s+học|đến\\s+lớp|tới\\s+lớp|đến|tới)",
       ).test(low);
       const isNegatedLate = uRe(
-        "(?:not|isn't|isnt|aren't|arent|wasn't|wasnt|weren't|werent)\\s+late|(?:không|chưa)\\s+(?:đi\\s+muộn|đến\\s+muộn|muộn|trễ)",
+        "(?:not|isn't|isnt|aren't|arent)\\s+late|(?:không|chưa)\\s+(?:đi\\s+muộn|đến\\s+muộn|muộn|trễ)",
       ).test(low);
       const isAffirmativeAbsent =
         !isNegatedAbsent &&
@@ -543,14 +546,14 @@ function parseSingleQuickClause(
         !isNegatedLate &&
         (uRe("đi\\s+muộn|đến\\s+muộn|tới\\s+muộn|vào\\s+muộn|đi\\s+trễ").test(low) ||
           (hasExplicitRegisterVerb && uRe("late|muộn|trễ").test(low)) ||
-          /(?:\b(?:is|are|was|were|'s|came|arrived|got\s+here)\s+(?:\d+\s*(?:minutes?|mins?)\s+)?late\b|^late\s*[:,-]|\blate(?:\s+today)?$)/iu.test(
+          /(?:\b(?:is|are|'s|came|arrived|got\s+here)\s+(?:\d+\s*(?:minutes?|mins?)\s+)?late\b|^late\s*[:,-]|\blate(?:\s+today)?$)/iu.test(
             low,
           ));
       const isAffirmativePresent =
         !isNegatedHereOrPresent &&
         (uRe("có\\s+mặt").test(low) ||
           (hasExplicitRegisterVerb && uRe("present|here|đi\\s+học").test(low)) ||
-          /(?:\b(?:is|are|was|were|'s)\s+(?:here|present)(?:\s+(?:today|now))?\b|^(?:present|here)\s*[:,-]|\bpresent(?:\s+today)?$)/iu.test(
+          /(?:\b(?:is|are|'s)\s+(?:here|present)(?:\s+(?:today|now))?\b|^(?:present|here)\s*[:,-]|\bpresent(?:\s+today)?$)/iu.test(
             low,
           ));
 
@@ -597,29 +600,42 @@ function parseSingleQuickClause(
   }
 
   // 6. Points & Stars (EN & VI: positive awards and negative deductions)
-  // Act on points ONLY when "point(s)" / "star(s)" / "điểm" / "sao" is explicitly spoken (or inherited from an earlier points clause in the same utterance).
+  // Act on points ONLY on a clear command (an explicit award or deduct verb/operator, a target, and an amount) — never on negations, questions, past/conditional/wish speech, "points about ...", or peer-to-peer speech.
   if (!hasPointsKeyword && !inheritedPointsKeyword) {
     return null;
   }
+  if (isNonCommandPinkyPointsSpeech(cleaned, ctx.roster, cfg)) {
+    return null;
+  }
 
-  // Evaluate deduction verbs before any "except / trừ <Name>" tail so Vietnamese "trừ <Name>" ("except <Name>") never flips "+5" to "-5".
-  const verbHeadLow = EXCEPTION_SPLIT_RE.test(cleaned)
-    ? (cleaned.split(EXCEPTION_SPLIT_RE, 2)[0] || "").toLowerCase()
-    : low;
-  const isDeduct =
-    /\b(take|deduct|minus|remove|subtract|lose|loses)\b/i.test(verbHeadLow) ||
-    uRe("trừ|bớt").test(verbHeadLow) ||
-    (/(?<![\p{L}\p{N}])(?:tru|bot)(?![\p{L}\p{N}])/iu.test(verbHeadLow) && /\bdiem\b/i.test(verbHeadLow)) ||
-    /(?:^|\s)-\s*\d+/.test(verbHeadLow);
-  const hasQuantifiedPointsPhrase =
-    /(?:(?:\d{1,4}|a|an|one|two|couple|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|hundred|một|hai|ba|bốn|tư|năm|lăm|sáu|bảy|tám|chín|mười|trăm)(?:\s+[\p{L}]+){0,2}\s+(?:points?|stars?|điểm|diem|sao))(?![\p{L}\p{N}])/iu.test(
-      cleaned,
+  // Evaluate award/deduction verbs before any "except / trừ <Name>" tail so Vietnamese "trừ <Name>" ("except <Name>") never flips "+5" to "-5".
+  const verbHeadRaw = EXCEPTION_SPLIT_RE.test(cleaned)
+    ? (cleaned.split(EXCEPTION_SPLIT_RE, 2)[0] || "").trim()
+    : cleaned;
+  const verbHeadLow = verbHeadRaw.toLowerCase();
+
+  // Also check phonetic roster matching before the action verb ("Student A give Student B 5 stars" -> null)
+  const firstActionVerbMatch =
+    /(?<![\p{L}\p{N}])(give|add|award|grant|bonus|take|deduct|remove|subtract|cộng|thưởng|cho|tặng|trừ|bớt|cong|thuong|tru|bot)(?![\p{L}\p{N}])/iu.exec(
+      verbHeadRaw,
     );
+  if (firstActionVerbMatch && firstActionVerbMatch.index > 0) {
+    const beforeVerb = verbHeadRaw.slice(0, firstActionVerbMatch.index).trim();
+    const subjectRosterMatch = matchRosterStudents(beforeVerb, ctx.roster);
+    if (subjectRosterMatch.matched.length > 0 || subjectRosterMatch.ambiguous) {
+      return null;
+    }
+  }
+
+  const isDeduct =
+    /\b(take|deduct|minus|remove|subtract)\b/i.test(verbHeadLow) ||
+    uRe("trừ|bớt").test(verbHeadLow) ||
+    (/(?<![\p{L}\p{N}])(?:tru|bot)(?![\p{L}\p{N}])/iu.test(verbHeadLow) && /\b(?:diem|sao)\b/i.test(verbHeadLow)) ||
+    /(?:^|\s)-\s*\d+/.test(verbHeadLow);
   const isAwardVerb =
-    /\b(give|add|award|plus|grant|bonus|earn|earns|deserve|deserves)\b/i.test(low) ||
-    uRe("cộng|thưởng|cho|tặng|cong|thuong").test(low) ||
-    /(?:^|\s)\+\s*\d+/.test(low) ||
-    hasQuantifiedPointsPhrase ||
+    /\b(give|add|award|plus|grant|bonus)\b/i.test(verbHeadLow) ||
+    uRe("cộng|thưởng|cho|tặng|cong|thuong").test(verbHeadLow) ||
+    /(?:^|\s)\+\s*\d+/.test(verbHeadLow) ||
     inheritedPointsKeyword;
 
   if (isDeduct || isAwardVerb) {

@@ -1247,3 +1247,193 @@ describe("31 Dec 2026 audit Step 3: Pinky classroom safety, negations, HITL prev
     resetPinkyUiState();
   });
 });
+
+describe("Pinky command safety: non-command speech produces 0 awards and 0 register changes in quick parser and AI planner", () => {
+  const SYNTHETIC_ROSTER: PinkyRosterStudent[] = [
+    { id: "syn-1", ref: "s1", name: "Student Alpha", nicknames: ["Comet"], here: true, mark: "Present" },
+    { id: "syn-2", ref: "s2", name: "Student Bravo", nicknames: ["Pebble"], here: true, mark: "Present" },
+    { id: "syn-3", ref: "s3", name: "Student Charlie", nicknames: ["Maple"], here: false, mark: "Absent" },
+    { id: "syn-4", ref: "s4", name: "Student Delta", nicknames: ["Acorn"], here: true, mark: "Late" },
+  ];
+
+  const SYNTHETIC_TEAMS = [
+    { label: "Team 1", refs: ["s1", "s2"] },
+    { label: "Team 2", refs: ["s3", "s4"] },
+  ];
+
+  test("52 non-command phrases (26 English, 26 Vietnamese) produce 0 awards and 0 register changes in quick parser and AI planner", () => {
+    const englishMustNotAct: string[] = [
+      "don't give Comet 5 points",
+      "do not give Pebble 10 stars",
+      "please don't add 5 points to Maple",
+      "never award Comet 5 points",
+      "don't take 5 points from Pebble",
+      "Comet did not get 5 points",
+      "Pebble didn't earn 3 stars",
+      "Maple has not received 5 points",
+      "Comet needs 3 more points",
+      "Pebble wants 5 more stars",
+      "Maple already has 10 points",
+      "Acorn got 5 points yesterday",
+      "ask Comet to give 3 points about the story",
+      "tell Pebble to give two points on the topic",
+      "everyone write three points about dogs",
+      "give 3 points about the main character, Comet",
+      "Comet give Pebble 5 stars",
+      "Pebble gives Comet 3 points",
+      "if Comet finishes early, give Comet 5 points",
+      "should I give Comet 5 points",
+      "did Comet get 5 points today",
+      "is Comet absent",
+      "was Pebble late",
+      "Comet was late yesterday",
+      "Pebble was absent last week",
+      "Maple might be late tomorrow",
+    ];
+
+    const vietnameseMustNotAct: string[] = [
+      "đừng cho Comet 5 điểm",
+      "đừng cộng 5 điểm cho Pebble",
+      "không cộng 5 điểm cho Maple",
+      "không cho Comet 5 sao",
+      "không thưởng 10 điểm cho cả lớp",
+      "đừng trừ Pebble 5 điểm",
+      "Comet chưa nhận được 5 điểm",
+      "Pebble không được 5 sao",
+      "Maple chưa có 3 điểm",
+      "Comet cần thêm 3 điểm nữa",
+      "Pebble muốn thêm 5 sao",
+      "Maple đã có 10 điểm rồi",
+      "hôm qua Acorn được cộng 5 điểm",
+      "bảo Comet nêu 3 điểm về câu chuyện",
+      "yêu cầu Pebble cho 3 điểm về bài đọc",
+      "cả lớp viết 3 điểm về loài chó",
+      "mọi người tìm 3 điểm khác nhau về bức tranh",
+      "Comet cho Pebble 5 sao",
+      "Pebble tặng Comet 3 điểm",
+      "nếu Comet làm xong thì cộng 5 điểm cho Comet",
+      "có nên cộng 5 điểm cho Comet không",
+      "Comet đã được cộng 5 điểm chưa",
+      "Comet có vắng không",
+      "có phải Pebble đi muộn không",
+      "Comet vắng mặt hả",
+      "hôm qua Comet đi muộn",
+    ];
+
+    expect(englishMustNotAct.length).toBeGreaterThanOrEqual(20);
+    expect(vietnameseMustNotAct.length).toBeGreaterThanOrEqual(20);
+
+    const allMustNotAct = [...englishMustNotAct, ...vietnameseMustNotAct];
+    expect(allMustNotAct.length).toBeGreaterThanOrEqual(40);
+
+    const ctx = extractNormalizedContext({
+      students: SYNTHETIC_ROSTER,
+      teams: SYNTHETIC_TEAMS,
+    });
+
+    const quickFailures: string[] = [];
+    const plannerFailures: string[] = [];
+
+    for (const phrase of allMustNotAct) {
+      const quick = parseQuickCommand(phrase, {
+        roster: SYNTHETIC_ROSTER,
+        teams: SYNTHETIC_TEAMS,
+        pickedStudentRef: "s1",
+      });
+      const quickMutations = (quick?.steps ?? []).filter(
+        (st) => st.do === "points" || st.do === "register",
+      );
+      if (quick !== null && quickMutations.length > 0) {
+        quickFailures.push(`${phrase} -> ${JSON.stringify(quickMutations)}`);
+      }
+
+      // Even if an upstream LLM hallucinates points or register steps for this phrase,
+      // deterministic planner normalization MUST strip them to 0 awards and 0 register changes.
+      const normalized = normalizePinkyPlan(
+        {
+          steps: [
+            { do: "points", to: { students: ["s1"] }, points: 5 },
+            { do: "register", absent: ["s1"], present: [] },
+          ],
+          say: "",
+        },
+        ctx,
+        { instruction: phrase },
+      );
+      const plannerMutations = normalized.steps.filter(
+        (st: any) => st.do === "points" || st.do === "register",
+      );
+      if (plannerMutations.length > 0) {
+        plannerFailures.push(`${phrase} -> ${JSON.stringify(plannerMutations)}`);
+      }
+    }
+
+    expect(quickFailures).toEqual([]);
+    expect(plannerFailures).toEqual([]);
+  });
+
+  test("44 clear real commands (22 English, 22 Vietnamese) still act accurately", () => {
+    const validCommands: Array<{ cmd: string; op: string; check: (steps: any[]) => boolean }> = [
+      // 22 English commands
+      { cmd: "give Comet 5 points", op: "points", check: (s) => s[0].points === 5 && s[0].to.students[0] === "s1" },
+      { cmd: "give Pebble 10 stars for speaking", op: "points", check: (s) => s[0].points === 10 && s[0].skill === "speaking" },
+      { cmd: "add 15 points to Maple for reading", op: "points", check: (s) => s[0].points === 15 && s[0].to.students[0] === "s3" },
+      { cmd: "award Acorn 8 stars for writing", op: "points", check: (s) => s[0].points === 8 && s[0].skill === "writing" },
+      { cmd: "plus 5 points for Comet", op: "points", check: (s) => s[0].points === 5 && s[0].to.students[0] === "s1" },
+      { cmd: "bonus 10 stars for Pebble", op: "points", check: (s) => s[0].points === 10 && s[0].to.students[0] === "s2" },
+      { cmd: "grant Maple 6 points for focus", op: "points", check: (s) => s[0].points === 6 && s[0].skill === "focus" },
+      { cmd: "take 5 points from Pebble", op: "points", check: (s) => s[0].points === -5 && s[0].to.students[0] === "s2" },
+      { cmd: "deduct 3 stars from Acorn", op: "points", check: (s) => s[0].points === -3 && s[0].to.students[0] === "s4" },
+      { cmd: "minus 2 points for Comet", op: "points", check: (s) => s[0].points === -2 && s[0].to.students[0] === "s1" },
+      { cmd: "remove 4 stars from Maple", op: "points", check: (s) => s[0].points === -4 && s[0].to.students[0] === "s3" },
+      { cmd: "subtract 5 points from Pebble", op: "points", check: (s) => s[0].points === -5 && s[0].to.students[0] === "s2" },
+      { cmd: "give everyone 5 points", op: "points", check: (s) => s[0].to === "class" && s[0].points === 5 },
+      { cmd: "give everyone 10 points except Pebble", op: "points", check: (s) => s[0].to.group.except[0] === "s2" && s[0].points === 10 },
+      { cmd: "give Team 1 ten points", op: "points", check: (s) => s[0].to.team === "Team 1" && s[0].points === 10 },
+      { cmd: "give Comet 5 points and Pebble 10 points", op: "points", check: (s) => s.length === 2 && s[0].points === 5 && s[1].points === 10 },
+      { cmd: "mark Maple absent", op: "register", check: (s) => s[0].absent[0] === "s3" },
+      { cmd: "mark Acorn late", op: "register", check: (s) => s[0].late?.[0] === "s4" },
+      { cmd: "Maple is not absent", op: "register", check: (s) => s[0].present[0] === "s3" && s[0].absent.length === 0 },
+      { cmd: "everyone is here except Maple", op: "register", check: (s) => s[0].absent[0] === "s3" && s[0].present === "rest" },
+      { cmd: "start a 5 minute timer", op: "timer", check: (s) => s[0].seconds === 300 },
+      { cmd: "open attendance", op: "open", check: (s) => s[0].tab === "attendance" },
+      // 22 Vietnamese commands
+      { cmd: "cộng 10 điểm cho Comet", op: "points", check: (s) => s[0].points === 10 && s[0].to.students[0] === "s1" },
+      { cmd: "thưởng 5 sao cho Pebble vì phát biểu", op: "points", check: (s) => s[0].points === 5 && s[0].skill === "speaking" },
+      { cmd: "cho Maple 15 điểm tập trung", op: "points", check: (s) => s[0].points === 15 && s[0].skill === "focus" },
+      { cmd: "tặng Acorn 20 sao", op: "points", check: (s) => s[0].points === 20 && s[0].to.students[0] === "s4" },
+      { cmd: "cộng hai mươi điểm cho Comet", op: "points", check: (s) => s[0].points === 20 && s[0].to.students[0] === "s1" },
+      { cmd: "trừ Pebble 5 điểm", op: "points", check: (s) => s[0].points === -5 && s[0].to.students[0] === "s2" },
+      { cmd: "bớt 3 sao của Acorn", op: "points", check: (s) => s[0].points === -3 && s[0].to.students[0] === "s4" },
+      { cmd: "cộng 5 điểm cho cả lớp", op: "points", check: (s) => s[0].to === "class" && s[0].points === 5 },
+      { cmd: "thưởng cả lớp 10 sao làm việc nhóm", op: "points", check: (s) => s[0].to === "class" && s[0].skill === "teamwork" },
+      { cmd: "cộng 5 điểm cho cả lớp trừ Pebble", op: "points", check: (s) => s[0].to.group.except[0] === "s2" },
+      { cmd: "cộng 10 điểm cho đội 1", op: "points", check: (s) => s[0].to.team === "Team 1" && s[0].points === 10 },
+      { cmd: "thưởng nhóm 2 năm sao", op: "points", check: (s) => s[0].to.team === "Team 2" && s[0].points === 5 },
+      { cmd: "cộng Comet 5 điểm và Pebble 10 điểm", op: "points", check: (s) => s.length === 2 && s[0].points === 5 && s[1].points === 10 },
+      { cmd: "cho bạn vừa chọn 5 điểm", op: "points", check: (s) => s[0].to === "picked" && s[0].points === 5 },
+      { cmd: "trừ cả lớp 2 điểm", op: "points", check: (s) => s[0].to === "class" && s[0].points === -2 },
+      { cmd: "Maple vắng mặt hôm nay", op: "register", check: (s) => s[0].absent[0] === "s3" },
+      { cmd: "Acorn đi muộn", op: "register", check: (s) => s[0].late?.[0] === "s4" },
+      { cmd: "Maple không vắng", op: "register", check: (s) => s[0].present[0] === "s3" && s[0].absent.length === 0 },
+      { cmd: "cả lớp đi đủ trừ Maple", op: "register", check: (s) => s[0].absent[0] === "s3" && s[0].present === "rest" },
+      { cmd: "cả lớp có mặt", op: "register", check: (s) => s[0].present === "rest" },
+      { cmd: "đặt hẹn giờ 3 phút", op: "timer", check: (s) => s[0].seconds === 180 },
+      { cmd: "mở bài tập", op: "open", check: (s) => s[0].tab === "assignments" },
+    ];
+
+    expect(validCommands.length).toBeGreaterThanOrEqual(40);
+
+    for (const item of validCommands) {
+      const res = parseQuickCommand(item.cmd, {
+        roster: SYNTHETIC_ROSTER,
+        teams: SYNTHETIC_TEAMS,
+        pickedStudentRef: "s1",
+      });
+      if (!res || !res.steps.length || res.steps[0].do !== item.op || !item.check(res.steps)) {
+        throw new Error(`Expected valid command "${item.cmd}" to produce ${item.op}, got: ${JSON.stringify(res)}`);
+      }
+    }
+  });
+});
+

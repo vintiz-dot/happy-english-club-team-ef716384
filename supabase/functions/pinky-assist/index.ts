@@ -38,6 +38,7 @@ import {
   evaluatePinkyPlanBounds,
   extractNormalizedContext,
   formatRagContextForPrompt,
+  hasExplicitAttendanceWord,
   hasExplicitPointsOrStarsWord,
   isPinkyAppGuideQuery,
   isPinkyPolicyOrHandbookQuery,
@@ -1391,16 +1392,22 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
 
     const hasLeftOut = Array.isArray(body?.left) && body.left.length > 0;
+    const replyContextText =
+      body?.reply_to && typeof body.reply_to === "object"
+        ? `${body.reply_to.asked ?? ""} ${body.reply_to.answered ?? ""}`
+        : "";
     const allowPointsWithoutKeyword = Boolean(
-      body?.reply_to &&
-        typeof body.reply_to === "object" &&
-        hasExplicitPointsOrStarsWord(`${body.reply_to.asked ?? ""} ${body.reply_to.answered ?? ""}`),
+      replyContextText && hasExplicitPointsOrStarsWord(replyContextText),
+    );
+    const allowRegisterWithoutKeyword = Boolean(
+      replyContextText && hasExplicitAttendanceWord(replyContextText),
     );
     let normalized = normalizePinkyPlan(rawPlan, ctx, {
       conv: body?.conv === true,
       hasLeftOut,
       instruction: ins,
       allowPointsWithoutKeyword,
+      allowRegisterWithoutKeyword,
     });
 
     if (normalized.more && !guardrailBlocked) {
@@ -1442,6 +1449,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           conv: body?.conv === true,
           instruction: ins,
           allowPointsWithoutKeyword,
+          allowRegisterWithoutKeyword,
         });
         if (second.steps.length > normalized.steps.length && second.bad.length <= normalized.bad.length) {
           normalized = {
