@@ -665,7 +665,8 @@ def test_live_names_are_exactly_what_the_list_for_the_hand_checked_set_names():
     assert {(live[i]["a"], w) for i, w in micfirst.live_names(live, board, ready2).items()} == named
 
 
-def test_mic_first_live_names_clips_but_never_an_adults_a_disputed_or_a_strangers():
+def test_mic_first_live_names_clips_but_never_an_adults_a_disputed_or_a_strangers(monkeypatch):
+    monkeypatch.setenv(multimic.MIC_FIRST_LIVE_ENV, "1")
     act, taps, results, rest = lesson()
     live = as_second(results)
     board = seats(**{KA: "mic2", KB: "mic1"})
@@ -690,10 +691,13 @@ def test_mic_first_live_can_be_switched_off_and_never_stops_the_lesson(monkeypat
     live = as_second(results)
     board = seats(**{KA: "mic2", KB: "mic1"})
     lk = multimic.Lark(True, act=act, teacher_spans=[])
-    monkeypatch.setenv(multimic.MIC_FIRST_LIVE_ENV, "0")
+    monkeypatch.delenv(multimic.MIC_FIRST_LIVE_ENV, raising=False)      # silent testing unless switched on
     _, ready, info = multimic.mic_first_live(live, lk, taps, [], board, {}, {}, None, None, "rec-1", lambda *_: None)
     assert ready is not None and info == {"on": False} and not any(r.get("mf") for r in live)
-    monkeypatch.delenv(multimic.MIC_FIRST_LIVE_ENV)
+    monkeypatch.setenv(multimic.MIC_FIRST_LIVE_ENV, "0")
+    assert multimic.mic_first_on() is False
+    monkeypatch.setenv(multimic.MIC_FIRST_LIVE_ENV, "1")
+    assert multimic.mic_first_on() is True
     lines = []
     monkeypatch.setattr(micfirst, "prepare", lambda *a, **k: 1 / 0)
     assert multimic.mic_first_live(live, lk, taps, [], board, {}, {}, None, None, "rec-1", lines.append) == (None, None, None)
@@ -777,12 +781,13 @@ def test_why_none_code_explains_every_unnamed_lesson_with_no_forbidden_keys():
     assert micfirst.why_none_code({"bound": [{"child": KA}], "voices": [{"model": micfirst.LIVE_MODEL, "cents": {KA: e(1), KB: e(2)}}]}, [], 1) == "no_clear_match"
 
 
-def test_five_new_held_out_lessons_name_four_and_score_zero_wrong_on_300_newly_checked_turns():
+def test_five_new_held_out_lessons_name_four_and_score_zero_wrong_on_300_newly_checked_turns(monkeypatch):
     """Step 4 audit check: test on 5 new held-out lessons (never used to tune floor_q = 0.15), with 1 lesson missing
     a roll call and 4 having ~30 s voice roll calls, plus hard cases (teacher speech near a child's mic, an unrolled
     stranger child speaking into a neighbour's mic, shared mics, passed-around 3-child mics, and short/long clips).
     Success: 4 of 5 new lessons name children automatically, the 5th reports why_none == 'no_roll_call_or_taps', and
     across >= 300 newly checked turns (with tuning lessons excluded) wrong_names == 0 and passes is True."""
+    monkeypatch.setenv(multimic.MIC_FIRST_LIVE_ENV, "1")
     import gold_score as G
 
     rng = np.random.default_rng(20261231)
@@ -875,6 +880,8 @@ def test_five_new_held_out_lessons_name_four_and_score_zero_wrong_on_300_newly_c
                 heard.append((mic, ca, cb, 12.0))
                 results.append({"a": ca, "e": cb, "mics": [mic], "lead_db": 12.0, "overlap": False,
                                 "vecs": {micfirst.LIVE_MODEL: noisy(speakers[spk], 0.05)}, "named": None, "tier": None})
+                all_gold.append({"rec": rec_id, "mic": mic, "a": ca, "e": cb, "kind": "child", "who": spk, "among": [],
+                                 "stratum": "held_out", "how": "single"})
                 t_cursor = cb + 2.0
 
         act = make_act(int(t_cursor + 20.0), heard=heard)
@@ -894,7 +901,8 @@ def test_five_new_held_out_lessons_name_four_and_score_zero_wrong_on_300_newly_c
     assert why_codes["new-rec-5"] == "no_roll_call_or_taps"
     scored = G.score(all_decisions, all_gold, model="second", exclude_recs=tuning_recs)
     assert scored["excluded_recordings"] == 2
-    assert scored["final_turns"] == 320
+    assert scored["final_turns"] == 322
+    assert scored["held_out"] == {"lessons": 5, "passed": 4, "passes": True}   # lesson 5 named nobody: not a pass
     assert scored["named"] >= 150
     assert scored["wrong_names"] == 0
     assert scored["precision_pct"] == 100.0

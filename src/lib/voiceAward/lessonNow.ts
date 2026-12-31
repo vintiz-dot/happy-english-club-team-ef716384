@@ -25,8 +25,8 @@
  */
 
 export const LESSON_MARGIN_MIN = 10;
-/** How many minutes before start_time a lesson opens for voice points (covers the 30-min turnover between classes). */
-export const LESSON_OPEN_EARLY_MIN = 30;
+/** How many minutes before start_time a lesson opens for voice points (owner, 31 Dec 2026; it was 30 from 16 Dec). */
+export const LESSON_OPEN_EARLY_MIN = 10;
 const HANOI_OFFSET_MS = 7 * 3600 * 1000;
 
 export interface LessonRow {
@@ -76,7 +76,7 @@ export function lessonsInWindow(rows: readonly LessonRow[], now: HanoiClock): Le
 }
 
 /**
- * Lessons a command may be for now: today, not cancelled, from 30 minutes before the start
+ * Lessons a command may be for now: today, not cancelled, from 10 minutes before the start
  * until the end of the day (after class too). The server's rule (voice-award `lessonOk`).
  */
 export function lessonsOpenForPoints(rows: readonly LessonRow[], now: HanoiClock): LessonRow[] {

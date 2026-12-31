@@ -21,6 +21,8 @@ or more; of several such clips the one that covers most. Each turn is then ONE o
   several_among    named, several at once, and that child is one of those ticked: not right and not wrong, shown apart
   unjudged         named, and the people could not tell whose voice it is: left out, counted
 
+Before anything names a child by itself: tuning lessons left out (--exclude-rec) and "held_out" passing, 4 lessons in 5.
+
 The bar (settings below): no wrong name at all, 99 % of the judged names right, and at least 300 final turns.
 precision = right / (right + wrong + several_other).
 
@@ -35,6 +37,10 @@ import sys
 from pathlib import Path
 
 BAR = {"precision_pct": 99.0, "wrong_names": 0, "final_turns": 300}
+# Held-out lessons (owner's decision list, 31 Dec 2026): lessons never used to tune the rule (the others go in
+# --exclude-rec). One passes with no wrong name, 99 % right and at least this many judged names, so a lesson where the
+# rule said almost nothing does not count as a pass. Of at least 5 such lessons, 4 in 5 must pass.
+HELD_OUT = {"lessons": 5, "share": 0.8, "judged_names": 10}
 WRONG_KINDS = ("teacher", "not_speech", "no_consent_child")
 OUTCOMES = ("no_decision", "unnamed", "right", "wrong", "several_other", "several_among", "unjudged")
 
@@ -102,6 +108,16 @@ def _rates(t: dict) -> dict:
                 precision_pct=None if judged == 0 else round(100.0 * t["right"] / judged, 1))
 
 
+def held_out(lessons: dict[str, dict], bar: dict = BAR) -> dict:
+    """How many of the lessons (each one's _rates, tuning lessons already left out) pass on their own."""
+    def ok(r: dict) -> bool:
+        judged = r["right"] + r["wrong"] + r["several_other"]
+        return judged >= HELD_OUT["judged_names"] and r["wrong_names"] <= bar["wrong_names"] and r["precision_pct"] >= bar["precision_pct"]
+    passed = sum(ok(r) for r in lessons.values())
+    return {"lessons": len(lessons), "passed": passed,
+            "passes": len(lessons) >= HELD_OUT["lessons"] and passed >= HELD_OUT["share"] * len(lessons)}
+
+
 def score(decisions: list[dict], gold: list[dict], model: str = "shown", bar: dict = BAR,
           exclude_recs: set[str] | None = None) -> dict:
     """Numbers only. decisions: the file's rows (all models); gold: voice_gold_export's rows.
@@ -117,11 +133,13 @@ def score(decisions: list[dict], gold: list[dict], model: str = "shown", bar: di
         at.setdefault((str(r["rec"]), r["mic"]), []).append(r)
     total = _tally()
     by: dict[str, dict[str, dict]] = {"stratum": {}, "band": {}, "rule": {}, "kind": {}, "lesson": {}}
+    per_lesson: dict[str, dict] = {}   # by the whole recording id; never printed
     child_turns = child_right = 0
     for t in gold:
         row = match(t, at.get((str(t["rec"]), t["mic"]), []))
         o = outcome(t, row)
         total[o] += 1
+        per_lesson.setdefault(str(t["rec"]), _tally())[o] += 1
         keys = {"stratum": t.get("stratum") or "other", "kind": t.get("kind") or "?", "lesson": str(t["rec"])[:8],
                 "band": (row or {}).get("band") or "none", "rule": (row or {}).get("rule") or ("none" if row is None else "no_rule")}
         for dim, key in keys.items():
@@ -145,10 +163,13 @@ def score(decisions: list[dict], gold: list[dict], model: str = "shown", bar: di
         missing.append("precision")
     if out["final_turns"] < bar["final_turns"]:
         missing.append("final_turns")
-    out["passes"] = not missing
-    out["missing"] = missing
     if excluded:
         out["excluded_recordings"] = len(excluded)
+        out["held_out"] = held_out({k: _rates(v) for k, v in per_lesson.items()}, bar)
+        if not out["held_out"]["passes"]:
+            missing.append("held_out_lessons")
+    out["passes"] = not missing
+    out["missing"] = missing
     return out
 
 

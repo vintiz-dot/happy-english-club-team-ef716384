@@ -34,6 +34,8 @@ if (CHAIN.some((f) => !f)) {
   console.log("0 passed, 1 failed"); process.exit(1);
 }
 const MINE = readFileSync(CHAIN.at(-1), "utf8");
+const TESTING = MIGS.find((f) => f.includes("20261231170000_mic_first_back_to_testing"));
+if (!TESTING) { console.log("missing 20261231170000_mic_first_back_to_testing"); console.log("0 passed, 1 failed"); process.exit(1); }
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
 const eq = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want),
@@ -229,6 +231,19 @@ eq("... and Bee is paused", await trust(bee), { confirmed: 0, auto: false, pause
 eq("... the line is nobody's any more", (await q(`SELECT who FROM public.speaking_journey__lines($1) ORDER BY ord`, [L.rep])).map((x) => x.who), [null, null]);
 const P = await lesson([{ key: "G1", kind: "mic_first", suggested: bee }]);
 eq("Bee's next mic-first group waits: paused", (await name(ADMIN, P, [["G1", bee]])).out?.[0]?.a, { named: [], refused: [{ key: "G1", why: "paused" }] });
+
+// ---- back to silent testing (20261231170000, owner's decision list, 31 Dec 2026)
+for (const round of ["back to testing: installs", "... and a second time"]) {
+  let err = null;
+  try { await db.exec(readFileSync(TESTING, "utf8")); } catch (e) { err = e.message; }
+  ok(round, err === null, err ?? "");
+}
+const T = await lesson([{ key: "G1", kind: "mic_first", suggested: max }, { key: "G2", kind: "roll_call", suggested: kim }]);
+eq("in testing a mic-first group is not named by itself; a clean roll call still is", (await name(ADMIN, T, [["G1", max], ["G2", kim]])).out?.[0]?.a,
+  { named: ["G2"], refused: [{ key: "G1", why: "silent_testing" }] });
+eq("... it waits, with the reason", (await rows(T)).map((x) => [x.answer, x.wait_reason]), [[null, "silent_testing"], ["child", null]]);
+eq("... and a teacher can still answer it", (await rpc(VICTOR, `SELECT public.lesson_monitor_name_voice_group($1,'G1','child',$2)`, [T.rep, max])).err, null);
+eq("nobody signed in can call the switch itself", (await one(`SELECT has_function_privilege('authenticated', 'public.lesson_monitor__mic_first_live()', 'EXECUTE') AS a`)).a, false);
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

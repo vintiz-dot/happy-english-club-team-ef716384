@@ -210,8 +210,8 @@ export function VoiceAwardTool() {
           : `Commands go to the lesson open now${classes.find((c) => c.id === classId) ? `: ${classes.find((c) => c.id === classId)?.name}` : ""}.`
         : nextLesson
           ? vi
-            ? `Buổi tiếp theo hôm nay: ${nextLesson.className} lúc ${nextLesson.startAt} (mở cộng điểm từ ${nextLesson.opensAt}, trước giờ học 30 phút).`
-            : `Next lesson today: ${nextLesson.className} at ${nextLesson.startAt} (opens for points at ${nextLesson.opensAt}, 30 minutes before class).`
+            ? `Buổi tiếp theo hôm nay: ${nextLesson.className} lúc ${nextLesson.startAt} (mở cộng điểm từ ${nextLesson.opensAt}, trước giờ học 10 phút).`
+            : `Next lesson today: ${nextLesson.className} at ${nextLesson.startAt} (opens for points at ${nextLesson.opensAt}, 10 minutes before class).`
           : vi
             ? `Chưa có buổi học nào đang mở để cộng điểm. Tuy nhiên thầy cô vẫn có thể gọi “${copy.wakeDisplay}” để hẹn giờ, bật nhạc, mở trang hoặc đặt câu hỏi trong ${copy.appName}.`
             : `No lesson is open for points right now. You can still say “${copy.wakeDisplay}” for timers, music, navigation, or questions in ${copy.appName}.`;

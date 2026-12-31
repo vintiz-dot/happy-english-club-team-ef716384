@@ -1,6 +1,7 @@
-"""Naming by mic first (10 Dec 2026, the thread "Fix voice naming using kept lesson audio"), LIVE since 23 Dec 2026.
+"""Naming by mic first (10 Dec 2026, the thread "Fix voice naming using kept lesson audio"), live 23 to 31 Dec 2026, in
+SILENT TESTING since (multimic.mic_first_on, and the database's 20261231170000) until 4 of 5 held-out lessons pass.
 
-Live (owner, 23 Dec 2026: "do 1 and 2"): on the hand-checked test set (450 settled turns over 7 lessons; the bar in
+Went live (owner, 23 Dec 2026: "do 1 and 2"): on the hand-checked test set (450 settled turns over 7 lessons; the bar in
 gold_score.py is 300 turns, 99 % of the names right and none wrong) the rule with the second voice model
 (3dspeaker_eres2netv2, LIVE_MODEL) and floor_q 0.15 named 133 turns right and none wrong (0.10 named one teacher clip
 as a child). live_names() gives exactly what decisions() marks as named for that model; multimic.mic_first_live puts

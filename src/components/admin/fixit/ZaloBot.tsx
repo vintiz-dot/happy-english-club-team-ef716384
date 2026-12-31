@@ -37,6 +37,7 @@ import {
 
 const db = supabase as any;
 const STATUS_KEY = ["fix-it", "zalo-bot-status"] as const;
+const PILOT_KEY = ["fix-it", "zalo-bot-pilot"] as const;
 const SENDS_KEY = ["fix-it", "zalo-bot-sends"] as const;
 
 const errText = (e: unknown) => String((e as { message?: string } | null)?.message ?? e ?? "Something went wrong");
@@ -73,6 +74,19 @@ async function readSends(): Promise<SendRow[]> {
   return (data ?? []) as SendRow[];
 }
 
+interface Pilot { only: boolean; class_id: string | null; class_name: string | null; children: number; connected: number }
+/** null until the update that brings the one-class start is in. */
+async function readPilot(): Promise<Pilot | null> {
+  const { data, error } = await db.rpc("zalo_bot_pilot");
+  if (error) { if (missing(error)) return null; throw error; }
+  return data as Pilot;
+}
+async function readClasses(): Promise<{ id: string; name: string }[]> {
+  const { data, error } = await db.from("classes").select("id, name").eq("is_active", true).order("name");
+  if (error) throw error;
+  return data ?? [];
+}
+
 type Act = (name: string, fn: () => Promise<string | void>) => Promise<void>;
 
 export function ZaloBot() {
@@ -85,11 +99,15 @@ export function ZaloBot() {
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [askOn, setAskOn] = useState(false);
+  const [askAll, setAskAll] = useState(false);
+  const pilot = useQuery({ queryKey: PILOT_KEY, queryFn: readPilot, enabled: ready, staleTime: 30_000, retry: false });
+  const classes = useQuery({ queryKey: ["fix-it", "zalo-pilot-classes"], queryFn: readClasses, enabled: ready && !!pilot.data, staleTime: 300_000, retry: false });
   const [showPeople, setShowPeople] = useState(false);
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: STATUS_KEY });
     qc.invalidateQueries({ queryKey: SENDS_KEY });
+    qc.invalidateQueries({ queryKey: PILOT_KEY });
   };
   const act: Act = async (name, fn) => {
     setBusy(name);
@@ -125,6 +143,12 @@ export function ZaloBot() {
     return m === "off" ? "The Zalo Bot is off." : m === "test" ? "Test: each approved lesson sends one message to your own Zalo." : "On: parents now see the Zalo card on the report page.";
   });
 
+  const setPilot = (id: string | null) => act("pilot", async () => {
+    const { data, error } = await db.rpc("zalo_bot_set_pilot", { p_class: id });
+    if (error) throw error;
+    return id ? `Only families of ${data.class_name} can get Zalo messages now.` : "Families of every class can get Zalo messages now.";
+  });
+
   return (
     <FoldSection
       fold={fold}
@@ -144,6 +168,23 @@ export function ZaloBot() {
           </span>
         </div>
         <p className="text-sm text-hec-ink-soft">{MODE_WORDS[mode].says}</p>
+        {pilot.data ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-hec-ink" data-zalo-pilot>
+            <label htmlFor="zalo-pilot-class">Who can get messages</label>
+            <select id="zalo-pilot-class" value={pilot.data.only ? pilot.data.class_id ?? "none" : "all"} disabled={!!busy}
+              className="min-h-hec-target rounded-hec-md border border-hec-line-strong bg-hec-raised px-3 text-sm text-hec-ink"
+              onChange={(e) => (e.target.value === "all" ? setAskAll(true) : void setPilot(e.target.value))}>
+              {pilot.data.only && !pilot.data.class_id ? <option value="none" disabled>Nobody: choose a class</option> : null}
+              {(classes.data ?? (pilot.data.class_id ? [{ id: pilot.data.class_id, name: pilot.data.class_name ?? "Class" }] : [])).map((c) => <option key={c.id} value={c.id}>Only {c.name}</option>)}
+              <option value="all">Every class</option>
+            </select>
+            {pilot.data.only && pilot.data.class_id ? (
+              <span className="text-hec-ink-soft">
+                {pilot.data.connected} of {pilot.data.children} children in {pilot.data.class_name} are connected. Try one class until {Math.ceil(pilot.data.children * 0.8)} are.
+              </span>
+            ) : null}
+          </div>
+        ) : null}
         <div className="flex flex-wrap gap-2 pt-1">
           {(["off", "test", "on"] as const).map((m) => (
             <Button key={m} size="sm" variant={mode === m ? "default" : "outline"} disabled={!!busy || mode === m || (m !== "off" && !anyBot)}
@@ -250,12 +291,23 @@ export function ZaloBot() {
         open={askOn}
         onOpenChange={setAskOn}
         title="Start sending to parents?"
-        description="Parents will see a “Get each report on Zalo” card on their child's report page. Each parent who sends their code to the bot then gets every approved lesson report as a Zalo message. It costs nothing. You can switch it off here at any time."
+        description={`${pilot.data?.only ? `Only for ${pilot.data.class_name ?? "the class you choose"}. ` : ""}Parents will see a “Get each report on Zalo” card on their child's report page. Each parent who sends their code to the bot then gets every approved lesson report as a Zalo message. It costs nothing. You can switch it off here at any time.`}
         keepLabel="Not yet"
         actionLabel="Send to parents"
         busyLabel="Turning on…"
         tone="confirm"
         onConfirm={async () => { await setMode("on"); setAskOn(false); }}
+      />
+      <ConfirmDestructiveDialog
+        open={askAll}
+        onOpenChange={setAskAll}
+        title="Open Zalo messages to every class?"
+        description="Families of every class who connect will get lesson reports, homework notices and reminders before class. It is better to wait until most of the first class is connected."
+        keepLabel="Not yet"
+        actionLabel="Open to every class"
+        busyLabel="Opening…"
+        tone="confirm"
+        onConfirm={async () => { await setPilot(null); setAskAll(false); }}
       />
     </FoldSection>
   );

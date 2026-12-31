@@ -473,7 +473,7 @@ const micWord = (m: string | null) => (m ? `mic ${m.slice(3)}` : "a mic");
 export const WAIT_REASONS = [
   "first_readings", "check", "sounds_like", "weak_match", "close_to_other", "short", "mic_unclear", "not_one_voice",
   "not_seat_mic", "paused", "auto_share", "auto_off", "no_print", "no_others", "models_disagree", "no_consent",
-  "same_voice",
+  "same_voice", "silent_testing",
 ] as const;
 
 /**
@@ -500,6 +500,7 @@ export function waitWords(wait: string | null | undefined, child: string, o: { c
     case "auto_share": return `Half of ${child}'s voiceprint already comes from readings learned by themselves.`;
     case "auto_off": return "Learning by itself is off for now for every child: too many were wrong.";
     case "same_voice": return "It sounds like the same voice as another child's roll call in this lesson.";
+    case "silent_testing": return "Naming by the child's own mic is still being tested, so it needs your answer.";
     case "no_print": return `${child} has no voiceprint to compare it with yet.`;
     case "no_others": return "No other child has a voiceprint yet, so it could not be told apart from them.";
     case "models_disagree": return "The two voice checks did not agree.";
