@@ -19,7 +19,11 @@
 export const OWN_MOUNT = "/hec-files";
 export const OWN_HOSTS: ReadonlySet<string> = new Set(["user.hanoienglish.com"]);
 export const PAGES_ADDRESS = "https://happy-class-mate.pages.dev";
-export const PROBE_BYTES = 96 * 1024;
+export const PROBE_BYTES = 256 * 1024;
+
+export type WorkerPicker = (() => Promise<string>) & {
+  reportFailure(badUrlOrBase?: string): void;
+};
 
 export interface PickerOptions {
   /** The page's origin and hostname (location.origin, location.hostname). */
@@ -62,23 +66,52 @@ export function choose(ms: (number | null)[]): number {
   return ms.findIndex((v) => typeof v === "number" && v <= limit);
 }
 
-export function makeWorkerPicker({ origin, hostname, direct, probe, now = () => Date.now(), keepMs = 30 * 60_000, retryMs = 60_000, onPick }: PickerOptions) {
+export function makeWorkerPicker({ origin, hostname, direct, probe, now = () => Date.now(), keepMs = 30 * 60_000, retryMs = 60_000, onPick }: PickerOptions): WorkerPicker {
   const list = addresses(origin, direct);
+  const byLen = [...list].sort((a, b) => b.length - a.length);
   let chosen: string | null = null;
+  let lastMs: (number | null)[] | null = null;
+  const penalized = new Set<string>();
   let until = 0;
   let asking: Promise<string> | null = null;
   const ask = (base: string) => probe(base).then((ms) => (typeof ms === "number" && ms >= 0 ? ms : null), () => null);
-  const measure = () => (asking ??= (async () => {
-    const ms = await Promise.all(list.map(ask));
-    chosen = list[choose(ms)];
-    until = now() + (ms.every((v) => v === null) ? retryMs : keepMs);
-    try { onPick?.(chosen, Object.fromEntries(list.map((b, i) => [b, ms[i]]))); } catch { /* a note */ }
-    return chosen;
-  })().finally(() => { asking = null; }));
-  return function pick(): Promise<string> {
+  const measure = () => {
+    if (asking) return asking;
+    const run = (async () => {
+      const ms = await Promise.all(list.map(ask));
+      const next = list[choose(ms)];
+      if (asking === run) {
+        lastMs = ms;
+        penalized.clear();
+        chosen = next;
+        until = now() + (ms.every((v) => v === null) ? retryMs : keepMs);
+        try { onPick?.(chosen, Object.fromEntries(list.map((b, i) => [b, ms[i]]))); } catch { /* a note */ }
+      }
+      return chosen ?? next;
+    })().finally(() => { if (asking === run) asking = null; });
+    asking = run;
+    return run;
+  };
+  const pick = function pick(): Promise<string> {
     if (!OWN_HOSTS.has(hostname)) return Promise.resolve(direct);
     if (chosen === null) return measure();
     if (now() >= until) void measure(); // measured again behind the scenes; this request goes by the last answer
     return Promise.resolve(chosen);
+  } as WorkerPicker;
+  pick.reportFailure = (badUrlOrBase?: string): void => {
+    if (!OWN_HOSTS.has(hostname)) return;
+    const bad = byLen.find((b) => typeof badUrlOrBase === "string" && badUrlOrBase.startsWith(b)) ?? chosen;
+    if (!bad) return;
+    penalized.add(bad);
+    asking = null;
+    const remaining = lastMs ? lastMs.map((v, i) => (penalized.has(list[i]) ? null : v)) : null;
+    if (remaining && remaining.some((v) => v !== null)) {
+      chosen = list[choose(remaining)];
+      until = 0;
+    } else {
+      chosen = null;
+      until = 0;
+    }
   };
+  return pick;
 }

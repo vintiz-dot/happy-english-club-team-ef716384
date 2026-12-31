@@ -15,9 +15,16 @@
 // Pure where it can be (args, source, the log reader), so node tests it: test/classroom-laptop.test.mjs.
 const path = require("node:path");
 
-/** Parts of 16 MB (as the Worker's), 4 at once per file; the page runs up to 4 transmitters together. */
-const CHUNK = "16M";
-const PARTS_PER_FILE = 4;
+/**
+ * Parts of 8 MB, 8 at once per file; the page runs up to 4 transmitters together, so up to 32 connections and 256 MB in
+ * memory. A small part costs less when a poor line makes it go again, and more connections carry more on a line that
+ * loses packets (31 Dec 2026, the school's line, a plain upload test: 1 connection 9 Mbit/s, 4: 22, 16: 22, 32: 27).
+ *
+ * --s3-disable-http2: over HTTP/2 rclone would put every part of a file on ONE connection (counted against a test
+ * server). R2 answered HTTP/1.1 that day, so this only makes sure it stays that way.
+ */
+const CHUNK = "8M";
+const PARTS_PER_FILE = 8;
 
 /** rclone's command line for one file. Nothing secret in it. */
 function rcloneArgs(src, keys, configFile) {
@@ -33,6 +40,8 @@ function rcloneArgs(src, keys, configFile) {
     "--s3-upload-cutoff", CHUNK,
     "--s3-chunk-size", CHUNK,
     "--s3-upload-concurrency", String(PARTS_PER_FILE),
+    // One connection per part, always (see PARTS_PER_FILE).
+    "--s3-disable-http2",
     // Reading a whole transmitter file once more first, only for a checksum in the metadata: skipped. Each part
     // still carries its own MD5, which R2 checks.
     "--s3-disable-checksum",
@@ -70,6 +79,12 @@ async function findSource(fs, drives, { relativePath, transmitter, bytes }) {
   return null;
 }
 
+/** "96 s, 28.8 Mbit/s": how one file went, for the app's log. */
+function speedWords(bytes, ms) {
+  const s = Math.max(0.001, ms / 1000);
+  return `${Math.round(s)} s, ${(bytes * 8 / 1e6 / s).toFixed(1)} Mbit/s`;
+}
+
 /** Reads rclone's JSON log lines: progress, and the last error. */
 function readLogLine(line) {
   let j;
@@ -86,7 +101,7 @@ function readLogLine(line) {
  * The running uploads, one per R2 path. A page that loads again and asks for a file already going gets the same
  * run, not a second one.
  */
-function makeRclone({ bin, spawn, fs, configFile, log = () => {}, onProgress = () => {}, onBusy = () => {} }) {
+function makeRclone({ bin, spawn, fs, configFile, log = () => {}, onProgress = () => {}, onBusy = () => {}, now = Date.now }) {
   const runs = new Map();
 
   function busy() { onBusy(runs.size > 0); }
@@ -103,6 +118,7 @@ function makeRclone({ bin, spawn, fs, configFile, log = () => {}, onProgress = (
       return await new Promise((resolve) => {
         let lastError = "";
         let child;
+        const began = now();
         try {
           child = spawn(bin, rcloneArgs(src, req.keys, configFile), { env: rcloneEnv(req.keys), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
         } catch (e) { resolve({ ok: false, error: `rclone did not start: ${e && e.message}` }); return; }
@@ -123,7 +139,7 @@ function makeRclone({ bin, spawn, fs, configFile, log = () => {}, onProgress = (
         child.stderr && child.stderr.on("data", take);
         child.on("error", (e) => resolve({ ok: false, error: `rclone did not start: ${e && e.message}` }));
         child.on("close", (code) => {
-          if (code === 0) { onProgress({ id, bytes: req.bytes, total: req.bytes, speed: 0 }); log(`rclone: ${req.keys.key} done`); resolve({ ok: true }); return; }
+          if (code === 0) { onProgress({ id, bytes: req.bytes, total: req.bytes, speed: 0 }); log(`rclone: ${req.keys.key} done (${speedWords(req.bytes, now() - began)})`); resolve({ ok: true }); return; }
           const error = run.stopped ? "paused" : lastError || `rclone stopped (code ${code})`;
           log(`rclone: ${req.keys.key} not done: ${error}`);
           resolve({ ok: false, error });
@@ -147,4 +163,4 @@ function makeRclone({ bin, spawn, fs, configFile, log = () => {}, onProgress = (
   return { upload, stop, stopAll, running: () => [...runs.keys()] };
 }
 
-module.exports = { CHUNK, PARTS_PER_FILE, rcloneArgs, rcloneEnv, findSource, readLogLine, makeRclone };
+module.exports = { CHUNK, PARTS_PER_FILE, rcloneArgs, rcloneEnv, findSource, readLogLine, speedWords, makeRclone };

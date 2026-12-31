@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { makeFileStore, type StorageLike } from "./fileStore";
 import { uploadMeter } from "./uploadMeter";
-import { makeWorkerPicker, PROBE_BYTES } from "./fileHost";
+import { makeWorkerPicker, PROBE_BYTES, type WorkerPicker } from "./fileHost";
 
 /**
  * The buckets whose files live in Cloudflare R2. Add a bucket here only
@@ -36,16 +36,35 @@ export const R2_BUCKETS: ReadonlySet<string> = new Set<string>(["homework", "stu
 const DEFAULT_WORKER = "https://hec-files.vintizfjes.workers.dev";
 const SET_WORKER = import.meta.env.VITE_HEC_FILES_URL as string | undefined;
 
+const MAX_RANDOM_BYTES = 65_536;
+
+/**
+ * Random bytes for the upload probe, built from slices of at most 65,536 bytes each (crypto.getRandomValues throws
+ * QuotaExceededError in browsers when asked for more than 64 KB in one call).
+ */
+export function makeProbeBody(
+  bytes = PROBE_BYTES,
+  fill: (a: Uint8Array) => Uint8Array = (a) => crypto.getRandomValues(a),
+): Blob {
+  const parts: BlobPart[] = [];
+  for (let left = bytes; left > 0; ) {
+    const n = Math.min(left, MAX_RANDOM_BYTES);
+    parts.push(fill(new Uint8Array(n)) as BlobPart);
+    left -= n;
+  }
+  return new Blob(parts);
+}
+
 /**
  * How long the Worker at `base` takes to take a small test upload (fileHost.ts), or null when what answers there is
- * not the Worker (or nothing does in 12 s). By POST: the site's service worker only looks at GETs.
+ * not the Worker (or nothing does in 8 s). By POST: the site's service worker only looks at GETs.
  */
 async function timeWorker(base: string): Promise<number | null> {
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 12_000);
-  const body = new Blob([crypto.getRandomValues(new Uint8Array(PROBE_BYTES / 2)), crypto.getRandomValues(new Uint8Array(PROBE_BYTES / 2))]);
-  const began = performance.now();
+  const timer = setTimeout(() => ctl.abort(), 8_000);
   try {
+    const body = makeProbeBody();
+    const began = performance.now();
     const r = await fetch(`${base}/healthz`, { method: "POST", body, signal: ctl.signal, cache: "no-store", headers: { "Content-Type": "application/octet-stream" } });
     if (!r.ok) return null;
     const j = await r.json().catch(() => null);
@@ -58,7 +77,7 @@ async function timeWorker(base: string): Promise<number | null> {
 // On the school site the page uses the file service's own address unless one of its other two is clearly quicker
 // from where it is (fileHost.ts: 15 to 60 times apart on the school laptop's connection, 5 Dec 2026). A build with
 // VITE_HEC_FILES_URL keeps that address.
-const WORKER: string | (() => Promise<string>) = SET_WORKER ?? makeWorkerPicker({
+const WORKER: string | WorkerPicker = SET_WORKER ?? makeWorkerPicker({
   origin: typeof location !== "undefined" ? location.origin : "",
   hostname: typeof location !== "undefined" ? location.hostname : "",
   direct: DEFAULT_WORKER,
@@ -72,4 +91,5 @@ export const files = makeFileStore({
   r2Buckets: R2_BUCKETS,
   onSent: (n, how) => uploadMeter.sent(n, how),
   onMoved: (n) => uploadMeter.moved(n),
+  onWorkerFailure: typeof WORKER === "function" && "reportFailure" in WORKER ? (u) => WORKER.reportFailure(u) : undefined,
 });
