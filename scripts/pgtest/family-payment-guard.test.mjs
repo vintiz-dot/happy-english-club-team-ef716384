@@ -134,6 +134,8 @@ const cases = [
   ["400: record_family_payment's shares check (rolled back)", { status: 400, message: "The children's shares add up to 900000, not the payment of 1000000. Nothing was recorded." }, "refused"],
   ["400: record_family_payment's no-bill check (rolled back)", { status: 400, message: "A child in this payment has no 2026-11 bill to put it on. Nothing was recorded: open their tuition for that month first." }, "refused"],
   ["400: record_family_payment's ledger accounts (rolled back)", { status: 400, message: "A child's ledger accounts could not be read. Nothing was recorded." }, "refused"],
+  ["400: another payment for the family went in first (FP412, rolled back)", { status: 400, message: "Another payment for this family went in at the same moment, so what each child owes has changed. Nothing was recorded: reload, check it is not the same payment, and post it again if it is not." }, "refused"],
+  ["400: the family's bills could not be read (before any write)", { status: 400, message: "The family's bills for 2026-11 could not be read. Nothing was recorded." }, "refused"],
   ["400: a known refusal with the transport words before it is not a known refusal", { status: 400, message: "fetch failed Only an admin can record a family payment. Nothing was recorded." }, "unknown"],
   ["already recorded (FP409 through the function's 400)", { status: 400, message: "This payment was already recorded. Nothing more was recorded: reload to see it." }, "already"],
   ["already recorded with no status", { message: "This payment was already recorded. Nothing more was recorded: reload to see it." }, "already"],
@@ -161,7 +163,7 @@ ok("the no-answer words never say it failed", !/fail/i.test(g.FAMILY_PAYMENT_OUT
 console.log("\n7. The refusal list matches the function and the database function as they are");
 {
   const fn = read("supabase/functions/smart-family-payment/index.ts");
-  const rpc = read("supabase/migrations/20261121130000_record_family_payment.sql");
+  const rpc = read("supabase/migrations/20261231180000_payments_in_one_step.sql");
   ok("a database refusal with a SQLSTATE (rolled back) is answered 400 with 'Nothing was recorded.' appended",
     /return respond\(\{ error: `\$\{message\}\$\{\/Nothing \(more \)\?was recorded\/\.test\(message\) \? '' : ' Nothing was recorded\.'\}` \}, 400\)/.test(fn));
   ok("a database call with no answer at all (no SQLSTATE) is answered 503 unknown since A35, never 400",

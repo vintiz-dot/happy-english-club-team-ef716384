@@ -84,6 +84,13 @@ let e = await tryIt(() => db.exec(FAM));
 ok('the migration installs after record_admin_payment and the phase 1 guard', e === null, e);
 e = await tryIt(() => db.exec(FAM));
 ok('  and installs twice (idempotent)', e === null, e);
+// 20261231180000: the same function with the "nothing changed since the split was made" check. All that follows runs on it.
+const ONE = mig('20261231180000_payments_in_one_step.sql');
+await db.exec(mig('20261208230000_bank_inflow.sql'));
+e = await tryIt(() => db.exec(ONE));
+ok('20261231180000 installs over it', e === null, e);
+e = await tryIt(() => db.exec(ONE));
+ok('  and twice', e === null, e);
 
 const reset = async () => {
   await db.exec(`SET session_replication_role = replica;
@@ -182,6 +189,26 @@ console.log('\n3. a missing bill is made only from the caller\'s figures');
      e === null && b3?.total_amount === 1680000 && b3?.recorded_payment === 1000000 && b3?.paid_amount === 1000000 && b3?.status === 'partial', { e, b3 });
 }
 
+console.log('\n3b. a split made from figures that have changed since (two payments at the same moment)');
+{
+  await reset();
+  // Both screens read the bills at 0 and both put 1,680,000 on child one first.
+  const split = (id) => ({ id, prefix: 'smart-family', amount: 1700000, allocations: [
+    { student_id: S1, amount: 1680000, recorded_before: 0 }, { student_id: S2, amount: 20000, recorded_before: 0 }] });
+  e = await run('service_role', split(U(920)));
+  ok('the first is recorded', e === null && (await bill(S1)).recorded_payment === 1680000, e);
+  e = await run('service_role', split(U(921)));
+  ok('the second, split from the old figures: FP412, and nothing of it is written',
+     e?.code === 'FP412' && /Nothing was recorded/.test(e.message) && (await count('payments')) === 1
+       && (await bill(S1)).recorded_payment === 1680000 && (await bill(S2)).recorded_payment === 20000, { e, b1: await bill(S1), b2: await bill(S2) });
+  e = await run('service_role', { id: U(921), prefix: 'smart-family', amount: 1000000, allocations: [{ student_id: S2, amount: 1000000, recorded_before: 20000 }] });
+  ok('worked out again from what the bills hold now, it goes in', e === null && (await bill(S2)).recorded_payment === 1020000, e);
+  e = await run('service_role', { id: U(922), amount: 10000, allocations: [{ student_id: S3, amount: 10000, recorded_before: 5000, new_bill: { total_amount: 10000 } }] });
+  ok('a bill made here holds 0: a caller who read something else is refused, and no bill is left behind', e?.code === 'FP412' && (await bill(S3)) === null, e);
+  e = await run('service_role', { id: U(923), amount: 10000, allocations: [{ student_id: S1, amount: 10000 }] });
+  ok('a caller that does not say what it read is served as before', e === null, e);
+}
+
 console.log('\n4. who may run it');
 {
   await reset();
@@ -198,6 +225,7 @@ console.log('\n5. the edge functions use it');
   for (const f of ['family-payment', 'smart-family-payment']) {
     const src = readFileSync(join(repo, 'supabase', 'functions', f, 'index.ts'), 'utf8');
     ok(`${f} records through record_family_payment`, /\.rpc\(\s*['"]record_family_payment['"]/.test(src));
+    ok(`  and says what each bill held when the split was made`, /recorded_before:/.test(src));
     ok(`  and writes no payments, allocations, ledger or bills itself`,
        !/from\(['"](payments|payment_allocations|ledger_entries|ledger_accounts|invoices)['"]\)\s*\.(insert|update|upsert)\(/.test(src)
          && !/addToRecordedPayment|setRecordedPayment/.test(src), f);

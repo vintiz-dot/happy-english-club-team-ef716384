@@ -134,8 +134,6 @@ const PINNED = {
   'supabase/functions/schedule-sessions/index.ts sessions delete': 1,
   'supabase/functions/schedule-sessions/index.ts sessions insert': 1,
   'supabase/functions/schedule-sessions/index.ts sessions update': 3,
-  'supabase/functions/snapshot-monthly-finance/index.ts monthly_finance_snapshots insert': 1,
-  'supabase/functions/snapshot-monthly-finance/index.ts monthly_finance_snapshots update': 1,
   'supabase/functions/watch-sibling-threshold/index.ts sibling_discount_state upsert': 1,
   // create-family and update-enrollment-rate no longer write enrolments: since 23 Nov 2026 they go
   // through money_change_checked as the caller (D4 3B, gap G-13 closed; d4-functions-inputs.test.mjs).
@@ -231,7 +229,8 @@ console.log('\n2. every RPC called is pinned');
     stars_sync_try_lock: 'lock', toggle_video_heart: 'no', video_staff_for_class: 'read',
     // Pinned 23 Nov 2026 (read before pinning). Money first:
     record_admin_payment: 'payment: payments row + ledger legs + bill by compare-and-set under FOR UPDATE, one transaction (20261117121000)',
-    record_family_payment: 'family payment: bills FOR UPDATE in id order, one transaction, service_role only (20261121130000)',
+    record_family_payment: 'family payment: bills FOR UPDATE in id order, one transaction, service_role only; a split made from old figures is refused (20261121130000, 20261231180000)',
+    replace_finance_snapshots: 'month close: old figures superseded and new ones saved in one transaction, service_role only (20261231180000)',
     close_payroll_month_apply: 'payroll close in one transaction (20261117153000)',
     decide_tuition_reconciliation_item: 'tuition audit decision; moves money only via record_admin_payment (20261121100000)',
     approve_change_request: 'D4 approvals', change_approval_check: 'read', change_approval_status: 'D4 approvals', release_own_request: 'D4 approvals',
@@ -485,6 +484,7 @@ console.log('\n4. recorded_payment is written only by compare-and-set (or under 
     'supabase/migrations/20261117121000_record_admin_payment.sql': 'record_admin_payment: FOR UPDATE, then compare-and-set',
     'supabase/migrations/20261121090000_recorded_payment_guard.sql': 'record_admin_payment again, with hec.payment_writer set',
     'supabase/migrations/20261121130000_record_family_payment.sql': 'record_family_payment: bills FOR UPDATE in id order',
+    'supabase/migrations/20261231180000_payments_in_one_step.sql': 'record_family_payment again, refusing a split made from old figures',
     'supabase/migrations/20261117150000_ai_action_payment_on_ledger.sql': 'ai_action_undo: bill FOR UPDATE, then take the payment off',
   };
   ok('SQL that sets recorded_payment: only the pinned files', setters.every((f) => f in SQL_ALLOWED) && Object.keys(SQL_ALLOWED).every((f) => setters.includes(f)), setters);
