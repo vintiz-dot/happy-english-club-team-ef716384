@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { build } from "esbuild";
 
@@ -61,6 +62,69 @@ console.log("feel: the screens keep the games' rules");
   ok("TaskTurn plays no game sound (it is where the microphone listens)", !/sfx\./.test(src.TaskTurn));
   ok("a pop or a cheer never takes a press, so it cannot stand for an answer", (src.Juice.match(/pointer-events-none/g) ?? []).length >= 2 && !/onClick/.test(src.Juice.split("export function SoundButton")[0]));
   ok("the Sprint's countdown is silent once the first task opens", /else say\(<T k="go" noVi \/>\)/.test(src.SpeakSprint));
+}
+
+console.log("feel: a cheer and a score pop leave by themselves (owner asked to check, 31 Dec 2026)");
+{
+  // Seen playing the preview: the games re-render ten times a second while the clock runs, and each render handed the
+  // banner a new onDone, so its timer started again every tenth of a second and "5 in a row!" never left the screen;
+  // the "+180" pop stayed over the next task until another right answer. Rendered in jsdom, with a parent that
+  // re-renders every 50 ms the way the Sprint's clock does.
+  const { JSDOM } = await import("jsdom");
+  const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost/games", pretendToBeVisual: true });
+  const setG = (n, v) => Object.defineProperty(globalThis, n, { value: v, configurable: true, writable: true });
+  for (const n of ["window", "document", "HTMLElement", "Node", "Element", "getComputedStyle", "DocumentFragment", "MutationObserver", "requestAnimationFrame", "cancelAnimationFrame", "Event", "MouseEvent", "localStorage"]) {
+    if (dom.window[n] !== undefined) setG(n, dom.window[n]);
+  }
+  setG("navigator", dom.window.navigator);
+  dom.window.matchMedia = globalThis.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const requireHere = createRequire(import.meta.url);
+  const out = resolve(tmpdir(), `sgf-juice.${process.pid}.cjs`);
+  await build({
+    absWorkingDir: repo, bundle: true, format: "cjs", platform: "node", jsx: "automatic", outfile: out, logLevel: "silent",
+    alias: { "@": resolve(repo, "src") },
+    stdin: { resolveDir: repo, loader: "ts", contents: `export { Cheer, ScorePop } from "./src/components/speakGames/Juice";` },
+    plugins: [{ name: "externals", setup(b) {
+      // framer-motion's leaving animation never finishes in jsdom, so what is on screen here is what the component holds
+      b.onResolve({ filter: /^framer-motion$/ }, () => ({ path: "framer-stub", namespace: "stub" }));
+      b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ resolveDir: repo, loader: "js", contents: `
+        const React = require("react");
+        const strip = ({ initial, animate, exit, transition, whileTap, whileHover, layout, variants, ...rest }) => rest;
+        export const motion = new Proxy({}, { get: (_, tag) => React.forwardRef((p, ref) => React.createElement(tag, { ...strip(p), ref })) });
+        export const AnimatePresence = ({ children }) => React.createElement(React.Fragment, null, children);
+        export const useReducedMotion = () => false;
+        export const MotionConfig = ({ children }) => children;
+      ` }));
+      b.onResolve({ filter: /^(?:[^.@/]|@[^/])/ }, ({ path }) => ({ path: requireHere.resolve(path), external: true }));
+    } }],
+  });
+  const J = requireHere(out);
+  const { act, createElement: h, useEffect, useState } = requireHere("react");
+  const { createRoot } = requireHere("react-dom/client");
+  let doneAt = null;
+  const started = Date.now();
+  function Busy() {
+    const [, tick] = useState(0);
+    const [cheer, setCheer] = useState({ id: 1, content: "5 in a row!" });
+    useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 50); return () => clearInterval(t); }, []);
+    return h("div", null,
+      h(J.ScorePop, { pop: { id: 1, text: "+180" }, ms: 500 }),
+      h(J.Cheer, { cheer, ms: 400, onDone: () => { doneAt ??= Date.now() - started; setCheer(null); } }));
+  }
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  await act(async () => root.render(h(Busy)));
+  const popText = () => host.querySelector(".top-24")?.textContent ?? "";
+  const popThen = popText();
+  // outside act, so the parent's ticks render as they come, as they do on a phone
+  globalThis.IS_REACT_ACT_ENVIRONMENT = false;
+  await new Promise((r) => setTimeout(r, 2500));
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  ok("a cheer leaves by itself while the game keeps re-rendering", doneAt !== null && doneAt < 1200, `onDone after ${doneAt} ms`);
+  ok("a score pop shows, then leaves by itself while the game keeps re-rendering", popThen.includes("+180") && !popText().includes("+180"), `before "${popThen}", after "${popText()}"`);
+  await act(() => root.unmount());
 }
 
 console.log(`${pass} passed, ${fail} failed`);

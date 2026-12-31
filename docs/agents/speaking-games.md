@@ -83,17 +83,17 @@ The owner asked for homework where the child teaches a model an idea from the le
 ## On the reception TV (owner, 10 Dec 2026)
 - Each class's top speaker of the week has a scene on the reception TV, "Top speakers this week": the child who said the most right answers out loud since Monday, from `speak_plays`. The rule and the scene live with the TV (`docs/agents/files-docs-reception.md`, `_lib/reception-speakers.ts`, `public/reception-tv/speakers.js`). It is the one place a child is compared with classmates; the games' own screens still compare a child only with their own past. A Teach Pip talk adds nothing to it (its row carries no right answers).
 
-## Game feel (10 Dec 2026, on a branch, not live)
+## Game feel (10 Dec 2026, live since 12 Dec)
 The owner asked for the games to be "so fun the students won't want to stop". What was added, and the rules it keeps:
 - **Sound** (`src/lib/speakGames/sfx.ts`, synthesized, no files). It follows the app's own sound setting and volume (`soundManager`, on for students, off for staff and parents); the speaker button on the stage (`Juice.tsx`) is that same setting. **A game sound never plays while the microphone listens**: sounds sit at a verdict, the countdown (3, 2 and 1; the "Go" at 0 is on screen only), a chest, time up and the end. `TaskTurn` plays none.
-- **Cheers and pops** (`Juice.tsx`): a "+points" pop on a right answer and a short banner at runs of 3, 5, 8, 12 and every 5 after (`isRunMilestone`). They take no press, so they never stand for an answer, and nothing moves unless the motion level is full.
+- **Cheers and pops** (`Juice.tsx`): a "+points" pop on a right answer and a short banner at runs of 3, 5, 8, 12 and every 5 after (`isRunMilestone`). They take no press, so they never stand for an answer, and nothing moves unless the motion level is full. **Both leave by themselves** (the pop after 0.9 s, the banner after 1.4 s) even while the game re-renders ten times a second for the clock: the banner's timer hangs on the cheer, never on the `onDone` it is handed, which is new on every render (until 31 Dec 2026 the banner never left while the Sprint's clock ran, and the pop stayed over the next task).
 - **Speak Sprint:** every 5 right in a row adds 5 seconds (`sprintBonus`), the clock never above 120; the game still starts at 90. A line above the task shows the child's own best to beat and how many more for the bonus; passing the best mid-game is cheered. The clock pulses in its last 10 seconds.
 - **Treasure Talk:** a trail of dots for the tasks on the way; at 3 right in a row the next chest set holds a golden chest of 60 coins (`goldenHand`), which is the database's own cap per right answer (`coins_per_right=60`), so the database's sums are unchanged. The other two chests stay as dealt.
 - **Speaker rank** (`speakerRank`, ten names from New Voice to Speaking Legend): from the child's lifetime `saidRight`, so it only ever grows. Shown on the games' home with how far to the next; a rank-up is named on the results.
 - **Results:** the near miss against the child's own best (`nearBest`, within 30% and below it), the best run, a line about tomorrow's streak, Play again focused. The home shows a "keep your streak" line when a streak is on, today is unplayed and a save is held.
 - **Team Showdown:** sounds on a pick, a right answer, a twist, a steal chance and the end; a lead line under the board. The teacher still decides every answer.
 - Still no comparison with classmates on these screens, no hex colours, no emoji, Vietnamese copy is `draft: true`.
-- **Not proven:** not type-checked, the suites not run (the app's packages were not installed), not played in a browser or with children; the sounds have not been heard on a phone.
+- **Checked 31 Dec 2026:** type check clean, the speaking games' suites pass, and each game was played in the preview in jsdom (typed answers). **Not proven:** not seen in a real browser or played by children; the sounds have not been heard on a phone.
 
 ## Not proven yet (10 Dec 2026)
 
