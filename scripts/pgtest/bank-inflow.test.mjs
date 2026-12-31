@@ -7,6 +7,7 @@
 //   - bank_transfers: one row per SePay transaction (the unique key bank-inflow upserts on); admins read, others not;
 //   - bank_transfer_recorded: refuses until the payments row with the transfer's id exists (a historical opening
 //     balance never counts), then marks it recorded with who paid; a second call says already; family XOR child;
+//   - a payment recorded under a transfer's id marks it in the same transaction (bank_transfer__paid, 20261231180000);
 //   - bank_transfer_set_aside: not school fees and back; a recorded transfer is never set aside;
 //   - bill_gap_answer: admin only; one row per child and month, replaced with the newest amount.
 import { PGlite } from "@electric-sql/pglite";
@@ -34,7 +35,8 @@ const PRELUDE = `
     $f$ SELECT EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = _user_id AND role = _role) $f$;
   GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
   GRANT EXECUTE ON FUNCTION public.has_role(uuid, public.app_role) TO anon, authenticated;
-  CREATE TABLE public.payments (id uuid PRIMARY KEY, student_id uuid, amount integer, source text NOT NULL DEFAULT 'receipt');
+  CREATE TYPE public.invoice_status AS ENUM ('issued','partial','paid','credit');
+  CREATE TABLE public.payments (id uuid PRIMARY KEY, student_id uuid, family_id uuid, created_by uuid, amount integer, source text NOT NULL DEFAULT 'receipt');
 `;
 const ADMIN = "11111111-1111-1111-1111-111111111111";
 const TEACHER = "22222222-2222-2222-2222-222222222222";
@@ -44,7 +46,7 @@ const CHILD = "66666666-6666-6666-6666-666666666666";
 const db = new PGlite();
 await db.exec(PRELUDE);
 await db.exec(`INSERT INTO public.user_roles VALUES ('${ADMIN}', 'admin'), ('${TEACHER}', 'teacher')`);
-const MINE = readFileSync(MINE_FILE, "utf8");
+const MINE = MIGS.map((f) => readFileSync(f, "utf8")).join("\n");
 {
   let a = null, b = null;
   try { await db.exec(MINE); } catch (e) { a = e.message; }
@@ -116,6 +118,27 @@ console.log("=== recorded ===");
   eq("pressed again: already", (await rec(FAMILY_ID, null)).r, { ok: true, already: true });
   eq("not found", (await callAs(ADMIN, `SELECT public.bank_transfer_recorded(gen_random_uuid(), NULL, $1, '2026-12') r`, [CHILD])).r, { ok: false, reason: "not_found" });
   eq("a recorded transfer is never set aside", (await callAs(ADMIN, `SELECT public.bank_transfer_set_aside($1, true) r`, [T])).r, { ok: false, reason: "recorded" });
+}
+
+console.log("=== the payment marks its transfer ===");
+{
+  const add = async (n) => (await rowsAs(null, `INSERT INTO public.bank_transfers (provider_id, happened_at, amount) VALUES ($1, now(), 5000) RETURNING id`, [n], "service_role"))[0].id;
+  const look = async (id) => (await q(`SELECT state, paid_family_id f, paid_student_id s, paid_month m, decided_by d FROM public.bank_transfers WHERE id = $1`, [id]))[0];
+  const pay = (id, fam, src = "receipt") => rowsAs(null, `INSERT INTO public.payments (id, student_id, family_id, created_by, amount, source) VALUES ($1, $2, $3, $4, 5000, $5) RETURNING id`, [id, CHILD, fam, ADMIN, src], null);
+  const A = await add("9201");
+  await pay(A, FAMILY_ID);
+  eq("a family's payment: recorded at once, with no second call", await look(A), { state: "recorded", f: FAMILY_ID, s: null, m: null, d: ADMIN });
+  eq("the screen's own call still answers", (await callAs(ADMIN, `SELECT public.bank_transfer_recorded($1, $2, NULL, '2026-12') r`, [A, FAMILY_ID])).r, { ok: true, already: true });
+  eq("and fills in the month", (await look(A)).m, "2026-12");
+  const B = await add("9202");
+  await pay(B, null);
+  eq("a child with no family", await look(B), { state: "recorded", f: null, s: CHILD, m: null, d: ADMIN });
+  const C = await add("9203");
+  await pay(C, FAMILY_ID, "historical");
+  eq("an opening balance marks nothing", (await look(C)).state, "new");
+  const D = await add("9204");
+  await db.exec("BEGIN"); await db.query(`INSERT INTO public.payments (id, student_id) VALUES ($1, $2)`, [D, CHILD]); await db.exec("ROLLBACK");
+  eq("a payment that is undone leaves the transfer waiting", (await look(D)).state, "new");
 }
 
 console.log("=== set aside ===");

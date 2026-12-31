@@ -312,6 +312,9 @@ Deno.serve(async (req) => {
         order: i + 1,
         leg_memo: legMemo(i, a.studentId),
         ar_memo: 'Family payment allocation',
+        // What the split was worked out from: a payment that went in since is refused (FP412, 20261231180000).
+        recorded_before: (monthInvoices ?? []).filter((inv) => inv.student_id === a.studentId)
+          .reduce((sum, inv) => sum + Number(inv.recorded_payment || 0), 0),
       })),
       p_audit: [],
     });

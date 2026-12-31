@@ -112,7 +112,8 @@ await db.exec(`
   INSERT INTO public.students VALUES ('${S1}', 'Test Child A', '${FAM}', true), ('${S2}', 'Test Child B', '${FAM}', true),
     ('${S3}', 'Test Child C', '${FAM2}', true), ('${S4}', 'Test Child D', '${FAM2}', true);
 `);
-for (const f of ['20261117121000_record_admin_payment.sql', '20261121090000_recorded_payment_guard.sql', '20261121130000_record_family_payment.sql']) {
+for (const f of ['20261117121000_record_admin_payment.sql', '20261121090000_recorded_payment_guard.sql', '20261121130000_record_family_payment.sql',
+  '20261208230000_bank_inflow.sql', '20261231180000_payments_in_one_step.sql']) {
   await db.exec(mig(f));
 }
 
@@ -163,6 +164,7 @@ function query(table) {
   const q = {
     select(c = '*') { cols = c; return q; },
     eq(k, v) { where.push(`${k} = ${p(v)}`); return q; },
+    in(k, v) { where.push(`${k} = ANY(${p(v)})`); return q; },
     order(k, o = {}) { order = ` ORDER BY ${k} ${o.ascending === false ? 'DESC' : 'ASC'}`; return q; },
     limit(x) { limit = ` LIMIT ${Number(x)}`; return q; },
     maybeSingle() { return run().then((r) => ({ data: r.data?.[0] ?? null, error: r.error })); },

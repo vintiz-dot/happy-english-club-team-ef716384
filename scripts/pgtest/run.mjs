@@ -655,7 +655,8 @@ const SUITES = [
   { name: "ops device checkin", file: "ops-device-checkin.test.mjs", migrations: ["20261208190000_ops_device_checkin.sql"] },
   { name: "ops migration ledger", file: "ops-migration-ledger.test.mjs", migrations: ["20261208200000_ops_migration_ledger.sql"] },
   // Money in by bank transfer (SePay, Techcombank) and bills paid short, on Admin > Fix it (owner, 8 Dec 2026).
-  { name: "bank inflow", file: "bank-inflow.test.mjs", migrations: ["20261208230000_bank_inflow.sql"] },
+  { name: "bank inflow", file: "bank-inflow.test.mjs", migrations: ["20261208230000_bank_inflow.sql", "20261231180000_payments_in_one_step.sql"] },
+  { name: "finance snapshots in one step", file: "finance-snapshots-one-step.test.mjs", migrations: ["20260507120000_add_monthly_finance_snapshots.sql", "20261208230000_bank_inflow.sql", "20261231180000_payments_in_one_step.sql"] },
   // Lesson reports to parents by Zalo (ZNS): numbers, queue, test/live, the parent link (owner, 9 Dec 2026).
   { name: "zalo lesson reports", file: "zalo-lesson-reports.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql"] },
   // Lesson reports reach parents as free phone alerts: phones, queue, claim/done, the page's calls (owner, 9 Dec 2026).

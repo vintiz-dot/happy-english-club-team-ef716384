@@ -284,8 +284,9 @@ const recentLesson = (await db.query(`
   INSERT INTO public.sessions (class_id, date, start_time, end_time, teacher_id)
   VALUES (
     $1,
-    ((now() - interval '40 minutes') AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
-    ((now() - interval '40 minutes') AT TIME ZONE 'Asia/Ho_Chi_Minh')::time,
+    -- the day it ENDED: dated by its start, this lesson ended "yesterday" whenever the test ran just after midnight in Hanoi
+    ((now() - interval '5 minutes') AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
+    '00:00',
     ((now() - interval '5 minutes') AT TIME ZONE 'Asia/Ho_Chi_Minh')::time,
     $2
   )

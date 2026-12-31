@@ -321,6 +321,13 @@ Deno.serve(async (req) => {
 
     console.log(`Found ${siblings.length} siblings in family`);
 
+    // What each bill holds BEFORE the balances are read: a payment that goes in from here on changes it, and
+    // record_family_payment then refuses this split (FP412, 20261231180000). No bill yet = 0.
+    const { data: heldRows, error: heldError } = await supabase
+      .from('invoices').select('student_id, recorded_payment').in('student_id', siblings.map((s) => s.id)).eq('month', month);
+    if (heldError) throw new Error(`The family's bills for ${month} could not be read. Nothing was recorded.`);
+    const heldBefore = new Map((heldRows ?? []).map((r) => [r.student_id, Number(r.recorded_payment || 0)]));
+
     // Step 2: Fetch live balances for each sibling
     const siblingBalances: SiblingBalance[] = [];
 
@@ -475,6 +482,7 @@ Deno.serve(async (req) => {
           leg_memo: `Smart family payment (${sibling.order}/${siblingBalances.length})`
             + (extra > 0 ? `, including ${extra} beyond what the family owes, kept on the bill as credit` : ''),
           ar_memo: 'Smart family payment allocation',
+          recorded_before: heldBefore.get(sibling.id) ?? 0,
           // Used only when the sibling has no bill for the month yet (the
           // calculator could not save one): the figures it worked out.
           new_bill: { base_amount: sibData.baseAmount ?? 0, discount_amount: sibData.totalDiscount ?? 0, total_amount: sibData.totalAmount ?? 0 },

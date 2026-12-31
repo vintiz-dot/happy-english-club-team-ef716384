@@ -234,6 +234,7 @@ const KNOWN_REFUSALS: RegExp[] = [
   // function answers it 429 with retryAfter, before anything is written; listed here too, so the
   // sentence reads as a refusal even where the status was lost.
   /^The balance of \d+ of the family's \d+ children for \d{4}-\d{2} is still being calculated\. Nothing was recorded; try again in a minute\./,
+  /^The family's bills for \d{4}-\d{2} could not be read\. Nothing was recorded\./,
   /^\s*\[\s*\{\s*"code"\s*:/, // a zod validation answer (the request was refused as malformed)
   // record_family_payment's RAISE EXCEPTION sentences (rolled back)
   /^Only an admin can record a family payment\. Nothing was recorded\./,
@@ -248,6 +249,7 @@ const KNOWN_REFUSALS: RegExp[] = [
   /^The children's shares add up to .*, not the payment of .*\. Nothing was recorded\./,
   /^A child in this payment has no \S+ bill to put it on\. Nothing was recorded/,
   /^A child's ledger accounts could not be read\. Nothing was recorded\./,
+  /^Another payment for this family went in at the same moment, so what each child owes has changed\. Nothing was recorded/,
 ];
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];

@@ -61,8 +61,6 @@ const InputSchema = z.object({
 
 type SnapshotInsert = {
   student_id: string;
-  month: string;
-  version: number;
   final_payable: number;
   base_amount: number;
   total_discount: number;
@@ -74,7 +72,6 @@ type SnapshotInsert = {
   carry_out_debt: number;
   session_count: number;
   source_payload: unknown;
-  closed_by: string | null;
   close_reason: string | null;
 };
 
@@ -128,26 +125,8 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const { month, results, closeReason, supersedeReason } = InputSchema.parse(body);
     const closedBy = claims.user.id;
-    const allowSupersede = !!supersedeReason;
-
-    // Pull existing active snapshots for this month in one query so we can
-    // decide insert-vs-supersede per student without N round-trips.
-    const studentIds = results.map((r) => r.studentId);
-    const { data: existing, error: existingErr } = await supabase
-      .from("monthly_finance_snapshots")
-      .select("id, student_id, version")
-      .eq("month", month)
-      .in("student_id", studentIds)
-      .is("superseded_at", null);
-    if (existingErr) throw existingErr;
-
-    const existingByStudent = new Map<string, { id: string; version: number }>(
-      (existing ?? []).map((row: any) => [row.student_id, { id: row.id, version: row.version }]),
-    );
 
     const inserts: SnapshotInsert[] = [];
-    const supersedeIds: string[] = [];
-    const skipped: string[] = [];
     const failed: { studentId: string; reason: string }[] = [];
 
     for (const r of results) {
@@ -155,19 +134,8 @@ Deno.serve(async (req) => {
         failed.push({ studentId: r.studentId, reason: "Upstream calculate-tuition-bulk reported error" });
         continue;
       }
-      const prior = existingByStudent.get(r.studentId);
-      if (prior && !allowSupersede) {
-        skipped.push(r.studentId);
-        continue;
-      }
-
-      const nextVersion = (prior?.version ?? 0) + 1;
-      if (prior) supersedeIds.push(prior.id);
-
       inserts.push({
         student_id: r.studentId,
-        month,
-        version: nextVersion,
         final_payable: deriveFinalPayable(r),
         base_amount: Math.round(Number(r.baseAmount ?? 0)),
         total_discount: Math.round(Number(r.totalDiscount ?? 0)),
@@ -179,44 +147,29 @@ Deno.serve(async (req) => {
         carry_out_debt: Math.round(Number(r.carry?.carryOutDebt ?? 0)),
         session_count: Math.round(Number(r.sessionCount ?? 0)),
         source_payload: r,
-        closed_by: closedBy,
         close_reason: closeReason ?? null,
       });
     }
 
-    // Two-step write — supersede prior active rows, then insert new ones.
-    // We do supersede FIRST so the partial unique index doesn't reject the
-    // new inserts.
-    if (supersedeIds.length > 0) {
-      const { error: supersedeErr } = await supabase
-        .from("monthly_finance_snapshots")
-        .update({
-          superseded_at: new Date().toISOString(),
-          superseded_by: closedBy,
-          supersede_reason: supersedeReason ?? null,
-        })
-        .in("id", supersedeIds);
-      if (supersedeErr) throw supersedeErr;
-    }
-
-    let inserted: any[] = [];
+    // One transaction (replace_finance_snapshots, 20261231180000): the old figures are marked superseded and the new
+    // ones saved together, or neither. Without a supersede reason, a child who already has figures is skipped.
+    let saved = { inserted: 0, superseded: 0, skipped: [] as string[] };
     if (inserts.length > 0) {
-      const { data, error: insertErr } = await supabase
-        .from("monthly_finance_snapshots")
-        .insert(inserts)
-        .select("id, student_id, version");
-      if (insertErr) throw insertErr;
-      inserted = data ?? [];
+      const { data, error: saveErr } = await supabase.rpc("replace_finance_snapshots", {
+        p_month: month, p_rows: inserts, p_actor: closedBy, p_reason: supersedeReason || null,
+      });
+      if (saveErr) throw new Error(saveErr.message);
+      saved = data as typeof saved;
     }
 
     return new Response(
       JSON.stringify({
         month,
-        insertedCount: inserted.length,
-        supersededCount: supersedeIds.length,
-        skippedCount: skipped.length,
+        insertedCount: saved.inserted,
+        supersededCount: saved.superseded,
+        skippedCount: saved.skipped.length,
         failedCount: failed.length,
-        skipped,
+        skipped: saved.skipped,
         failed,
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 },
