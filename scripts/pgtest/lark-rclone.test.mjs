@@ -3,7 +3,7 @@
 //   - each file gets its own keys and goes through rclone; the panel's part count follows rclone's bytes;
 //   - a file already up is skipped; a Worker not set up (501) or a file on no plugged-in transmitter (the
 //     students' mic kept in the browser) goes the page's own way; Pause stops rclone; an rclone failure sends that file the page's own way.
-import { makeRcloneUploader } from "../../src/lib/larkImports/rclone.ts";
+import { FAILS_IN_A_ROW, KEY_TRIES, makeRcloneUploader } from "../../src/lib/larkImports/rclone.ts";
 import { runLarkRaw, FairGate, LARK_RAW_PART_BYTES } from "../../src/lib/recorder/larkRaw.ts";
 
 let pass = 0, fail = 0;
@@ -145,6 +145,44 @@ console.log("=== the Worker cannot give keys (SKY 1, 8 Dec 2026: paused at 0 of 
   const up4 = makeRcloneUploader({ bridge: b4, partBytes: P, pollMs: 5, keys: async () => KEYS, fallback: async (p) => { fb4.push(p); } });
   await up4("q6", blob(P), {}, local); await up4("q7", blob(P), {}, local);
   eq("an unplugged transmitter: rclone still tried for the next file", [fb4, b4.calls.length], [["q6", "q7"], 2]);
+}
+
+console.log("=== one request for keys without an answer (30 and 31 Dec 2026: every later file went the slow way) ===");
+{
+  const local = { relativePath: "LARK1/REC/A.wav", transmitter: 1, bytes: P };
+  const make = (keys, b = bridge(), fallbacks = []) => ({ b, fallbacks, up: makeRcloneUploader({
+    bridge: b, partBytes: P, pollMs: 5, sleep: async () => {}, keys, fallback: async (p) => { fallbacks.push(p); } }) });
+  const late = () => { throw new Error("File service error (timed out after 30 s)"); };
+
+  let n = 0;
+  const a = make(async () => { if (++n === 1) late(); return KEYS; });
+  await a.up("s1", blob(P), {}, local);
+  eq("asked again, and the file goes by rclone", [n, a.b.calls.length, a.fallbacks], [2, 1, []]);
+
+  n = 0;
+  const c = make(async (p) => { n++; if (p === "s2") late(); return KEYS; });
+  await c.up("s2", blob(P), {}, local); await c.up("s3", blob(P), {}, local);
+  eq("never answered: only that file goes the slow way", [n, c.fallbacks, c.b.calls.map((x) => x.id)], [KEY_TRIES + 1, ["s2"], ["s3"]]);
+
+  let stop = false;
+  const d = make(async () => { stop = true; late(); });
+  let err = null;
+  try { await d.up("s4", blob(P), { shouldStop: () => stop }, local); } catch (e) { err = e.message; }
+  ok("Pause while asking: no slow upload begun", err !== null && d.fallbacks.length === 0);
+
+  const asked = [];
+  const e = make(async (p) => { asked.push(p); if (p === "s6" && asked.filter((x) => x === p).length === 1) late(); return KEYS; });
+  e.up.soon([{ path: "s5", bytes: P }, { path: "s6", bytes: P }]);
+  await e.up("s5", blob(P), {}, local); await e.up("s6", blob(P), {}, local);
+  eq("keys asked for early are used; an early request that failed is made again", [asked, e.b.calls.length, e.fallbacks], [["s5", "s6", "s6"], 2, []]);
+
+  let bad = 0;
+  const drop = make(async () => KEYS, bridge({ result: () => (++bad <= 2 ? { ok: false, error: "Failed to copy: connection reset" } : { ok: true }) }));
+  for (const p of ["t1", "t2", "t3"]) await drop.up(p, blob(P), {}, local);
+  eq("rclone lost the line on two files: the third still goes by rclone", [drop.fallbacks, drop.b.calls.length], [["t1", "t2"], 3]);
+  const dead = make(async () => KEYS, bridge({ result: () => ({ ok: false, error: "Failed to copy: connection reset" }) }));
+  for (const p of ["u1", "u2", "u3", "u4"]) await dead.up(p, blob(P), {}, local);
+  eq("three in a row: rclone is left alone", [dead.fallbacks.length, dead.b.calls.length], [4, FAILS_IN_A_ROW]);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

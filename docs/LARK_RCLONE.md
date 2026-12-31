@@ -10,7 +10,7 @@ has no free disk for a copy). Raw WAV files stay raw.
    keys that open only that one object for 12 hours** (R2 temporary credentials API). No lasting key is on the laptop.
 3. The app (`classroom-laptop/lib/rclone.cjs`) finds the file on the transmitter's drive (its relative path and size)
    and runs `rclone copyto` straight to `https://<account>.r2.cloudflarestorage.com`, bucket `hec-files`, key
-   `lark-raw/<path>`: 16 MB parts, 4 at once per file, 10 retries and 30 low-level retries. The keys go in rclone's
+   `lark-raw/<path>`: 8 MB parts, 8 at once per file, each on its own connection (`--s3-disable-http2`), 10 retries and 30 low-level retries. The keys go in rclone's
    environment, not its command line. The run belongs to the app, so a page reload does not stop it; asking again
    for the same file joins the running one.
 4. Then `lark_raw_uploaded` and the VM as before. Nothing changes in the database or on the VM.
@@ -51,3 +51,20 @@ The first real lesson paused at 0 of 56 parts with "Could not get upload keys". 
 - If Cloudflare's key service refuses, the file service makes the same one-object keys itself (Cloudflare's documented
   local signing), and says Cloudflare's reason in its answer and its log.
 - Admin > Fix it has a "Fast Lark upload" line (from `/healthz?keys=1`) with the reason and what to do.
+
+## Slow from 23 Dec 2026 (measured 31 Dec)
+
+The app's log on the laptop, whole lessons of about 4 GB: 176 to 245 Mbit/s on 12, 17, 21 and 22 Dec; 6 to 25 Mbit/s from
+23 Dec, with no change to the upload code between 22 and 23 Dec.
+
+- **The line.** On 31 Dec a plain upload test from the laptop (no rclone, not our storage) reached 22 to 27 Mbit/s with
+  4 to 32 connections, on good Wi-Fi (866 Mbit/s link, no loss to the router). rclone cannot be faster than that. What
+  changed at the school around 23 Dec is not known.
+- **Our fault.** The file service's own address lost 45 % of its pings that evening (the pages.dev address: none). One
+  request for keys that got no answer sent every later file the page's slow way, through that same address, until the
+  app was started again (24, 30 and 31 Dec): 0.75 Mbit/s instead of 22. Now the request is made again, by another
+  address when one fails (`reportFailure` in `src/lib/fileHost.ts`), keys of later files are asked for before the
+  line fills, and one failure costs one file at most.
+
+The log line `rclone: ... done (96 s, 28.8 Mbit/s)` says how each file went; a file that goes the slow way says why in
+the same log. The other half of the 26 Dec change (1636b8159), which cut rclone to 2 parts per file, stays out.

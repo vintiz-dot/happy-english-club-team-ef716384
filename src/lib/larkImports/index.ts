@@ -58,7 +58,11 @@ const rcloneUpload = makeRcloneUploader({
   keys: (path, bytes) => fileStore.s3Keys(LARK_RAW_BUCKET, path, bytes),
   fallback: (path, file, po) => fileStore.uploadParts(LARK_RAW_BUCKET, path, file, "audio/wav", po),
   partBytes: LARK_RAW_PART_BYTES,
-  log: (m) => console.info(m),
+  log: (m) => {
+    console.info(m);
+    // Also in the HEC Classroom app's log: why a file did not go the fast way was nowhere to be read (31 Dec 2026).
+    try { desktop()?.reportLark({ lesson: null, seenTags: [], lines: [m] }); } catch { /* older app */ }
+  },
 });
 
 export const larkImports = makeLarkQueue({
@@ -95,12 +99,22 @@ export const larkImports = makeLarkQueue({
         // rclone copies the whole file from the transmitter, so a cut file goes the page's own way (only its first bytes).
         if (src && src.relativePath.includes("/") && f.blob.size === src.bytes) local.set(f.path, { relativePath: src.relativePath, transmitter: src.transmitter, bytes: src.bytes });
       }
+      const askedSoon = new Set<number>();
       return runLarkRaw(jobs, {
         begin: (tx) => {
           const j = jobs.find((x) => x.transmitter === tx)!;
           return rpc("lark_raw_begin", { p_recording: job.recordingId, p_transmitter: tx, p_duration_ms: j.layout.durationMs, p_source: sourceForServer(j.layout), p_layout: j.lay });
         },
-        uploadParts: (path, file, po) => rcloneUpload(path, file, po, local.get(path) ?? null),
+        uploadParts: (path, file, po) => {
+          const sent = rcloneUpload(path, file, po, local.get(path) ?? null);
+          // With a transmitter's first file, the keys of its later ones, before the uploads fill the line.
+          const j = jobs.find((x) => x.files.some((f) => f.path === path));
+          if (j && !askedSoon.has(j.transmitter)) {
+            askedSoon.add(j.transmitter);
+            rcloneUpload.soon(j.files.filter((f) => f.path !== path && local.has(f.path)).map((f) => ({ path: f.path, bytes: local.get(f.path)!.bytes })));
+          }
+          return sent;
+        },
         uploaded: (id) => rpc("lark_raw_uploaded", { p_id: id }),
         online: () => navigator.onLine,
       }, { ...o, gate, pausedByTeacher: PAUSED_BY_TEACHER });
