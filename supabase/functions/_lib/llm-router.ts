@@ -803,10 +803,10 @@ export async function callProviderChat(req: ProviderCallRequest): Promise<Provid
       };
 
       const gemBase = getProviderBaseUrl("google");
-      const endpoint = `${gemBase}/models/${encodeURIComponent(req.modelId)}:generateContent?key=${apiKey}`;
+      const endpoint = `${gemBase}/models/${encodeURIComponent(req.modelId)}:generateContent`;
       let res = await f(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify(makeGemBody(true)),
         signal: ctl.signal,
       });
@@ -814,7 +814,7 @@ export async function callProviderChat(req: ProviderCallRequest): Promise<Provid
         await res.body?.cancel().catch(() => undefined);
         res = await f(endpoint, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
           body: JSON.stringify(makeGemBody(false)),
           signal: ctl.signal,
         });

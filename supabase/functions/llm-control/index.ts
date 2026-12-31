@@ -410,7 +410,7 @@ async function discoverLiveModels(): Promise<{
     providerResults.google = { configured: false, ok: false, count: 0, note: "GEMINI_API_KEY not set" };
   } else {
     try {
-      const r = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key=${gemKey}`, {});
+      const r = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=100`, { headers: { "x-goog-api-key": gemKey } });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const data = await r.json();
       let count = 0;

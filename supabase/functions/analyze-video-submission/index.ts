@@ -150,9 +150,10 @@ async function openGeminiVideo(sb: SupabaseClient, v: any) {
   const size = Number(src.headers.get("content-length") ?? v.size_bytes ?? 0);
   const mime = geminiVideoMime(v.video_mime || src.headers.get("content-type"));
 
-  const start = await fetch(`${base}/upload/v1beta/files?key=${key}`, {
+  const start = await fetch(`${base}/upload/v1beta/files`, {
     method: "POST",
     headers: {
+      "x-goog-api-key": key,
       "X-Goog-Upload-Protocol": "resumable",
       "X-Goog-Upload-Command": "start",
       "X-Goog-Upload-Header-Content-Length": String(size),
@@ -173,13 +174,13 @@ async function openGeminiVideo(sb: SupabaseClient, v: any) {
   if (!up.ok) throw new Error(`Gemini upload failed (${up.status})`);
   let file = (await up.json()).file;
   const close = async () => {
-    if (file?.name) await fetch(`${base}/v1beta/${file.name}?key=${key}`, { method: "DELETE" }).catch(() => null);
+    if (file?.name) await fetch(`${base}/v1beta/${file.name}`, { method: "DELETE", headers: { "x-goog-api-key": key } }).catch(() => null);
   };
 
   try {
     for (let i = 0; i < 40 && file?.state === "PROCESSING"; i++) {
       await new Promise((r) => setTimeout(r, 3000));
-      file = await (await fetch(`${base}/v1beta/${file.name}?key=${key}`)).json();
+      file = await (await fetch(`${base}/v1beta/${file.name}`, { headers: { "x-goog-api-key": key } })).json();
     }
     if (file?.state !== "ACTIVE") throw new Error(`Gemini could not process the video (${file?.state})`);
   } catch (e) {
@@ -198,9 +199,9 @@ async function openGeminiVideo(sb: SupabaseClient, v: any) {
   /** One question about the video; the answer's text. */
   const ask = async (text: string): Promise<string> => {
     const t0 = Date.now();
-    const gen = await fetch(`${base}/v1beta/models/${activeGeminiModel}:generateContent?key=${key}`, {
+    const gen = await fetch(`${base}/v1beta/models/${activeGeminiModel}:generateContent`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({
         contents: [{ parts: [{ file_data: { mime_type: mime, file_uri: file.uri } }, { text }] }],
         generationConfig: { responseMimeType: "application/json" },

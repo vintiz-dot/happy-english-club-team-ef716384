@@ -89,10 +89,10 @@ function askGemini(key: string, audioBase64: string, prompt: string, thinking: T
   };
   if (thinking) generationConfig.thinkingConfig = thinking;
   return fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${key}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       signal,
       body: JSON.stringify({
         contents: [{ parts: [{ inline_data: { mime_type: "audio/wav", data: audioBase64 } }, { text: prompt }] }],
