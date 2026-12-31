@@ -6,7 +6,7 @@
 import * as React from "react";
 import { motion } from "framer-motion";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { initialsOf } from "@/hooks/useIdentity";
+import { initialsOf } from "@/lib/initials";
 import { getAvatarUrl } from "@/lib/avatars";
 import { cn } from "@/lib/utils";
 import { snappy, useMotionLevel } from "./motion";

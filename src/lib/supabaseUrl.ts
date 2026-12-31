@@ -13,8 +13,9 @@ export const PROXY_MOUNT = "/sb";
 export const FALLBACK_DIRECT_SUPABASE_URL = "https://aswgmbefikhsnhogtryv.supabase.co";
 export const LEGACY_SUPABASE_HOST = "yxdcngazogqmrffllbkl.supabase.co";
 
+// `?.`: outside Vite (esbuild test harnesses, bun) import.meta.env is undefined; Vite still replaces it (as kwsClient.ts).
 export const DIRECT_SUPABASE_URL: string =
-  (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? "";
+  (import.meta.env?.VITE_SUPABASE_URL as string | undefined) ?? "";
 
 function isHecSupabaseStorageOrigin(hostname: string, pathname: string, directUrl: string): string | null {
   const h = hostname.toLowerCase();

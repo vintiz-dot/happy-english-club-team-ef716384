@@ -24,6 +24,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { getAvatarUrl } from "@/lib/avatars";
 
+// Kept exported from here for the screens that already import it with useIdentity; the code is in @/lib/initials.
+export { initialsOf } from "@/lib/initials";
+
 export interface Identity {
   /** Always something: a set name, a record's name, or the email prefix. */
   name: string;
@@ -42,36 +45,6 @@ function nameFromEmail(email: string | null | undefined): string {
     .filter(Boolean)
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1));
   return words.join(" ") || "Signed in";
-}
-
-/**
- * A word of address that comes before a name and is not part of it: Vietnamese (Cô, Thầy, Chị, Bà, Ông, Bác, Chú,
- * Dì, Cậu, Mợ) and English titles. Compared without case or a full stop. "Anh" and "Em" are left out on purpose:
- * both are also common names ("Anh Phạm" written given name first), and a wrong guess would drop a real name.
- */
-const TITLE_WORDS = new Set([
-  "cô", "thầy", "thày", "chị", "bà", "ông", "bác", "chú", "dì", "cậu", "mợ",
-  "mr", "mrs", "ms", "miss", "mx", "dr", "teacher",
-]);
-
-/**
- * Two letters for an avatar. C1 (R4-ADMIN-HOME minor): a bracketed note ("(admin)") and anything that is not a
- * letter are left out, and a leading word of address is skipped when a name follows it, so "Cô Nguyễn Thị Lan
- * (admin)" gives "NL" (it gave "C(") and every "Thầy ..." no longer starts with T. Vietnamese letters keep their
- * marks (NFC). Presentation only.
- */
-export function initialsOf(name: string): string {
-  const words = (name || "")
-    .normalize("NFC")
-    .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
-    .split(/\s+/)
-    .map((w) => w.replace(/[^\p{L}\p{M}]/gu, ""))
-    .filter(Boolean);
-  if (words.length > 1 && TITLE_WORDS.has(words[0].toLocaleLowerCase("vi"))) words.shift();
-  if (words.length === 0) return "?";
-  const firstLetter = (w: string) => Array.from(w)[0] ?? "";
-  if (words.length === 1) return Array.from(words[0]).slice(0, 2).join("").toLocaleUpperCase("vi");
-  return (firstLetter(words[0]) + firstLetter(words[words.length - 1])).toLocaleUpperCase("vi");
 }
 
 export async function fetchIdentity(
