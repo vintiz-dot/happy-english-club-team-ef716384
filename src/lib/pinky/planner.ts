@@ -6,6 +6,10 @@
 import { supabase } from "@/integrations/supabase/client";
 import { hanoiNow } from "@/lib/voiceAward/lessonNow";
 import { PINKY_CONFIG, stripWakePrefix } from "./brand";
+import {
+  isNonCommandPinkyPointsSpeech,
+  isNonCommandPinkyRegisterSpeech,
+} from "../../../supabase/functions/_lib/pinky-prompt";
 import { spellRosterNames, type PinkyRosterStudent } from "./names";
 import { getPinkyPrefs, recordPinkyServerMs, type PinkyLang } from "./prefs";
 import { parseQuickCommand } from "./quick";
@@ -358,7 +362,19 @@ async function executePlanPinkyInstruction(
   }
 
   const guardrailBlocked = data.guardrail_blocked === true;
-  const steps = guardrailBlocked ? [] : Array.isArray(data.steps) ? data.steps : [];
+  const blockClientPoints = Boolean(
+    !input.replyTo && resolvedCleanedText && isNonCommandPinkyPointsSpeech(resolvedCleanedText, input.roster, PINKY_CONFIG),
+  );
+  const blockClientRegister = Boolean(
+    !input.replyTo && resolvedCleanedText && isNonCommandPinkyRegisterSpeech(resolvedCleanedText, PINKY_CONFIG),
+  );
+  const rawReturnedSteps = guardrailBlocked ? [] : Array.isArray(data.steps) ? data.steps : [];
+  const steps = rawReturnedSteps.filter((st: any) => {
+    const op = String(st?.do || "");
+    if (op === "points" && blockClientPoints) return false;
+    if (op === "register" && blockClientRegister) return false;
+    return true;
+  });
   const localHitl = evaluatePinkyHitlBounds(steps, {
     roster: input.roster,
     teams: input.teams,

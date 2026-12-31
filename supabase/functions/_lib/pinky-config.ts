@@ -234,7 +234,7 @@ function buildWakeRegexes(cfg: AssistantBrandConfig): {
       .join("|");
 
     const stripFrontRe = new RegExp(
-      `^(?:(?:${greetAlts})\\s+${midSeq}(?:${cutAlts})|(?:${bareNameAlts})(?:\\s+ơi)?)(?![\\p{L}\\p{N}])[\\s,.:;!?—–-]*`,
+      `^(?:(?:${greetAlts})\\s+${midSeq}(?:${cutAlts})|(?:${bareNameAlts})(?:\\s+ơi)?)(?![\\p{L}\\p{N}])(?:[\\s,.:;!?—–]|-(?!\\s*\\d))*`,
       "iu",
     );
     const stripTailNameRe = new RegExp(
@@ -248,7 +248,7 @@ function buildWakeRegexes(cfg: AssistantBrandConfig): {
   return {
     fullWakeRe: new RegExp(`(?<![\\p{L}\\p{N}])${single}(?![\\p{L}\\p{N}])`, "iu"),
     cutEndRe: new RegExp(`(?<![\\p{L}\\p{N}])${single}$`, "iu"),
-    stripFrontRe: new RegExp(`^${single}(?:\\s+ơi)?(?![\\p{L}\\p{N}])[\\s,.:;!?—–-]*`, "iu"),
+    stripFrontRe: new RegExp(`^${single}(?:\\s+ơi)?(?![\\p{L}\\p{N}])(?:[\\s,.:;!?—–]|-(?!\\s*\\d))*`, "iu"),
     stripTailNameRe: new RegExp(`[\\s,]+${single}$`, "iu"),
   };
 }
@@ -299,7 +299,7 @@ export function stripWakePrefix(
   const { stripFrontRe, stripTailNameRe } = buildWakeRegexes(cfg);
   // Apply on punctuation-trimmed copy while preserving Vietnamese accents and casing in remaining words
   for (let i = 0; i < 3; i++) {
-    const next = out.replace(/^[\s,.:;!?—–-]+/, "").replace(stripFrontRe, "").trim();
+    const next = out.replace(/^(?:[\s,.:;!?—–]|-(?!\s*\d))+/, "").replace(stripFrontRe, "").trim();
     if (next === out) break;
     out = next;
   }
