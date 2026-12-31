@@ -9,7 +9,7 @@
  * leave. Colours are the design system's tokens only. A pop and a cheer are drawn over the game and never take a
  * press, so they can never stand in for an answer.
  */
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -21,22 +21,30 @@ import { en } from "./text";
 /** A score gained: `id` changes with every new pop, so the same number twice still pops twice. */
 export interface Pop { id: number; text: string; sub?: string }
 
-export function ScorePop({ pop }: { pop: Pop | null }) {
+export function ScorePop({ pop, ms = 900 }: { pop: Pop | null; ms?: number }) {
   const still = useMotionLevel() !== "full";
+  // The pop rises and leaves by itself: it must not stay over the next task until another right answer comes.
+  const [shown, setShown] = useState<Pop | null>(null);
+  useEffect(() => {
+    if (!pop) { setShown(null); return; }
+    setShown(pop);
+    const t = setTimeout(() => setShown(null), ms);
+    return () => clearTimeout(t);
+  }, [pop?.id, ms]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-24 z-20 flex justify-center" aria-hidden="true">
+    <div className="pointer-events-none absolute inset-x-0 top-24 z-20 flex justify-center" aria-hidden="true" data-speak-pop>
       <AnimatePresence>
-        {pop && (
+        {shown && (
           <motion.div
-            key={pop.id}
+            key={shown.id}
             initial={still ? { opacity: 1 } : { opacity: 0, y: 24, scale: 0.6 }}
             animate={still ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
             exit={still ? { opacity: 0 } : { opacity: 0, y: -40, scale: 1.1 }}
             transition={still ? { duration: 0.12 } : reward}
             className="flex flex-col items-center"
           >
-            <span className="font-display text-5xl font-semibold tabular-nums text-hec-brass drop-shadow sm:text-6xl">{pop.text}</span>
-            {pop.sub && <span className="mt-1 rounded-full bg-hec-brass-fill px-3 py-0.5 text-hec-small font-semibold tabular-nums text-hec-on-brass">{pop.sub}</span>}
+            <span className="font-display text-5xl font-semibold tabular-nums text-hec-brass drop-shadow sm:text-6xl">{shown.text}</span>
+            {shown.sub && <span className="mt-1 rounded-full bg-hec-brass-fill px-3 py-0.5 text-hec-small font-semibold tabular-nums text-hec-on-brass">{shown.sub}</span>}
           </motion.div>
         )}
       </AnimatePresence>
@@ -49,11 +57,15 @@ export interface CheerLine { id: number; content: ReactNode; tone?: "brass" | "l
 /** A banner across the top of the stage that leaves by itself after `ms`. */
 export function Cheer({ cheer, onDone, ms = 1400 }: { cheer: CheerLine | null; onDone: () => void; ms?: number }) {
   const still = useMotionLevel() !== "full";
+  // The games re-render ten times a second while the clock runs, and each render hands a new onDone: the timer
+  // hangs on the cheer alone, or it would start again every tenth of a second and the banner would never leave.
+  const done = useRef(onDone);
+  done.current = onDone;
   useEffect(() => {
     if (!cheer) return;
-    const t = setTimeout(onDone, ms);
+    const t = setTimeout(() => done.current(), ms);
     return () => clearTimeout(t);
-  }, [cheer, onDone, ms]);
+  }, [cheer?.id, ms]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="pointer-events-none absolute inset-x-0 top-16 z-30 flex justify-center px-4" role="status" aria-live="polite">
       <AnimatePresence>
