@@ -66,6 +66,12 @@ export function getReadySet(id: string | null | undefined): QuestionSet | null {
   return BY_ID.get(id)?.set ?? null;
 }
 
+/** The id of the teacher's own copy of a ready-made set (same title, same questions), so sending it home twice keeps one. */
+export function readyCopy(ready: QuestionSet, own: QuestionSet[]): string | null {
+  const ids = (s: QuestionSet) => s.questions.map((q) => q.id).join(",");
+  return own.find((s) => s.title === ready.title && ids(s) === ids(ready))?.id ?? null;
+}
+
 /** Questions from earlier units of the same book as `setId`, in unit order. */
 export function earlierReadyQuestions(setId: string): Question[] {
   const target = BY_ID.get(setId);

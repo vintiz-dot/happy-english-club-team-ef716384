@@ -418,7 +418,7 @@ export function useVoiceLevel(): number {
 export const OPEN_VOICE_TOOL_EVENT = "hec-open-voice-award-tool";
 
 const ALREADY_SAVED = `Already saved — say '${PINKY_CONFIG.wakePhrase}, undo' to remove it.`;
-export const NO_LESSON_SENTENCE = "No lesson of today is open for points yet (they open 30 minutes before the start), so I did nothing.";
+export const NO_LESSON_SENTENCE = "No lesson of today is open for points yet (they open 10 minutes before the start), so I did nothing.";
 /** Hold duration (ms) above which pressing Talk or the talk key acts as walkie-talkie hold-to-talk. */
 export const HOLD_TALK_MIN_MS = 400;
 const NOTICE_MS = 5000;

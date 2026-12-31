@@ -36,7 +36,7 @@ import {
   type ClassGoal,
   type SimultaneousMode,
 } from "@/lib/arcade/phase2";
-import { READY_BOOKS, curriculumToBookKey, earlierReadyQuestions, listReadySets } from "@/lib/arcade/ready";
+import { READY_BOOKS, curriculumToBookKey, earlierReadyQuestions, listReadySets, readyCopy } from "@/lib/arcade/ready";
 import { SAMPLE_SETS, sampleFor } from "@/lib/arcade/sample";
 import type { GameAnswers, Question, QuestionSet } from "@/lib/arcade/types";
 import { classBook } from "@/lib/lessonDecks/views";
@@ -191,6 +191,15 @@ export default function TeacherGames() {
     () => (classReadyBook ? readyEntries.find((e) => e.book === classReadyBook)?.set ?? null : null),
     [classReadyBook, readyEntries],
   );
+  // a mission's questions are read from the teacher's own sets, so a ready-made set sent home is kept as a copy first
+  const homeReady = useMemo(() => (classReadyBook ? readyEntries.filter((e) => e.book === classReadyBook).map((e) => e.set) : []), [classReadyBook, readyEntries]);
+  const keptSetId = useCallback(async (id: string) => {
+    const from = homeReady.find((s) => s.id === id);
+    if (!from) return id;
+    const kept = readyCopy(from, saved.data ?? []) ?? await saveSet({ title: from.title, questions: from.questions });
+    await refreshSets();
+    return kept;
+  }, [homeReady, saved.data, refreshSets]);
   const all = useMemo(() => [...own, ...readyEntries.map((e) => e.set), ...SAMPLE_SETS], [own, readyEntries]);
   const set = all.find((s) => s.id === setId) ?? own[0] ?? classReadyFirst ?? sample;
 
@@ -757,8 +766,8 @@ export default function TeacherGames() {
             ))}
 
             {canSave && assigned.data && missionGames.data && (
-              <MissionsPanel key={classId} className={name} modes={homeModes} sets={saved.data ?? []} assignments={assigned.data} plays={missionGames.data} names={names}
-                onSet={async (m) => { await assign({ classId, game: m.game, place: "home", setId: m.setId, dueOn: m.dueOn, shift: m.shift, answers: m.answers }); await refreshAssigned(); }}
+              <MissionsPanel key={classId} className={name} modes={homeModes} sets={saved.data ?? []} ready={homeReady} assignments={assigned.data} plays={missionGames.data} names={names}
+                onSet={async (m) => { await assign({ classId, game: m.game, place: "home", setId: await keptSetId(m.setId), dueOn: m.dueOn, shift: m.shift, answers: m.answers }); await refreshAssigned(); }}
                 onDue={async (id, dueOn) => { await setDue(id, dueOn); await refreshAssigned(); }}
                 onEnd={async (id) => { await unassign(id); await refreshAssigned(); }} />
             )}

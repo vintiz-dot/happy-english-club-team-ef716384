@@ -118,13 +118,27 @@ def test_exclude_recs_holds_out_tuning_lessons_from_newly_checked_turns():
     for i in range(150):
         dec.append(D(10.0 * i, 10.0 * i + 2, KA, True, rec=REC))
         gold.append(T(10.0 * i, 10.0 * i + 2, who=KB if i == 0 else KA, rec=REC))
-    # 310 newly checked turns on a held-out new lesson
+    # 310 newly checked turns over five held-out new lessons
+    new = [f"{k}2222222-0000-4000-8000-000000000000" for k in "abcde"]
     for i in range(310):
-        dec.append(D(10.0 * i, 10.0 * i + 2, KB, True, rec=REC2))
-        gold.append(T(10.0 * i, 10.0 * i + 2, who=KB, rec=REC2))
+        dec.append(D(10.0 * i, 10.0 * i + 2, KB, True, rec=new[i % 5]))
+        gold.append(T(10.0 * i, 10.0 * i + 2, who=KB, rec=new[i % 5]))
     all_together = G.score(dec, gold)
     assert all_together["passes"] is False and all_together["wrong_names"] == 1
     held_out = G.score(dec, gold, exclude_recs={REC})
     assert held_out["passes"] is True and held_out["excluded_recordings"] == 1
+    assert held_out["held_out"] == {"lessons": 5, "passed": 5, "passes": True}
     assert held_out["final_turns"] == 310 and held_out["wrong_names"] == 0 and held_out["precision_pct"] == 100.0
-    assert REC not in json.dumps(held_out) and REC2 not in json.dumps(held_out)
+    assert not any(r in json.dumps(held_out) for r in [REC, *new])
+
+
+def test_four_of_five_held_out_lessons_must_pass_and_a_silent_lesson_is_not_a_pass():
+    good = {"right": 20, "wrong": 0, "several_other": 0, "wrong_names": 0, "precision_pct": 100.0}
+    silent = {"right": 3, "wrong": 0, "several_other": 0, "wrong_names": 0, "precision_pct": 100.0}
+    wrong = {"right": 200, "wrong": 1, "several_other": 0, "wrong_names": 1, "precision_pct": 99.5}
+    none = {"right": 0, "wrong": 0, "several_other": 0, "wrong_names": 0, "precision_pct": None}
+    of = lambda *rs: G.held_out({str(i): r for i, r in enumerate(rs)})  # noqa: E731
+    assert of(good, good, good, good, silent) == {"lessons": 5, "passed": 4, "passes": True}
+    assert of(good, good, good, silent, none)["passes"] is False
+    assert of(good, good, good, wrong, silent)["passed"] == 3
+    assert of(good, good, good, good)["passes"] is False          # four lessons are not five

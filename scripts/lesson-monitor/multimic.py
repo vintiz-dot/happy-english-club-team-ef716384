@@ -982,7 +982,7 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     veto = adult_voice_veto(lk.act, tracks, lk.teacher_spans, results, inside, embedders, prints, turns, rturns)
     # mic first, LIVE since 23 Dec 2026: prepared once on the clips outside every turn (exactly as the hand-checked set
     # judged it); the clips it names (micfirst.live_names, after the adult veto) go into one 'mic_first' group per
-    # child, which the database names by itself (nightly.auto_name_mic_first). HEC_MIC_FIRST_LIVE=0 turns it off.
+    # child, which the database names by itself (nightly.auto_name_mic_first). Off unless HEC_MIC_FIRST_LIVE=1: silent testing since 31 Dec 2026.
     mf_rest, mf_ready, mf_live = mic_first_live(results, lk, turns, rturns, seats, tracks, embedders, allowed, klass,
                                                 rid, log)
     rest_all = [r for r, i in zip(results, inside) if not i and not r.get("adult")]
@@ -1195,18 +1195,20 @@ def mic_first_shadow(results: list[dict], rest: list[dict], lk: "Lark", turns: l
     return out
 
 
-MIC_FIRST_LIVE_ENV = "HEC_MIC_FIRST_LIVE"   # "0" / "off": the rule is measured only, as before 23 Dec 2026
+MIC_FIRST_LIVE_ENV = "HEC_MIC_FIRST_LIVE"   # "1": names children. Unset: the rule is measured only (31 Dec 2026)
 
 
 def mic_first_on() -> bool:
+    """Silent testing (owner's decision list, 31 Dec 2026) until 4 of 5 held-out lessons pass (gold_score.py). The database
+    refuses these names too (lesson_monitor__mic_first_live, 20261231170000), so going live needs both."""
     import os
-    return os.environ.get(MIC_FIRST_LIVE_ENV, "1").strip().lower() not in ("0", "off", "false", "no")
+    return os.environ.get(MIC_FIRST_LIVE_ENV, "0").strip().lower() in ("1", "on", "true", "yes")
 
 
 def mic_first_live(results: list[dict], lk: "Lark", turns: list[tuple], rturns: list[tuple], seats, tracks: dict,
                    embedders: dict, allowed: set[str] | None, klass: set[str] | None, rid: str,
                    log=None) -> tuple[list | None, dict | None, dict | None]:
-    """Mic first, LIVE (owner, 23 Dec 2026: \"do 1 and 2\", after the hand-checked set passed with 133 right and 0 wrong).
+    """Mic first, naming only while mic_first_on() (live 23 to 31 Dec 2026; owner, 23 Dec: \"do 1 and 2\", after the hand-checked set passed with 133 right and 0 wrong).
     (the clips outside every turn, micfirst.prepare's answer, the report's counts or None).
 
     The clips outside every tap and roll-call / reading part are prepared exactly as micfirst_probe.py prepared them

@@ -322,6 +322,8 @@ console.log('\n2. every RPC called is pinned');
     parent_link_zalo: "write (anon, by a child's secret link: makes the child's 8-digit Zalo code the first time; says the bot's name and how many Zalo are connected)",
     zalo_bot_status: 'read (admin only: the mode, each bot without its token, who wrote to a bot and which children they get)',
     zalo_bot_set_mode: 'no (admin only: off, test or on in the one settings row; expires what waited under the old mode)',
+    zalo_bot_pilot: 'read (admin only: which class may get Zalo messages, and how many of its children are connected)',
+    zalo_bot_set_pilot: 'no (admin only: the one class that may get Zalo messages, or every class, in the one settings row)',
     zalo_bot_save: "no (admin only: a bot's shown name and zalo.me link)",
     zalo_bot_set_test_chat: "no (admin only: which chat gets the owner's test messages)",
     zalo_bot_forget_chat: "no (admin only: one Zalo chat stops getting any child; its wrong-code lock is cleared)",

@@ -139,6 +139,11 @@ console.log("ready.ts: lookup and curriculum mapping helpers");
   eq("earlierReadyQuestions for OD2 U3 combines U1 and U2 only", R.earlierReadyQuestions("od2-u03").length, u1Len + u2Len);
   eq("earlierReadyQuestions for unknown set is empty", R.earlierReadyQuestions("nope"), []);
 
+  const u11 = R.getReadySet("od3-u11");
+  eq("sent home the first time, a ready-made set has no copy yet", R.readyCopy(u11, []), null);
+  eq("... the second time its copy is used", R.readyCopy(u11, [{ id: "x", title: u11.title, questions: [] }, { id: "mine", title: u11.title, questions: u11.questions }]), "mine");
+  eq("... a copy the teacher changed is not", R.readyCopy(u11, [{ id: "mine", title: u11.title, questions: u11.questions.slice(1) }]), null);
+
   eq("curriculumToBookKey canonical labels", [
     R.curriculumToBookKey("Oxford Discover 2nd edition, Level 1"),
     R.curriculumToBookKey("Oxford Discover 2nd edition, Level 2"),
