@@ -90,16 +90,20 @@ export function DiagnosticPlacementCard({
   const [studentSearch, setStudentSearch] = useState<string>(diagnostic.candidate_name || "");
   const [pickStudentId, setPickStudentId] = useState<string>("");
   const [newDob, setNewDob] = useState<string>("");
+  const [relinking, setRelinking] = useState<boolean>(false);
+
+  const isTrulyApproved = Boolean(diagnostic.approved_level && diagnostic.draft_status === "approved");
+  const showLinkPanel = isAdmin && (!diagnostic.student_id || (relinking && !isTrulyApproved));
 
   const needsWritingGrade =
     diagnostic.status === "submitted" &&
     Array.isArray(diagnostic.writing_responses) &&
     diagnostic.writing_responses.length > 0;
 
-  // Admin student search for linking prospective walk-in diagnostics
+  // Admin student search for linking or relinking prospective walk-in diagnostics
   const { data: matchingStudents = [] } = useQuery({
     queryKey: ["diagnostic-student-match", studentSearch],
-    enabled: isAdmin && !diagnostic.student_id && studentSearch.trim().length >= 2,
+    enabled: showLinkPanel && studentSearch.trim().length >= 2,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("students")
@@ -127,6 +131,7 @@ export function DiagnosticPlacementCard({
     mutationFn: (studentId: string) =>
       invokeDiagnostic({ action: "staff_link_student", test_id: diagnostic.id, student_id: studentId }),
     onSuccess: () => {
+      setRelinking(false);
       toast.success("Linked diagnostic to student record");
       onUpdated();
     },
@@ -149,11 +154,25 @@ export function DiagnosticPlacementCard({
             .join(" · ") || null,
         },
       }),
-    onSuccess: () => {
-      toast.success(`Created student record for ${diagnostic.candidate_name}`);
+    onSuccess: (res) => {
+      setRelinking(false);
+      toast.success(
+        res?.reused_existing_student
+          ? `Linked existing student record for ${diagnostic.candidate_name}`
+          : `Created student record for ${diagnostic.candidate_name}`,
+      );
       onUpdated();
     },
     onError: (e: any) => toast.error("Could not create student", { description: e.message }),
+  });
+
+  const discardDraft = useMutation({
+    mutationFn: () => invokeDiagnostic({ action: "staff_discard_draft", test_id: diagnostic.id }),
+    onSuccess: () => {
+      toast.success("Discarded unapproved CEFR draft");
+      onUpdated();
+    },
+    onError: (e: any) => toast.error("Could not discard draft", { description: e.message }),
   });
 
   const approvePlacement = useMutation({
@@ -194,8 +213,10 @@ export function DiagnosticPlacementCard({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {diagnostic.approved_level ? (
+          {isTrulyApproved ? (
             <ApprovedBadge>{`${diagnostic.approved_level} approved`}</ApprovedBadge>
+          ) : diagnostic.draft_status === "discarded" ? (
+            <StatusBadge tone="neutral">Draft discarded</StatusBadge>
           ) : result?.level_estimate ? (
             <AssistantBadge>{`Draft estimate: ${result.level_estimate}`}</AssistantBadge>
           ) : null}
@@ -337,45 +358,60 @@ export function DiagnosticPlacementCard({
         </div>
       )}
 
-      {/* Link or Create Student Record (for prospective walk-in candidates) */}
-      {!diagnostic.student_id && isAdmin && (
+      {/* Link, Relink, or Create Student Record */}
+      {showLinkPanel && (
         <div className="space-y-3 rounded-hec-md border border-dashed border-hec-ink-faint p-3.5 text-hec-small">
-          <div className="flex items-center gap-2">
-            <UserPlus className="h-4 w-4 text-hec-ink-soft" aria-hidden />
-            <div>
-              <p className="font-semibold text-hec-ink">Connect to a student record before approving</p>
-              <p className="text-hec-caption text-hec-ink-soft">
-                {diagnostic.candidate_name} took this diagnostic via a prospective link. Create their student profile in one click or link an existing student so the approved CEFR level lands on their growth chart.
-              </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <UserPlus className="h-4 w-4 text-hec-ink-soft" aria-hidden />
+              <div>
+                <p className="font-semibold text-hec-ink">
+                  {diagnostic.student_id ? "Relink to a different student record" : "Connect to a student record before approving"}
+                </p>
+                <p className="text-hec-caption text-hec-ink-soft">
+                  {diagnostic.student_id
+                    ? "Relinking automatically discards any unapproved draft on the previous student and prepares a fresh draft on the selected student."
+                    : `${diagnostic.candidate_name} took this diagnostic via a prospective link. Create their student profile in one click or link an existing student so the approved CEFR level lands on their growth chart.`}
+                </p>
+              </div>
             </div>
+            {diagnostic.student_id && (
+              <Button type="button" size="sm" variant="ghost" onClick={() => setRelinking(false)}>
+                Keep current link
+              </Button>
+            )}
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
-            <div className="space-y-1">
-              <label className="block text-hec-caption text-hec-ink-soft" htmlFor={`dob-${diagnostic.id}`}>
-                Date of birth (optional, for new record)
-              </label>
-              <Input
-                id={`dob-${diagnostic.id}`}
-                type="date"
-                value={newDob}
-                onChange={(e) => setNewDob(e.target.value)}
-                className="h-9 w-44"
-              />
+          {!diagnostic.student_id && (
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
+              <div className="space-y-1">
+                <label className="block text-hec-caption text-hec-ink-soft" htmlFor={`dob-${diagnostic.id}`}>
+                  Date of birth (optional, for new record)
+                </label>
+                <Input
+                  id={`dob-${diagnostic.id}`}
+                  type="date"
+                  value={newDob}
+                  onChange={(e) => setNewDob(e.target.value)}
+                  className="h-9 w-44"
+                />
+              </div>
+              <Button
+                size="sm"
+                className="min-h-hec-target gap-1.5"
+                disabled={createAndLink.isPending}
+                onClick={() => createAndLink.mutate()}
+              >
+                {createAndLink.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <UserPlus className="h-3.5 w-3.5" aria-hidden />}
+                Create &quot;{diagnostic.candidate_name}&quot; & link
+              </Button>
             </div>
-            <Button
-              size="sm"
-              className="min-h-hec-target gap-1.5"
-              disabled={createAndLink.isPending}
-              onClick={() => createAndLink.mutate()}
-            >
-              {createAndLink.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <UserPlus className="h-3.5 w-3.5" aria-hidden />}
-              Create &quot;{diagnostic.candidate_name}&quot; & link
-            </Button>
-          </div>
+          )}
 
-          <div className="border-t border-hec-line pt-3 space-y-2">
-            <p className="text-hec-caption font-medium text-hec-ink-soft">Or link to an existing student:</p>
+          <div className={`${!diagnostic.student_id ? "border-t border-hec-line pt-3 " : ""}space-y-2`}>
+            <p className="text-hec-caption font-medium text-hec-ink-soft">
+              {diagnostic.student_id ? "Choose student record to relink:" : "Or link to an existing student:"}
+            </p>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <Input
                 value={studentSearch}
@@ -390,11 +426,13 @@ export function DiagnosticPlacementCard({
                       <SelectValue placeholder="Choose matching student…" />
                     </SelectTrigger>
                     <SelectContent>
-                      {matchingStudents.map((s: any) => (
-                        <SelectItem key={s.id} value={s.id}>
-                          {s.full_name}{s.date_of_birth ? ` (${s.date_of_birth})` : ""}
-                        </SelectItem>
-                      ))}
+                      {matchingStudents
+                        .filter((s: any) => s.id !== diagnostic.student_id)
+                        .map((s: any) => (
+                          <SelectItem key={s.id} value={s.id}>
+                            {s.full_name}{s.date_of_birth ? ` (${s.date_of_birth})` : ""}
+                          </SelectItem>
+                        ))}
                     </SelectContent>
                   </Select>
                   <Button
@@ -422,12 +460,23 @@ export function DiagnosticPlacementCard({
                 Publishes the starting level to {diagnostic.student?.full_name || diagnostic.candidate_name}&apos;s growth chart (visible to the student and family).
               </p>
             </div>
-            <Link
-              to={`/students/${diagnostic.student_id}?tab=enrollments`}
-              className="inline-flex items-center gap-1 text-hec-caption font-medium text-hec-ink underline underline-offset-2"
-            >
-              Open student profile & enrolments <ExternalLink className="h-3 w-3" aria-hidden />
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              {isAdmin && !isTrulyApproved && !relinking && (
+                <button
+                  type="button"
+                  onClick={() => setRelinking(true)}
+                  className="text-hec-caption font-medium text-hec-ink-soft underline underline-offset-2 hover:text-hec-ink"
+                >
+                  Change linked student
+                </button>
+              )}
+              <Link
+                to={`/students/${diagnostic.student_id}?tab=enrollments`}
+                className="inline-flex items-center gap-1 text-hec-caption font-medium text-hec-ink underline underline-offset-2"
+              >
+                Open student profile & enrolments <ExternalLink className="h-3 w-3" aria-hidden />
+              </Link>
+            </div>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -474,7 +523,7 @@ export function DiagnosticPlacementCard({
           </label>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            {diagnostic.approved_level ? (
+            {isTrulyApproved ? (
               <p className="text-hec-caption text-hec-ink-soft">
                 Approved as <b className="text-hec-ink">{diagnostic.approved_level}</b>
                 {diagnostic.approved_at ? ` on ${dayLabel(diagnostic.approved_at)}` : ""}.
@@ -484,20 +533,34 @@ export function DiagnosticPlacementCard({
                 Nothing is visible to the student or family until you approve.
               </span>
             )}
-            <Button
-              className="min-h-hec-target gap-1.5"
-              disabled={approvePlacement.isPending || needsWritingGrade}
-              onClick={() => approvePlacement.mutate()}
-            >
-              {approvePlacement.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-              ) : (
-                <CheckCircle2 className="h-4 w-4" aria-hidden />
+            <div className="flex flex-wrap items-center gap-2">
+              {diagnostic.draft_id && diagnostic.draft_status === "draft" && !isTrulyApproved && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-hec-target"
+                  disabled={discardDraft.isPending || approvePlacement.isPending}
+                  onClick={() => discardDraft.mutate()}
+                >
+                  {discardDraft.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                  Discard draft
+                </Button>
               )}
-              {diagnostic.approved_level
-                ? `Save placement (${chosenLevel})`
-                : `Approve ${chosenLevel} onto growth chart`}
-            </Button>
+              <Button
+                className="min-h-hec-target gap-1.5"
+                disabled={approvePlacement.isPending || needsWritingGrade}
+                onClick={() => approvePlacement.mutate()}
+              >
+                {approvePlacement.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4" aria-hidden />
+                )}
+                {isTrulyApproved
+                  ? `Save placement (${chosenLevel})`
+                  : `Approve ${chosenLevel} onto growth chart`}
+              </Button>
+            </div>
           </div>
         </div>
       )}

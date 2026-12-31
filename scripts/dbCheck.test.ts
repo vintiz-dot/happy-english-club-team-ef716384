@@ -64,13 +64,18 @@ describe("words", () => {
     expect([partly.level, partly.title]).toEqual(["ok", "Database: up to date"]);
     expect(partly.why).toContain("for a developer");
   });
-  test("once updates are applied automatically, a missing one is on its way, not for pasting", () => {
+  test("once updates are applied automatically, a missing one is on its way, or red when updates are held back", () => {
     const c = assessDb([F("20261208000000_missing.sql", [["t", "public", "z"]], ["z"])], new Set(), [0]);
     const w = dbCheckWords(c, true);
     expect([w.level, w.title]).toEqual(["wait", "Database: a new change is going in by itself"]);
     expect(w.why).toContain("go in automatically about 10 minutes after they are made");
     expect(w.why).toContain("Please don't paste anything by hand.");
     expect(w.fix).toBeUndefined();
+    const held = dbCheckWords(c, true, true);
+    expect([held.level, held.title]).toEqual(["act", "Database: 1 new change is held back"]);
+    expect(held.why).toContain("held back");
+    expect(held.why).toContain("Please still don't paste anything by hand.");
+    expect(held.fix).toContain("Automatic updates");
     expect(dbCheckWords(c, false).title).toBe("Database: 1 change needs pasting");
   });
   test("partly: something absent says pasting re-runs the file; only a changed body says nothing needs doing", () => {

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { ArrowUp, CheckCircle2, CircleAlert, CircleDashed, History, Hourglass, Sparkles, TriangleAlert, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FOCUS, StatusBadge } from "@/components/aurelia";
@@ -147,6 +148,7 @@ const READINESS_ICON: Record<ReportReadiness["kind"], LucideIcon> = {
   approved: CheckCircle2, changed: CircleDashed, ready: CheckCircle2, not_approved: CircleDashed,
   // C7 (R10 Major 2): whether it was already approved is being read, or could not be.
   approval_loading: Hourglass, approval_failed: CircleAlert,
+  register_unsaved: CircleAlert,
 };
 
 const BOX: Record<ReportReadiness["tone"], string> = {
@@ -243,7 +245,7 @@ export function ReadinessStrip({ readiness, action, notice, noticeDetail }: {
  * - whether it was already approved is being read: the state only; could not be read: Try again (that read), never
  *   Approve, which would replace what families see without saying so (Major 2).
  */
-export function ApprovalBar({ readiness, problems, firstProblem, onShowMe, onSeeWhy, onRetryList, listRetrying, onRetryApproval, approvalRetrying, approve }: {
+export function ApprovalBar({ readiness, problems, firstProblem, onShowMe, onSeeWhy, onRetryList, listRetrying, onRetryApproval, approvalRetrying, registerHref, approve }: {
   readiness: ReportReadiness;
   /** How many things are left to fix (approvalProblems' count). */
   problems: number;
@@ -257,13 +259,15 @@ export function ApprovalBar({ readiness, problems, firstProblem, onShowMe, onSee
   /** Read again whether the report was already approved (after that read failed). */
   onRetryApproval: () => void;
   approvalRetrying: boolean;
+  /** Direct link to open the attendance register when approval is held on `register_unsaved`. */
+  registerHref?: string | null;
   /** The page's Approve button (ApproveButton), shown in every state that can approve. */
   approve: ReactNode;
 }) {
   const k = readiness.kind;
   // The states that offer no Approve here: an approved report with nothing new, someone who cannot approve, and a page
   // that does not yet know whether it was approved.
-  const noAction = k === "approved" || k === "not_approved" || k === "approval_loading";
+  const noAction = k === "approved" || k === "not_approved" || k === "approval_loading" || (k === "register_unsaved" && !registerHref);
   const status = k === "fix" ? (
     <span className={cn("font-medium", INK.warn)}>{fixBarWords(problems, firstProblem)}</span>
   ) : k === "ready" ? (
@@ -303,6 +307,10 @@ export function ApprovalBar({ readiness, problems, firstProblem, onShowMe, onSee
         ) : k === "approval_failed" ? (
           // The one retry of the check, named as it is everywhere on the page (C8, R11 Minor 4).
           <CheckAgainButton busy={approvalRetrying} onClick={onRetryApproval} />
+        ) : k === "register_unsaved" && registerHref ? (
+          <Button asChild variant="outline">
+            <Link to={registerHref}>Mark attendance</Link>
+          </Button>
         ) : noAction ? null : approve}
       </div>
     </div>

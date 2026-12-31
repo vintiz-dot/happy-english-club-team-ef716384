@@ -381,7 +381,13 @@ Deno.serve(async (req) => {
           return fail(guardError(400, 'bad_change', 'That change is not valid for this lesson.'));
         }
         const { error } = await asCaller.from('sessions')
-          .update({ start_time: change.start_time, end_time: change.end_time, updated_by: user.id }).eq('id', data.id);
+          .update({
+            start_time: change.start_time,
+            end_time: change.end_time,
+            is_manual: true,
+            manual_reason: `Moved from ${s.date} ${s.start_time}`,
+            updated_by: user.id,
+          }).eq('id', data.id);
         if (error) return fail(mapDbError(error));
         await audit('session_update', data.id, { before: s, after: change, kind: null });
         return json({ ok: true, kind: null, applied: 'plain_update' });

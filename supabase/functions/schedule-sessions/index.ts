@@ -215,7 +215,7 @@ Deno.serve(async (req) => {
 
       const { data: existingSessions, error: sessionsError } = await supabase
         .from('sessions')
-        .select('id, class_id, date, start_time, end_time, teacher_id, status, is_manual')
+        .select('id, class_id, date, start_time, end_time, teacher_id, status, is_manual, manual_reason')
         .in('class_id', classes?.map(c => c.id) || [])
         .gte('date', monthStart)
         .lte('date', monthEnd);
@@ -464,13 +464,68 @@ async function reconcileSessions(
 
   // Build map of existing sessions
   const existingMap = new Map<string, any>();
+  const liveById = new Map<string, { class_id: string; date: string; start_time: string }>();
+  const movedFromSlots = new Set<string>();
   for (const session of existing) {
-    const key = `${session.class_id}|${session.date}|${session.start_time}`;
+    const normStart = normalizeTime(String(session.start_time ?? ''));
+    const key = `${session.class_id}|${session.date}|${normStart}`;
     existingMap.set(key, session);
+    if (session.id) {
+      liveById.set(String(session.id), { class_id: String(session.class_id), date: String(session.date), start_time: normStart });
+    }
+    if (session.is_manual && typeof session.manual_reason === 'string') {
+      const m = /^Moved from (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}(?::\d{2})?)/.exec(session.manual_reason.trim());
+      if (m) {
+        const oldKey = `${session.class_id}|${m[1]}|${normalizeTime(m[2])}`;
+        if (oldKey !== key) movedFromSlots.add(oldKey);
+      }
+    }
     
     // Track existing sessions without teacher
     if (!session.teacher_id && !session.is_manual) {
       attention.noTeacherExisting.push(session);
+    }
+  }
+
+  // Record original template slots vacated by lessons moved by hand (including lessons moved into another month)
+  // so the morning rebuild never mints a duplicate back at the old time.
+  const classIds = Array.from(new Set([
+    ...expected.map((e) => e.classId),
+    ...existing.map((s) => String(s.class_id ?? '')).filter(Boolean),
+  ]));
+  if (classIds.length > 0) {
+    const { data: moveOverrides } = await supabase
+      .from('session_cancel_overrides')
+      .select('session_id, class_id, session_date, session_before')
+      .eq('action', 'move')
+      .in('class_id', classIds);
+    const rows = Array.isArray(moveOverrides) ? moveOverrides : [];
+    const crossMonthIds = Array.from(new Set(
+      rows.map((r: any) => String(r.session_id ?? '')).filter((id: string) => id && !liveById.has(id)),
+    ));
+    if (crossMonthIds.length > 0) {
+      const { data: crossRows } = await supabase
+        .from('sessions')
+        .select('id, class_id, date, start_time')
+        .in('id', crossMonthIds);
+      for (const s of crossRows ?? []) {
+        liveById.set(String(s.id), {
+          class_id: String(s.class_id),
+          date: String(s.date),
+          start_time: normalizeTime(String(s.start_time ?? '')),
+        });
+      }
+    }
+    for (const o of rows) {
+      const live = liveById.get(String(o.session_id ?? ''));
+      if (!live) continue; // If the moved lesson itself was later deleted, the template slot is no longer held by it.
+      const before = o.session_before && typeof o.session_before === 'object' ? o.session_before : {};
+      const oldDate = String(before.date ?? o.session_date ?? '');
+      const oldStart = normalizeTime(String(before.start_time ?? ''));
+      if (!oldDate || !oldStart) continue;
+      const oldKey = `${o.class_id}|${oldDate}|${oldStart}`;
+      const liveKey = `${live.class_id}|${live.date}|${live.start_time}`;
+      if (oldKey !== liveKey) movedFromSlots.add(oldKey);
     }
   }
 
@@ -518,6 +573,16 @@ async function reconcileSessions(
           date: exp.date,
           time: `${exp.startTime}-${exp.endTime}`,
           reason: 'The teacher on this timetable slot is archived; reassign the slot',
+        });
+        continue;
+      }
+
+      if (movedFromSlots.has(exp.key)) {
+        backfillSkipped.push({
+          class: exp.className,
+          date: exp.date,
+          time: `${exp.startTime}-${exp.endTime}`,
+          reason: 'Lesson was moved to another time by hand',
         });
         continue;
       }

@@ -21,6 +21,10 @@ export interface ChildrenMeta {
   children: number; byModel: number; byRules: number; recordsOnly: number; nothing: number;
   /** Whether the lesson monitor vouched for the mics (the teacher's own mic worked as a reference); null when not said. */
   micsBelieved: boolean | null;
+  /** Optional safe reason code when 0 children were named in this recording. */
+  whyNone?: string;
+  /** Optional unanswered voice questions count when 0 children were named. */
+  unansweredVoices?: number;
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -33,11 +37,19 @@ export function readChildrenMeta(sources: unknown): ChildrenMeta | null {
   const c = obj(obj(sources).children);
   if (!str(c.engine)) return null;
   const lines = c.lines === "ok" || c.lines === "failed" ? c.lines : "none";
-  return {
+  const whyNone = /^[a-z_]{1,40}$/.test(str(c.why_none)) ? str(c.why_none) : "";
+  const out: ChildrenMeta = {
     at: str(c.at) || null, lines, secondRead: str(c.second_read) || "off", refreshed: c.refreshed === true,
     children: num(c.children), byModel: num(c.by_model), byRules: num(c.by_rules), recordsOnly: num(c.records_only), nothing: num(c.nothing),
     micsBelieved: typeof c.mics_believed === "boolean" ? c.mics_believed : null,
   };
+  if (whyNone) {
+    out.whyNone = whyNone;
+    if (typeof c.unanswered_voices === "number" && Number.isFinite(c.unanswered_voices)) {
+      out.unansweredVoices = Math.max(0, Math.trunc(c.unanswered_voices));
+    }
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------ the section's own lines (staff only)
@@ -99,6 +111,131 @@ export interface PartsFreshness {
   waiting: number;
   /** When the mic board was last changed. */
   boardAt: string | null;
+  /** Why automatic child naming named nobody in this report (derived from the monitor report body, even on older drafts). */
+  whyNone?: string | null;
+}
+
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/** Derive why automatic child naming named nobody directly from a lesson_monitor_reports body (zero imports, pure). */
+export function whyNobodyNamedFromBody(body: unknown, unansweredVoices = 0): string | null {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const b = obj(body);
+  const mics = b.mics && typeof b.mics === "object" && !Array.isArray(b.mics) ? obj(b.mics) : null;
+  const tracks = mics ? arr(mics.tracks).filter((t) => typeof t === "string" && /^mic[1-8]$/.test(t)) : [];
+  if (!mics || tracks.length === 0) return "no_mics";
+  const enrol = obj(mics.enrol);
+  const mf = obj(enrol.mic_first);
+  const mfLive = obj(mf.live);
+  if (mfLive.on === false) return "silent_testing";
+  const stated = str(mfLive.why_none) || str(enrol.why_none);
+  if (stated && /^[a-z_]{1,40}$/.test(stated) && stated !== "no_clear_match") return stated;
+  const rc = arr(enrol.roll_call).map(obj);
+  const taps = num(enrol.turns);
+  if (rc.length === 0 && taps <= 0) return "no_roll_call_or_taps";
+  if (rc.length > 0 && rc.every((r) => r.outcome === "refused")) {
+    const reasons = rc.map((r) => str(r.reason));
+    if (reasons.includes("too_little_speech")) return "roll_call_too_short";
+    if (reasons.some((x) => x === "no_mic_heard" || x === "no_audio")) return "roll_call_no_mic";
+    if (reasons.some((x) => x === "not_one_voice" || x === "mic_unclear")) return "roll_call_mixed";
+    return "roll_call_refused";
+  }
+  const mfTurns = obj(mf.turns);
+  if (num(mfTurns.all) > 0 && num(mfTurns.bound) === 0) return "turns_not_bound";
+  const shown = obj(mf.shown);
+  const second = obj(mf.second);
+  const anchored = Math.max(num(second.anchored), num(shown.anchored));
+  const teacherAnchor = second.teacher_anchor === true || shown.teacher_anchor === true;
+  if (Object.keys(mf).length > 0 && anchored + (teacherAnchor ? 1 : 0) <= 1) return "single_voice";
+  if (unansweredVoices > 0) return "voices_waiting";
+  return stated && /^[a-z_]{1,40}$/.test(stated) ? stated : "no_clear_match";
+}
+
+/**
+ * Plain-English explanation + next-time reminder when 0 children were named in a lesson report.
+ * Always explains WHY nobody was named and reminds the teacher when there has been no voice roll call.
+ */
+export function nobodyNamedWords(
+  why: string | null | undefined,
+  unansweredVoices = 0,
+): { reason: string; reminder: string | null; needsRollCall: boolean } | null {
+  if (!why) return null;
+  const waitingLine = unansweredVoices > 0
+    ? ` ${unansweredVoices} voice ${plural(unansweredVoices, "question is", "questions are")} also waiting under Who spoke: name ${plural(unansweredVoices, "it", "them")} there, then press Write the children's parts again.`
+    : "";
+  switch (why) {
+    case "no_mics":
+      return {
+        reason: "Why nobody was named: no child microphone files were included in this report, so automatic child naming could not run.",
+        reminder: "After each lesson, plug the children's Lark transmitters into the classroom laptop, tick them and press Upload.",
+        needsRollCall: false,
+      };
+    case "no_roll_call_or_taps":
+      return {
+        reason: "Why nobody was named: this lesson had no voice roll call and no tapped speaking turns. Automatic child naming needs a voice roll call (or tapped turns) in the lesson to tie each microphone and voice to a child.",
+        reminder: `Run Voice roll call at the start of each lesson — one child at a time on their own microphone for about 30 seconds of clear speech.${waitingLine}`,
+        needsRollCall: true,
+      };
+    case "roll_call_too_short":
+      return {
+        reason: "Why nobody was named: the voice roll call turns in this lesson had too little clear speech to identify each child's voice reliably.",
+        reminder: `At the start of the next lesson, let each child read and speak for about 30 seconds at their own microphone during Voice roll call.${waitingLine}`,
+        needsRollCall: true,
+      };
+    case "roll_call_no_mic":
+      return {
+        reason: "Why nobody was named: the children's microphones did not pick up the voice roll call (transmitters were off, not recording yet, or too far away).",
+        reminder: `Switch every child's transmitter on and press record before starting Voice roll call, with each child about a hand's width from their microphone.${waitingLine}`,
+        needsRollCall: true,
+      };
+    case "roll_call_mixed":
+      return {
+        reason: "Why nobody was named: more than one voice or microphone was heard during the voice roll call turns, so no single child's voice could be isolated.",
+        reminder: `During Voice roll call, let one child speak at a time at their own microphone while classmates and adults stay quiet.${waitingLine}`,
+        needsRollCall: true,
+      };
+    case "roll_call_refused":
+      return {
+        reason: "Why nobody was named: none of this lesson's voice roll call turns had enough clean single-child speech to anchor a child's voice.",
+        reminder: `At the start of the next lesson, let each child speak clearly for about 30 seconds alone at their own microphone during Voice roll call.${waitingLine}`,
+        needsRollCall: true,
+      };
+    case "turns_not_bound":
+      return {
+        reason: "Why nobody was named: the tapped speaking turns in this lesson were too short or not clearly loudest on one child's microphone.",
+        reminder: `Run Voice roll call at the start of the next lesson — one child at a time on their own microphone for about 30 seconds.${waitingLine}`,
+        needsRollCall: true,
+      };
+    case "silent_testing":
+      return {
+        reason: "Why nobody was named automatically: automatic child naming is currently in silent testing mode, so no name is applied without your confirmation.",
+        reminder: unansweredVoices > 0
+          ? `Open Who spoke to answer the ${unansweredVoices} waiting voice ${plural(unansweredVoices, "question", "questions")}, then press Write the children's parts again.`
+          : "Open Who spoke to check and name any voice groups for this lesson.",
+        needsRollCall: false,
+      };
+    case "single_voice":
+      return {
+        reason: "Why nobody was named: only one voice anchor was heard in this lesson, so the app had no second voice to compare against safely.",
+        reminder: `Check that the teacher's microphone is worn and sending sound, and run Voice roll call for each child (~30 seconds each).${waitingLine}`,
+        needsRollCall: true,
+      };
+    case "voices_waiting":
+      return {
+        reason: "Why nobody was named: automatic naming was not certain enough to name a child on its own, and the voice questions for this lesson have not been answered yet.",
+        reminder: unansweredVoices > 0
+          ? `Open Who spoke to name the ${unansweredVoices} waiting voice ${plural(unansweredVoices, "question", "questions")}, then press Write the children's parts again.`
+          : "Open Who spoke to name the waiting voice questions, then press Write the children's parts again.",
+        needsRollCall: false,
+      };
+    case "no_clear_match":
+    default:
+      return {
+        reason: "Why nobody was named: outside the roll call, no clip on a child's microphone matched one child's voice closely enough to name with certainty.",
+        reminder: waitingLine ? waitingLine.trim() : null,
+        needsRollCall: false,
+      };
+  }
 }
 
 const after = (a: string | null, b: string | null): boolean => {

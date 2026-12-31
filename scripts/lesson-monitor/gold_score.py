@@ -102,8 +102,15 @@ def _rates(t: dict) -> dict:
                 precision_pct=None if judged == 0 else round(100.0 * t["right"] / judged, 1))
 
 
-def score(decisions: list[dict], gold: list[dict], model: str = "shown", bar: dict = BAR) -> dict:
-    """Numbers only. decisions: the file's rows (all models); gold: voice_gold_export's rows."""
+def score(decisions: list[dict], gold: list[dict], model: str = "shown", bar: dict = BAR,
+          exclude_recs: set[str] | None = None) -> dict:
+    """Numbers only. decisions: the file's rows (all models); gold: voice_gold_export's rows.
+    exclude_recs: optional set of recording ids used to tune thresholds, excluded so evaluation runs strictly on
+    held-out new lessons."""
+    excluded = {str(x).strip() for x in (exclude_recs or set()) if str(x).strip()}
+    if excluded:
+        decisions = [r for r in decisions if str(r.get("rec")) not in excluded]
+        gold = [t for t in gold if str(t.get("rec")) not in excluded]
     rows = for_model(decisions, model)
     at: dict[tuple, list[dict]] = {}
     for r in rows:
@@ -140,6 +147,8 @@ def score(decisions: list[dict], gold: list[dict], model: str = "shown", bar: di
         missing.append("final_turns")
     out["passes"] = not missing
     out["missing"] = missing
+    if excluded:
+        out["excluded_recordings"] = len(excluded)
     return out
 
 
@@ -147,14 +156,20 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--decisions", type=Path, required=True, help="the decisions file made by micfirst_probe.py --decisions-file (on this server)")
     ap.add_argument("--model", default="shown", choices=("shown", "second"), help="which voice model's rows to judge")
+    ap.add_argument("--exclude-rec", action="append", default=[], help="recording id to exclude (e.g. a tuning lesson); may be repeated")
+    ap.add_argument("--exclude-recs-file", type=Path, default=None, help="file of recording ids (one per line) to exclude as tuning lessons")
     a = ap.parse_args(argv)
     import pilot_common as pc
     pc.check_root()
     import supa
+    excluded = {r.strip() for r in a.exclude_rec if r and r.strip()}
+    if a.exclude_recs_file is not None and a.exclude_recs_file.exists():
+        excluded |= {ln.strip() for ln in a.exclude_recs_file.read_text(encoding="utf-8").splitlines()
+                     if ln.strip() and not ln.strip().startswith("#")}
     decisions = read_decisions(a.decisions)
     api = supa.open_api(False)
     gold = api.rpc("voice_gold_export") or []
-    out = score(decisions, gold, a.model)
+    out = score(decisions, gold, a.model, exclude_recs=excluded or None)
     print("GOLD_JSON " + json.dumps(out, separators=(",", ":")), flush=True)
     return 0
 

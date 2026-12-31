@@ -110,3 +110,21 @@ def test_the_file_is_read_line_by_line_and_a_cut_line_is_skipped(tmp_path):
     rows = [D(0, 2, KA, True), D(5, 6, None, False)]
     p.write_text("\n".join(json.dumps(r) for r in rows) + '\n{"rec": "cut sho\n[1,2]\n{"mic":"mic1"}\n')
     assert G.read_decisions(p) == rows
+
+
+def test_exclude_recs_holds_out_tuning_lessons_from_newly_checked_turns():
+    dec, gold = [], []
+    # 150 turns on a tuning lesson (even with a wrong name there) must not enter the held-out score
+    for i in range(150):
+        dec.append(D(10.0 * i, 10.0 * i + 2, KA, True, rec=REC))
+        gold.append(T(10.0 * i, 10.0 * i + 2, who=KB if i == 0 else KA, rec=REC))
+    # 310 newly checked turns on a held-out new lesson
+    for i in range(310):
+        dec.append(D(10.0 * i, 10.0 * i + 2, KB, True, rec=REC2))
+        gold.append(T(10.0 * i, 10.0 * i + 2, who=KB, rec=REC2))
+    all_together = G.score(dec, gold)
+    assert all_together["passes"] is False and all_together["wrong_names"] == 1
+    held_out = G.score(dec, gold, exclude_recs={REC})
+    assert held_out["passes"] is True and held_out["excluded_recordings"] == 1
+    assert held_out["final_turns"] == 310 and held_out["wrong_names"] == 0 and held_out["precision_pct"] == 100.0
+    assert REC not in json.dumps(held_out) and REC2 not in json.dumps(held_out)

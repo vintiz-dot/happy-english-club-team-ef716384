@@ -253,12 +253,35 @@ console.log("\n=== a dropped connection is tried again; a refusal is not ===");
   ok("and the clip is up under the new name", item(r, id).uploaded && item(r, id).storagePath === r.log.upload[1]);
 }
 {
+  // Step 9 (31 Dec 2026): a 47 MB clip shrinks under 40 MB and uploads, or (when unshrinkable) stops with one clear message and 0 upload tries.
   const r = rig();
   await r.q.start(ME);
-  await r.q.add({ file: clip(), name: "big.mov", ext: "mov", classId: CLASS_A });
-  await r.done("prepare", { blob: clip(101 * 1024 * 1024, "video/mp4"), ext: "mp4", note: null });
-  const it = r.q.snapshot()[0];
-  ok("a clip over 100 MB after shrinking stops, with its words, and is never uploaded", it.halted && it.permanent && it.error === ERR_TOO_BIG && r.log.upload.length === 0);
+  const shrunkId = await r.q.add({ file: clip(47 * 1024 * 1024), name: "47mb-shrunk.mp4", ext: "mp4", classId: CLASS_A, durationSeconds: 60 });
+  await r.done("prepare", { blob: clip(28 * 1024 * 1024, "video/mp4"), ext: "mp4", note: { key: "note.shrunk", vars: { w: 1920, h: 1080, from: "47", to: "28" } } });
+  await r.done("upload");
+  ok("a 47 MB clip that shrinks under 40 MB uploads cleanly", item(r, shrunkId).uploaded === true && r.log.upload.length === 1);
+
+  const r2 = rig();
+  await r2.q.start(ME);
+  await r2.q.add({ file: clip(47 * 1024 * 1024), name: "47mb-unshrunk.mov", ext: "mov", classId: CLASS_A });
+  await r2.done("prepare", { blob: clip(47 * 1024 * 1024, "video/mp4"), ext: "mp4", note: { key: "note.unsupported" } });
+  const it = r2.q.snapshot()[0];
+  ok("a 47 MB clip still over the real 40 MB limit stops at once, gives one clear 40 MB message, and is never uploaded",
+    it.halted && it.permanent && it.error === ERR_TOO_BIG && r2.log.upload.length === 0
+    && /40 MB/.test(hlEn(failReason(it).key)) && describeClip(it).canRetry === false);
+
+  // Even if the server refuses a file with the bucket's plain size message ("File is ... bytes; class-highlights allows 41943040"),
+  // it is recognized as permanent, never retried, and mapped to the clear 40 MB message.
+  const r3 = rig();
+  await r3.q.start(ME);
+  const srvRefused = await r3.q.add({ file: clip(30 * 1024 * 1024), name: "refused.mp4", ext: "mp4", classId: CLASS_A });
+  await r3.done("prepare", r3.prepared());
+  await r3.fail("upload", "File is 49283072 bytes; class-highlights allows 41943040");
+  r3.q.retryAll();
+  await r3.advance(3_600_000);
+  const refIt = item(r3, srvRefused);
+  ok("a server bucket-size refusal stops after 1 attempt with no retries and shows the clear 40 MB reason",
+    refIt.halted && refIt.permanent && r3.log.upload.length === 1 && failReason(refIt).key === "fail.tooBig" && describeClip(refIt).canRetry === false);
 }
 {
   // a hung upload (the phone was put away): given up on, tried again

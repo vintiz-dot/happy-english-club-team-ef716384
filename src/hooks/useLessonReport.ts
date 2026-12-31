@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { shrinkPhoto } from "@/lib/shrinkPhoto";
 import { sendApproval, type ApprovalArgs } from "@/lib/lessonReportApproval";
-import { childPartsRefusal, type PartsFreshness } from "@/lib/childPartEvidence";
+import { childPartsRefusal, whyNobodyNamedFromBody, type PartsFreshness } from "@/lib/childPartEvidence";
 
 /**
  * Lesson reports, stage A (docs/LESSON_REPORTS.md): the staff side.
@@ -327,7 +327,7 @@ export function useChildPartsFreshness(sessionId: string | undefined, run: numbe
     staleTime: 0,
     refetchOnWindowFocus: true,
     queryFn: async (): Promise<PartsFreshness | null> => {
-      const { data: reports, error } = await db.from("lesson_monitor_reports").select("id, made_at")
+      const { data: reports, error } = await db.from("lesson_monitor_reports").select("id, made_at, body")
         .eq("session_id", sessionId).order("made_at", { ascending: false }).limit(1);
       const report = error ? null : reports?.[0] ?? null;
       if (!report) return null;
@@ -336,11 +336,14 @@ export function useChildPartsFreshness(sessionId: string | undefined, run: numbe
         db.from("lesson_mic_seats").select("created_at").eq("session_id", sessionId).order("created_at", { ascending: false }).limit(1),
       ]);
       const rows: { answer: string | null; answered_at: string | null }[] = groups.error ? [] : groups.data ?? [];
+      const waiting = rows.filter((g) => !g.answer).length;
+      const anyChildNamed = rows.some((g) => g.answer === "child");
       return {
         reportMadeAt: typeof report.made_at === "string" ? report.made_at : null,
         answeredAt: rows.filter((g) => g.answer && g.answered_at).map((g) => String(g.answered_at)),
-        waiting: rows.filter((g) => !g.answer).length,
+        waiting,
         boardAt: seats.error ? null : seats.data?.[0]?.created_at ?? null,
+        whyNone: anyChildNamed ? null : whyNobodyNamedFromBody(report.body, waiting),
       };
     },
   });

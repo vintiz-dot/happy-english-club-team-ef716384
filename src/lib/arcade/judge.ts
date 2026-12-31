@@ -60,7 +60,6 @@ const LETTER_TOKEN_MAP: Record<string, number> = {
   ay: 0,
   aye: 0,
   eh: 0,
-  hey: 0,
   b: 1,
   bee: 1,
   be: 1,
@@ -75,6 +74,9 @@ const LETTER_TOKEN_MAP: Record<string, number> = {
   di: 3,
 };
 
+const NOUN_HOMOPHONES_AFTER_A = new Set(["bee", "be", "see", "sea"]);
+const TURN_SEQUENCE_FILLERS = new Set(["no", "not", "wait", "then"]);
+
 const NUMBER_TOKEN_MAP: Record<string, number> = {
   one: 0,
   first: 0,
@@ -87,7 +89,7 @@ const NUMBER_TOKEN_MAP: Record<string, number> = {
 };
 
 const EXPLICIT_LETTER_PREFIX = new Set(["letter", "option", "choice", "answer"]);
-const LEADING_CHATTER = new Set(["yes", "yeah", "yep", "ok", "teacher", "miss", "sir", "well", "so"]);
+const LEADING_CHATTER = new Set(["yes", "yeah", "yep", "ok", "hey", "teacher", "miss", "sir", "well", "so"]);
 const TRAILING_CHATTER = new Set(["please", "teacher", "miss", "sir", "mr", "ms"]);
 const NON_EH_FILLERS = new Set(["um", "uh", "er", "erm", "ah", "hmm", "mm", "oh"]);
 const ALWAYS_ALLOWED_SELECTION_HEADS = new Set([
@@ -184,44 +186,48 @@ export function spokenMcqLetterIndex(
   }
 
   // 1. Explicit prefix ("option B", "letter C", "choice A", "answer D", "number 2", "second one")
-  const explicit = new Set<number>();
+  // If multiple explicit choices are rattled off in turn without "or"/"and" ("Option A, Option B, Option C"),
+  // lock onto the FIRST spoken choice only.
+  const explicitSeq: number[] = [];
   for (let i = 0; i + 1 < explicitTokens.length; i++) {
     const tok = explicitTokens[i];
     if (EXPLICIT_LETTER_PREFIX.has(tok)) {
       const idx = validChoiceIdx(explicitTokens[i + 1]);
-      if (idx != null) explicit.add(idx);
+      if (idx != null) explicitSeq.push(idx);
     } else if (tok === "number") {
       const idx = validNumIdx(explicitTokens[i + 1]);
-      if (idx != null) explicit.add(idx);
+      if (idx != null) explicitSeq.push(idx);
     }
   }
-  if (!hasNumOpt) {
+  if (!hasNumOpt && explicitSeq.length === 0) {
     for (let i = 0; i + 1 < words.length; i++) {
       if (
         (words[i] === "first" || words[i] === "second" || words[i] === "third" || words[i] === "fourth") &&
         words[i + 1] === "one"
       ) {
         const idx = validNumIdx(words[i]);
-        if (idx != null) explicit.add(idx);
+        if (idx != null) explicitSeq.push(idx);
       }
     }
   }
-  if (explicit.size > 1) return null;
-  if (explicit.size === 1) return [...explicit][0];
+  if (explicitSeq.length >= 1) return explicitSeq[0];
 
   if (words.length === 0) return null;
 
-  // Strip leading/trailing classroom chatter ("Yes, C", "Teacher, D", "B please")
+  // Strip leading/trailing classroom chatter ("Yes, C", "Teacher, D", "Hey, B", "B please")
   let start = 0;
   let end = words.length;
   while (end - start > 1 && TRAILING_CHATTER.has(words[end - 1])) end--;
   while (end - start > 1 && LEADING_CHATTER.has(words[start])) start++;
   const core = words.slice(start, end);
+  const coreNorm = normalise(core.join(" "));
+  const matchesWholeOption = options.some((opt) => normalise(opt) === coreNorm);
 
-  // 2. Single or repeated identical spoken letter ("A", "B, B", "A A A", "see see", "eh"), or number/ordinal
+  // 2. Single, repeated, or sequential spoken letters ("A", "B, B", "A A A", "A, B, C", "eh"), or number/ordinal
   if (core.length === 1) {
     const tok = core[0];
     if (tok === "eh" && opts?.partial) return null;
+    if (tok === "a" && opts?.partial && options.some((o) => spokenWords(o)[0] === "a")) return null;
     const idx = validIdx(tok);
     if (idx != null && !collidesWithOtherOption(options, idx, tok)) return idx;
     if (!hasNumOpt) {
@@ -230,18 +236,37 @@ export function spokenMcqLetterIndex(
     }
     return null;
   }
-  if (core.length > 1) {
-    if (core.every((t) => t !== "hey" && validIdx(t) != null)) {
+  if (core.length > 1 && !matchesWholeOption) {
+    if (core.every((t) => validIdx(t) != null)) {
       const first = validIdx(core[0])!;
       if (core.every((t) => validIdx(t) === first && !collidesWithOtherOption(options, first, t))) {
         if (onlyEh && opts?.partial) return null;
         return first;
       }
     }
+    // Sequential choices spoken in turn ("A, B, C", "A, no B, no C"): lock to the FIRST spoken choice.
+    const turnTokens = core.filter((t) => !TURN_SEQUENCE_FILLERS.has(t));
+    if (turnTokens.length >= 2) {
+      const articleBeforeNounHomophone =
+        turnTokens[0] === "a" && NOUN_HOMOPHONES_AFTER_A.has(turnTokens[1]);
+      if (
+        !articleBeforeNounHomophone &&
+        turnTokens.every((t) => {
+          const idx = validIdx(t);
+          return idx != null && !collidesWithOtherOption(options, idx, t);
+        })
+      ) {
+        if (turnTokens[0] === "eh" && opts?.partial) return null;
+        return validIdx(turnTokens[0])!;
+      }
+      if (!hasNumOpt && turnTokens.every((t) => validNumIdx(t) != null)) {
+        return validNumIdx(turnTokens[0])!;
+      }
+    }
   }
 
   // 3. Short selection phrase ("I choose B", "pick A", "I think it's C", "B is right", "the answer is A")
-  let sel = core.length >= 3 && core[0] === "hey" ? core.slice(1) : core;
+  let sel = core;
   for (const suf of TRAILING_VERDICT_SUFFIXES) {
     if (sel.length > suf.length && suf.every((w, k) => sel[sel.length - suf.length + k] === w)) {
       sel = sel.slice(0, -suf.length);
@@ -250,7 +275,7 @@ export function spokenMcqLetterIndex(
   }
   if (sel.length === 1) {
     const tok = sel[0];
-    const idx = tok !== "hey" ? validIdx(tok) : null;
+    const idx = validIdx(tok);
     if (idx != null && !collidesWithOtherOption(options, idx, tok)) return idx;
     if (!hasNumOpt) {
       const nIdx = validNumIdx(tok);
@@ -258,7 +283,7 @@ export function spokenMcqLetterIndex(
     }
   } else if (sel.length >= 2) {
     const lastTok = sel[sel.length - 1];
-    const lastIdx = lastTok !== "hey" ? validIdx(lastTok) : null;
+    const lastIdx = validIdx(lastTok);
     if (lastIdx != null && !collidesWithOtherOption(options, lastIdx, lastTok)) {
       const headWords = sel.slice(0, -1);
       const isA = lastIdx === 0 && lastTok === "a";
@@ -277,7 +302,7 @@ export function spokenMcqLetterIndex(
 
   // 4. Leading letter followed by that option's own words or unique key words ("B, goes", "A, dog" for "a dog")
   const leadTok = core[0];
-  const leadIdx = leadTok !== "hey" ? validIdx(leadTok) : null;
+  const leadIdx = validIdx(leadTok);
   if (leadIdx != null) {
     const rest = core.slice(1).join(" ");
     const target = options[leadIdx];
@@ -299,10 +324,53 @@ export function spokenMcqLetterIndex(
       ) {
         return leadIdx;
       }
+    } else if (!matchesWholeOption && !collidesWithOtherOption(options, leadIdx, leadTok)) {
+      // Child spoke one letter followed by a different option's text ("A, goes" where A is "go"):
+      // lock to their first spoken choice (leadIdx) unless "a + rest" is literally that other option ("A, dog" -> "a dog").
+      return leadIdx;
     }
   }
 
   return null;
+}
+
+function firstPhraseSpan(heardWords: readonly string[], phraseWords: readonly string[]): { start: number; end: number } | null {
+  if (!phraseWords.length) return null;
+  for (let s = 0; s + phraseWords.length <= heardWords.length; s++) {
+    if (phraseWords.every((w, k) => same(w, heardWords[s + k], true))) {
+      return { start: s, end: s + phraseWords.length };
+    }
+  }
+  return null;
+}
+
+function resolveEarliestSpokenOption(
+  heardWords: readonly string[],
+  candidates: readonly { opt: string; span: { start: number; end: number } }[],
+): { picked: string; hedged: boolean } | null {
+  if (candidates.length === 0) return null;
+  // Drop shorter matches whose word span sits strictly inside a longer matched option ("cat" inside "black cat").
+  const distinct = candidates.filter(
+    (c) =>
+      !candidates.some(
+        (other) =>
+          other.opt !== c.opt &&
+          other.span.start <= c.span.start &&
+          other.span.end >= c.span.end &&
+          other.span.end - other.span.start > c.span.end - c.span.start,
+      ),
+  );
+  if (distinct.length === 0) return null;
+  distinct.sort((a, b) => a.span.start - b.span.start || (b.span.end - b.span.start) - (a.span.end - a.span.start));
+  if (distinct.length >= 2) {
+    for (let i = 0; i + 1 < distinct.length; i++) {
+      const between = heardWords.slice(distinct[i].span.end, distinct[i + 1].span.start);
+      if (between.includes("or") || between.includes("and")) {
+        return { picked: distinct[0].opt, hedged: true };
+      }
+    }
+  }
+  return { picked: distinct[0].opt, hedged: false };
 }
 
 export interface McqVoiceVerdict extends Verdict {
@@ -310,9 +378,47 @@ export interface McqVoiceVerdict extends Verdict {
   letterIndex?: number;
 }
 
+export interface SpokenMcqChoiceGate {
+  readonly lockedVerdict: McqVoiceVerdict | null;
+  hear(
+    q: Question,
+    options: readonly string[],
+    heard: Heard,
+    plan: Plan,
+    struck?: readonly string[],
+    opts?: { partial?: boolean },
+  ): McqVoiceVerdict & { locked: boolean };
+}
+
+/**
+ * Stateful per-question gate enforcing at most ONE spoken choice per question across sequential utterances.
+ * Once a finalized (`!opts?.partial`) utterance resolves to any option (`picked` or `letterIndex`),
+ * subsequent spoken attempts ("B", "C", "D") stay locked on that first choice.
+ */
+export function createSpokenMcqChoiceGate(): SpokenMcqChoiceGate {
+  let locked: McqVoiceVerdict | null = null;
+  return {
+    get lockedVerdict() {
+      return locked;
+    },
+    hear(q, options, heard, plan, struck = [], opts) {
+      if (locked) {
+        return { ...locked, locked: true };
+      }
+      const v = judgeSpokenMcq(q, options, heard, plan, struck, opts);
+      if (!opts?.partial && (v.picked !== undefined || v.letterIndex !== undefined)) {
+        locked = v;
+        return { ...v, locked: true };
+      }
+      return { ...v, locked: false };
+    },
+  };
+}
+
 /**
  * Judges a spoken response to an on-screen A/B/C/D MCQ (`options` in exact screen display order):
- * accepts EITHER the spoken letter ("A", "Option B", "Letter C", "Number 2") OR the spoken option/sentence.
+ * accepts EITHER the spoken letter ("A", "Option B", "Letter C", "Number 2") OR the spoken option/sentence,
+ * and allows only ONE choice (if multiple options are spoken in turn, only the first choice counts).
  */
 export function judgeSpokenMcq(
   q: Question,
@@ -339,28 +445,37 @@ export function judgeSpokenMcq(
     return { ok: v.ok, why: v.why, stars, picked, letterIndex };
   }
 
+  // Reject multi-letter hedged guesses ("A or B") instead of falling through to judgeSaid
+  if (
+    heardWords.some(
+      (w, i) =>
+        (w === "or" || w === "and") &&
+        i > 0 &&
+        i + 1 < heardWords.length &&
+        (heardWords[i - 1] in LETTER_TOKEN_MAP || heardWords[i - 1] in NUMBER_TOKEN_MAP) &&
+        (heardWords[i + 1] in LETTER_TOKEN_MAP ||
+          heardWords[i + 1] in NUMBER_TOKEN_MAP ||
+          EXPLICIT_LETTER_PREFIX.has(heardWords[i + 1])),
+    )
+  ) {
+    return { ok: false, why: "not-it", stars: 0 };
+  }
+
   if (heardWords.length === 0) return { ok: false, why: "silent", stars: 0 };
 
   const active = options.filter((o) => !struck.includes(o));
-  const saidOpts = active.filter((o) => saidExactly(heard.text, o));
-  const rightSaid = saidOpts.filter((o) => judgeTap(q, o).ok);
-  const wrongSaid = saidOpts.filter((o) => !judgeTap(q, o).ok);
-  if (rightSaid.length >= 1 && wrongSaid.length === 0) {
-    const picked = rightSaid[0];
+  const saidSpans = active
+    .map((opt) => ({ opt, span: firstPhraseSpan(heardWords, spokenWords(opt)) }))
+    .filter((x): x is { opt: string; span: { start: number; end: number } } => x.span !== null);
+  const earliestExact = resolveEarliestSpokenOption(heardWords, saidSpans);
+  if (earliestExact) {
+    if (earliestExact.hedged) return { ok: false, why: "not-it", stars: 0 };
+    const picked = earliestExact.picked;
+    const v = judgeTap(q, picked);
     return {
-      ok: true,
-      why: "ok",
-      stars: heard.clarity != null && heard.clarity >= 80 ? 3 : 2,
-      picked,
-      letterIndex: options.indexOf(picked),
-    };
-  }
-  if (wrongSaid.length > 0 && rightSaid.length === 0) {
-    const picked = wrongSaid[0];
-    return {
-      ok: false,
-      why: "other-option",
-      stars: 0,
+      ok: v.ok,
+      why: v.ok ? "ok" : "other-option",
+      stars: v.ok ? (heard.clarity != null && heard.clarity >= 80 ? 3 : 2) : 0,
       picked,
       letterIndex: options.indexOf(picked),
     };
@@ -370,40 +485,39 @@ export function judgeSpokenMcq(
   if (q.type !== "fix" && q.type !== "order") {
     // 2b-i. Short article-prefixed options ("dog" for "a dog") or distinctive >=5-char single keyword
     const allKeySigs = options.map((o) => keyWords(o).slice().sort().join(" "));
-    const keyMatched = active.filter((o) => {
-      const keys = keyWords(o);
-      const allLen = spokenWords(o).length;
-      const eligible =
-        (keys.length >= 1 && keys.length <= 2 && keys.length < allLen) ||
-        (keys.length === 1 && keys[0].length >= 5);
-      if (!eligible) return false;
-      const sig = keys.slice().sort().join(" ");
-      if (allKeySigs.filter((s) => s === sig).length > 1) return false;
-      return keys.every((k) => saidExactly(heard.text, k));
-    });
-    if (keyMatched.length > 0) {
-      const rightKeys = keyMatched.filter((o) => judgeTap(q, o).ok);
-      const wrongKeys = keyMatched.filter((o) => !judgeTap(q, o).ok);
-      if (rightKeys.length >= 1 && wrongKeys.length === 0) {
-        const picked = rightKeys[0];
-        return {
-          ok: true,
-          why: "ok",
-          stars: heard.clarity != null && heard.clarity >= 80 ? 3 : 2,
-          picked,
-          letterIndex: options.indexOf(picked),
-        };
-      }
-      if (wrongKeys.length > 0 && rightKeys.length === 0) {
-        const picked = wrongKeys[0];
-        return {
-          ok: false,
-          why: "other-option",
-          stars: 0,
-          picked,
-          letterIndex: options.indexOf(picked),
-        };
-      }
+    const keySpans = active
+      .map((opt) => {
+        const keys = keyWords(opt);
+        const allLen = spokenWords(opt).length;
+        const eligible =
+          (keys.length >= 1 && keys.length <= 2 && keys.length < allLen) ||
+          (keys.length === 1 && keys[0].length >= 5);
+        if (!eligible) return null;
+        const sig = keys.slice().sort().join(" ");
+        if (allKeySigs.filter((s) => s === sig).length > 1) return null;
+        let minStart = Infinity;
+        let maxEnd = -1;
+        for (const k of keys) {
+          const sp = firstPhraseSpan(heardWords, [k]);
+          if (!sp) return null;
+          if (sp.start < minStart) minStart = sp.start;
+          if (sp.end > maxEnd) maxEnd = sp.end;
+        }
+        return { opt, span: { start: minStart, end: maxEnd } };
+      })
+      .filter((x): x is { opt: string; span: { start: number; end: number } } => x !== null);
+    const earliestKey = resolveEarliestSpokenOption(heardWords, keySpans);
+    if (earliestKey) {
+      if (earliestKey.hedged) return { ok: false, why: "not-it", stars: 0 };
+      const picked = earliestKey.picked;
+      const v = judgeTap(q, picked);
+      return {
+        ok: v.ok,
+        why: v.ok ? "ok" : "other-option",
+        stars: v.ok ? (heard.clarity != null && heard.clarity >= 80 ? 3 : 2) : 0,
+        picked,
+        letterIndex: options.indexOf(picked),
+      };
     }
 
     // 2b-ii. Multi-word / sentence options (>= 4 words) with minor omissions
@@ -574,17 +688,24 @@ export function judgeSaid(q: Question, heard: Heard, plan: Plan): Verdict {
         ? { ok: true, why: "ok", stars: heard.clarity != null && heard.clarity >= 80 ? 3 : 2 }
         : { ok: false, why: "other-option", stars: 0 };
     }
+    const hw = spokenWords(heard.text);
+    const spans = q.options
+      .map((opt) => ({ opt, span: firstPhraseSpan(hw, spokenWords(opt)) }))
+      .filter((x): x is { opt: string; span: { start: number; end: number } } => x.span !== null);
+    const earliest = resolveEarliestSpokenOption(hw, spans);
+    if (earliest) {
+      if (earliest.hedged) return NO;
+      return normalise(earliest.picked) === normalise(right)
+        ? { ok: true, why: "ok", stars: heard.clarity != null && heard.clarity >= 80 ? 3 : 2 }
+        : { ok: false, why: "other-option", stars: 0 };
+    }
     // the whole sentence said right is right, whatever else is in it
     const whole = wanted(q).filter((a) => spokenWords(a).length >= 3);
     for (const a of whole) {
       const m = matchWords(a, heard.text, true);
       if (m.ratio >= 1) return { ok: true, why: "ok", stars: 2, marks: m.marks };
     }
-    const answerWords = new Set(spokenWords(q.answer));
-    const said = q.options.filter((o) => saidExactly(heard.text, o));
-    const others = said.filter((o) => o !== right && !spokenWords(o).every((w) => answerWords.has(w)));
-    if (said.includes(right) && others.length === 0) return { ok: true, why: "ok", stars: heard.clarity != null && heard.clarity >= 80 ? 3 : 2 };
-    return { ok: false, why: said.length ? "other-option" : "not-it", stars: 0 };
+    return NO;
   }
 
   if (q.type === "fix" || q.type === "order") {

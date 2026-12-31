@@ -19,10 +19,10 @@ import { Component, Suspense, useEffect, useSyncExternalStore, type ReactNode } 
 import { createPortal } from "react-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
-import { hanoiDate } from "@/lib/recorderUi";
+import { hanoiDate, unrecordedLessonNow } from "@/lib/recorderUi";
 import { lazyRetry } from "@/lib/lazyRetry";
-import { boot, followUser, readyFor, stripSnapshot, subscribeStrip, unsentHint } from "./session";
-import { dayDeps } from "./data";
+import { boot, followUser, pressReady, readCachedLessons, readyFor, sessionState, setUnrecordedWatch, startRecordingNow, stripSnapshot, subscribeStrip, unsentHint, writeCachedLessons } from "./session";
+import { dayDeps, fetchClassSwitch, fetchTodayLessons } from "./data";
 
 // lazyRetry: a plain React lazy keeps a rejected import for the life of the tab, so one failed fetch would hide the strip for every later lesson.
 const SpeakerBarStrip = lazyRetry(() => import("@/components/speakers/SpeakerBarStrip").then((m) => ({ default: m.SpeakerBarStrip })));
@@ -36,13 +36,13 @@ export class HideOnError extends Component<{ children: ReactNode }, { failed: bo
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-function bootEngine(uid: string) {
-  void import("./engine").then(({ browserEngine }) => boot({
+function bootEngine(uid: string): Promise<void> {
+  return import("./engine").then(({ browserEngine }) => boot({
     userId: uid,
     createRecorder: async () => browserEngine.createRecorder({ client: supabase as any, userId: uid,
       profile: (await browserEngine.profileWithKit?.(supabase as any, uid)) ?? browserEngine.loadProfile(uid) }),
     day: dayDeps(supabase, uid, () => Date.now()),
-  })).catch(() => null);
+  })).catch(() => {});
 }
 
 export function RecorderBoot() {
@@ -56,6 +56,62 @@ export function RecorderBoot() {
     // 20 Nov 2026: also when this teacher's audio waits on this laptop - it is sent from any page after sign-in.
     if (!readyFor(uid, hanoiDate(Date.now())) && !unsentHint(uid)) return;
     bootEngine(uid);
+  }, [uid, role]);
+  useEffect(() => {
+    if (!uid || (role !== "teacher" && role !== "admin")) { setUnrecordedWatch(null); return; }
+    let cancelled = false;
+    const checkUnrecorded = async () => {
+      if (cancelled) return;
+      if (sessionState()) { setUnrecordedWatch(null); return; }
+      const now = Date.now();
+      const today = hanoiDate(now);
+      let lessons = readCachedLessons(uid, today)?.lessons ?? null;
+      try {
+        lessons = await fetchTodayLessons(supabase, uid, today);
+        writeCachedLessons(uid, today, { lessons });
+      } catch { /* offline: use cached lessons if present */ }
+      if (cancelled || !lessons?.length) { if (!cancelled) setUnrecordedWatch(null); return; }
+      const r = readyFor(uid, today);
+      const candidates = lessons.filter((l) => !r?.finished?.includes(l.sessionId) && !r?.refused?.[l.sessionId]);
+      const hit = unrecordedLessonNow(candidates, now, readCachedLessons(uid, today)?.w);
+      if (!hit) { if (!cancelled) setUnrecordedWatch(null); return; }
+      let switchOn = readCachedLessons(uid, today)?.switches?.[hit.lesson.classId];
+      try {
+        switchOn = await fetchClassSwitch(supabase, hit.lesson.classId);
+        writeCachedLessons(uid, today, { switches: { [hit.lesson.classId]: switchOn } });
+      } catch { /* offline: use cached switch if known */ }
+      if (cancelled || switchOn === false) { if (!cancelled) setUnrecordedWatch(null); return; }
+      try {
+        const { data: live } = await (supabase as any)
+          .from("class_recordings")
+          .select("id")
+          .eq("session_id", hit.lesson.sessionId)
+          .in("status", ["recording", "uploading", "complete"])
+          .limit(1);
+        if (Array.isArray(live) && live.length > 0) { if (!cancelled) setUnrecordedWatch(null); return; }
+      } catch { /* offline: assume not recorded on another device */ }
+      if (cancelled) return;
+      setUnrecordedWatch({
+        sessionId: hit.lesson.sessionId,
+        className: hit.lesson.className,
+        minutesIn: hit.minutesIn,
+        onStart: async () => {
+          const { browserEngine } = await import("./engine");
+          if (!browserEngine.loadProfile(uid)) {
+            window.history.pushState({}, "", "/teacher/recorder");
+            window.dispatchEvent(new PopStateEvent("popstate"));
+            return "Set up the microphones on the recorder screen first.";
+          }
+          pressReady(uid, hanoiDate(Date.now()));
+          await bootEngine(uid);
+          setUnrecordedWatch(null);
+          return startRecordingNow();
+        },
+      });
+    };
+    void checkUnrecorded();
+    const iv = setInterval(() => void checkUnrecorded(), 30_000);
+    return () => { cancelled = true; clearInterval(iv); setUnrecordedWatch(null); };
   }, [uid, role]);
   // 23 Nov 2026: the phone link (phoneLinkLaptop.ts) - Record / Stop on the teacher's phone reach this laptop's
   // recorder on any page. It joins its channel only while this device is in "My microphone is my phone" mode.

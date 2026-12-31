@@ -29,6 +29,16 @@ export interface CatalogScreenEntry {
 const CATALOG_SCREENS = (hecAppCatalog.screens ?? []) as unknown as CatalogScreenEntry[];
 
 const mappedElements = new Map<string, HTMLElement>();
+const mappedLabels = new Map<string, string>();
+
+/** Returns the human-readable label captured for a mapped control ID (`m1..m120`), if known. */
+export function lookupMappedControlLabel(id?: string | null): string | null {
+  if (!id) return null;
+  const cached = mappedLabels.get(id);
+  if (cached) return cached;
+  const el = mappedElements.get(id);
+  return el ? controlLabel(el) || null : null;
+}
 
 const FORBIDDEN_LABEL_RE =
   /\b(sign\s*out|log\s*out|delete\s*account|remove\s*student|password|mật\s*khẩu|đăng\s*xuất)\b/iu;
@@ -95,6 +105,7 @@ export function needsCrossScreenCatalog(instruction: string): boolean {
  */
 export function buildScreenMap(): string {
   mappedElements.clear();
+  mappedLabels.clear();
   if (typeof document === "undefined") return "";
 
   const selector = [
@@ -119,6 +130,7 @@ export function buildScreenMap(): string {
     if (!label || FORBIDDEN_LABEL_RE.test(label)) continue;
     const id = `m${++idx}`;
     mappedElements.set(id, el);
+    mappedLabels.set(id, label);
     const kind = controlKind(el);
     const pressed =
       el.getAttribute("aria-selected") === "true" ||

@@ -8,7 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useNameVoiceGroup } from "@/hooks/useLessonMonitor";
 import { useVoicePrintStatus } from "@/components/voiceRollCall/PrintStatusList";
 import {
-  byChild, partLabel, quickYes, READING_CONFIRMATIONS, resultWords, rollCallResults, rollCallSummary, withGroupRows,
+  byChild, hasLarkMicsInReport, partLabel, quickYes, READING_CONFIRMATIONS, resultWords, rollCallResults, rollCallSummary, withGroupRows,
   type GroupAnswer, type RollCallResult,
 } from "@/lib/voiceRollCall";
 
@@ -80,7 +80,22 @@ export function RollCallResults({ body, rows, nameOf, headingAs = "h2", reportId
   const status = useVoicePrintStatus(needsCount ? classId : null);
   const confirmedOf = (id: string) => status.data?.children.find((c) => c.id === id)?.reading?.confirmed ?? null;
 
-  if (!results.length) return null;
+  if (!results.length) {
+    if (!hasLarkMicsInReport(body)) return null;
+    return (
+      <Section title="Voice roll call" as={headingAs} size="md" divided={false}
+        action={<StatusBadge tone="warn">Not done in this lesson</StatusBadge>}
+        description="No voice roll call was recorded in this lesson.">
+        <div role="status" data-no-roll-call-notice=""
+          className="rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small text-hec-ink space-y-1">
+          <p className="font-medium">Automatic child naming needs a voice roll call (or tapped speaking turns) in the lesson.</p>
+          <p className="text-hec-ink-soft">
+            At the start of the next lesson, open Voice roll call once every microphone is on and let each child read and speak for about 30 seconds on their own microphone.
+          </p>
+        </div>
+      </Section>
+    );
+  }
   const kids = byChild(results);
   const hasScript = results.some((r) => r.part === "script");
   const hasRoll = results.some((r) => r.part === "read" || r.part === "talk");

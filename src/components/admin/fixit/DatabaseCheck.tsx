@@ -15,7 +15,7 @@ import { migrationSql, SQL_EDITOR_URL, type DbCheckRead } from "./data";
 
 const errText = (e: unknown) => String((e as { message?: string } | null)?.message ?? e ?? "Something went wrong");
 
-export function DatabaseCheck({ data, loading, error }: { data: DbCheckRead | undefined; loading: boolean; error: unknown }) {
+export function DatabaseCheck({ data, loading, error, heldBack = false }: { data: DbCheckRead | undefined; loading: boolean; error: unknown; heldBack?: boolean }) {
   const [said, setSaid] = useState<string | null>(null);
   const copy = async (file: string) => {
     try {
@@ -55,7 +55,7 @@ export function DatabaseCheck({ data, loading, error }: { data: DbCheckRead | un
 
   const check = data.check;
   const auto = !!data.auto;
-  const w = dbCheckWords(check, auto);
+  const w = dbCheckWords(check, auto, heldBack);
   const recent = recentUnchecked(check, Date.now());
   const tone = w.level === "ok" ? "success" : w.level === "act" ? "danger" : "neutral";
   const head = (
@@ -74,7 +74,12 @@ export function DatabaseCheck({ data, loading, error }: { data: DbCheckRead | un
     const listed = [...check.missing.map((f) => ({ f, words: f.makes.length ? `on its way; adds ${makesWords(f.makes)}` : "on its way" })),
       ...check.partly.map((f) => ({ f, words: partlyWords(f) }))];
     return (
-      <Surface padding="sm" className="mb-6" role="status" aria-label="Database">
+      <Surface
+        padding="sm"
+        className={w.level === "act" ? "mb-6 border-hec-danger/30 bg-hec-danger-tint" : "mb-6"}
+        role={w.level === "act" ? "alert" : "status"}
+        aria-label="Database"
+      >
         {head}
         {listed.length ? (
           <details className="mt-3 text-sm">

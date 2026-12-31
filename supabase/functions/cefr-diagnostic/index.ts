@@ -529,6 +529,16 @@ async function gradeDiagnosticWriting(
   };
 }
 
+function normalizeCandidateName(name: string | null | undefined): string {
+  return String(name ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function isoDateOf(val: unknown): string | null {
+  if (val instanceof Date && !Number.isNaN(val.getTime())) return val.toISOString().slice(0, 10);
+  if (typeof val === "string" && /^\d{4}-\d{2}-\d{2}/.test(val)) return val.slice(0, 10);
+  return null;
+}
+
 async function ensureDiagnosticDraft(
   sb: any,
   row: {
@@ -539,15 +549,58 @@ async function ensureDiagnosticDraft(
     result: any;
   },
   requestedBy: string | null,
+  opts?: { replaceExistingDraft?: boolean; preferredLevel?: string | null },
 ): Promise<string | null> {
-  if (!row.student_id || !row.result?.level_estimate) return row.draft_id ?? null;
-  if (row.draft_id) return row.draft_id;
-  const level = String(row.result.level_estimate);
+  if (!row.student_id) return null;
+  if (row.result?.writing_pending === true) return null;
+  const rawEstimate = opts?.preferredLevel || row.result?.level_estimate || row.result?.receptive_level;
+  if (!rawEstimate) return null;
+  const level = String(normalizeToBaseCefr(String(rawEstimate)) ?? rawEstimate);
   if (!LEVELS.includes(level as Level)) return null;
+
+  // Check whether an existing draft linked on row.draft_id (or open on source_id = row.id) is still valid.
+  let currentDraftId = row.draft_id ?? null;
+  if (!currentDraftId) {
+    const { data: openBySource } = await sb
+      .from("cefr_assessment_drafts")
+      .select("id")
+      .eq("source", "diagnostic_test")
+      .eq("source_id", row.id)
+      .eq("status", "draft")
+      .maybeSingle();
+    currentDraftId = openBySource?.id ?? null;
+  }
+
+  if (currentDraftId) {
+    const { data: existing } = await sb
+      .from("cefr_assessment_drafts")
+      .select("id, student_id, class_id, level, status")
+      .eq("id", currentDraftId)
+      .maybeSingle();
+
+    const sameStudent = existing && existing.student_id === row.student_id;
+    const reusableDraft =
+      sameStudent &&
+      existing.status === "draft" &&
+      (!opts?.replaceExistingDraft ||
+        (existing.level === level && (existing.class_id ?? null) === (row.class_id ?? null)));
+    const reusableApproved = sameStudent && existing.status === "approved" && !opts?.replaceExistingDraft;
+
+    if (reusableDraft || reusableApproved) {
+      if (row.draft_id !== existing.id) {
+        await sb.from("cefr_diagnostic_tests").update({ draft_id: existing.id }).eq("id", row.id);
+      }
+      return existing.id;
+    }
+
+    // Clear stale/discarded/superseded draft pointer first (fires DB trigger to discard any open old draft).
+    await sb.from("cefr_diagnostic_tests").update({ draft_id: null }).eq("id", row.id);
+  }
+
   const evidence =
-    String(row.result.rationale || "").trim() ||
-    `Adaptive diagnostic test: measured ${row.result.receptive_level} (${row.result.interval?.[0] ?? row.result.receptive_level}–${row.result.interval?.[1] ?? row.result.receptive_level})` +
-      (row.result.writing_band ? `, writing ${row.result.writing_band}.` : ".");
+    String(row.result?.rationale || "").trim() ||
+    `Adaptive diagnostic test: measured ${row.result?.receptive_level ?? level} (${row.result?.interval?.[0] ?? row.result?.receptive_level ?? level}–${row.result?.interval?.[1] ?? row.result?.receptive_level ?? level})` +
+      (row.result?.writing_band ? `, writing ${row.result.writing_band}.` : ".");
   const { data, error } = await sb
     .from("cefr_assessment_drafts")
     .insert({
@@ -557,7 +610,7 @@ async function ensureDiagnosticDraft(
       source_id: row.id,
       level,
       level_score: levelIdx(level),
-      confidence: typeof row.result.confidence === "number" ? row.result.confidence : null,
+      confidence: typeof row.result?.confidence === "number" ? row.result.confidence : null,
       evidence: evidence.slice(0, 1000),
       requested_by: requestedBy,
     })
@@ -1300,9 +1353,14 @@ Deno.serve(async (req) => {
       }
 
       const draftStatusMap = new Map<string, string>();
+      const publishedMap = new Map<string, { student_id: string; level: string }>();
       if (draftIds.length) {
-        const { data: drRows } = await sb.from("cefr_assessment_drafts").select("id, status").in("id", draftIds);
+        const [{ data: drRows }, { data: pubRows }] = await Promise.all([
+          sb.from("cefr_assessment_drafts").select("id, status").in("id", draftIds),
+          sb.from("cefr_assessments").select("id, student_id, level").in("id", draftIds),
+        ]);
         for (const d of drRows || []) draftStatusMap.set(d.id, d.status);
+        for (const p of pubRows || []) publishedMap.set(p.id, { student_id: p.student_id, level: p.level });
       }
 
       const diagnostics = visible.map((r) => {
@@ -1318,11 +1376,23 @@ Deno.serve(async (req) => {
               limit: 4,
             })
           : [];
-        return staffDiagnosticView(r, {
-          student: stu,
-          draft_status: r.draft_id ? (draftStatusMap.get(r.draft_id) ?? null) : null,
-          recommended_classes: recClasses,
-        });
+        const pub = r.draft_id ? publishedMap.get(r.draft_id) : null;
+        const verifiedApproved =
+          r.approved_level && pub && pub.student_id === r.student_id && pub.level === r.approved_level
+            ? r.approved_level
+            : null;
+        return staffDiagnosticView(
+          {
+            ...r,
+            approved_level: verifiedApproved,
+            approved_at: verifiedApproved ? r.approved_at : null,
+          },
+          {
+            student: stu,
+            draft_status: r.draft_id ? (draftStatusMap.get(r.draft_id) ?? null) : null,
+            recommended_classes: recClasses,
+          },
+        );
       });
 
       return respond({
@@ -1470,51 +1540,264 @@ Deno.serve(async (req) => {
         .single();
       if (uErr) throw uErr;
 
-      // If a previous draft existed and is still 'draft', keep or create a fresh draft if none exists.
-      await ensureDiagnosticDraft(sb, updated, user.id);
+      // Supersede any old receptive-only draft so the draft matches the banded writing+receptive result.
+      const nextDraftId = await ensureDiagnosticDraft(sb, updated, user.id, { replaceExistingDraft: true });
       const { data: fresh } = await sb.from("cefr_diagnostic_tests").select("*").eq("id", test.id).single();
-      return respond({ success: true, diagnostic: staffDiagnosticView(fresh ?? updated) });
+      return respond({
+        success: true,
+        diagnostic: staffDiagnosticView(fresh ?? updated, { draft_status: nextDraftId ? "draft" : null }),
+      });
+    }
+
+    if (action === "staff_discard_draft") {
+      let targetDraftId = test.draft_id ?? null;
+      if (!targetDraftId) {
+        const { data: openBySource } = await sb
+          .from("cefr_assessment_drafts")
+          .select("id")
+          .eq("source", "diagnostic_test")
+          .eq("source_id", test.id)
+          .eq("status", "draft")
+          .maybeSingle();
+        targetDraftId = openBySource?.id ?? null;
+      }
+      if (!targetDraftId) {
+        return respond({ success: false, error: "There is no undecided CEFR draft to discard on this diagnostic" }, 400);
+      }
+
+      const authHeader = req.headers.get("Authorization") ?? "";
+      const callerSb = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_ANON_KEY")!,
+        { global: { headers: { Authorization: authHeader } } },
+      );
+      const { error: discErr } = await callerSb.rpc("discard_cefr_draft", { p_draft: targetDraftId });
+      if (discErr) {
+        return respond({ success: false, error: discErr.message }, 403);
+      }
+
+      const now = new Date().toISOString();
+      const { data: updated, error: uErr } = await sb
+        .from("cefr_diagnostic_tests")
+        .update({
+          draft_id: null,
+          approved_level: null,
+          approved_by: null,
+          approved_at: null,
+          updated_at: now,
+        })
+        .eq("id", test.id)
+        .select("*")
+        .single();
+      if (uErr) throw uErr;
+      return respond({ success: true, diagnostic: staffDiagnosticView(updated, { draft_status: "discarded" }) });
     }
 
     if (action === "staff_link_student") {
       if (!isAdmin) return respond({ success: false, error: "Only an admin can link or create student records" }, 403);
+
+      // Refuse relinking/unlinking while an approved CEFR assessment is already published for this diagnostic.
+      const { data: existingPub } = await sb
+        .from("cefr_assessments")
+        .select("id, student_id, level")
+        .eq("source", "diagnostic_test")
+        .eq("source_id", test.id)
+        .maybeSingle();
+
+      if (body.unlink === true) {
+        if (existingPub) {
+          return respond(
+            {
+              success: false,
+              error: "This diagnostic already published an approved CEFR level on the student's growth chart. Remove that chart point first before unlinking.",
+            },
+            409,
+          );
+        }
+        const now = new Date().toISOString();
+        const { data: unlinked, error: unErr } = await sb
+          .from("cefr_diagnostic_tests")
+          .update({
+            student_id: null,
+            draft_id: null,
+            approved_level: null,
+            approved_by: null,
+            approved_at: null,
+            updated_at: now,
+          })
+          .eq("id", test.id)
+          .select("*")
+          .single();
+        if (unErr) throw unErr;
+        await sb.from("cefr_diagnostic_item_responses").update({ student_id: null }).eq("diagnostic_test_id", test.id);
+        return respond({ success: true, student_id: null, diagnostic: staffDiagnosticView(unlinked, { draft_status: null }) });
+      }
+
       let targetStudentId = typeof body.student_id === "string" && body.student_id.trim() ? body.student_id.trim() : null;
+      let reusedExistingStudent = false;
 
       if (!targetStudentId && body.create_student && typeof body.create_student === "object") {
-        const fullName = String(body.create_student.full_name || test.candidate_name || "").trim().slice(0, 200);
-        if (!fullName) return respond({ success: false, error: "Student full name is required" }, 400);
-        const dob = typeof body.create_student.date_of_birth === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.create_student.date_of_birth)
-          ? body.create_student.date_of_birth
-          : null;
-        const notes = typeof body.create_student.notes === "string" ? body.create_student.notes.trim().slice(0, 500) || null : null;
-        const { data: newStu, error: sErr } = await sb
-          .from("students")
-          .insert({ full_name: fullName, date_of_birth: dob, notes, is_active: true })
-          .select("id")
-          .single();
-        if (sErr) throw sErr;
-        targetStudentId = newStu.id;
+        // Re-read fresh diagnostic state so retries or double-clicks never create the same student twice.
+        const { data: freshTest } = await sb
+          .from("cefr_diagnostic_tests")
+          .select("id, student_id, website_signup_id, candidate_name, updated_at")
+          .eq("id", test.id)
+          .maybeSingle();
+        if (!freshTest) return respond({ success: false, error: "Diagnostic test not found" }, 404);
+
+        if (freshTest.student_id && body.relink !== true) {
+          targetStudentId = freshTest.student_id;
+          reusedExistingStudent = true;
+        } else {
+          const fullName = String(body.create_student.full_name || freshTest.candidate_name || "").trim().replace(/\s+/g, " ").slice(0, 200);
+          if (!fullName) return respond({ success: false, error: "Student full name is required" }, 400);
+          const dob = typeof body.create_student.date_of_birth === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.create_student.date_of_birth)
+            ? body.create_student.date_of_birth
+            : null;
+          const notes = typeof body.create_student.notes === "string" ? body.create_student.notes.trim().slice(0, 500) || null : null;
+
+          // 1) Check if another diagnostic for the same website_signup_id already linked a student.
+          if (!targetStudentId && freshTest.website_signup_id) {
+            const { data: siblingDiag } = await sb
+              .from("cefr_diagnostic_tests")
+              .select("student_id")
+              .eq("website_signup_id", freshTest.website_signup_id)
+              .not("student_id", "is", null)
+              .limit(1);
+            if (siblingDiag?.[0]?.student_id) {
+              targetStudentId = siblingDiag[0].student_id;
+              reusedExistingStudent = true;
+            }
+          }
+
+          // 2) Check active students with the exact normalized full_name (and non-conflicting DOB) unless force_new is requested.
+          if (!targetStudentId && body.create_student.force_new !== true) {
+            const normTarget = normalizeCandidateName(fullName);
+            const escapedPattern = fullName.replace(/[%_\\]/g, "\\$&");
+            const [{ data: byName }, { data: recentActive }] = await Promise.all([
+              sb
+                .from("students")
+                .select("id, full_name, date_of_birth")
+                .eq("is_active", true)
+                .ilike("full_name", escapedPattern)
+                .limit(20),
+              sb
+                .from("students")
+                .select("id, full_name, date_of_birth")
+                .eq("is_active", true)
+                .order("created_at", { ascending: false })
+                .limit(200),
+            ]);
+            const candidatesById = new Map<string, any>();
+            for (const row of [...(byName || []), ...(recentActive || [])]) {
+              if (row?.id && !candidatesById.has(row.id)) candidatesById.set(row.id, row);
+            }
+            const matches = [...candidatesById.values()].filter((s: any) => {
+              if (normalizeCandidateName(s.full_name) !== normTarget) return false;
+              const sDob = isoDateOf(s.date_of_birth);
+              if (dob && sDob && sDob !== dob) return false;
+              return true;
+            });
+            const exactDobMatch = dob ? matches.find((s: any) => isoDateOf(s.date_of_birth) === dob) : null;
+            const picked = exactDobMatch ?? (matches.length === 1 ? matches[0] : null);
+            if (picked?.id) {
+              targetStudentId = picked.id;
+              reusedExistingStudent = true;
+            }
+          }
+
+          // 3) Optimistically claim the unlinked diagnostic row before inserting into `students` so concurrent requests cannot double-insert.
+          if (!targetStudentId) {
+            const claimTs = new Date().toISOString();
+            const { data: claimed } = await sb
+              .from("cefr_diagnostic_tests")
+              .update({ updated_at: claimTs })
+              .eq("id", test.id)
+              .is("student_id", null)
+              .eq("updated_at", freshTest.updated_at)
+              .select("id");
+
+            if (!claimed || claimed.length === 0) {
+              const { data: raced } = await sb
+                .from("cefr_diagnostic_tests")
+                .select("student_id")
+                .eq("id", test.id)
+                .maybeSingle();
+              if (raced?.student_id) {
+                targetStudentId = raced.student_id;
+                reusedExistingStudent = true;
+              } else if (freshTest.student_id && body.relink === true) {
+                // Explicit relink to a brand-new student when student_id was already non-null.
+              } else {
+                return respond({ success: false, error: "Student creation is already in progress — please refresh" }, 409);
+              }
+            }
+          }
+
+          if (!targetStudentId) {
+            const { data: newStu, error: sErr } = await sb
+              .from("students")
+              .insert({ full_name: fullName, date_of_birth: dob, notes, is_active: true })
+              .select("id")
+              .single();
+            if (sErr) throw sErr;
+            targetStudentId = newStu.id;
+          }
+        }
       }
 
       if (!targetStudentId) return respond({ success: false, error: "Choose a student or create a new student record" }, 400);
       const { data: stu } = await sb.from("students").select("id, full_name").eq("id", targetStudentId).maybeSingle();
       if (!stu) return respond({ success: false, error: "Student not found" }, 404);
 
+      if (existingPub && existingPub.student_id !== stu.id) {
+        return respond(
+          {
+            success: false,
+            error: "This diagnostic already published an approved CEFR level on another student's growth chart. Remove that chart point first before relinking.",
+          },
+          409,
+        );
+      }
+
+      const studentChanged = test.student_id !== stu.id;
       const now = new Date().toISOString();
       const { data: updated, error: uErr } = await sb
         .from("cefr_diagnostic_tests")
-        .update({ student_id: stu.id, updated_at: now })
+        .update({
+          student_id: stu.id,
+          ...(studentChanged
+            ? {
+                draft_id: null,
+                approved_level: null,
+                approved_by: null,
+                approved_at: null,
+              }
+            : {}),
+          updated_at: now,
+        })
         .eq("id", test.id)
         .select("*")
         .single();
       if (uErr) throw uErr;
 
       await sb.from("cefr_diagnostic_item_responses").update({ student_id: stu.id }).eq("diagnostic_test_id", test.id);
-      if (updated.status === "graded") {
-        await ensureDiagnosticDraft(sb, updated, user.id);
+      let nextDraftId = updated.draft_id ?? null;
+      if (updated.status === "graded" && updated.result?.writing_pending !== true) {
+        nextDraftId = await ensureDiagnosticDraft(sb, updated, user.id, { replaceExistingDraft: studentChanged });
       }
       const { data: fresh } = await sb.from("cefr_diagnostic_tests").select("*").eq("id", test.id).single();
-      return respond({ success: true, student_id: stu.id, diagnostic: staffDiagnosticView(fresh ?? updated) });
+      let draftStatus: string | null = null;
+      if (nextDraftId) {
+        const { data: dr } = await sb.from("cefr_assessment_drafts").select("status").eq("id", nextDraftId).maybeSingle();
+        draftStatus = dr?.status ?? null;
+      }
+      return respond({
+        success: true,
+        student_id: stu.id,
+        reused_existing_student: reusedExistingStudent,
+        diagnostic: staffDiagnosticView(fresh ?? updated, { draft_status: draftStatus }),
+      });
     }
 
     if (action === "staff_approve_placement") {
@@ -1523,6 +1806,12 @@ Deno.serve(async (req) => {
       }
       if (test.status !== "graded" && test.status !== "submitted") {
         return respond({ success: false, error: "This diagnostic test has not been completed yet" }, 400);
+      }
+      if (
+        test.result?.writing_pending === true ||
+        (test.status === "submitted" && Array.isArray(test.writing_responses) && test.writing_responses.length > 0)
+      ) {
+        return respond({ success: false, error: "Band the submitted writing tasks before approving placement" }, 400);
       }
       const chosenLevel = String(body.level || test.result?.level_estimate || test.result?.receptive_level || "").trim();
       if (!(APPROVABLE_LEVELS as readonly string[]).includes(chosenLevel)) {
@@ -1533,8 +1822,14 @@ Deno.serve(async (req) => {
         : test.recommended_class_id ?? null;
       if (recClassId && !(await callerHoldsClass(sb, caller, recClassId))) return notYours();
 
-      // Ensure a CEFR draft exists, then approve it AS THE CALLER via `approve_cefr_draft`
-      // so Postgres enforces `cefr_draft_staff_can`, `cefr_model_point_guard`, and signs `created_by`.
+      const authHeader = req.headers.get("Authorization") ?? "";
+      const callerSb = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_ANON_KEY")!,
+        { global: { headers: { Authorization: authHeader } } },
+      );
+
+      // Ensure a valid CEFR draft exists for THIS student (creating a fresh one if the previous draft was discarded or relinked).
       const draftId = await ensureDiagnosticDraft(
         sb,
         {
@@ -1543,6 +1838,7 @@ Deno.serve(async (req) => {
           result: test.result ?? { level_estimate: normalizeToBaseCefr(chosenLevel) ?? "A2", receptive_level: normalizeToBaseCefr(chosenLevel) ?? "A2" },
         },
         user.id,
+        { preferredLevel: chosenLevel },
       );
       if (!draftId) {
         return respond({ success: false, error: "Could not prepare the CEFR draft for approval" }, 500);
@@ -1550,17 +1846,15 @@ Deno.serve(async (req) => {
 
       const { data: draftRow } = await sb
         .from("cefr_assessment_drafts")
-        .select("id, status")
+        .select("id, student_id, status, approved_level")
         .eq("id", draftId)
         .maybeSingle();
 
-      if (draftRow?.status === "draft") {
-        const authHeader = req.headers.get("Authorization") ?? "";
-        const callerSb = createClient(
-          Deno.env.get("SUPABASE_URL")!,
-          Deno.env.get("SUPABASE_ANON_KEY")!,
-          { global: { headers: { Authorization: authHeader } } },
-        );
+      if (!draftRow || draftRow.student_id !== test.student_id) {
+        return respond({ success: false, error: "Could not verify the CEFR draft for this student" }, 500);
+      }
+
+      if (draftRow.status === "draft" || (draftRow.status === "approved" && draftRow.approved_level !== chosenLevel)) {
         const { error: appErr } = await callerSb.rpc("approve_cefr_draft", {
           p_draft: draftId,
           p_level: chosenLevel,
@@ -1568,6 +1862,24 @@ Deno.serve(async (req) => {
         if (appErr) {
           return respond({ success: false, error: appErr.message }, 403);
         }
+      } else if (draftRow.status !== "approved") {
+        return respond({ success: false, error: `CEFR draft is ${draftRow.status} and could not be approved` }, 409);
+      }
+
+      // Verify the level actually landed in public.cefr_assessments before ever marking the diagnostic approved!
+      const { data: publishedRow } = await sb
+        .from("cefr_assessments")
+        .select("id, student_id, level")
+        .eq("id", draftId)
+        .maybeSingle();
+      if (!publishedRow || publishedRow.student_id !== test.student_id || publishedRow.level !== chosenLevel) {
+        return respond(
+          {
+            success: false,
+            error: "The CEFR level was not published to the student's growth chart; diagnostic was not marked approved",
+          },
+          500,
+        );
       }
 
       const now = new Date().toISOString();

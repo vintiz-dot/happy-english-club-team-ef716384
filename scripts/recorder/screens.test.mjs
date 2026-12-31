@@ -17,6 +17,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { RecordingBar, NotRecordedNotice } from "@/components/recorder/RecordingBar";
 export * as S from "@/components/recorder/session";
+export * as D from "@/components/recorder/data";
 export * as G from "@/components/recorder/signOutGuard";
 export * as U from "@/lib/recorderUi";
 export * as ER from "@/lib/recorder/errors";
@@ -797,6 +798,88 @@ console.log("=== 1 Dec 2026: lesson highlights - the strip on the recording bar 
     fsEl = null;
     if (prev.document === undefined) { delete g.document; delete g.window; } else { g.document = prev.document; g.window = prev.window; }
   }
+}
+
+console.log("=== 31 Dec 2026: failed reads never become 'no lessons today', and 2-minute unrecorded warning ===");
+{
+  const { D } = M;
+  // 1. Failed Supabase reads throw instead of returning [] ("no lessons today") or false ("switched off").
+  const failingClient = {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({ data: null, error: { message: "Failed to fetch" } }),
+          eq: () => ({ order: async () => ({ data: null, error: { message: "Failed to fetch" } }) }),
+        }),
+      }),
+    }),
+  };
+  let lessonsThrew = false, switchThrew = false, settingsThrew = false;
+  try { await D.fetchTodayLessons(failingClient, "u1", DATE); } catch { lessonsThrew = true; }
+  try { await D.fetchClassSwitch(failingClient, "c1"); } catch { switchThrew = true; }
+  try { await D.fetchRecorderSettings(failingClient); } catch { settingsThrew = true; }
+  ok("fetchTodayLessons throws on a failed read (never returns [])", lessonsThrew);
+  ok("fetchClassSwitch throws on a failed read (never returns false)", switchThrew);
+  ok("fetchRecorderSettings throws on a failed read", settingsThrew);
+
+  // 2. When a read fails with NO cached copy, the session stays alive and warns instead of dying as "no lessons today".
+  await S.endSession();
+  store.m.clear(); T = H("09:00");
+  const rFail = armRec();
+  S.adopt("t-fail", rFail);
+  S.pressReady("t-fail", DATE); S.setPrepared({ contextRunning: true, devicesOk: true });
+  let onlineRead = false;
+  S.startDay({
+    lessons: async () => { if (!onlineRead) throw new Error("Failed to fetch"); return [L("s1", "10:00", "11:00")]; },
+    window: async () => { if (!onlineRead) throw new Error("Failed to fetch"); return { preRoll: 5, grace: 10, armWindow: 20 }; },
+    switchOn: async () => { if (!onlineRead) throw new Error("Failed to fetch"); return true; },
+    now: () => T, timer: false,
+  });
+  await flush();
+  ok("failed read without cache: engine is KEPT (never disposed as 'no lessons today')", rFail.disposed === 0 && S.sessionState()?.userId === "t-fail");
+  const mFail = model();
+  ok("failed read without cache: bar shows an alert that lessons could not be loaded", !!mFail?.show && mFail.alert && /could not be loaded/.test(mFail.text), mFail?.text);
+  onlineRead = true;
+  await S.armTick(); await flush();
+  ok("once read succeeds, lessons and class switch are cached and Ready bar shows", /Class s1/.test(model()?.text ?? ""));
+
+  // 3. Reloading OFFLINE after lessons were cached keeps the cached lessons + switch and arms on time!
+  T = H("09:45"); await S.armTick(); await flush();
+  await S.endSession();
+  onlineRead = false;
+  T = H("09:56");
+  const rOff = armRec("idle"); rOff.armedSessions = async () => ["s1"];
+  await S.boot({
+    userId: "t-fail",
+    createRecorder: async () => rOff,
+    day: {
+      lessons: async () => { throw new Error("Failed to fetch"); },
+      window: async () => { throw new Error("Failed to fetch"); },
+      switchOn: async () => { throw new Error("Failed to fetch"); },
+      now: () => T, timer: false,
+    },
+  });
+  await flush();
+  ok("offline reload with cached timetable: prepared lesson is kept and re-armed offline", rOff.arms.length === 1 && rOff.arms[0].entry.sessionId === "s1");
+
+  // 4. 2-minute unrecorded warning: silent at +1 min, loud alert at +2 min, gone once recording or cleanly finished.
+  await S.endSession();
+  store.m.clear(); T = H("10:01"); // 1 min into 10:00-11:00 lesson
+  ok("unrecordedLessonNow: null at 1 min into lesson", U.unrecordedLessonNow([L("s1", "10:00", "11:00")], H("10:01")) === null);
+  ok("unrecordedLessonNow: 2 min in at 10:02", U.unrecordedLessonNow([L("s1", "10:00", "11:00")], H("10:02"))?.minutesIn === 2);
+  const rWarn = armRec(); rWarn.devStatus = "missing"; // microphone missing so it could not arm
+  S.adopt("t-warn", rWarn); S.pressReady("t-warn", DATE); S.setPrepared({ contextRunning: true, devicesOk: false });
+  S.startDay(day([L("s1", "10:00", "11:00")])); await flush();
+  T = H("10:02"); await S.armTick(); await flush();
+  const mWarn = model();
+  ok("2 min into lesson with no recording: bar warns with minutes in and Start recording now", !!mWarn?.show && mWarn.alert && mWarn.startNow && /2 min in/.test(mWarn.text), mWarn?.text);
+  await S.endSession();
+
+  // External watcher (when Ready was never pressed yet): bar warns at 2 min in too.
+  S.setUnrecordedWatch({ sessionId: "s1", className: "Sun Class", minutesIn: 3 });
+  const extBar = S.floatingBarModel("idle", "", false, S.barExtra());
+  ok("external 2-min watcher (Ready never pressed): bar warns loudly with Start recording now", extBar.show && extBar.alert && extBar.startNow && /Sun Class is 3 min in with no recording/.test(extBar.text), extBar.text);
+  S.setUnrecordedWatch(null);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

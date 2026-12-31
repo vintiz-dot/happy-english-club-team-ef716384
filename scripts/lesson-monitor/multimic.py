@@ -1024,10 +1024,17 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
                                               "calibration": cal.tag() if cal is not None else "raw"})
     body["lesson"]["transcribed_track"] = "composite"
     lk.timing["attribute"] = round(time.time() - t)
+    rc_named_rows = rollcall.name_rows(rc_rows)
+    any_auto_named = bool((mf_live or {}).get("children")) or any(r.get("named") for r in results)
+    why_none = None
+    if not any_auto_named:
+        import micfirst
+        why_none = micfirst.why_none_code(mf_ready, rc_named_rows, len(turns), on=mic_first_on())
     body["mics"] = {"teacher_worn": bool(tref["ok"]), "engine": ENGINE, "tracks": lk.tracks, "alignment": lk.alignment,
                     "speaking": speaking, "map_suggestions": sugg,
                     "enrol": {"turns": len(turns), "groups": [g["key"] for g in egroups], "refused": erefused,
-                              "roll_call": rollcall.name_rows(rc_rows),
+                              "roll_call": rc_named_rows,
+                              **({"why_none": why_none} if why_none else {}),
                               **({"same_lesson": same_lesson} if same_lesson else {}),
                               **({"mic_first": mic_first} if mic_first else {})},
                     "swaps": {"by_voice": swaps, "by_device": devices, "unnamed_segments": unnamed},
@@ -1246,7 +1253,10 @@ def mic_first_live(results: list[dict], lk: "Lark", turns: list[tuple], rturns: 
     info["children"] = len(kids)
     for k in ("seconds", "adult_s", "disagree_s", "not_in_class_s"):
         info[k] = round(info[k], 1)
+    if info["clips"] == 0:
+        info["why_none"] = micfirst.why_none_code(ready, None, len(turns or []), on=True)
     log(f"{rid} lark: mic first names {info['clips']} clip(s), {info['seconds']} s, of {info['children']} child(ren)"
+        + (f" ({info['why_none']})" if info.get("why_none") else "")
         + (f"; left unnamed: adult {info['adult_s']} s, prints disagree {info['disagree_s']} s" if info["adult_s"]
            or info["disagree_s"] else ""))
     return outside, ready, info

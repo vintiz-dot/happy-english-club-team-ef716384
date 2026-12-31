@@ -8,7 +8,7 @@
  * its line, and nothing here throws.
  */
 import type { ServerCheckin } from "@/lib/ops/lessonHealth";
-import { DEPLOYS_URL, deployErrors, type BuildStamp, type DeployRun, type DeploysInfo, type DeviceCheckin, type LaptopRelease, type MainInfo, type PagesCheck, type VersionsInput, type WorkerHealth } from "@/lib/ops/versions";
+import { DEPLOYS_URL, MAIN_CHECKS_URL, deployErrors, type BuildStamp, type DeployRun, type DeploysInfo, type DeviceCheckin, type LaptopRelease, type MainChecksRun, type MainInfo, type PagesCheck, type VersionsInput, type WorkerHealth } from "@/lib/ops/versions";
 import { isMissingFunction } from "./data";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -78,7 +78,7 @@ export async function readDeploys(): Promise<DeploysInfo | null> {
     at: r.updated_at ?? r.run_started_at ?? null, jobs: null, errors: [],
     url: typeof r.html_url === "string" && r.html_url.startsWith("https://github.com/") ? r.html_url : DEPLOYS_URL,
   };
-  if (run.status === "completed" && run.conclusion !== "success" && Number.isFinite(run.id)) {
+  if (run.status === "completed" && (run.conclusion === "failure" || run.conclusion === "timed_out") && Number.isFinite(run.id)) {
     try {
       const jobs: any = await getJson(`${GH}/actions/runs/${run.id}/jobs?per_page=20`);
       run.jobs = (jobs?.jobs ?? []).map((x: any) => ({ name: String(x.name ?? ""), conclusion: x.conclusion ?? null }));
@@ -90,6 +90,27 @@ export async function readDeploys(): Promise<DeploysInfo | null> {
     }
   }
   return { run };
+}
+
+/** The newest automatic check run on main (.github/workflows/website.yml on push); null when absent (404). */
+export async function readMainChecks(): Promise<MainChecksRun | null> {
+  let j: any;
+  try {
+    j = await getJson(`${GH}/actions/workflows/website.yml/runs?branch=main&event=push&per_page=1`);
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 404) return null;
+    throw e;
+  }
+  const r = (j?.workflow_runs ?? [])[0];
+  if (!r) return null;
+  return {
+    id: Number(r.id),
+    status: String(r.status ?? ""),
+    conclusion: r.conclusion ?? null,
+    sha: typeof r.head_sha === "string" ? r.head_sha : null,
+    at: r.updated_at ?? r.run_started_at ?? null,
+    url: typeof r.html_url === "string" && r.html_url.startsWith("https://github.com/") ? r.html_url : MAIN_CHECKS_URL,
+  };
 }
 
 export async function readWorkerHealth(base = WORKER): Promise<WorkerHealth> {
@@ -131,7 +152,9 @@ export type VersionsRead = Omit<VersionsInput, "server" | "now"> & { devicesMiss
 /** Everything but the lesson server (the page already reads it every minute). */
 export async function readVersions(c: Client): Promise<VersionsRead> {
   const build = buildStamp();
-  const [main, worker, devices, release, deploys] = await Promise.allSettled([readMain(), readWorkerHealth(), readDevices(c), readRelease(), readDeploys()]);
+  const [main, worker, devices, release, deploys, checks] = await Promise.allSettled([
+    readMain(), readWorkerHealth(), readDevices(c), readRelease(), readDeploys(), readMainChecks(),
+  ]);
   const m = main.status === "fulfilled" ? main.value : null;
   let pages: PagesCheck | null = null;
   if (m && build.sha && m.sha !== build.sha) {
@@ -146,6 +169,7 @@ export async function readVersions(c: Client): Promise<VersionsRead> {
     devicesMissing: devices.status === "fulfilled" && devices.value.missing,
     release: release.status === "fulfilled" ? release.value : null,
     deploys: deploys.status === "fulfilled" ? deploys.value : undefined,
+    checks: checks.status === "fulfilled" ? checks.value : undefined,
   };
 }
 

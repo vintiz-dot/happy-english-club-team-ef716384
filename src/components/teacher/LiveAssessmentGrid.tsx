@@ -15,6 +15,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { gotNoAnswer, waitSignal } from "@/lib/classroomOutboxLive";
 import { KEPT_BODY, KEPT_TITLE } from "@/lib/classroomOutbox";
 import { keepDeviceCopy, readDeviceCopy } from "@/lib/deviceCopy";
+import { fetchClassGameProfiles } from "@/lib/arcade/gameProfilesApi";
+import { resolveStudentGameFace } from "@/lib/arcade/playerAvatars";
 import { SKILL_ICONS, SKILL_CONFIG, BEHAVIOR_CONFIG } from "@/lib/skillConfig";
 import { LucideIcon, MessageSquare } from "lucide-react";
 import { AssessmentStudentCard, type PendingAward, type FailedAward } from "./AssessmentStudentCard";
@@ -136,16 +138,34 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
         pointsMap.set(pt.student_id, (pointsMap.get(pt.student_id) || 0) + pt.points);
       });
 
+      // Enforce student "Hide my photo" & custom avatar settings on the live classroom board.
+      // Fail closed to avatars_only if the privacy read fails so a hidden photo never leaks.
+      let gameProfiles = new Map<string, any>();
+      let privacyPolicy: "student_choice" | "avatars_only" = "student_choice";
+      try {
+        gameProfiles = await fetchClassGameProfiles(studentIds);
+      } catch {
+        privacyPolicy = "avatars_only";
+      }
+
       // Deduplicate by student_id
       const seen = new Set<string>();
       return (enrollments || []).reduce((acc: StudentCard[], e) => {
         const student = Array.isArray(e.students) ? e.students[0] : e.students;
         if (student && !seen.has(student.id)) {
           seen.add(student.id);
+          const face = resolveStudentGameFace({
+            id: student.id,
+            name: student.full_name,
+            uploadedOrDbAvatarUrl: student.avatar_url,
+            profile: gameProfiles.get(student.id) ?? null,
+            context: "class_board",
+            teacherPolicy: privacyPolicy,
+          });
           acc.push({
             id: student.id,
             full_name: student.full_name,
-            avatar_url: student.avatar_url,
+            avatar_url: face.src,
             todayPoints: pointsMap.get(student.id) || 0,
             attendanceStatus: attendanceMap.get(student.id) || null,
           });

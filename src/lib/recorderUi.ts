@@ -96,6 +96,35 @@ export function lessonPhase(l: LessonLike, nowMs: number, w: WindowMinutes = DEF
 
 const isCanceled = (s?: string | null) => /cancel/i.test(s || "");
 
+/** How long into a lesson with no recording before a loud warning is shown (2 minutes). */
+export const UNRECORDED_WARN_MS = 2 * MIN;
+
+export interface UnrecordedLessonWarning<L extends LessonLike = LessonLike> {
+  lesson: L;
+  minutesIn: number;
+}
+
+/**
+ * A non-cancelled lesson whose scheduled start was at least UNRECORDED_WARN_MS (2 minutes) ago
+ * and whose scheduled end has not passed yet. When two overlap, picks the one that started later.
+ */
+export function unrecordedLessonNow<L extends LessonLike>(
+  lessons: L[],
+  nowMs: number,
+  w: WindowMinutes = DEFAULT_MINUTES,
+): UnrecordedLessonWarning<L> | null {
+  const live = lessons
+    .filter((l) => !isCanceled(l.status))
+    .filter((l) => {
+      const t = lessonTimes(l, w);
+      return nowMs >= t.start + UNRECORDED_WARN_MS && nowMs < t.end;
+    })
+    .sort((a, b) => lessonTimes(b, w).start - lessonTimes(a, w).start);
+  const lesson = live[0];
+  if (!lesson) return null;
+  return { lesson, minutesIn: Math.max(2, Math.floor((nowMs - lessonTimes(lesson, w).start) / MIN)) };
+}
+
 /**
  * The lesson the screen is about: the one whose capture window holds `now`,
  * otherwise the next one today. Cancelled lessons are skipped. null = no

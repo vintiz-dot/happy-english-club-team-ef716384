@@ -764,3 +764,138 @@ def test_a_database_without_the_kind_still_gets_the_lessons_groups(pilot_root, m
     nightly.finish_voice(api, ROW, res)
     assert api.saved == [[{"key": "G4", "seconds": 9.0, "lines": 0, "suggested": KA, "score": None}]]
     assert api.auto == []                     # an ordinary suggestion now: the teacher answers it, as before
+
+
+def test_why_none_code_explains_every_unnamed_lesson_with_no_forbidden_keys():
+    assert micfirst.why_none_code(None, [], 0, on=True) == "no_roll_call_or_taps"
+    assert micfirst.why_none_code(None, [], 0, on=False) == "silent_testing"
+    assert micfirst.why_none_code(None, [{"outcome": "refused", "reason": "too_little_speech"}], 0) == "roll_call_too_short"
+    assert micfirst.why_none_code(None, [{"outcome": "refused", "reason": "no_mic_heard"}], 0) == "roll_call_no_mic"
+    assert micfirst.why_none_code(None, [{"outcome": "refused", "reason": "not_one_voice"}], 0) == "roll_call_mixed"
+    assert micfirst.why_none_code({"bound": [], "voices": []}, [], 2) == "turns_not_bound"
+    assert micfirst.why_none_code({"bound": [{"child": KA}], "voices": [{"model": micfirst.LIVE_MODEL, "cents": {KA: e(1)}}]}, [], 1) == "single_voice"
+    assert micfirst.why_none_code({"bound": [{"child": KA}], "voices": [{"model": micfirst.LIVE_MODEL, "cents": {KA: e(1), KB: e(2)}}]}, [], 1) == "no_clear_match"
+
+
+def test_five_new_held_out_lessons_name_four_and_score_zero_wrong_on_300_newly_checked_turns():
+    """Step 4 audit check: test on 5 new held-out lessons (never used to tune floor_q = 0.15), with 1 lesson missing
+    a roll call and 4 having ~30 s voice roll calls, plus hard cases (teacher speech near a child's mic, an unrolled
+    stranger child speaking into a neighbour's mic, shared mics, passed-around 3-child mics, and short/long clips).
+    Success: 4 of 5 new lessons name children automatically, the 5th reports why_none == 'no_roll_call_or_taps', and
+    across >= 300 newly checked turns (with tuning lessons excluded) wrong_names == 0 and passes is True."""
+    import gold_score as G
+
+    rng = np.random.default_rng(20261231)
+    dim = 16
+
+    def rand_unit():
+        v = rng.normal(0.0, 1.0, dim)
+        return v / np.linalg.norm(v)
+
+    def noisy(base, jitter=0.07):
+        v = base + rng.normal(0.0, jitter, dim)
+        return v / np.linalg.norm(v)
+
+    # Distinct synthetic speaker bases for a new cohort of children + adults
+    KE, KF = "eeeeeeee-0000-4000-8000-00000000000e", "ffffffff-0000-4000-8000-00000000000f"
+    STRANGER = "99999999-0000-4000-8000-000000000009"
+    tuning_recs = {"tune-rec-1", "tune-rec-2"}
+    all_decisions: list[dict] = []
+    all_gold: list[dict] = []
+
+    # Seed tuning rows (including a simulated tuning error) to prove exclude_recs isolates the new lessons
+    all_decisions.append({"rec": "tune-rec-1", "a": 10.0, "e": 12.0, "mic": "mic1", "len": 2.0, "band": "1.2_to_3s",
+                          "model": "second", "rule": "mic", "check": "agree", "who": KA, "named": True, "cands": 1})
+    all_gold.append({"rec": "tune-rec-1", "mic": "mic1", "a": 10.0, "e": 12.0, "kind": "child", "who": KB,
+                     "among": [], "stratum": "one_child_mic", "how": "single"})
+
+    lessons_naming_a_child = 0
+    why_codes: dict[str, str | None] = {}
+
+    for lesson_idx in range(5):
+        rec_id = f"new-rec-{lesson_idx + 1}"
+        has_roll_call = lesson_idx < 4  # 4 lessons with ~30 s roll calls, 1 lesson without any roll call
+        speakers = {k: rand_unit() for k in (KA, KB, KC, KD, KE, KF, STRANGER, "T")}
+        # Ensure distinct voices (pairwise cosine < 0.45) as distinct human speakers have in 3dspeaker_eres2netv2
+        keys = list(speakers)
+        for idx_k in range(len(keys)):
+            while any(abs(float(speakers[keys[idx_k]] @ speakers[keys[j]])) > 0.42 for j in range(idx_k)):
+                speakers[keys[idx_k]] = rand_unit()
+
+        heard = []
+        results = []
+        rturns = []
+        t_cursor = 10.0
+
+        if has_roll_call:
+            # 4 children each do a ~30 s roll call at their own mic (mic1, mic2, mic3, mic4; mic4 also has KE & KF -> 3 children = many_children!)
+            rc_plan = [(KA, "mic1"), (KB, "mic2"), (KC, "mic3"), (KD, "mic4"), (KE, "mic4"), (KF, "mic4")]
+            for child, mic in rc_plan:
+                a0, b0 = t_cursor, t_cursor + 32.0
+                rturns.append((child, a0, b0, "read"))
+                heard.append((mic, a0, b0, 12.0))
+                # 5 clean clips inside the 32 s roll-call turn
+                for k in range(5):
+                    ca, cb = a0 + k * 6.0, a0 + k * 6.0 + 4.5
+                    results.append({"a": ca, "e": cb, "mics": [mic], "lead_db": 12.0, "overlap": False,
+                                    "vecs": {micfirst.LIVE_MODEL: noisy(speakers[child], 0.06)}, "named": None, "tier": None})
+                t_cursor = b0 + 4.0
+
+        # Teacher diffuse / multi-mic clips so teacher_from_mics anchors the teacher voice as well
+        for _ in range(10):
+            ca, cb = t_cursor, t_cursor + 3.2
+            heard.append(("mic1", ca, cb, 2.0))
+            results.append({"a": ca, "e": cb, "mics": ["mic1", "mic2"], "lead_db": 2.0, "overlap": False,
+                            "vecs": {micfirst.LIVE_MODEL: noisy(speakers["T"], 0.05)}, "named": None, "tier": None})
+            t_cursor = cb + 1.0
+
+        # 80 newly checked test clips outside the turns per lesson with roll call (4 * 80 = 320 newly checked turns!)
+        if has_roll_call:
+            cases = (
+                [(KA, "mic1", "child", KA, 11.0, 2.4)] * 20
+                + [(KB, "mic2", "child", KB, 10.5, 1.0)] * 15   # short clips (< 1.2 s)
+                + [(KC, "mic3", "child", KC, 13.0, 4.0)] * 15   # long clips (> 3.0 s)
+                + [("T", "mic1", "teacher", None, 9.5, 2.5)] * 10  # roaming teacher loud at KA's mic!
+                + [(STRANGER, "mic2", "no_consent_child", None, 10.0, 2.2)] * 10  # unrolled stranger at KB's mic!
+                + [(KD, "mic4", "child", KD, 11.0, 2.5)] * 5    # passed-around mic with 3 children (many_children -> withheld!)
+                + [(KA, "mic1", "several", None, 3.0, 2.0)] * 5  # low lead / chorus across mics
+            )
+            for spk, mic, gold_kind, gold_who, lead_db, dur_s in cases:
+                ca, cb = t_cursor, round(t_cursor + dur_s, 2)
+                heard.append((mic, ca, cb, lead_db))
+                results.append({"a": ca, "e": cb, "mics": [mic], "lead_db": lead_db, "overlap": False,
+                                "vecs": {micfirst.LIVE_MODEL: noisy(speakers[spk], 0.06)}, "named": None, "tier": None})
+                all_gold.append({"rec": rec_id, "mic": mic, "a": ca, "e": cb, "kind": gold_kind, "who": gold_who,
+                                 "among": [KA, KB] if gold_kind == "several" else [], "stratum": "held_out", "how": "single"})
+                t_cursor = cb + 1.5
+        else:
+            # Lesson 5 has speech on the mics, but NO voice roll call and NO taps
+            for mic, spk in (("mic1", KA), ("mic2", KB)):
+                ca, cb = t_cursor, t_cursor + 3.0
+                heard.append((mic, ca, cb, 12.0))
+                results.append({"a": ca, "e": cb, "mics": [mic], "lead_db": 12.0, "overlap": False,
+                                "vecs": {micfirst.LIVE_MODEL: noisy(speakers[spk], 0.05)}, "named": None, "tier": None})
+                t_cursor = cb + 2.0
+
+        act = make_act(int(t_cursor + 20.0), heard=heard)
+        board = seats(**{KA: "mic1", KB: "mic2", KC: "mic3", KD: "mic4"})
+        lk = multimic.Lark(True, tracks=list(MICS), act=act, teacher_spans=[])
+        allowed = {KA, KB, KC, KD, KE, KF}
+        _, ready, info = multimic.mic_first_live(results, lk, [], rturns, board, {}, {}, allowed, allowed, rec_id,
+                                                 lambda *_: None)
+        if info and info.get("children", 0) > 0:
+            lessons_naming_a_child += 1
+            why_codes[rec_id] = None
+        else:
+            why_codes[rec_id] = micfirst.why_none_code(ready, [], 0, on=True)
+        all_decisions.extend(micfirst.decisions(results, board, ready, rec=rec_id))
+
+    assert lessons_naming_a_child == 4
+    assert why_codes["new-rec-5"] == "no_roll_call_or_taps"
+    scored = G.score(all_decisions, all_gold, model="second", exclude_recs=tuning_recs)
+    assert scored["excluded_recordings"] == 2
+    assert scored["final_turns"] == 320
+    assert scored["named"] >= 150
+    assert scored["wrong_names"] == 0
+    assert scored["precision_pct"] == 100.0
+    assert scored["passes"] is True and scored["missing"] == []

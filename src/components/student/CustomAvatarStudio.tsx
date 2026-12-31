@@ -119,6 +119,9 @@ export function CustomAvatarStudio({
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["student-game-profile", studentId] });
       void qc.invalidateQueries({ queryKey: ["class-game-profiles"] });
+      void qc.invalidateQueries({ queryKey: ["class-board"] });
+      void qc.invalidateQueries({ queryKey: ["leaderboard-centre"] });
+      void qc.invalidateQueries({ queryKey: ["live-assessment-students"] });
       toast.success("Your game avatar and privacy choices are saved!");
       onSaved?.();
     },

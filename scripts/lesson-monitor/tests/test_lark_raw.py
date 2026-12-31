@@ -274,3 +274,42 @@ def test_in_progress_waits_for_a_fresh_upload_only():
     s = Sel([{"transmitter": 3, "state": "uploading", "updated_at": now.isoformat()}])
     s.tracks = [{"track": "mic3"}]
     assert lr.in_progress(s, "r") is False  # mic3 went back to the parts: its own import is waited for instead
+
+
+def test_four_broken_uploads_do_not_block_fifth_good_one_and_set_aside_after_three_tries():
+    """Step 8 (HEC app check, 31 Dec 2026): with four broken test uploads in the queue, a fifth good one finishes
+    immediately (within 10 minutes), and failing uploads are set aside after 3 tries."""
+    from supa import ApiError
+
+    good_row, reader = row_for(seconds=120)
+    bad_rows = [dict(good_row, id=f"bad{i}", recording_id=f"rec-bad-{i}", tries=0) for i in range(4)]
+    fifth_good = dict(good_row, id="good5", recording_id="rec-good-5", tries=0)
+
+    class FourBadThenGoodApi(FakeApi):
+        def rpc(self, fn, args=None):
+            if fn == "recorder_lark_chunk" and str((args or {}).get("p_recording", "")).startswith("rec-bad-"):
+                self.calls.append(fn)
+                raise ApiError(0, "network: short read of a raw Lark file")
+            return super().rpc(fn, args)
+
+    # Pass 1: 4 broken uploads fail (try 1/3, requeued), and the 5th good upload STILL finishes in the very same pass!
+    api1 = FourBadThenGoodApi()
+    assert lr.run(api1, rows=bad_rows + [fifth_good], reader=reader, log=lambda *_: None) == 1
+    assert ("good5", None, False) in api1.done
+    for i in range(4):
+        assert bad_rows[i]["tries"] == 1
+        assert any(pid == f"bad{i}" and req is True for pid, _, req in api1.done)
+
+    # Pass 2: try 2/3 -> still retried once more
+    api2 = FourBadThenGoodApi()
+    assert lr.run(api2, rows=bad_rows, reader=reader, log=lambda *_: None) == 0
+    for i in range(4):
+        assert bad_rows[i]["tries"] == 2
+        assert any(pid == f"bad{i}" and req is True for pid, _, req in api2.done)
+
+    # Pass 3: try 3/3 -> set aside permanently (p_requeue=False)!
+    api3 = FourBadThenGoodApi()
+    assert lr.run(api3, rows=bad_rows, reader=reader, log=lambda *_: None) == 0
+    for i in range(4):
+        assert bad_rows[i]["tries"] == 3
+        assert any(pid == f"bad{i}" and req is False for pid, _, req in api3.done)

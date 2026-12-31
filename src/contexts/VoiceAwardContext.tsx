@@ -157,21 +157,30 @@ import {
   type PinkyHistoryTurn,
 } from "@/lib/pinky/planner";
 import { getPinkyPrefs } from "@/lib/pinky/prefs";
-import { loadPinkyClassRoster, peekPinkyClassRoster } from "@/lib/pinky/roster";
 import {
+  invalidatePinkyRosterCache,
+  loadPinkyClassRoster,
+  peekPinkyClassRoster,
+} from "@/lib/pinky/roster";
+import {
+  clearPinkyUndoState,
   executePinkySteps,
+  getLastPinkyBatchPointsUndoMeta,
   getLastPinkyRegisterUndoMeta,
   planNeedsConfirmation,
   resolvePointsTargets,
   summarizePinkyPlan,
+  undoLastPinkyBatchPoints,
   type PinkyRunnerBridge,
   type PinkyTeamGroup,
 } from "@/lib/pinky/runner";
 import { speakPinkyReply, stopPinkySpeech } from "@/lib/pinky/speech";
 import {
   getPinkyUiState,
+  isPinkyPlanExpired,
   patchPinkyUiState,
   registerPinkyActions,
+  setPinkyUiOwner,
 } from "@/lib/pinky/state";
 import { notifyPinkyCommandPhase } from "@/lib/pinky/voskSpotter";
 
@@ -518,6 +527,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const timerCtx = useTimer();
   const noiseCtx = useNoiseMeter();
   const userId = user?.id ?? null;
+  const userIdRef = useRef<string | null>(userId);
+  userIdRef.current = userId;
   const allowed = !!userId && (role === "teacher" || role === "admin");
   const pathname = location.pathname || "";
 
@@ -800,7 +811,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
 
   /* ---------------------------------------------------------------- saved */
   useEffect(() => {
-    // Another person signed in (or out): nothing of the last one may remain.
+    // Another person signed in (or out): nothing of the last one may remain, including Pinky answers, pending plans, rosters, or undo stacks.
     savedRef.current = [];
     const none: VoiceProfileBox = { state: "unknown", profile: null };
     profileRef.current = none;
@@ -815,6 +826,18 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     timerRef.current = null;
     cardRef.current = null;
     setCard(null);
+    setPinkyUiOwner(userId);
+    invalidatePinkyRosterCache(true);
+    clearSpeculativePinkyPlan();
+    clearPinkyUndoState(userId);
+    pinkyRosterRef.current = [];
+    pinkyTeamsRef.current = [];
+    pinkyPickedRef.current = null;
+    pinkyHistoryRef.current = [];
+    pinkyReplyToRef.current = null;
+    pinkyTimerEndQueueRef.current = [];
+    setActiveLiveRoster([]);
+    stopPinkySpeech();
     if (!userId) return;
     try {
       const raw = sessionStorage.getItem(SAVED_KEY(userId));
@@ -1334,13 +1357,56 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const doUndo = useCallback(
     async (sessionId: string | null, of?: TryInfo) => {
       const found = lastUndoable(savedRef.current, { userId, sessionId });
+      const batchMeta = getLastPinkyBatchPointsUndoMeta(userId, sessionId);
+      if (savingRef.current) {
+        say("Still saving. Try undo again in a moment.");
+        return;
+      }
+      if (userId && sessionId && batchMeta && (!found || batchMeta.at >= found.savedAt)) {
+        setSavingFlag(true);
+        try {
+          const bridgeStub: PinkyRunnerBridge = {
+            userId,
+            lang: getPinkyPrefs().lang,
+            classId: null,
+            sessionId,
+            roster: [],
+            teams: [],
+            setTeams: () => {},
+            pickedRef: null,
+            setPickedRef: () => {},
+            awardSingleStudent: async () => "",
+            holdForRegister: () => {},
+            dropWaitingById: (wid: string) => dropWaiting(wid),
+            invalidateClassQueries: invalidate,
+            recheckRegisterWaiting: () => lookRef.current(),
+            confirmOpenCard: () => {},
+            cancelOpenCard: () => {},
+            undoLastAward: async () => {},
+            openClassroomTools: () => {},
+            navigate: () => {},
+            timer: { start: () => {}, pause: () => {}, resume: () => {}, reset: () => {} },
+            noiseMeter: { start: () => {}, stop: () => {} },
+            scheduleWhenTimerEnds: () => {},
+          };
+          const undoneMsg = await undoLastPinkyBatchPoints(bridgeStub);
+          if (undoneMsg) {
+            log("undone", batchMeta.summary, of);
+            say(undoneMsg);
+            return;
+          }
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : "unknown error";
+          log("error", `Could not undo ${batchMeta.summary}`, of);
+          say(`I could not undo ${batchMeta.summary} (${msg}).`, "error");
+          return;
+        } finally {
+          setSavingFlag(false);
+        }
+      }
       if (!found || !userId) {
         say(undoSentence(null));
         log("ignored", "Undo: nothing to undo", of);
-        return;
-      }
-      if (savingRef.current) {
-        say("Still saving. Try undo again in a moment.");
         return;
       }
       setSavingFlag(true);
@@ -1400,7 +1466,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         setSavingFlag(false);
       }
     },
-    [userId, invalidate, log, rememberSaved, setSavingFlag, say],
+    [dropWaiting, userId, invalidate, log, rememberSaved, setSavingFlag, say],
   );
 
   /* ------------------------------------------------------ what was said */
@@ -1568,7 +1634,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!allowed || !classId) return;
     let alive = true;
-    void loadPinkyClassRoster({ classId, sessionId: session?.id ?? null }).then(({ students }) => {
+    void loadPinkyClassRoster({ classId, sessionId: session?.id ?? null, userId }).then(({ students }) => {
       if (!alive) return;
       pinkyRosterRef.current = students;
       setActiveLiveRoster(students);
@@ -1576,7 +1642,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
     };
-  }, [allowed, classId, session?.id]);
+  }, [allowed, classId, session?.id, userId]);
 
   // Speculative pre-planning: while recording, if live words form a complete non-open command and pause 240 ms,
   // start planning in the background so the plan is already resolved (`0 ms` left) when the clip cuts.
@@ -1610,6 +1676,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
             ? [{ id: cid, ref: "c1", name: "Current Class", now: true }]
             : [];
         prefetchPinkyPlan({
+          userId,
           rawText: latest.text,
           lang: prefs.lang,
           roster: pinkyRosterRef.current,
@@ -1699,6 +1766,10 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           mark,
         };
         keepWaiting(w);
+        return w.id;
+      },
+      dropWaitingById: (wid: string) => {
+        dropWaiting(wid);
       },
       invalidateClassQueries: invalidate,
       recheckRegisterWaiting: () => lookRef.current(),
@@ -1752,46 +1823,58 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       sentAt: number;
       fromVoice: boolean;
     }): Promise<boolean> => {
+      const turnUserId = userId;
       const prefs = getPinkyPrefs();
       const copy = pinkyCopy(prefs.lang, PINKY_CONFIG);
       const pendingPlan = getPinkyUiState().pendingPlan;
 
       // If a multi-step plan is waiting for confirmation on the Pinky strip, check yes/cancel first
       if (pendingPlan && opts.text) {
-        const trimmed = opts.text.trim().toLowerCase();
-        if (/^(yes|do it|confirm|go ahead|ok|đồng ý|làm đi|làm luôn|xác nhận)$/iu.test(trimmed)) {
-          if (opts.unsure) {
-            const msg =
-              prefs.lang === "vi"
-                ? "Chưa chắc đó là giọng của thầy cô, vui lòng bấm Làm luôn để xác nhận."
-                : "I could not be sure it was your voice, so please tap Do it to confirm.";
-            say(msg);
-            log("ignored", msg, opts.mine);
+        if (isPinkyPlanExpired(pendingPlan) || (pendingPlan.userId && pendingPlan.userId !== turnUserId)) {
+          patchPinkyUiState({ pendingPlan: null });
+        } else {
+          const trimmed = opts.text.trim().toLowerCase();
+          if (/^(yes|do it|confirm|go ahead|ok|đồng ý|làm đi|làm luôn|xác nhận)$/iu.test(trimmed)) {
+            if (opts.unsure) {
+              const msg =
+                prefs.lang === "vi"
+                  ? "Chưa chắc đó là giọng của thầy cô, vui lòng bấm Làm luôn để xác nhận."
+                  : "I could not be sure it was your voice, so please tap Do it to confirm.";
+              say(msg);
+              log("ignored", msg, opts.mine);
+              return true;
+            }
+            patchPinkyUiState({ pendingPlan: null });
+            const bridge = makePinkyBridge(opts.cid, opts.sid, opts.roster, opts.mine);
+            const done = await executePinkySteps({
+              steps: pendingPlan.steps,
+              heardText: pendingPlan.heardText,
+              immediate: true,
+              bridge,
+            });
+            if (opts.learn) void learnVoice(opts.learn, opts.mine);
+            say(done.summary);
+            log("saved", done.summary, opts.mine);
+            if (!done.spokeCustom) void speakPinkyReply(done.summary, { lang: prefs.lang });
             return true;
           }
-          patchPinkyUiState({ pendingPlan: null });
-          const bridge = makePinkyBridge(opts.cid, opts.sid, opts.roster, opts.mine);
-          const done = await executePinkySteps({
-            steps: pendingPlan.steps,
-            heardText: pendingPlan.heardText,
-            immediate: true,
-            bridge,
-          });
-          if (opts.learn) void learnVoice(opts.learn, opts.mine);
-          say(done.summary);
-          log("saved", done.summary, opts.mine);
-          if (!done.spokeCustom) void speakPinkyReply(done.summary, { lang: prefs.lang });
-          return true;
-        }
-        if (/^(no|cancel|stop|never mind|không|hủy|thôi|dừng)$/iu.test(trimmed)) {
-          patchPinkyUiState({ pendingPlan: null });
-          say(copy.cancelledSpoken);
-          void speakPinkyReply(copy.cancelledSpoken, { lang: prefs.lang });
-          return true;
+          if (/^(no|cancel|stop|never mind|không|hủy|thôi|dừng)$/iu.test(trimmed)) {
+            patchPinkyUiState({ pendingPlan: null });
+            say(copy.cancelledSpoken);
+            void speakPinkyReply(copy.cancelledSpoken, { lang: prefs.lang });
+            return true;
+          }
         }
       }
 
       const lastSaved = lastUndoable(savedRef.current, { userId, sessionId: opts.sid });
+      const batchUndo = getLastPinkyBatchPointsUndoMeta(userId, opts.sid);
+      const undoDesc =
+        batchUndo && (!lastSaved || batchUndo.at >= lastSaved.savedAt)
+          ? batchUndo.summary
+          : lastSaved
+            ? cardTitle(lastSaved)
+            : "";
       const tCur = timerRefState.current;
       const classOptions = classes.length
         ? classes.map((c, idx) => ({ id: c.id, ref: `c${idx + 1}`, name: c.name, now: c.id === opts.cid }))
@@ -1800,6 +1883,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           : [];
 
       const planned = await planPinkyInstruction({
+        userId: turnUserId,
         rawText: opts.text,
         audioWavBase64: opts.text ? undefined : opts.audioWavBase64,
         lang: prefs.lang,
@@ -1812,15 +1896,27 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           left: tCur.remaining,
           running: tCur.running,
         },
-        undoDescription: lastSaved ? cardTitle(lastSaved) : "",
+        undoDescription: undoDesc,
         hasOpenCard: !!(cardRef.current && cardRef.current.mode !== "saved"),
         pathname: pathnameRef.current,
         history: pinkyHistoryRef.current,
         replyTo: pinkyReplyToRef.current,
       });
 
+      // Discard response if the signed-in teacher changed while the request was in flight
+      if (userIdRef.current !== turnUserId) {
+        return true;
+      }
+
       // If fused audio arrived while a confirmation card was waiting and transcribed to yes/no, handle it immediately
-      if (pendingPlan && !opts.text && planned.cleanedText) {
+      const livePendingPlan = getPinkyUiState().pendingPlan;
+      if (
+        livePendingPlan &&
+        !isPinkyPlanExpired(livePendingPlan) &&
+        (!livePendingPlan.userId || livePendingPlan.userId === turnUserId) &&
+        !opts.text &&
+        planned.cleanedText
+      ) {
         const trimmedHeard = planned.cleanedText.trim().toLowerCase();
         if (/^(yes|do it|confirm|go ahead|ok|đồng ý|làm đi|làm luôn|xác nhận)$/iu.test(trimmedHeard)) {
           if (opts.unsure) {
@@ -1835,8 +1931,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           patchPinkyUiState({ pendingPlan: null });
           const bridge = makePinkyBridge(opts.cid, opts.sid, opts.roster, opts.mine);
           const done = await executePinkySteps({
-            steps: pendingPlan.steps,
-            heardText: pendingPlan.heardText,
+            steps: livePendingPlan.steps,
+            heardText: livePendingPlan.heardText,
             immediate: true,
             bridge,
           });
@@ -1887,7 +1983,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       if (opts.fromVoice && opts.cid && opts.sid && opts.mine && planned.steps.length === 1 && !planned.answer) {
         const only = planned.steps[0];
         const regUndo = only.do === "undo" ? getLastPinkyRegisterUndoMeta(userId, opts.sid) : null;
-        const routeUndoToPoints = !regUndo || Boolean(lastSaved && lastSaved.savedAt >= regUndo.at);
+        const latestPointsAt = Math.max(lastSaved?.savedAt ?? 0, batchUndo?.at ?? 0);
+        const routeUndoToPoints = !regUndo || latestPointsAt >= regUndo.at;
         if (
           only.do === "confirm_card" ||
           only.do === "cancel_card" ||
@@ -2009,6 +2106,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
             question: planned.cleanedText,
             answer: planned.answer,
             at: Date.now(),
+            userId: turnUserId,
           },
         });
         void speakPinkyReply(planned.answer, { lang: prefs.lang });
@@ -2035,6 +2133,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
               steps: planned.steps,
               heardText: planned.cleanedText,
               at: Date.now(),
+              userId: turnUserId,
             },
           });
           void speakPinkyReply(copy.askConfirmSpoken(preview), { lang: prefs.lang });
@@ -2070,8 +2169,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         return true;
       }
 
-      if (opts.audioWavBase64 && planned.none && !planned.cleanedText) {
-        // Fused server STT confirmed silence / empty room noise — skip redundant fallback hop
+      // Once Pinky heard a transcript (or confirmed silence/non-command), do NOT fall back to voice-award on the same clip
+      if (planned.none || Boolean(planned.cleanedText)) {
         return true;
       }
 
@@ -2090,11 +2189,11 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           const pick = await resolveLesson();
           const cid = pick.kind === "one" ? pick.lesson.class_id : null;
           const sid = pick.kind === "one" ? pick.lesson.id : null;
-          const warm = cid ? peekPinkyClassRoster(cid, sid) : null;
+          const warm = cid ? peekPinkyClassRoster(cid, sid, userId) : null;
           const { students: roster, registerSaved } = cid
-            ? warm ?? (await loadPinkyClassRoster({ classId: cid, sessionId: sid }))
+            ? warm ?? (await loadPinkyClassRoster({ classId: cid, sessionId: sid, userId }))
             : { students: [], registerSaved: false };
-          if (cid && warm) void loadPinkyClassRoster({ classId: cid, sessionId: sid }).catch(() => undefined);
+          if (cid && warm) void loadPinkyClassRoster({ classId: cid, sessionId: sid, userId }).catch(() => undefined);
           pinkyRosterRef.current = roster;
           setActiveLiveRoster(roster);
           await executePlannedPinkyTurn({
@@ -2114,14 +2213,24 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       confirmPlan: async () => {
         const pending = getPinkyUiState().pendingPlan;
         if (!pending) return;
+        if (isPinkyPlanExpired(pending) || (pending.userId && pending.userId !== userIdRef.current)) {
+          patchPinkyUiState({ pendingPlan: null });
+          const vi = getPinkyPrefs().lang === "vi";
+          say(
+            vi
+              ? "Kế hoạch đó đã hết hạn. Thầy cô vui lòng nói lại nhé."
+              : "That plan expired — please ask again.",
+          );
+          return;
+        }
         patchPinkyUiState({ pendingPlan: null, askBusy: true });
         try {
           const pick = await resolveLesson();
           const cid = pick.kind === "one" ? pick.lesson.class_id : null;
           const sid = pick.kind === "one" ? pick.lesson.id : null;
-          const warm = cid ? peekPinkyClassRoster(cid, sid) : null;
+          const warm = cid ? peekPinkyClassRoster(cid, sid, userId) : null;
           const { students: roster } = cid
-            ? warm ?? (await loadPinkyClassRoster({ classId: cid, sessionId: sid }))
+            ? warm ?? (await loadPinkyClassRoster({ classId: cid, sessionId: sid, userId }))
             : { students: [] };
           const bridge = makePinkyBridge(cid, sid, roster);
           const done = await executePinkySteps({
@@ -2235,11 +2344,11 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           ...(clip.trigger === "key" || clip.trigger === "button" ? { trigger: clip.trigger } : {}),
         };
         const sentAt = Date.now();
-        const warmRoster = peekPinkyClassRoster(cid, sid);
+        const warmRoster = peekPinkyClassRoster(cid, sid, userId);
         const { students: roster, registerSaved } =
-          warmRoster ?? (await loadPinkyClassRoster({ classId: cid, sessionId: sid }));
+          warmRoster ?? (await loadPinkyClassRoster({ classId: cid, sessionId: sid, userId }));
         if (warmRoster) {
-          void loadPinkyClassRoster({ classId: cid, sessionId: sid }).catch(() => undefined);
+          void loadPinkyClassRoster({ classId: cid, sessionId: sid, userId }).catch(() => undefined);
         }
         pinkyRosterRef.current = roster;
         setActiveLiveRoster(roster);
@@ -2310,6 +2419,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
             score: typeof score === "number" ? score : 0,
             seconds: Math.max(0.8, (info.durationMs ?? 1500) / 1000),
             at: Date.now(),
+            userId,
           },
         });
       }

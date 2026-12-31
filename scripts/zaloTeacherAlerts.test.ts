@@ -1,6 +1,7 @@
 // Teacher Zalo Bot alerts for lesson uploads arriving on the server and ready lesson reports.
 import { describe, expect, test } from "bun:test";
 import {
+  lessonAttendanceLink,
   lessonReportLink,
   teacherAlertMessage,
 } from "../supabase/functions/_lib/zalo-bot-text.ts";
@@ -105,6 +106,20 @@ describe("teacher Zalo alerts for uploads and reports", () => {
     expect(m).not.toContain("Lesson:");
     expect(m).not.toContain("voice question");
     expect(m).toContain(LINK);
+  });
+
+  test("unmarked register reminder gives plain reminder and direct attendance link", () => {
+    const m = teacherAlertMessage({
+      kind: "register_unmarked",
+      className: "Stars 2",
+      lessonDate: "2026-12-30",
+      startTime: "17:30:00",
+      sessionId: SESSION,
+      siteBase: BASE,
+    });
+    expect(m).toContain("Happy English Club: Attendance register is not saved yet for Stars 2 (30/12, 17:30).");
+    expect(m).toContain(`Open register: ${lessonAttendanceLink(BASE, SESSION)}`);
+    expect(m.length).toBeLessThanOrEqual(2000);
   });
 
   test("never exceeds Zalo 2000 character cap and strips trailing slashes from siteBase", () => {

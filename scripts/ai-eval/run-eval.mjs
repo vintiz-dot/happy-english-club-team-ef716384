@@ -175,6 +175,7 @@ if (!ragMod || !boundsMod || !guardMod || !routerCacheMod || !traceMod || !exist
 const U = {
   admin: "00000000-0000-4000-8000-000000000001",
   lan: "00000000-0000-4000-8000-000000000002",
+  minh: "00000000-0000-4000-8000-000000000003",
   parent: "00000000-0000-4000-8000-000000000004",
   kid: "00000000-0000-4000-8000-000000000005",
 };
@@ -202,19 +203,21 @@ function createEvalDb(extraHomeworks = []) {
     tokens: {
       "tok-admin": { id: U.admin, email: "mai.tran@hec.test" },
       "tok-lan": { id: U.lan, email: "lan@hec.test" },
+      "tok-minh": { id: U.minh, email: "minh@hec.test" },
       "tok-parent": { id: U.parent, email: "nguyen.family@hec.test" },
       "tok-kid": { id: U.kid, email: "an.nguyen@hec.test" },
     },
     user_roles: [
       { user_id: U.admin, role: "admin" },
       { user_id: U.lan, role: "teacher" },
+      { user_id: U.minh, role: "teacher" },
       { user_id: U.parent, role: "family" },
       { user_id: U.kid, role: "student" },
     ],
     profiles: [{ id: U.admin, display_name: "Mai" }],
     teachers: [
       { id: T.lan, full_name: "Lan Nguyen", email: "lan@hec.test", phone: "0912345678", is_active: true, user_id: U.lan },
-      { id: T.minh, full_name: "Minh Le", email: "minh@hec.test", phone: "0987654321", is_active: true, user_id: null },
+      { id: T.minh, full_name: "Minh Le", email: "minh@hec.test", phone: "0987654321", is_active: true, user_id: U.minh },
     ],
     teaching_assistants: [],
     classes: [
@@ -1174,6 +1177,11 @@ origLog("\n=== Suite 7: Hey Pinky 9-Layer Voice & Classroom Assistant ===");
     [{ asks: [], steps: [], say: "", answer: "Monday to Friday 17:00-21:00 at Alley 242 Lang (hec-handbook-v1, Location, Contact & Opening Hours)." }],
   );
   const cachedQa = await invokePinky("tok-lan", { instruction: generalFaq }, []);
+  const secondTeacherSeparateQa = await invokePinky(
+    "tok-minh",
+    { instruction: generalFaq },
+    [{ asks: [], steps: [], say: "", answer: "Monday to Friday 17:00-21:00 at Alley 242 Lang (hec-handbook-v1, Location, Contact & Opening Hours)." }],
+  );
   const adminSeparateQa = await invokePinky(
     "tok-admin",
     { instruction: generalFaq },
@@ -1181,11 +1189,12 @@ origLog("\n=== Suite 7: Hey Pinky 9-Layer Voice & Classroom Assistant ===");
   );
   record(
     "pinky_voice_assistant",
-    "Layer 6: auth-scoped general Q&A cache hits on repeat teacher query & isolates teacher vs admin cache keys",
+    "Layer 6: auth-scoped general Q&A cache hits on repeat query & isolates each teacher's and admin's cache keys",
     firstQa.json.cache_hit === false &&
       cachedQa.json.cache_hit === true &&
       cachedQa.json.router_tier === "cache" &&
       cachedQa.geminiCalls.length === 0 &&
+      secondTeacherSeparateQa.json.cache_hit === false &&
       adminSeparateQa.json.cache_hit === false,
   );
 

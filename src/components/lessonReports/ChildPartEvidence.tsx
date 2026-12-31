@@ -3,7 +3,7 @@ import { ErrorState, StatusBadge, TextLink } from "@/components/aurelia";
 import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
 import { Button } from "@/components/ui/button";
 import {
-  CHILD_PARTS_NOT_YET, OLD_PARTS_LINE, howWords, lineAdded, micsLine, partsSummary, quoteText, readTrouble, writtenBy, type ChildrenMeta,
+  CHILD_PARTS_NOT_YET, OLD_PARTS_LINE, howWords, lineAdded, micsLine, nobodyNamedWords, partsSummary, quoteText, readTrouble, writtenBy, type ChildrenMeta, type PartsFreshness,
 } from "@/lib/childPartEvidence";
 import type { ChildEvidence, ChildEvidenceUse } from "@/lib/lessonReportApproval";
 import { mmss } from "@/lib/lessonMonitor";
@@ -53,9 +53,11 @@ export function WriteChildPartsButton({ busy, running, onClick }: {
   );
 }
 
-export function ChildPartsStatus({ meta, stale, canEdit, failure, onRetry, retrying }: {
+export function ChildPartsStatus({ meta, freshness, stale, canEdit, failure, onRetry, retrying }: {
   /** `draft.sources.children` (null: a draft built before the engine). */
   meta: ChildrenMeta | null;
+  /** Live freshness & naming diagnosis from the lesson monitor report, when readable by this login. */
+  freshness?: PartsFreshness | null;
   /** What changed in the recording since the parts were written (staleReasons), one sentence each. */
   stale: string[];
   canEdit: boolean;
@@ -66,6 +68,10 @@ export function ChildPartsStatus({ meta, stale, canEdit, failure, onRetry, retry
 }) {
   const trouble = meta ? readTrouble(meta) : null;
   const mics = meta ? micsLine(meta) : null;
+  const zeroNamed = !!meta && meta.lines === "ok" && meta.byModel + meta.byRules === 0;
+  const whyNone = zeroNamed
+    ? nobodyNamedWords(meta.whyNone ?? freshness?.whyNone ?? null, meta.unansweredVoices ?? freshness?.waiting ?? 0)
+    : null;
   return (
     <div className="mb-4 space-y-3">
       <div className="space-y-1 border-l-2 border-hec-line pl-3 text-hec-caption text-hec-ink-soft">
@@ -80,6 +86,16 @@ export function ChildPartsStatus({ meta, stale, canEdit, failure, onRetry, retry
         {trouble ? <p className="text-hec-ink">{trouble}</p> : null}
         {mics ? <p>{mics}</p> : null}
       </div>
+      {whyNone && (
+        <div role="status" data-why-nobody-named=""
+          className="flex items-start gap-3 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small text-hec-ink">
+          <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" />
+          <div className="min-w-0 space-y-1">
+            <p className="font-medium text-hec-ink">{whyNone.reason}</p>
+            {whyNone.reminder ? <p className="text-hec-ink-soft">{whyNone.reminder}</p> : null}
+          </div>
+        </div>
+      )}
       {stale.length > 0 && (
         <div role="status" aria-live="polite" aria-atomic="true"
           className="flex items-start gap-3 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small text-hec-ink">

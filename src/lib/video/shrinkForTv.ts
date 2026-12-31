@@ -106,13 +106,32 @@ export type ShrinkResult =
   /** The shrink was made twice and both times its picture stopped early: the ORIGINAL is returned, never the broken copy. */
   | { kind: "broken"; file: File; stopsAt: number };
 
+export interface ShrinkOptions {
+  /** Target byte ceiling (e.g. 40 MB for class-highlights): files over this are always shrunk and bit-rate capped. */
+  maxBytes?: number;
+}
+
+/** Pick a target H.264 video bitrate (bps) that keeps an MP4 comfortably under `maxBytes` when duration is known. */
+export function fitVideoBitrate(seconds: number, maxBytes?: number, defaultBitrate = 4_000_000): number {
+  if (!(maxBytes && maxBytes > 0 && seconds > 0)) return defaultBitrate;
+  const audioBps = 128_000;
+  const safeTotalBits = maxBytes * 0.88 * 8;
+  const capped = Math.floor(safeTotalBits / seconds - audioBps);
+  return Math.min(defaultBitrate, Math.max(600_000, capped));
+}
+
 /** How many times a shrink whose picture stopped early is made again before the original is sent instead. */
 export const SHRINK_TRIES = 2;
 
-export async function shrinkForTv(file: File, onProgress?: (fraction: number) => void): Promise<ShrinkResult> {
+export async function shrinkForTv(
+  file: File,
+  onProgress?: (fraction: number) => void,
+  opts?: ShrinkOptions,
+): Promise<ShrinkResult> {
   const mb = await import("mediabunny");
+  const maxBytes = opts?.maxBytes;
   const probe = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
-  let w = 0, h = 0, target: { width: number; height: number };
+  let w = 0, h = 0, seconds = 0, target: { width: number; height: number };
   try {
     const video = await probe.getPrimaryVideoTrack();
     if (!video) return { kind: "unsupported", file, detail: "no video track found" };
@@ -120,10 +139,13 @@ export async function shrinkForTv(file: File, onProgress?: (fraction: number) =>
     const size = tvSize(w, h);
     const isMp4 = (await probe.getFormat()) === mb.MP4;
     const isAvc = video.codec === "avc";
-    const seconds = await probe.computeDuration().catch(() => 0);
+    seconds = await probe.computeDuration().catch(() => 0);
     const tooDense = seconds > 0 && (file.size * 8) / seconds > TV_MAX_BITS_PER_SECOND;
+    const overMaxBytes = maxBytes != null && maxBytes > 0 && file.size > maxBytes;
     const fragmented = isMp4 && (await isFragmentedMp4(file).catch(() => false));
-    if (!size && isMp4 && isAvc && !tooDense && !fragmented) return { kind: "kept", file, reason: "already_fits" };
+    if (!size && isMp4 && isAvc && !tooDense && !overMaxBytes && !fragmented) {
+      return { kind: "kept", file, reason: "already_fits" };
+    }
     target = size ?? { width: w - (w % 2), height: h - (h % 2) };
     if (typeof VideoEncoder === "undefined" || !(await mb.canEncodeVideo("avc", target))) {
       return { kind: "unsupported", file, detail: "this browser cannot encode H.264" };
@@ -132,6 +154,7 @@ export async function shrinkForTv(file: File, onProgress?: (fraction: number) =>
     probe.dispose();
   }
 
+  let videoBitrate = fitVideoBitrate(seconds, maxBytes, 4_000_000);
   let stopsAt = 0;
   for (let attempt = 0; attempt < SHRINK_TRIES; attempt++) {
     const input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
@@ -140,7 +163,7 @@ export async function shrinkForTv(file: File, onProgress?: (fraction: number) =>
       const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() });
       const conversion = await mb.Conversion.init({
         input, output,
-        video: { width: target.width, height: target.height, fit: "contain", codec: "avc", bitrate: 4_000_000, forceTranscode: true },
+        video: { width: target.width, height: target.height, fit: "contain", codec: "avc", bitrate: videoBitrate, forceTranscode: true },
         audio: { codec: "aac", bitrate: 128_000 },
       });
       if (!conversion.isValid) {
@@ -156,6 +179,10 @@ export async function shrinkForTv(file: File, onProgress?: (fraction: number) =>
     // Never send a copy whose picture stops before its sound (10 Dec 2026).
     const stop = await checkPicture(mb, buf).catch(() => null);
     if (stop === null) {
+      if (maxBytes != null && maxBytes > 0 && buf.byteLength > maxBytes && attempt + 1 < SHRINK_TRIES) {
+        videoBitrate = Math.max(500_000, Math.floor((videoBitrate * maxBytes * 0.85) / buf.byteLength));
+        continue;
+      }
       const name = file.name.replace(/\.[^.]+$/, "") + "-1080p.mp4";
       const out = new File([buf], name, { type: "video/mp4" });
       return { kind: "shrunk", file: out, from: { width: w, height: h, bytes: file.size }, to: { ...target, bytes: out.size } };

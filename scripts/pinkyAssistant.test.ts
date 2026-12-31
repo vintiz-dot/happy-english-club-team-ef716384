@@ -28,6 +28,7 @@ import {
   evaluatePinkyPlanBounds,
   extractNormalizedContext,
   getRawPinkyPromptYaml,
+  hasExplicitPointsOrStarsWord,
   normalizePinkyPlan,
   normalizePinkySkill,
   scanPinkyInboundPayloads,
@@ -41,7 +42,24 @@ import {
   recommendedPauseHoldMs,
 } from "../src/lib/pinky/quick";
 import { needsCrossScreenCatalog, needsScreenDomContext } from "../src/lib/pinky/screenMap";
-import { evaluatePinkyHitlBounds, isSimplePinkyStep, planNeedsConfirmation } from "../src/lib/pinky/runner";
+import {
+  clearPinkyUndoState,
+  evaluatePinkyHitlBounds,
+  getLastPinkyBatchPointsUndoMeta,
+  isSimplePinkyStep,
+  planNeedsConfirmation,
+  recordPinkyBatchPointsForTest,
+  summarizePinkyPlan,
+  undoLastPinkyBatchPoints,
+} from "../src/lib/pinky/runner";
+import {
+  PINKY_PLAN_TTL_MS,
+  getPinkyUiState,
+  isPinkyPlanExpired,
+  patchPinkyUiState,
+  resetPinkyUiState,
+  setPinkyUiOwner,
+} from "../src/lib/pinky/state";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 
@@ -322,10 +340,14 @@ describe("Bilingual on-device quick parser, roster matching, natural pause hold,
     expect(parseQuickCommand("everyone is here except Sushi", { roster: SAMPLE_ROSTER })?.steps).toEqual([
       { do: "register", absent: ["s3"], present: "rest" },
     ]);
-    expect(parseQuickCommand("give Rainbow 10 and Potato 20 for speaking", { roster: SAMPLE_ROSTER })?.steps).toEqual([
+    expect(
+      parseQuickCommand("give Rainbow 10 and Potato 20 points for speaking", { roster: SAMPLE_ROSTER })?.steps,
+    ).toEqual([
       { do: "points", to: { students: ["s1"] }, points: 10, skill: "speaking", reason: "speaking" },
       { do: "points", to: { students: ["s2"] }, points: 20, skill: "speaking", reason: "speaking" },
     ]);
+    // Without "point(s)" / "star(s)", points are never inferred from bare numbers
+    expect(parseQuickCommand("give Rainbow 10 and Potato 20 for speaking", { roster: SAMPLE_ROSTER })).toBeNull();
     expect(parseQuickCommand("split into 3 teams", { roster: SAMPLE_ROSTER })?.steps).toEqual([
       { do: "teams", count: 3 },
     ]);
@@ -527,9 +549,7 @@ describe("Project Aurelia motion conformance, brand wake display, and immediate 
       { do: "leaderboard", period: "month" },
       { do: "screen", tool: "timer" },
       { do: "remind", text: "Wrap up", in: 60 },
-      { do: "press", id: "m1" },
       { do: "scroll", id: "m2" },
-      { do: "fill", id: "m3", text: "Hello" },
     ];
     for (const step of simpleSteps) {
       expect(isSimplePinkyStep(step)).toBe(true);
@@ -537,18 +557,23 @@ describe("Project Aurelia motion conformance, brand wake display, and immediate 
     }
     expect(planNeedsConfirmation(simpleSteps)).toBe(false);
 
-    // DB-mutating or unknown steps still require confirmation when autoDo is off / voice is unsure
+    // DB-mutating, on-screen button press/fill, or unknown steps require confirmation
     const mutatingSteps = [
       { do: "points", to: { students: ["s1"] }, points: 10 },
       { do: "register", absent: ["s3"] },
       { do: "homework", title: "Unit 4" },
       { do: "undo" },
+      { do: "press", id: "m1" },
+      { do: "fill", id: "m3", text: "Hello" },
       { do: "unknown_future_action" },
     ];
     for (const step of mutatingSteps) {
       expect(isSimplePinkyStep(step)).toBe(false);
       expect(planNeedsConfirmation([step])).toBe(true);
     }
+    // Pressing or filling any control on a page ALWAYS asks first, even when autoDo is true
+    expect(planNeedsConfirmation([{ do: "press", id: "m1" }], { autoDo: true })).toBe(true);
+    expect(planNeedsConfirmation([{ do: "fill", id: "m3", text: "Hello" }], { autoDo: true })).toBe(true);
     // Mixed plan containing a mutating step still confirms
     expect(planNeedsConfirmation([{ do: "open", tab: "attendance" }, { do: "points", to: "class", points: 5 }])).toBe(true);
     expect(planNeedsConfirmation([])).toBe(false);
@@ -778,5 +803,447 @@ describe("9-Layer Hey Pinky prompt schema, HITL batch bounds, guardrails, and ca
     expect(traceInterfaceMatch).not.toBeNull();
     const traceFields = traceInterfaceMatch![0];
     expect(traceFields).not.toMatch(/\b(?:instruction|students|roster|say|answer|audio|wav)\b/);
+  });
+});
+
+describe("31 Dec 2026 audit Step 3: Pinky classroom safety, negations, HITL previews, batch undo, TTL, and teacher isolation", () => {
+  test("0 wrong actions on 100 ordinary classroom sentences (and server normalizePinkyPlan blocks hallucinated points without point/star)", () => {
+    const ordinarySentences: string[] = [
+      // Exact audit regressions
+      "Give the class 2 minutes",
+      "Nam take page 5",
+      // Time, pages, exercises, units, questions with student names & numbers
+      "Give everyone 5 minutes to finish reading",
+      "Give Team 1 three minutes to discuss",
+      "Rainbow, open your book to page 12",
+      "Potato, please read question 4 aloud",
+      "Elsa, turn to page 24 and do exercise 3",
+      "Sushi, write 5 sentences in your notebook",
+      "Minh Anh, look at picture 2 on page 8",
+      "Bảo Nam, read line 6 of paragraph 2",
+      "Hoàng Lan, complete unit 7 activity 2",
+      "Take 2 worksheets and pass them back, Nam",
+      "Everyone take 3 pencils from the box",
+      "Add 2 more sentences to your story, Rainbow",
+      "Remove 1 word from sentence 3, Potato",
+      "Plus 2 extra minutes for writing, everyone",
+      "Give Minh Anh 3 examples of adjectives",
+      "Give Potato 2 chances to spell the word",
+      "Let's take 5 minutes before the next activity",
+      "Read chapters 1 and 2 tonight, class",
+      // Tricky "point" / "star" classroom homonyms & HEC class names ("Stars", "Stars 2")
+      "Nam, point to picture 2 on the board",
+      "Rainbow, point at the correct word in line 4",
+      "Good point, Minh Anh — now look at question 3",
+      "That is an important point, Potato, write 2 examples",
+      "Point out 3 differences between the two pictures, Elsa",
+      "Read bullet point 4 on slide 6, Bảo Nam",
+      "At the starting point, move 3 spaces forward",
+      "Put the decimal point after the 5, Lan",
+      "Stars 2, open your workbooks to page 10",
+      "Stars class, take 3 minutes to check your answers",
+      // Tricky "present" / "late" / "here" / "nghỉ" / "sao" teaching sentences
+      "Nam, use the present simple tense in sentence 2",
+      "Rainbow, change verb 3 into the present continuous",
+      "Present perfect tense uses have or has, Potato",
+      "Elsa, present your poster to the class in 2 minutes",
+      "Minh Anh and Bảo Nam, present the dialogue together",
+      "At present, we are studying unit 4 lesson 2",
+      "She bought a birthday present for her friend in story 2",
+      "Don't be late for class tomorrow, Bảo Nam",
+      "Do not be late handing in worksheet 3, Elsa",
+      "It is too late to change answer 4 now, Potato",
+      "He stayed up late reading 2 chapters",
+      "Late homework loses 0 marks today, just hand it in",
+      "Rainbow, come here and read sentence 1",
+      "Potato, sit here next to Bảo Nam",
+      "Write your name right here on line 1, Elsa",
+      "Look over here at chart 2, everyone",
+      "Don't mark Nam absent",
+      "Do not mark Vũ Bảo Yến late",
+      "Đừng đánh dấu Bảo Nam vắng",
+      "Các em nghỉ giải lao 5 phút nhé, Minh Anh",
+      "Bảo Nam nghỉ một chút rồi đọc tiếp câu 3",
+      "Tuần sau lớp mình nghỉ lễ 2 ngày",
+      "Không sao đâu Bảo Nam, đọc lại câu 2 nhé",
+      "Chẳng sao cả Minh Anh, viết thêm 2 từ nữa",
+      "Tại sao Nam chọn đáp án 3 ở trang 5",
+      "Vì sao Hoàng Lan gạch chân 2 từ này",
+      "Sao Hỏa là hành tinh thứ 4 trong bài đọc, Nam",
+      "Điểm danh xong rồi, các em mở trang 15",
+      "Điểm mạnh của bài viết số 2 là từ vựng, Minh Anh",
+      "Điểm dừng số 3 trên bản đồ là thư viện, Elsa",
+      // Everyday classroom management & instructions (EN + VI)
+      "Quiet please everyone, listen to track 4",
+      "Eyes on the board, Team 1 and Team 2",
+      "Raise your hand before speaking, Potato",
+      "Work in pairs for 4 minutes on task 5",
+      "Swap notebooks with your partner and check 5 words",
+      "Repeat after me three times: elephant",
+      "Circle 4 verbs in paragraph 1, Rainbow",
+      "Underline 2 nouns in question 6, Elsa",
+      "Match the 5 pictures with the 5 words, Nam",
+      "Listen to recording 2 and tick 3 boxes",
+      "Close your books and put away your pens, class",
+      "Line up quietly by the door in 2 rows",
+      "Speak in full English sentences, Bảo Nam",
+      "Great pronunciation on word 4, Minh Anh",
+      "Nice handwriting on page 3, Hoàng Lan",
+      "Check your spelling on number 7, Potato",
+      "Try question 8 one more time, Sushi",
+      "Cả lớp mở sách trang 18 bài số 2",
+      "Minh Anh đọc to đoạn văn số 3 cho cả lớp nghe",
+      "Bảo Nam viết 4 câu ví dụ vào vở nhé",
+      "Hoàng Lan dịch câu số 5 sang tiếng Anh",
+      "Cả lớp làm bài tập số 3 trong 5 phút",
+      "Nhóm 1 và nhóm 2 thảo luận câu hỏi số 4",
+      "Cho cả lớp thêm 2 phút để hoàn thành bài 1",
+      "Bảo Nam lấy tờ phiếu số 3 trên bàn giáo viên",
+      "Minh Anh chỉ vào bức tranh số 2 giúp thầy",
+      "Các bạn gấp sách lại và nhìn lên bảng",
+      "Đọc lại từ số 6 hai lần nhé Elsa",
+      "Khoanh tròn 3 đáp án đúng ở phần 2, Potato",
+      "Nối cột A với cột B trong bài 4 trang 9",
+      "Nghe đoạn hội thoại số 2 và điền 3 từ còn thiếu",
+      "Kiểm tra lại chính tả câu 5 nhé Bảo Yến",
+      "Viết tên và lớp vào dòng đầu tiên của trang 1",
+      "Nhớ mang sách bài tập tập 2 vào buổi sau",
+      "Hôm nay chúng ta học bài 6 phần ngữ pháp",
+      "Giơ tay trước khi trả lời câu hỏi số 2 nhé",
+      "Đọc chậm và rõ hơn ở câu số 4 nào Nam",
+      "Tốt lắm cả lớp, chuyển sang phần 3 trang 20",
+      "Mỗi bạn đặt 2 câu với thì hiện tại đơn",
+      "Làm việc theo cặp 2 người trong 3 phút nhé",
+    ];
+
+    expect(ordinarySentences.length).toBe(100);
+
+    const ctx = extractNormalizedContext({ students: SAMPLE_ROSTER });
+    let wrongActions = 0;
+    for (const sentence of ordinarySentences) {
+      const quick = parseQuickCommand(sentence, {
+        roster: SAMPLE_ROSTER,
+        teams: [
+          { label: "Team 1", refs: ["s1", "s2"] },
+          { label: "Team 2", refs: ["s3", "s4"] },
+        ],
+        pickedStudentRef: "s1",
+      });
+      if (quick && quick.steps.length > 0) {
+        wrongActions++;
+        throw new Error(`Ordinary sentence triggered quick steps (${sentence}): ${JSON.stringify(quick.steps)}`);
+      }
+      // Also verify server-side normalizePinkyPlan drops any hallucinated points step for these non-points sentences
+      expect(hasExplicitPointsOrStarsWord(sentence)).toBe(false);
+      const serverGuarded = normalizePinkyPlan(
+        { steps: [{ do: "points", to: "class", points: 5 }] },
+        ctx,
+        { instruction: sentence },
+      );
+      expect(serverGuarded.steps).toEqual([]);
+    }
+    expect(wrongActions).toBe(0);
+  });
+
+  test("understands 'not absent' (EN & VI) and >= 95 of 100 real classroom commands succeed", () => {
+    // Direct audit check: "Nam is not absent" marks Nam Present, never Absent
+    const notAbsentQuick = parseQuickCommand("Nam is not absent", { roster: SAMPLE_ROSTER });
+    expect(notAbsentQuick?.steps).toEqual([{ do: "register", absent: [], present: ["s2"] }]);
+
+    const notAbsentVi = parseQuickCommand("Bảo Nam không vắng hôm nay", { roster: SAMPLE_ROSTER });
+    expect(notAbsentVi?.steps).toEqual([{ do: "register", absent: [], present: ["s2"] }]);
+
+    const notAbsentLate = parseQuickCommand("Nam is not absent, he is late", { roster: SAMPLE_ROSTER });
+    expect(notAbsentLate?.steps).toEqual([{ do: "register", absent: [], present: [], late: ["s2"] }]);
+
+    // Server-side guard also repairs a model hallucinating absent:["s2"] on "Nam is not absent"
+    const ctx = extractNormalizedContext({ students: SAMPLE_ROSTER });
+    const repaired = normalizePinkyPlan(
+      { steps: [{ do: "register", absent: ["s2"], present: [] }] },
+      ctx,
+      { instruction: "Nam is not absent" },
+    );
+    expect(repaired.steps).toEqual([{ do: "register", absent: [], present: ["s2"] }]);
+
+    const realCommands: Array<{ cmd: string; op: string; check?: (steps: any[]) => boolean }> = [
+      // 1-30: English single-student awards & deductions (points & stars)
+      { cmd: "Give Rainbow 10 points", op: "points", check: (s) => s[0].points === 10 && s[0].to.students[0] === "s1" },
+      { cmd: "Give Potato 5 stars", op: "points", check: (s) => s[0].points === 5 && s[0].to.students[0] === "s2" },
+      { cmd: "Add 15 points to Elsa for speaking", op: "points", check: (s) => s[0].points === 15 && s[0].skill === "speaking" },
+      { cmd: "Award Minh Anh 20 stars for writing", op: "points", check: (s) => s[0].points === 20 && s[0].skill === "writing" },
+      { cmd: "Plus 5 points for Bảo Nam", op: "points", check: (s) => s[0].points === 5 && s[0].to.students[0] === "s2" },
+      { cmd: "Bonus 10 stars for Sushi", op: "points", check: (s) => s[0].points === 10 && s[0].to.students[0] === "s3" },
+      { cmd: "Grant Hoàng Lan 8 points for reading", op: "points", check: (s) => s[0].points === 8 && s[0].skill === "reading" },
+      { cmd: "Give Nam 1 point", op: "points", check: (s) => s[0].points === 1 },
+      { cmd: "Give Rainbow a star for focus", op: "points", check: (s) => s[0].points === 1 && s[0].skill === "focus" },
+      { cmd: "Give Potato twenty five points for listening", op: "points", check: (s) => s[0].points === 25 && s[0].skill === "listening" },
+      { cmd: "10 points for Rainbow", op: "points", check: (s) => s[0].points === 10 },
+      { cmd: "5 stars to Potato", op: "points", check: (s) => s[0].points === 5 },
+      { cmd: "Elsa 10 speaking points", op: "points", check: (s) => s[0].points === 10 && s[0].skill === "speaking" },
+      { cmd: "Give Rainbow 10 points for reading page 5", op: "points", check: (s) => s[0].points === 10 },
+      { cmd: "Add 12 stars to Minh Anh and Bảo Nam", op: "points", check: (s) => s[0].to.students.length === 2 },
+      { cmd: "Take 5 points from Potato", op: "points", check: (s) => s[0].points === -5 },
+      { cmd: "Deduct 10 stars from Elsa", op: "points", check: (s) => s[0].points === -10 },
+      { cmd: "Minus 3 points for Nam", op: "points", check: (s) => s[0].points === -3 },
+      { cmd: "Remove 2 stars from Rainbow", op: "points", check: (s) => s[0].points === -2 },
+      { cmd: "Subtract 4 points from Bảo Nam", op: "points", check: (s) => s[0].points === -4 },
+      { cmd: "-5 points for Potato", op: "points", check: (s) => s[0].points === -5 },
+      { cmd: "+10 stars for Rainbow", op: "points", check: (s) => s[0].points === 10 },
+      { cmd: "Give him 5 points", op: "points", check: (s) => s[0].to === "picked" && s[0].points === 5 },
+      { cmd: "Give picked student 10 stars", op: "points", check: (s) => s[0].to === "picked" && s[0].points === 10 },
+      { cmd: "Give Rainbow 10 points and Potato 20 points", op: "points", check: (s) => s.length === 2 && s[0].points === 10 && s[1].points === 20 },
+      { cmd: "Give everyone 5 points", op: "points", check: (s) => s[0].to === "class" && s[0].points === 5 },
+      { cmd: "Give the whole class 10 stars for teamwork", op: "points", check: (s) => s[0].to === "class" && s[0].skill === "teamwork" },
+      { cmd: "Add 3 points to all students", op: "points", check: (s) => s[0].to === "class" && s[0].points === 3 },
+      { cmd: "Give everyone 10 points except Potato", op: "points", check: (s) => s[0].to.group.except[0] === "s2" },
+      { cmd: "Give Team 1 ten points", op: "points", check: (s) => s[0].to.team === "Team 1" && s[0].points === 10 },
+      // 31-50: Vietnamese awards & deductions
+      { cmd: "Give Team 2 five stars for teamwork", op: "points", check: (s) => s[0].to.team === "Team 2" && s[0].points === 5 },
+      { cmd: "Cộng 10 điểm cho Minh Anh", op: "points", check: (s) => s[0].points === 10 && s[0].to.students[0] === "s1" },
+      { cmd: "Thưởng 5 sao cho Bảo Nam vì phát biểu", op: "points", check: (s) => s[0].points === 5 && s[0].skill === "speaking" },
+      { cmd: "Cho Hoàng Lan 15 điểm tập trung", op: "points", check: (s) => s[0].points === 15 && s[0].skill === "focus" },
+      { cmd: "Tặng Rainbow 20 sao", op: "points", check: (s) => s[0].points === 20 },
+      { cmd: "Cộng hai mươi lăm điểm cho Elsa", op: "points", check: (s) => s[0].points === 25 },
+      { cmd: "Trừ Bảo Nam 5 điểm", op: "points", check: (s) => s[0].points === -5 },
+      { cmd: "Bớt 3 sao của Potato", op: "points", check: (s) => s[0].points === -3 },
+      { cmd: "Cộng 5 điểm cho cả lớp", op: "points", check: (s) => s[0].to === "class" && s[0].points === 5 },
+      { cmd: "Thưởng cả lớp 10 sao làm việc nhóm", op: "points", check: (s) => s[0].to === "class" && s[0].skill === "teamwork" },
+      { cmd: "Cộng 5 điểm cho cả lớp trừ Bảo Nam", op: "points", check: (s) => s[0].to.group.except[0] === "s2" },
+      { cmd: "Cộng 10 điểm cho đội 1", op: "points", check: (s) => s[0].to.team === "Team 1" && s[0].points === 10 },
+      { cmd: "Thưởng nhóm 2 năm sao", op: "points", check: (s) => s[0].to.team === "Team 2" && s[0].points === 5 },
+      { cmd: "Minh Anh 10 điểm", op: "points", check: (s) => s[0].points === 10 },
+      { cmd: "Bảo Nam 5 sao", op: "points", check: (s) => s[0].points === 5 },
+      { cmd: "Cộng Minh Anh 5 điểm và Bảo Nam 10 điểm", op: "points", check: (s) => s.length === 2 },
+      { cmd: "Cho bạn vừa chọn 5 điểm", op: "points", check: (s) => s[0].to === "picked" },
+      { cmd: "Trừ cả lớp 2 điểm", op: "points", check: (s) => s[0].to === "class" && s[0].points === -2 },
+      { cmd: "cong 10 diem cho Minh Anh", op: "points", check: (s) => s[0].points === 10 },
+      { cmd: "tru 5 diem Bao Nam", op: "points", check: (s) => s[0].points === -5 },
+      // 51-68: Attendance (including negations!)
+      { cmd: "Everyone is here", op: "register", check: (s) => s[0].present === "rest" && s[0].absent.length === 0 },
+      { cmd: "All present", op: "register", check: (s) => s[0].present === "rest" },
+      { cmd: "Nobody is absent", op: "register", check: (s) => s[0].present === "rest" },
+      { cmd: "Cả lớp có mặt", op: "register", check: (s) => s[0].present === "rest" },
+      { cmd: "Không ai vắng", op: "register", check: (s) => s[0].present === "rest" },
+      { cmd: "Everyone is here except Sushi", op: "register", check: (s) => s[0].absent[0] === "s3" && s[0].present === "rest" },
+      { cmd: "Cả lớp đi đủ trừ Bảo Yến", op: "register", check: (s) => s[0].absent[0] === "s3" && s[0].present === "rest" },
+      { cmd: "Mark Sushi absent", op: "register", check: (s) => s[0].absent[0] === "s3" },
+      { cmd: "Vũ Bảo Yến is absent", op: "register", check: (s) => s[0].absent[0] === "s3" },
+      { cmd: "Bảo Yến vắng mặt", op: "register", check: (s) => s[0].absent[0] === "s3" },
+      { cmd: "Bảo Yến nghỉ học hôm nay", op: "register", check: (s) => s[0].absent[0] === "s3" },
+      { cmd: "Sushi is not here", op: "register", check: (s) => s[0].absent[0] === "s3" },
+      { cmd: "Bảo Yến không có mặt", op: "register", check: (s) => s[0].absent[0] === "s3" },
+      { cmd: "Nam is not absent", op: "register", check: (s) => s[0].present[0] === "s2" && s[0].absent.length === 0 },
+      { cmd: "Sushi isn't absent", op: "register", check: (s) => s[0].present[0] === "s3" && s[0].absent.length === 0 },
+      { cmd: "Bảo Yến không vắng", op: "register", check: (s) => s[0].present[0] === "s3" && s[0].absent.length === 0 },
+      { cmd: "Mark Elsa late", op: "register", check: (s) => s[0].late?.[0] === "s4" },
+      { cmd: "Hoàng Lan đi muộn", op: "register", check: (s) => s[0].late?.[0] === "s4" },
+      // 69-100: Timers, teams, picker, dice, numbers, music, chime, noise, navigation, undo/confirm/cancel
+      { cmd: "Start a 5 minute timer", op: "timer", check: (s) => s[0].seconds === 300 && s[0].start === true },
+      { cmd: "Set a 30 second timer", op: "timer", check: (s) => s[0].seconds === 30 },
+      { cmd: "Đặt hẹn giờ 3 phút", op: "timer", check: (s) => s[0].seconds === 180 },
+      { cmd: "Pause the timer", op: "timer_control", check: (s) => s[0].action === "pause" },
+      { cmd: "Resume timer", op: "timer_control", check: (s) => s[0].action === "resume" },
+      { cmd: "Reset the timer", op: "timer_control", check: (s) => s[0].action === "reset" },
+      { cmd: "Tạm dừng hẹn giờ", op: "timer_control", check: (s) => s[0].action === "pause" },
+      { cmd: "Split into 3 teams", op: "teams", check: (s) => s[0].count === 3 },
+      { cmd: "Make teams of 2", op: "teams", check: (s) => s[0].size === 2 },
+      { cmd: "Chia thành 4 đội", op: "teams", check: (s) => s[0].count === 4 },
+      { cmd: "Chia nhóm 3 bạn", op: "teams", check: (s) => s[0].size === 3 },
+      { cmd: "Pick a student", op: "pick" },
+      { cmd: "Spin the wheel", op: "pick" },
+      { cmd: "Chọn ngẫu nhiên một bạn", op: "pick" },
+      { cmd: "Roll the dice", op: "dice", check: (s) => s[0].count === 1 },
+      { cmd: "Roll two dice", op: "dice", check: (s) => s[0].count === 2 },
+      { cmd: "Tung hai xúc xắc", op: "dice", check: (s) => s[0].count === 2 },
+      { cmd: "Pick a random number from 1 to 20", op: "number", check: (s) => s[0].max === 20 },
+      { cmd: "Ring the chime", op: "chime" },
+      { cmd: "Rung chuông", op: "chime" },
+      { cmd: "Play calm background music", op: "music", check: (s) => s[0].mood === "calm" },
+      { cmd: "Play energetic music", op: "music", check: (s) => s[0].mood === "energetic" },
+      { cmd: "Stop the music", op: "music", check: (s) => s[0].mood === "off" },
+      { cmd: "Tắt nhạc nền", op: "music", check: (s) => s[0].mood === "off" },
+      { cmd: "Start noise meter", op: "noise", check: (s) => s[0].on === true },
+      { cmd: "Open attendance", op: "open", check: (s) => s[0].tab === "attendance" },
+      { cmd: "Go to smart upload", op: "open", check: (s) => s[0].tab === "smart-upload" },
+      { cmd: "Show leaderboard today", op: "leaderboard", check: (s) => s[0].period === "today" },
+      { cmd: "Mở bài tập", op: "open", check: (s) => s[0].tab === "assignments" },
+      { cmd: "Undo", op: "undo" },
+      { cmd: "Hoàn tác", op: "undo" },
+      { cmd: "Cancel", op: "cancel_card" },
+    ];
+
+    expect(realCommands.length).toBe(100);
+
+    let succeeded = 0;
+    for (const item of realCommands) {
+      const res = parseQuickCommand(item.cmd, {
+        roster: SAMPLE_ROSTER,
+        teams: [
+          { label: "Team 1", refs: ["s1", "s2"] },
+          { label: "Team 2", refs: ["s3", "s4"] },
+        ],
+        pickedStudentRef: "s1",
+      });
+      const ok =
+        Boolean(res && res.steps.length > 0 && res.steps[0].do === item.op) &&
+        (!item.check || item.check(res!.steps));
+      if (ok) succeeded++;
+    }
+    expect(succeeded).toBeGreaterThanOrEqual(95);
+  });
+
+  test("asks before pressing/filling page controls and shows every student's name and mark on attendance plans", () => {
+    const ctx = extractNormalizedContext({
+      students: SAMPLE_ROSTER,
+      map: [
+        { id: "m1", kind: "button", label: "Save register" },
+        { id: "m2", kind: "input", label: "Homework title" },
+      ],
+    });
+    const serverBounds = evaluatePinkyPlanBounds([{ do: "press", id: "m1" }], ctx);
+    expect(serverBounds.hitlRequired).toBe(true);
+    expect(serverBounds.hitlReason).toContain("dom_control_mutation");
+
+    const clientBounds = evaluatePinkyHitlBounds([{ do: "press", id: "m1" }], { roster: SAMPLE_ROSTER });
+    expect(clientBounds.hitlRequired).toBe(true);
+    expect(clientBounds.hitlReason).toBe("dom_control_mutation");
+
+    const pressSummary = summarizePinkyPlan([{ do: "press", part: "Save register" }], SAMPLE_ROSTER, "en");
+    expect(pressSummary).toBe("Press “Save register”");
+
+    const regSummaryEn = summarizePinkyPlan(
+      [{ do: "register", absent: ["s3"], late: ["s4"], present: "rest" }],
+      SAMPLE_ROSTER,
+      "en",
+    );
+    expect(regSummaryEn).toContain("Vũ Bảo Yến: Absent");
+    expect(regSummaryEn).toContain("Lê Hoàng Lan: Late");
+    expect(regSummaryEn).toContain("Nguyễn Minh Anh: Present");
+    expect(regSummaryEn).toContain("Trần Bảo Nam: Present");
+
+    const regSummaryVi = summarizePinkyPlan(
+      [{ do: "register", absent: ["s3"], present: ["s2"] }],
+      SAMPLE_ROSTER,
+      "vi",
+    );
+    expect(regSummaryVi).toContain("Vũ Bảo Yến: Vắng");
+    expect(regSummaryVi).toContain("Trần Bảo Nam: Có mặt");
+  });
+
+  test("class/batch point awards are undoable, old plans expire, and teachers' UI answers stay strictly separate", async () => {
+    // 1. Pending plans expire automatically after TTL
+    resetPinkyUiState();
+    setPinkyUiOwner("teacher-a");
+    patchPinkyUiState({
+      pendingPlan: {
+        summary: "everyone present: +5",
+        steps: [{ do: "points", to: "class", points: 5 }],
+        heardText: "give everyone 5 points",
+        at: Date.now() - PINKY_PLAN_TTL_MS - 50,
+        userId: "teacher-a",
+      },
+    });
+    expect(isPinkyPlanExpired({
+      summary: "x",
+      steps: [],
+      heardText: "x",
+      at: Date.now() - PINKY_PLAN_TTL_MS - 1,
+    })).toBe(true);
+    expect(getPinkyUiState().pendingPlan).toBeNull();
+
+    // 2. Teacher A's answerCard & pendingPlan never leak to Teacher B, and late async Teacher A patches are dropped
+    patchPinkyUiState({
+      answerCard: {
+        question: "Who has the most points?",
+        answer: "Rainbow has 50 points.",
+        at: Date.now(),
+        userId: "teacher-a",
+      },
+      pendingPlan: {
+        summary: "Press “Save”",
+        steps: [{ do: "press", id: "m1" }],
+        heardText: "press save",
+        at: Date.now(),
+        userId: "teacher-a",
+      },
+    });
+    expect(getPinkyUiState().answerCard?.answer).toContain("Rainbow");
+    expect(getPinkyUiState().pendingPlan?.summary).toContain("Save");
+
+    // Teacher B signs in on the shared classroom laptop
+    setPinkyUiOwner("teacher-b");
+    expect(getPinkyUiState().answerCard).toBeNull();
+    expect(getPinkyUiState().pendingPlan).toBeNull();
+
+    // Late in-flight response from Teacher A arrives after Teacher B signed in -> ignored
+    patchPinkyUiState({
+      answerCard: {
+        question: "Late Teacher A question",
+        answer: "Teacher A private answer",
+        at: Date.now(),
+        userId: "teacher-a",
+      },
+    });
+    expect(getPinkyUiState().answerCard).toBeNull();
+
+    // 3. Class/batch awards are recorded per (userId, sessionId) and undoable
+    clearPinkyUndoState();
+    const droppedWaiting: string[] = [];
+    let invalidatedClass: string | null = null;
+    recordPinkyBatchPointsForTest({
+      turnId: "t1",
+      userId: "teacher-b",
+      sessionId: "sess-1",
+      classId: "cls-1",
+      at: Date.now(),
+      summary: "4 students +5",
+      legs: [
+        {
+          students: [],
+          points: 5,
+          skill: null,
+          skillKey: "participation",
+          heardText: "give everyone 5 points",
+          waitingIds: ["wait-s3"],
+          inFlight: Promise.resolve(null),
+        },
+      ],
+    });
+    expect(getLastPinkyBatchPointsUndoMeta("teacher-a", "sess-1")).toBeNull();
+    expect(getLastPinkyBatchPointsUndoMeta("teacher-b", "sess-1")?.summary).toBe("4 students +5");
+
+    const undoResult = await undoLastPinkyBatchPoints({
+      userId: "teacher-b",
+      lang: "en",
+      classId: "cls-1",
+      sessionId: "sess-1",
+      roster: SAMPLE_ROSTER,
+      teams: [],
+      setTeams: () => {},
+      pickedRef: null,
+      setPickedRef: () => {},
+      awardSingleStudent: async () => "",
+      holdForRegister: () => {},
+      dropWaitingById: (id) => droppedWaiting.push(id),
+      invalidateClassQueries: (cid) => {
+        invalidatedClass = cid;
+      },
+      recheckRegisterWaiting: async () => {},
+      confirmOpenCard: () => {},
+      cancelOpenCard: () => {},
+      undoLastAward: async () => {},
+      openClassroomTools: () => {},
+      navigate: () => {},
+      timer: { start: () => {}, pause: () => {}, resume: () => {}, reset: () => {} },
+      noiseMeter: { start: () => {}, stop: () => {} },
+      scheduleWhenTimerEnds: () => {},
+    });
+    expect(undoResult).toBe("Undid 4 students +5.");
+    expect(droppedWaiting).toEqual(["wait-s3"]);
+    expect(invalidatedClass).toBe("cls-1");
+    expect(getLastPinkyBatchPointsUndoMeta("teacher-b", "sess-1")).toBeNull();
+
+    setPinkyUiOwner(null);
+    resetPinkyUiState();
   });
 });

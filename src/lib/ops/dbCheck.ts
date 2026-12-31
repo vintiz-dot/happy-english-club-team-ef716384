@@ -138,8 +138,16 @@ export interface DbWords {
  * applies database changes (its record, ops_migration_ledger, is there), so a missing file is on its way by itself
  * rather than for the owner to paste.
  */
-export function dbCheckWords(check: DbCheck, auto = false): DbWords {
+export function dbCheckWords(check: DbCheck, auto = false, heldBack = false): DbWords {
   const n = check.missing.length;
+  if (n && auto && heldBack) {
+    return {
+      level: "act",
+      title: n === 1 ? "Database: 1 new change is held back" : `Database: ${n} new changes are held back`,
+      why: "Automatic updates are held back, so new database changes have not gone in yet and the parts of the app that need them may fail. Please still don't paste anything by hand.",
+      fix: "See the red Automatic updates warning to get updates moving again.",
+    };
+  }
   if (n && auto) {
     return {
       level: "wait",

@@ -38,6 +38,7 @@ import {
   evaluatePinkyPlanBounds,
   extractNormalizedContext,
   formatRagContextForPrompt,
+  hasExplicitPointsOrStarsWord,
   isPinkyAppGuideQuery,
   isPinkyPolicyOrHandbookQuery,
   normalizePinkyPlan,
@@ -112,11 +113,19 @@ interface PinkyCachedAnswer {
 const PINKY_QA_CACHE = new Map<string, PinkyCachedAnswer>();
 
 const LIVE_CLASS_CONTEXT_QUERY_RE =
-  /\b(?:today|yesterday|tomorrow|here|absent|present|late|excused|timer|team|teams|picked|spinner|dice|board|leaderboard|points?|stars?|score|scores|undo|homework|assignment|register|attendance|press|click|fill|scroll|open|close|this\s+(?:class|screen|page|student|lesson)|my\s+(?:class|students|pay|payroll)|hom\s+nay|diem\s+danh|bang\s+xep\s+hang|dong\s+ho|bai\s+tap|ca\s+lop|lop\s+minh|hoan\s+tac)\b/i;
+  /\b(?:today|yesterday|tomorrow|here|absent|present|late|excused|timer|team|teams|picked|spinner|dice|board|leaderboard|points?|stars?|score|scores|undo|homework|assignment|register|attendance|press|click|fill|scroll|open|close|me|mine|i|toi|minh|cua\s+toi|lop\s+toi|this\s+(?:class|screen|page|student|lesson)|my\s+(?:class|classes|students|pay|payroll|schedule|lessons)|hom\s+nay|diem\s+danh|bang\s+xep\s+hang|dong\s+ho|bai\s+tap|ca\s+lop|lop\s+minh|hoan\s+tac)\b/i;
 
-function buildPinkyQaCacheKey(callerRole: AssistantRole, rawIns: string): string {
+function buildPinkyQaCacheKey(
+  userId: string | null | undefined,
+  callerRole: AssistantRole,
+  lang: unknown,
+  rawIns: string,
+): string {
+  const uid = String(userId ?? "").trim();
+  if (!uid) return "";
+  const safeLang = lang === "vi" ? "vi" : "en";
   const normalizedIns = normalizeWakeText(rawIns);
-  return `hec:${callerRole}:${PINKY_PROMPT_HASH}:${ACTIVE_KB_VERSION}:${normalizedIns}`;
+  return `hec:${uid}:${callerRole}:${safeLang}:${PINKY_PROMPT_HASH}:${ACTIVE_KB_VERSION}:${normalizedIns}`;
 }
 
 function isPureNonContextualGeneralQuery(
@@ -1148,9 +1157,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const noVerifiedContext = ragNoVerified;
     const ragContext = !ragNoVerified ? formatRagContextForPrompt(ragResult) : "";
 
-    // Layer 6: Voice-safe auth-scoped cache lookup (pure non-contextual general Q&A only)
+    // Layer 6: Voice-safe auth-scoped cache lookup (pure non-contextual general Q&A only, isolated per teacher userId)
     const cacheEligible = isPureNonContextualGeneralQuery(rawIns, body, ctx, images.length > 0, guardrailBlocked);
-    const cacheKey = cacheEligible ? buildPinkyQaCacheKey(callerRole, ins) : "";
+    const cacheKey = cacheEligible ? buildPinkyQaCacheKey(spender.userId, callerRole, body?.lang, ins) : "";
     if (cacheKey) {
       const cached = lookupPinkyQaCache(cacheKey);
       if (cached) {
@@ -1382,9 +1391,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
 
     const hasLeftOut = Array.isArray(body?.left) && body.left.length > 0;
+    const allowPointsWithoutKeyword = Boolean(
+      body?.reply_to &&
+        typeof body.reply_to === "object" &&
+        hasExplicitPointsOrStarsWord(`${body.reply_to.asked ?? ""} ${body.reply_to.answered ?? ""}`),
+    );
     let normalized = normalizePinkyPlan(rawPlan, ctx, {
       conv: body?.conv === true,
       hasLeftOut,
+      instruction: ins,
+      allowPointsWithoutKeyword,
     });
 
     if (normalized.more && !guardrailBlocked) {
@@ -1422,7 +1438,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
           models: G_ESCALATED_MODELS,
           timeoutMs: 9_000,
         });
-        const second = normalizePinkyPlan(repaired.parsed, ctx, { conv: body?.conv === true });
+        const second = normalizePinkyPlan(repaired.parsed, ctx, {
+          conv: body?.conv === true,
+          instruction: ins,
+          allowPointsWithoutKeyword,
+        });
         if (second.steps.length > normalized.steps.length && second.bad.length <= normalized.bad.length) {
           normalized = {
             ...second,

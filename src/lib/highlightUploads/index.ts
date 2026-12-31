@@ -12,7 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { files } from "@/lib/files";
 import { shrinkForTv } from "@/lib/video/shrinkForTv";
 import { videoExt } from "@/lib/receptionMedia";
-import { makeHighlightQueue, type PreparedClip } from "./queue";
+import { makeHighlightQueue, MAX_CLIP_BYTES, type PreparedClip } from "./queue";
 import { indexedDbClipStore, memoryClipStore, type ClipStore } from "./store";
 
 export const HIGHLIGHT_BUCKET = "class-highlights";
@@ -23,7 +23,7 @@ async function prepare(blob: Blob, name: string, onProgress: (f: number) => void
   const file = blob instanceof File ? blob : new File([blob], name, { type: blob.type });
   const ext = videoExt(file) ?? "mp4";
   try {
-    const r = await shrinkForTv(file, onProgress);
+    const r = await shrinkForTv(file, onProgress, { maxBytes: MAX_CLIP_BYTES });
     if (r.kind === "shrunk") {
       return { blob: r.file, ext: "mp4", note: { key: "note.shrunk", vars: { w: r.to.width, h: r.to.height, from: mb(r.from.bytes), to: mb(r.to.bytes) } } };
     }

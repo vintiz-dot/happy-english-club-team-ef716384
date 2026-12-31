@@ -202,7 +202,11 @@ function Avatar48({
   return (
     <Avatar className={cn(ivory ? "border-2 bg-hec-sunken" : "border-[3px] bg-studio-stage", className)} style={{ borderColor: ring }}>
       <AvatarImage
-        src={getAvatarUrl(entry.students?.avatar_url) || getRandomAvatarUrl(entry.student_id)}
+        src={
+          entry.students?.avatar_url === "hec-initials"
+            ? undefined
+            : (getAvatarUrl(entry.students?.avatar_url) || getRandomAvatarUrl(entry.student_id))
+        }
         alt={ivory ? "" : undefined}
         className="object-cover"
       />

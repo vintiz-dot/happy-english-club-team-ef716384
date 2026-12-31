@@ -91,7 +91,10 @@ export function toBoardEntries(board: ServerBoard | null | undefined): BoardEntr
     is_self: !!r.is_self,
     level: r.level ?? null,
     all_time: r.all_time ?? null,
-    students: { full_name: r.name, avatar_url: getAvatarUrl(r.avatar_url ?? null) || null },
+    students: {
+      full_name: r.name,
+      avatar_url: r.avatar_url === "hec-initials" ? "hec-initials" : (getAvatarUrl(r.avatar_url ?? null) || null),
+    },
   }));
 }
 

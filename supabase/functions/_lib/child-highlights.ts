@@ -849,3 +849,40 @@ export function childCounts(ev: Evidence, parts: ChildPart[]) {
     mics_believed: ev.seatTrusted,
   };
 }
+
+/**
+ * Why automatic child naming tied no line to any child in a lesson monitor report (codes only, never a child id).
+ * Returns null when `body` is absent (no transcript read) so `partsSummary` uses its "no recording transcript" line.
+ */
+export function whyNobodyNamedCode(body: unknown, unansweredVoices = 0): string | null {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const b = obj(body);
+  const mics = b.mics && typeof b.mics === "object" && !Array.isArray(b.mics) ? obj(b.mics) : null;
+  const tracks = mics ? arr(mics.tracks).filter((t) => typeof t === "string" && /^mic[1-8]$/.test(t)) : [];
+  if (!mics || tracks.length === 0) return "no_mics";
+  const enrol = obj(mics.enrol);
+  const mf = obj(enrol.mic_first);
+  const mfLive = obj(mf.live);
+  if (mfLive.on === false) return "silent_testing";
+  const stated = str(mfLive.why_none, 40) || str(enrol.why_none, 40);
+  if (stated && /^[a-z_]{1,40}$/.test(stated) && stated !== "no_clear_match") return stated;
+  const rc = arr(enrol.roll_call).map(obj);
+  const taps = num(enrol.turns, 0);
+  if (rc.length === 0 && taps <= 0) return "no_roll_call_or_taps";
+  if (rc.length > 0 && rc.every((r) => r.outcome === "refused")) {
+    const reasons = rc.map((r) => str(r.reason, 40));
+    if (reasons.includes("too_little_speech")) return "roll_call_too_short";
+    if (reasons.some((x) => x === "no_mic_heard" || x === "no_audio")) return "roll_call_no_mic";
+    if (reasons.some((x) => x === "not_one_voice" || x === "mic_unclear")) return "roll_call_mixed";
+    return "roll_call_refused";
+  }
+  const mfTurns = obj(mf.turns);
+  if (num(mfTurns.all, 0) > 0 && num(mfTurns.bound, 0) === 0) return "turns_not_bound";
+  const shown = obj(mf.shown);
+  const second = obj(mf.second);
+  const anchored = Math.max(num(second.anchored, 0), num(shown.anchored, 0));
+  const teacherAnchor = second.teacher_anchor === true || shown.teacher_anchor === true;
+  if (Object.keys(mf).length > 0 && anchored + (teacherAnchor ? 1 : 0) <= 1) return "single_voice";
+  if (unansweredVoices > 0) return "voices_waiting";
+  return stated && /^[a-z_]{1,40}$/.test(stated) ? stated : "no_clear_match";
+}

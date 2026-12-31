@@ -844,6 +844,40 @@ export function readingProgressWords(t: Pick<ReadingToday, "present" | "done">, 
   };
 }
 
+/**
+ * Reminder words when a monitored Lark lesson has had NO voice roll call yet today (`done === 0` with consenting
+ * children present). Returns null once at least one child has done their roll call or reading.
+ */
+export function rollCallReminderWords(
+  t: Pick<ReadingToday, "applies" | "present" | "done">,
+  lessonKind: string,
+): { badge: string; reminder: string; action: string; label: string } | null {
+  if (!t.applies || t.present <= 0 || t.done > 0) return null;
+  if (lessonKind === "in_progress") {
+    return {
+      badge: `Voice roll call: 0 of ${t.present} done`,
+      reminder: "Run Voice roll call now — one child at a time on their own microphone for about 30 seconds — so the report can name each child.",
+      action: `Start voice roll call · 0 of ${t.present} done`,
+      label: `Start voice roll call: 0 of ${t.present} children done`,
+    };
+  }
+  if (lessonKind === "upcoming") {
+    return {
+      badge: "Voice roll call needed at start",
+      reminder: `At the start of class, let each of the ${t.present} ${t.present === 1 ? "child" : "children"} speak for about 30 seconds on their own microphone so the report can name them.`,
+      action: "Open voice roll call",
+      label: `Open voice roll call for ${t.present} ${t.present === 1 ? "child" : "children"}`,
+    };
+  }
+  return null;
+}
+
+/** Whether a lesson monitor report body carries a Lark multi-mic section (so a missing roll call can be flagged). */
+export function hasLarkMicsInReport(body: unknown): boolean {
+  const mics = obj(obj(body).mics);
+  return arr(mics.tracks).some((t) => typeof t === "string" && /^mic[1-8]$/.test(t));
+}
+
 /** Why a lesson's daily reading does not apply, for the page (the lesson action shows nothing then). */
 export const READING_WHY_NOT: Record<"no_monitor" | "no_lark" | "no_consent", string> = {
   no_monitor: "The lesson monitor is not on for this class today, so a reading would not be used.",

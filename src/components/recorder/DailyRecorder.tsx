@@ -20,7 +20,7 @@ import {
 import { cn } from "@/lib/utils";
 import {
   boardAdd, boardClear, boardForScreen, clock, hanoiDate, type BoardEntry, hhmm, earlierRecordings, lessonHeadline, lessonPhase, noSetupNotice, pickLesson, stopConfirmText,
-  trackName, uploadMbps, uploadSpeedLine, uploadStatus, addMinutes, type LessonLike,
+  trackName, unrecordedLessonNow, uploadMbps, uploadSpeedLine, uploadStatus, addMinutes, type LessonLike,
 } from "@/lib/recorderUi";
 import type { ChunkMeta, DeviceProfile, HeldAudio, Level, ProfileResolution, RecorderError, RecorderState, TrackRole, UploadProgress, MarkerKind } from "@/lib/recorder";
 import { uploadStatsLine } from "@/lib/recorder/uploadStats";
@@ -32,7 +32,9 @@ import { NotRecordedNotice, RecordingBar } from "./RecordingBar";
 import { PhoneLinkStatus } from "./PhoneLinkStatus";
 import { SpeakerTapPanel } from "@/components/speakers/SpeakerTapPanel";
 import { MicMapBoard } from "./MicMapBoard";
-import { adopt, askNotifications, attachScreen, CAPTURING_STATES, detachScreen, pressReady, readyFor, resendHeld, sessionFor, sessionState, setLessonLabel, setPrepared, startDay, startRecordingNow } from "./session";
+import { dailyReadingHref, readReadingToday, rollCallReminderWords } from "@/lib/voiceRollCall";
+import { readingTodayKey } from "@/components/voiceRollCall/useVoiceReadingToday";
+import { adopt, askNotifications, attachScreen, CAPTURING_STATES, detachScreen, pressReady, readCachedLessons, readyFor, resendHeld, sessionFor, sessionState, setLessonLabel, setPrepared, startDay, startRecordingNow, writeCachedLessons } from "./session";
 
 // `stalled` is a capturing state: Stop stays, the screen must not be left (C2 review 2, item 1).
 const CAPTURING: RecorderState[] = CAPTURING_STATES;   // one list, shared with the floating bar (tested)
@@ -58,9 +60,29 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
 
   const settings = useQuery({ queryKey: ["recorder-settings"], queryFn: () => fetchRecorderSettings(client), staleTime: 5 * 60_000 });
   const lessons = useQuery({ queryKey: ["recorder-today", userId, today], queryFn: () => fetchTodayLessons(client, userId, today), staleTime: 60_000 });
-  const w = settings.data ?? { preRoll: 5, grace: 10, armWindow: 20 };
-  const lesson = useMemo(() => pickLesson(lessons.data ?? [], tick, w), [lessons.data, tick, w]);
+  const cachedToday = useMemo(() => readCachedLessons(userId, today), [userId, today, lessons.dataUpdatedAt, lessons.errorUpdatedAt]);
+  const w = settings.data ?? cachedToday?.w ?? { preRoll: 5, grace: 10, armWindow: 20 };
+  const todayLessons = lessons.data ?? cachedToday?.lessons ?? null;
+  useEffect(() => {
+    if (lessons.data) writeCachedLessons(userId, today, { w, lessons: lessons.data });
+  }, [userId, today, lessons.data, w]);
+  const lesson = useMemo(() => pickLesson(todayLessons ?? [], tick, w), [todayLessons, tick, w]);
   const switchQ = useQuery({ queryKey: ["recorder-switch", lesson?.classId], enabled: !!lesson, queryFn: () => fetchClassSwitch(client, lesson!.classId), refetchInterval: 60_000 });
+  useEffect(() => {
+    if (lesson?.classId && switchQ.isSuccess) writeCachedLessons(userId, today, { switches: { [lesson.classId]: switchQ.data === true } });
+  }, [userId, today, lesson?.classId, switchQ.isSuccess, switchQ.data]);
+  const rollCallTodayQ = useQuery({
+    queryKey: readingTodayKey(lesson?.sessionId),
+    enabled: !!lesson?.sessionId,
+    retry: false,
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const { data, error } = await (client as any).rpc("lesson_voice_reading_today", { p_session: lesson!.sessionId });
+      if (error) throw error;
+      return readReadingToday(data);
+    },
+  });
 
   const [profile, setProfile] = useState<DeviceProfile | null>(() => engine.loadProfile(userId));
   // No setup: the backup recorder is suggested only when the server counts no child without permission today.
@@ -428,6 +450,21 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
   }
 
   if (!lesson && !capturing && !SAVING.includes(state)) {
+    if (lessons.isError && todayLessons === null) {
+      return (
+        <div className="space-y-4">
+          <Notice tone="error" title="Today's lessons could not be loaded" role="alert"
+            action={<Button className="min-h-11" onClick={() => void lessons.refetch()}>Try again</Button>}>
+            The school server could not be reached, so today's timetable could not be read. Check the internet connection and press Try again.
+          </Notice>
+          {earlierBox}
+          {upload && upload.pending > 0 ? uploadStatus(upload, online).map((l) => <Status key={l.text} line={l} live />) : null}
+          {errorBox}
+          {heldBox}
+          {discardDialog}
+        </div>
+      );
+    }
     return (
       <div className="space-y-4">
         <Notice tone="info" title="No more lessons to record today">The recorder shows your next lesson here on the day.</Notice>
@@ -441,8 +478,16 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
     );
   }
 
-  const switchOff = switchQ.isSuccess && !switchOn;
+  const cachedSwitch = lesson ? cachedToday?.switches?.[lesson.classId] : undefined;
+  const switchOff = switchQ.isSuccess ? !switchOn : cachedSwitch === false;
   const ss = sessionState();
+  const readyToday = readyFor(userId, today);
+  const unrecordedWarn = lesson && !capturing && !SAVING.includes(state) && !switchOff && !ss?.refusal && !readyToday?.finished?.includes(lesson.sessionId)
+    ? unrecordedLessonNow([lesson], tick, w)
+    : null;
+  const rollCallReminder = lesson && !switchOff && rollCallTodayQ.data
+    ? rollCallReminderWords(rollCallTodayQ.data, capturing || phase === "capturing" ? "in_progress" : "upcoming")
+    : null;
   const statsLine = uploadStatsLine(upload?.stats);
 
   return (
@@ -465,6 +510,28 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
           {notDurable ? (
             <Notice tone="error" title="This browser cannot keep recordings safely" role="alert">
               A crash would lose the audio. Open this page in Google Chrome or Microsoft Edge (not a private window). Lessons are not recorded here.
+            </Notice>
+          ) : null}
+          {unrecordedWarn && !notDurable ? (
+            <Notice tone="error" title={`${unrecordedWarn.lesson.className} is ${unrecordedWarn.minutesIn} minutes in with no recording`} role="alert"
+              action={(
+                <Button variant="destructive" className="min-h-11" onClick={() => void startNow()} disabled={startBusy || busy}>
+                  {startBusy ? <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden /> : <Mic className="h-4 w-4 mr-2" aria-hidden />}
+                  Start recording now
+                </Button>
+              )}>
+              {startNote ?? "Recording has not started for this lesson yet. Press Start recording now to record the rest of the lesson."}
+            </Notice>
+          ) : null}
+          {rollCallReminder && lesson && !notDurable ? (
+            <Notice tone="warn" title={rollCallReminder.badge} role="status"
+              action={(
+                <a href={dailyReadingHref(lesson.sessionId)} target="_blank" rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center rounded-md border border-hec-line-strong bg-background px-4 py-2 text-sm font-medium hover:bg-muted">
+                  {rollCallReminder.action}
+                </a>
+              )}>
+              {rollCallReminder.reminder}
             </Notice>
           ) : null}
           {resumeBox}

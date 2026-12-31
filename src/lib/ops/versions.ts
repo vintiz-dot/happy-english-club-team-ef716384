@@ -109,6 +109,17 @@ export interface DeploysInfo {
   run: DeployRun | null;
 }
 
+/** The newest run of main's automatic checks (.github/workflows/website.yml on push to main). */
+export interface MainChecksRun {
+  id: number;
+  /** queued, in_progress, completed... */
+  status: string;
+  conclusion: string | null;
+  sha: string | null;
+  at: string | null;
+  url: string;
+}
+
 export interface VersionsInput {
   build: BuildStamp;
   /** null: GitHub could not be reached. */
@@ -124,6 +135,8 @@ export interface VersionsInput {
   release: LaptopRelease | null;
   /** undefined: not read (GitHub could not be reached); null: there is no automatic deploy on main yet. */
   deploys?: DeploysInfo | null;
+  /** The newest automatic check run on main (website.yml); null/undefined when not read. */
+  checks?: MainChecksRun | null;
   now: number;
 }
 
@@ -240,7 +253,7 @@ export function websiteLine(i: Pick<VersionsInput, "build" | "main" | "pages" | 
 const RUN_IT = "Open the automatic updates, press Run workflow, then the green Run workflow button. It takes a few minutes; then press Check again here.";
 const openUpdates: VersionAction = { kind: "link", label: "Open the automatic updates", href: DEPLOYS_URL };
 
-export function workerLine(i: Pick<VersionsInput, "build" | "worker" | "now" | "deploys" | "main">): VersionLine {
+export function workerLine(i: Pick<VersionsInput, "build" | "worker" | "now" | "deploys" | "main" | "checks">): VersionLine {
   const { build, worker, now } = i;
   const base = { key: "worker", part: "worker" as const };
   // Before the automatic updates were on main, the only way was a command on Victor.
@@ -399,8 +412,8 @@ export function deployErrors(annotations: ReadonlyArray<{ annotation_level?: unk
   return out;
 }
 
-export function deploysLine(i: Pick<VersionsInput, "deploys" | "main" | "now">): VersionLine {
-  const { deploys, main, now } = i;
+export function deploysLine(i: Pick<VersionsInput, "deploys" | "main" | "checks" | "now">): VersionLine {
+  const { deploys, main, checks, now } = i;
   const base = { key: "deploys", part: "deploys" as const };
   if (deploys === undefined) return {
     ...base, level: "info", title: "Automatic updates: can't check right now", why: "GitHub didn't answer.", fix: "Press Check again in a few minutes.",
@@ -410,16 +423,40 @@ export function deploysLine(i: Pick<VersionsInput, "deploys" | "main" | "now">):
     why: "Until they are, database changes, the file service and the server functions are updated by hand.", fix: "",
   };
   const run = deploys.run;
+  const when = run?.at ? hanoiWhen(run.at, now) : "";
+  if (run && run.status !== "completed") return {
+    ...base, level: "wait", title: "Automatic updates: updating now",
+    why: "The database, the file service and the server functions. It takes a few minutes.", fix: "",
+  };
+  const currentCheck = checks && (!main || !checks.sha || checks.sha === main.sha) ? checks : null;
+  const mainDeployed = !!run && run.status === "completed" && run.conclusion === "success"
+    && ((!!main && !!run.sha && run.sha === main.sha) || (!main && !!currentCheck?.sha && run.sha === currentCheck.sha));
+  if (currentCheck && !mainDeployed) {
+    if (currentCheck.status !== "completed") return {
+      ...base, level: "wait", title: "Automatic updates: a new change is on its way",
+      why: "Its automatic checks are running now; it goes out by itself once they pass.", fix: "",
+    };
+    if (currentCheck.conclusion === "cancelled") return {
+      ...base, level: "act", title: "Automatic updates: held back because checks were stopped",
+      why: "Pages still update, but database, file service and server updates wait for the automatic checks, and the newest check was stopped before it finished.",
+      fix: "Open the stopped check and press Re-run all jobs so the update can go out.",
+      action: { kind: "link", label: "Open the check", href: currentCheck.url || MAIN_CHECKS_URL },
+    };
+    if (currentCheck.conclusion && currentCheck.conclusion !== "success") {
+      const failedWhen = currentCheck.at ? ` Failed at ${hanoiWhen(currentCheck.at, now)}.` : "";
+      return {
+        ...base, level: "act", title: "Automatic updates: held back by a failed check",
+        why: `Pages still update, but database, file service and server updates are held back until the automatic checks pass.${failedWhen}`,
+        fix: "It needs a fix in the code. Open the failed check: the red step names the error; pass it on.",
+        action: { kind: "link", label: "Open the failed check", href: currentCheck.url || MAIN_CHECKS_URL },
+      };
+    }
+  }
   if (!run) return {
     ...base, level: "info", title: "Automatic updates: none yet",
     why: "The first one starts by itself about 10 minutes after the next change.", fix: "",
   };
-  const when = run.at ? hanoiWhen(run.at, now) : "";
   const link: VersionAction = { kind: "link", label: "Open this update", href: run.url };
-  if (run.status !== "completed") return {
-    ...base, level: "wait", title: "Automatic updates: updating now",
-    why: "The database, the file service and the server functions. It takes a few minutes.", fix: "",
-  };
   if (run.conclusion === "success") {
     if (main && run.sha && main.sha !== run.sha) {
       const since = ageOf(main.at, now);
@@ -454,10 +491,32 @@ export function deploysLine(i: Pick<VersionsInput, "deploys" | "main" | "now">):
       action: link,
     };
   }
+  if (run.conclusion === "skipped") {
+    if (main && run.sha && main.sha !== run.sha) {
+      const since = ageOf(main.at, now);
+      if (since !== null && since < DEPLOY_LATE_MS) return {
+        ...base, level: "wait", title: "Automatic updates: a new change is on its way",
+        why: "It goes out by itself about 10 minutes after it was made.", fix: "",
+      };
+    }
+    return {
+      ...base, level: "act", title: "Automatic updates: held back by a failed check",
+      why: `Pages still update, but database, file service and server updates are held back because the automatic checks did not pass.${when ? ` Held back since ${when}.` : ""}`,
+      fix: "It needs a fix in the code. Open the checks: the red step names the error; pass it on.",
+      action: { kind: "link", label: "Open the checks", href: MAIN_CHECKS_URL },
+    };
+  }
   return {
-    ...base, level: "info", title: "Automatic updates: the last one was stopped",
-    why: when ? `It started ${when}.` : "", fix: RUN_IT, action: openUpdates,
+    ...base, level: "act", title: "Automatic updates: the last one was stopped",
+    why: `${when ? `It started ${when} and was stopped before finishing. ` : ""}Database, file service and server updates are held back until it runs.`,
+    fix: RUN_IT, action: openUpdates,
   };
+}
+
+/** When automatic server/database updates are held back ("act"), returns that red warning line; else null. */
+export function heldBackUpdateLine(i: Pick<VersionsInput, "deploys" | "main" | "checks" | "now">): VersionLine | null {
+  const line = deploysLine(i);
+  return line.level === "act" ? line : null;
 }
 
 /** Every part, in the order they are listed. */

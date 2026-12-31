@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   DEPLOYS_GUIDE_URL, DEPLOYS_URL, LAPTOP_INSTALLER_URL, LEVEL_WORDS, MAIN_CHECKS_URL, WORKER_DEPLOY_COMMAND, cleanVm, compareVersions, deployErrors,
-  deploysLine, laptopLines, parseWorkerTag, serverAddress, serverUpdateCommand, serverVersionLine, versionLines, versionsSummary, websiteLine,
-  workerLine, type BuildStamp, type DeployRun, type VersionsInput,
+  deploysLine, heldBackUpdateLine, laptopLines, parseWorkerTag, serverAddress, serverUpdateCommand, serverVersionLine, versionLines, versionsSummary, websiteLine,
+  workerLine, type BuildStamp, type DeployRun, type MainChecksRun, type VersionsInput,
 } from "../src/lib/ops/versions";
 import { updateAnswerWords, updateLogWords, type ServerUpdate } from "../src/lib/ops/lessonHealth";
 
@@ -273,6 +273,8 @@ describe("summary", () => {
       { ...input, server: { ...input.server!, detail: { code: "999999999999" }, state: "working" } },
       { ...input, deploys: { run: { ...input.deploys!.run!, status: "in_progress", conclusion: null } } },
       { ...input, deploys: { run: { ...input.deploys!.run!, conclusion: "failure", errors: [] } } },
+      { ...input, deploys: { run: { ...input.deploys!.run!, conclusion: "skipped" } } },
+      { ...input, checks: { id: 9, status: "completed", conclusion: "failure", sha: A, at: ago(5 * 60_000), url: "https://github.com/run/9" } },
       { ...input, main: { sha: B, at: ago(3 * H) } },
     ];
     for (const st of states) for (const l of versionLines(st)) expect(words(l)).not.toMatch(HASHY);
@@ -330,9 +332,40 @@ describe("automatic deploys", () => {
     const bare = deploysLine({ deploys: { run: run({ conclusion: "failure", jobs: [{ name: "Edge functions", conclusion: "failure" }] }) }, main, now: NOW });
     expect(bare.why).toStartWith("The Edge functions part failed.");
   });
-  test("cancelled: said, with a way to start one", () => {
+  test("cancelled: held back in red (act), with a way to start one", () => {
     const l = deploysLine({ deploys: { run: run({ conclusion: "cancelled" }) }, main, now: NOW });
-    expect([l.level, l.title, l.action?.href]).toEqual(["info", "Automatic updates: the last one was stopped", DEPLOYS_URL]);
+    expect([l.level, l.title, l.action?.href]).toEqual(["act", "Automatic updates: the last one was stopped", DEPLOYS_URL]);
+    expect(heldBackUpdateLine({ deploys: { run: run({ conclusion: "cancelled" }) }, main, now: NOW })?.level).toBe("act");
+  });
+  test("skipped deploy (when website checks failed): immediately red (act), not info, even within 5 minutes", () => {
+    const freshMain = { sha: B, at: ago(5 * 60_000) };
+    const skipped = run({ conclusion: "skipped", sha: B, at: ago(4 * 60_000) });
+    const l = deploysLine({ deploys: { run: skipped }, main: freshMain, now: NOW });
+    expect([l.level, l.title, l.action?.href]).toEqual(["act", "Automatic updates: held back by a failed check", MAIN_CHECKS_URL]);
+    expect(l.why).toContain("held back");
+    expect(heldBackUpdateLine({ deploys: { run: skipped }, main: freshMain, now: NOW })?.title).toBe(l.title);
+    // If a brand-new commit C came in 2 minutes after B's skipped deploy, C is still on its way.
+    const newer = deploysLine({ deploys: { run: skipped }, main: { sha: "c".repeat(40), at: ago(2 * 60_000) }, now: NOW });
+    expect([newer.level, newer.title]).toEqual(["wait", "Automatic updates: a new change is on its way"]);
+  });
+  test("failed or stopped main checks turn Fix it red immediately (under 15 minutes), and wait while running", () => {
+    const freshMain = { sha: B, at: ago(8 * 60_000) };
+    const prevOk = run({ conclusion: "success", sha: A, at: ago(2 * H) });
+    const check = (over: Partial<MainChecksRun> = {}): MainChecksRun => ({
+      id: 99, status: "completed", conclusion: "failure", sha: B, at: ago(2 * 60_000), url: "https://github.com/x/actions/runs/99", ...over,
+    });
+    const failed = deploysLine({ deploys: { run: prevOk }, main: freshMain, checks: check(), now: NOW });
+    expect([failed.level, failed.title, failed.action?.href]).toEqual([
+      "act", "Automatic updates: held back by a failed check", "https://github.com/x/actions/runs/99",
+    ]);
+    expect(heldBackUpdateLine({ deploys: { run: prevOk }, main: freshMain, checks: check(), now: NOW })).toEqual(failed);
+
+    const stopped = deploysLine({ deploys: { run: prevOk }, main: freshMain, checks: check({ conclusion: "cancelled" }), now: NOW });
+    expect([stopped.level, stopped.title]).toEqual(["act", "Automatic updates: held back because checks were stopped"]);
+
+    const running = deploysLine({ deploys: { run: prevOk }, main: freshMain, checks: check({ status: "in_progress", conclusion: null }), now: NOW });
+    expect([running.level, running.title]).toEqual(["wait", "Automatic updates: a new change is on its way"]);
+    expect(heldBackUpdateLine({ deploys: { run: prevOk }, main: freshMain, checks: check({ status: "in_progress", conclusion: null }), now: NOW })).toBeNull();
   });
   test("the deploy's ::error:: lines, without GitHub's exit-code line, each once", () => {
     expect(deployErrors([

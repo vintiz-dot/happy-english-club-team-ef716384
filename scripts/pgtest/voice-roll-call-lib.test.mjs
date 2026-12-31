@@ -330,6 +330,23 @@ eq("secondary: Voice reading 3/7", V.readingProgressWords(RT, "secondary").text,
 eq("never more done than present", V.readingProgressWords({ present: 2, done: 3 }, "secondary").text, "Voice reading 2/2");
 eq("nobody here: no count", V.readingProgressWords({ present: 0, done: 0 }, "primary").text, "Daily voice reading");
 ok("each why-not has words", ["no_monitor", "no_lark", "no_consent"].every((k) => V.READING_WHY_NOT[k]));
+// Step 4 (31 Dec 2026): remind the teacher when there has been no voice roll call yet today, and detect Lark reports without one.
+const remLive = V.rollCallReminderWords({ applies: true, present: 7, done: 0 }, "in_progress");
+const remUp = V.rollCallReminderWords({ applies: true, present: 7, done: 0 }, "upcoming");
+ok("live lesson with 0 done reminds the teacher to run a ~30 s voice roll call",
+  remLive && /0 of 7/.test(remLive.badge) && /30 seconds/.test(remLive.reminder) && /Start voice roll call/.test(remLive.action));
+ok("upcoming lesson with 0 done reminds the teacher before class begins",
+  remUp && /needed at start/.test(remUp.badge) && /30 seconds/.test(remUp.reminder));
+eq("once at least 1 child has had a turn, or when roll call does not apply, no missing-roll-call reminder",
+  [
+    V.rollCallReminderWords({ applies: true, present: 7, done: 1 }, "in_progress"),
+    V.rollCallReminderWords({ applies: false, present: 7, done: 0 }, "in_progress"),
+    V.rollCallReminderWords({ applies: true, present: 0, done: 0 }, "in_progress"),
+    V.rollCallReminderWords({ applies: true, present: 7, done: 0 }, "held"),
+  ], [null, null, null, null]);
+eq("hasLarkMicsInReport detects reports recorded with Lark child microphones",
+  [V.hasLarkMicsInReport({ mics: { tracks: ["mic1", "mic2"] } }), V.hasLarkMicsInReport({ mics: { tracks: [] } }), V.hasLarkMicsInReport({})],
+  [true, false, false]);
 
 // ---------------------------------------------------------------- 12. dates as the rest of the app writes them
 eq("a lesson's day and times", V.lessonWhen("2026-12-01", "17:55:00", "19:25:00"), "Tue 1 Dec, 17:55-19:25");

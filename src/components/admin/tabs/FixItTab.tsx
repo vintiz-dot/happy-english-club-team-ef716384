@@ -24,6 +24,7 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   actionResultWords, dayLabel, fixLogWords, lessonHealth, serverHealth, sizeWords, versionWords, type FixLogRow, type Issue, type IssueLevel, type ServerCheckin,
 } from "@/lib/ops/lessonHealth";
+import { heldBackUpdateLine, LEVEL_WORDS, type VersionLine } from "@/lib/ops/versions";
 import {
   FIX_IT_DAYS, MIGRATIONS, MIGRATION_OF, SQL_EDITOR_URL, consentGaps, deleteKeptFiles, grantConsent, isMissingFunction,
   larkHandToServer, larkResend, larkRetry, larkTidy, noteFix, readDbCheck, readFixIt, readFixLog, readServer, readServerUpdate, requestServerUpdate, retryRefused, startNow, type ConsentGap, type FixItMigration,
@@ -83,6 +84,10 @@ export default function FixItTab() {
   // GitHub allows 60 reads an hour without signing in: on opening and on Check again only.
   const vq = useQuery({ queryKey: VERSIONS_KEY, queryFn: () => readVersions(db), staleTime: 10 * 60_000, retry: false, refetchOnWindowFocus: false });
   const health = useMemo(() => (q.data ? lessonHealth({ ...q.data, now: Date.now() }) : null), [q.data]);
+  const heldBack = useMemo(
+    () => (vq.data ? heldBackUpdateLine({ ...vq.data, now: Date.now() }) : null),
+    [vq.data],
+  );
   const [notes, setNotes] = useState<Record<string, Note>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [asked, setAsked] = useState<Set<FixItMigration>>(new Set());
@@ -216,7 +221,8 @@ export default function FixItTab() {
           <ParentLinks />
         </div>
       ) : null}
-      {needsSql.length ? <MigrationNote which={needsSql} auto={!!dbq.data?.auto} /> : null}
+      {heldBack ? <HeldBackUpdateWarning line={heldBack} /> : null}
+      {needsSql.length ? <MigrationNote which={needsSql} auto={!!dbq.data?.auto} heldBack={!!heldBack} /> : null}
       {server.data && !server.data.missing ? <ServerLine row={server.data.row} /> : null}
       <DbMemoryCheck />
       <BackupCheck />
@@ -228,7 +234,7 @@ export default function FixItTab() {
       <VoicePointsTries />
       {/* Lesson recordings: was everything the voice work needs recorded in the last lessons (owner, 11 Dec 2026). */}
       <RecordingChecks />
-      <DatabaseCheck data={dbq.data} loading={dbq.isLoading} error={dbq.isError ? dbq.error : null} />
+      <DatabaseCheck data={dbq.data} loading={dbq.isLoading} error={dbq.isError ? dbq.error : null} heldBack={!!heldBack} />
       <VersionsCheck data={vq.data} loading={vq.isLoading} error={vq.isError ? vq.error : null} server={serverForVersions(server.data, server.isError)}
         update={upd.isError ? undefined : upd.data} onUpdate={askUpdate} />
       {/* Money: bank transfers waiting to be recorded, and bills paid short (owner, 8 Dec 2026). */}
@@ -384,8 +390,33 @@ function History({ rows, lessons }: { rows: FixLogRow[]; lessons: Record<string,
   );
 }
 
+/** Red warning right at the top of Fix it whenever server/database updates are held back. */
+function HeldBackUpdateWarning({ line }: { line: VersionLine }) {
+  return (
+    <Surface padding="sm" className="mb-6 border-hec-danger/30 bg-hec-danger-tint" role="alert" aria-label="Held-back update">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 space-y-1">
+          <p className="flex flex-wrap items-center gap-2">
+            <StatusBadge tone="danger">{LEVEL_WORDS.act}</StatusBadge>
+            <span className="font-semibold text-hec-danger">{line.title}</span>
+          </p>
+          {line.why ? <p className="text-sm">{line.why}</p> : null}
+          {line.fix ? <p className="text-sm"><span className="text-hec-ink-soft">What to do: </span>{line.fix}</p> : null}
+        </div>
+        {line.action?.kind === "link" && line.action.href ? (
+          <Button size="sm" variant="outline" className="shrink-0 self-start border-hec-danger/40" asChild>
+            <a href={line.action.href} target="_blank" rel="noreferrer">
+              <ExternalLink aria-hidden="true" className="h-4 w-4" />{line.action.label}
+            </a>
+          </Button>
+        ) : null}
+      </div>
+    </Surface>
+  );
+}
+
 /** A button's server function is not in the database yet: how to add it, without anyone's help. */
-function MigrationNote({ which, auto }: { which: FixItMigration[]; auto: boolean }) {
+function MigrationNote({ which, auto, heldBack = false }: { which: FixItMigration[]; auto: boolean; heldBack?: boolean }) {
   const [said, setSaid] = useState<string | null>(null);
   const copy = async (m: FixItMigration) => {
     try {
@@ -395,6 +426,12 @@ function MigrationNote({ which, auto }: { which: FixItMigration[]; auto: boolean
       setSaid(`Could not copy: ${errText(e)}`);
     }
   };
+  if (auto && heldBack) return (
+    <Surface padding="sm" className="mb-6 border-hec-danger/30 bg-hec-danger-tint" role="alert">
+      <p className="font-medium text-hec-danger">Some of this page's buttons are waiting for a database update that is held back.</p>
+      <p className="mt-1 text-sm">See the red Automatic updates warning above. Please don't paste anything by hand.</p>
+    </Surface>
+  );
   if (auto) return (
     // The automatic update applies them; pasting would make it stop (8 Dec 2026).
     <Surface tone="honey" padding="sm" className="mb-6" role="status">

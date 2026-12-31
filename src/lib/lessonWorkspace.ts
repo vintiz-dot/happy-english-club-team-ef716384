@@ -1881,7 +1881,9 @@ export type ClassListState = "ready" | "loading" | "failed" | "lesson_failed" | 
 export type ReadinessKind =
   | "fix" | "refused" | "lesson_failed" | "no_lesson" | "list_failed" | "list_loading" | "approved" | "changed" | "ready" | "not_approved"
   // Whether the report was already approved is not known (its read is under way, or failed): Aurelia C7, R10 Major 2.
-  | "approval_loading" | "approval_failed";
+  | "approval_loading" | "approval_failed"
+  // Step 10 (31 Dec 2026): hold report approval until the lesson's attendance register is saved (status = 'Held').
+  | "register_unsaved";
 
 export interface ReportReadiness {
   kind: ReadinessKind;
@@ -2021,6 +2023,11 @@ export function reportReadiness(i: {
    * can check, whatever approval the page read earlier. Default false.
    */
   checkFailed?: boolean;
+  /**
+   * The lesson's stored status (`"Held"`, `"Scheduled"`, `"Canceled"`), when known. When provided and not `"Held"`,
+   * approval is held until the attendance register is saved (`register_unsaved`).
+   */
+  lessonStatus?: string | null;
 }): ReportReadiness {
   const approvedOn = i.approvedAt ? hanoiDateTime(i.approvedAt) : "";
   const when = (s: string | null | undefined) => (s ? Date.parse(s) : Number.NaN);
@@ -2115,6 +2122,16 @@ export function reportReadiness(i: {
   }
   if (i.classList === "loading") return { kind: "list_loading", tone: "neutral", title: "Loading the class list: Approve is ready once it has loaded", short: "Loading the class list…", sub, replaces: null };
   if (approvalUnknown) return unknownState;
+  if (i.lessonStatus != null && i.lessonStatus !== "Held") {
+    return {
+      kind: "register_unsaved",
+      tone: "warn",
+      title: "Save the attendance register before approving",
+      short: "Save the register first",
+      sub,
+      replaces: null,
+    };
+  }
   if (i.refused) {
     // Approving AGAIN was refused: families still see the earlier approval, so not "not approved yet". Its Try again
     // replaces what they see, as Approve again does. The bar says it was refused, with a way to why (C7, R10 Minor 2).

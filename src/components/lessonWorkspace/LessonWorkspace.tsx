@@ -29,6 +29,7 @@ import { MicHealth } from "./MicHealth";
 import { RecordingCheck } from "./RecordingCheck";
 import { useRecordingHealth } from "@/hooks/useRecordingHealth";
 import { RollCallResults } from "@/components/voiceRollCall/RollCallResults";
+import { nobodyNamedWords, whyNobodyNamedFromBody } from "@/lib/childPartEvidence";
 import { ChildSpeaking } from "./ChildSpeaking";
 import { MonitorNotice } from "./speakerKinds";
 import { VOICE_GROUPS_FRAME } from "./voiceGroupsFrame";
@@ -642,7 +643,8 @@ export function LessonWorkspace({ sessionId, report, onRebuildDraft, rebuildingD
               {/* Then the seconds, closed by default with their summary in the header. */}
               {readFailed ? null : (
                 <ChildSpeaking view={view0} access={d.monitorAccess} nameOf={nameOf} headingAs="h2" divided={visible} collapsible={visible} reportDays={d.reportDays}
-                  noReportWhy={noMonitorReportWhy(d.lifecycle)} />
+                  noReportWhy={noMonitorReportWhy(d.lifecycle)}
+                  whyNone={visible && body ? nobodyNamedWords(whyNobodyNamedFromBody(body, openToName), openToName) : null} />
               )}
             </div>
           ) : null)}

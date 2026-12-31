@@ -33,10 +33,12 @@ export interface ChildSpeakingProps {
   className?: string;
   /** Closed by default behind a Show button, its figures summed up in the header (the workspace's Who spoke). */
   collapsible?: boolean;
-  /** The report window as read, for the notice shown when no report can be opened. */
+  /**The report window as read, for the notice shown when no report can be opened. */
   reportDays?: number | null;
   /** Why no monitor report is ever made for this lesson (noMonitorReportWhy), when the lifecycle knows (C7, R10 Minor 4). */
   noReportWhy?: string | null;
+  /** Plain explanation of why no child was named in this report, when 0 children have matched speaking seconds. */
+  whyNone?: { reason: string; reminder: string | null } | null;
 }
 
 export const NOT_A_MEASURE = "Speaking time is not a measure of ability or effort.";
@@ -53,7 +55,7 @@ export function ChildSpeaking(props: ChildSpeakingProps) {
   return <ChildSpeakingForRole role={role} {...props} />;
 }
 
-function ChildSpeakingBody({ view, access, nameOf, title = "Speaking time by child", headingAs = "h3", divided = true, className, collapsible = false, reportDays, noReportWhy }: ChildSpeakingProps) {
+function ChildSpeakingBody({ view, access, nameOf, title = "Speaking time by child", headingAs = "h3", divided = true, className, collapsible = false, reportDays, noReportWhy, whyNone }: ChildSpeakingProps) {
   const [open, setOpen] = useState(!collapsible);
   const contentId = useId();
   const badge = <StatusBadge tone="neutral" icon={Lock}>Staff only</StatusBadge>;
@@ -115,7 +117,15 @@ function ChildSpeakingBody({ view, access, nameOf, title = "Speaking time by chi
             ))}
           </ul>
         ) : (
-          <p className="text-hec-small text-hec-ink-soft">The computer matched no child's voice with enough certainty in this lesson.</p>
+          <div className="space-y-1 text-hec-small text-hec-ink-soft">
+            <p>The computer matched no child's voice with enough certainty in this lesson.</p>
+            {whyNone ? (
+              <>
+                <p className="text-hec-ink">{whyNone.reason}</p>
+                {whyNone.reminder ? <p>{whyNone.reminder}</p> : null}
+              </>
+            ) : null}
+          </div>
         )}
 
         <div className="space-y-2">

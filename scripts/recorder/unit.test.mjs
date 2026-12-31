@@ -3020,5 +3020,63 @@ console.log("=== 16 Dec 2026: overnight outage (> 6 h) drains all chunks before 
   await c.r.dispose();
 }
 
+console.log("=== 31 Dec 2026: prepared lesson survives a page reload with the internet off, and still records ===");
+{
+  // Case A: armed ONLINE 10 min before class, then reloaded OFFLINE at lesson start -> keeps same recording id and records.
+  clock = Date.parse("2026-11-12T09:48:00.000Z"); // 16:48 Hanoi (12 min before 17:00)
+  const w = world({ lessonMs: 60000 });
+  const store = new R.MemoryStore(), src1 = new FakeSource();
+  const a = recorder(w, store, src1);
+  await a.r.prepare();
+  const entry = { sessionId: w.sid, classId: CLASS, date: "2026-11-12", startTime: "17:00", endTime: "17:01" };
+  const armedRow = await a.r.arm(entry);
+  eq("prepared online before reload", [a.r.state, w.server.recordings.get(armedRow.id).status], ["armed", "armed"]);
+  a.r.kill(); // page reloads!
+
+  w.server.offline = true; // internet is OFF during the reload and at lesson start!
+  clock = Date.parse("2026-11-12T09:56:00.000Z"); // 16:56 Hanoi (inside capture window)
+  const src2 = new FakeSource();
+  const b = recorder(w, store, src2);
+  await b.r.prepare();
+  await b.r.recover({ resume: true });
+  eq("offline reload keeps the prepared session armed (never abandons it)", await b.r.armedSessions(), [w.sid]);
+  const rearmed = await b.r.arm(entry);
+  eq("offline re-arm keeps the exact server-armed recording id (no duplicate live row)", rearmed.id, armedRow.id);
+  b.r.tick(); await b.r.settle();
+  await src2.play(25, b.r);
+  ok("offline reload still captures audio on the laptop", (await store.listChunks(armedRow.id)).length >= 4);
+  w.server.offline = false;
+  await b.r.stop("manual"); b.r.tick(); await b.r.settle();
+  eq("when internet returns, the same recording finishes cleanly on the server", w.server.recordings.get(armedRow.id).status, "complete");
+  await b.r.dispose();
+}
+{
+  // Case B: armed OFFLINE (serverPending) before class, then reloaded OFFLINE -> still armed and records.
+  clock = Date.parse("2026-11-12T09:48:00.000Z");
+  const w = world({ lessonMs: 60000 });
+  w.server.offline = true;
+  const store = new R.MemoryStore();
+  const a = recorder(w, store, new FakeSource());
+  await a.r.prepare();
+  const entry = { sessionId: w.sid, classId: CLASS, date: "2026-11-12", startTime: "17:00", endTime: "17:01" };
+  const provRow = await a.r.arm(entry);
+  a.r.kill(); // reload while still offline!
+
+  clock = Date.parse("2026-11-12T09:56:00.000Z");
+  const src2 = new FakeSource();
+  const b = recorder(w, store, src2);
+  await b.r.prepare();
+  await b.r.recover({ resume: true });
+  eq("offline reload of a laptop-first (serverPending) arm keeps it armed", await b.r.armedSessions(), [w.sid]);
+  const rearmed = await b.r.arm(entry);
+  eq("keeps the same provisional id", rearmed.id, provRow.id);
+  b.r.tick(); await b.r.settle();
+  await src2.play(20, b.r);
+  w.server.offline = false;
+  await b.r.stop("manual"); b.r.tick(); await b.r.settle();
+  eq("completes on the server once back online", w.server.recordings.get(provRow.id).status, "complete");
+  await b.r.dispose();
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

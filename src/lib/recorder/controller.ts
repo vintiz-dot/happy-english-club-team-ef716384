@@ -400,9 +400,14 @@ export class Recorder {
       throw new RecorderError("storage_low", `Not armed: only ${Math.round(st.free / 1e6)} MB of browser storage is free (a lesson needs up to about 700 MB)`, { detail: st });
     const local = (await this.mine()).find((r) => r.sessionId === entry.sessionId && r.phase === "armed");
     let row: ServerRecording | null = null;
+    let localReachError = false;
     if (local && !local.serverPending) {
-      row = await withTimeout(this.o.backend.getRecording(local.id), this.o.armTimeoutMs).catch(() => null);
-      if (row && row.status !== "armed") row = null;
+      try {
+        row = await withTimeout(this.o.backend.getRecording(local.id), this.o.armTimeoutMs);
+        if (row && row.status !== "armed") row = null;
+      } catch {
+        localReachError = true;
+      }
     }
     const phone = this.o.profile?.teacherOnPhone === true;
     if (phone && this.o.format === "opus-webm")
@@ -414,10 +419,13 @@ export class Recorder {
       client_info: { app_version: this.o.appVersion, user_agent: this.o.userAgent, install_id: this.o.installId, format: this.o.format, teacher_on_phone: phone },
     };
     let pending = false;
-    if (!row && local?.serverPending) {
-      // Armed on this laptop earlier (the server was not answering), then the page reloaded: same id, same audio.
-      row = provisionalRow(local);
-      pending = true;
+    if (!row && local && (local.serverPending || localReachError)) {
+      // Armed earlier (on this laptop or on the server), then the page reloaded while offline: keep the same id.
+      row = provisionalRow(local, entry, this.o.window);
+      pending = !!local.serverPending;
+    } else if (!row && local && !local.serverPending) {
+      // The server answered and this old armed row is no longer armed there: mark it abandoned before making a new id.
+      await this.saveRec({ ...local, phase: "abandoned", serverStatus: "abandoned" });
     }
     if (!row) {
       // 8 Dec 2026 (Jupiter): the laptop chooses the id and asks the server once, briefly. If the server does
@@ -720,14 +728,32 @@ export class Recorder {
         await this.saveRec(rec);
       }
       if (rec.phase === "armed") {
-        const row = await this.o.backend.getRecording(rec.id).catch(() => null);
+        if (rec.serverPending) {
+          if (this.serverNow() < ms(rec.captureClosesAt)) { ids.push(rec.id); continue; }
+          rec.phase = "abandoned"; rec.serverStatus = "abandoned";
+          await this.saveRec(rec);
+          continue;
+        }
+        let row: ServerRecording | null | undefined;
+        try {
+          row = await withTimeout(this.o.backend.getRecording(rec.id), this.o.armTimeoutMs);
+        } catch {
+          row = undefined;
+        }
+        if (row === undefined) {
+          // Offline or server unreachable on reload: keep the prepared lesson while its capture window is still open.
+          if (this.serverNow() < ms(rec.captureClosesAt)) { ids.push(rec.id); continue; }
+          rec.phase = "abandoned";
+          await this.saveRec(rec);
+          continue;
+        }
         if (row && row.status === "armed" && this.serverNow() < ms(row.capture_closes_at)) { ids.push(rec.id); continue; } // arm() picks it up again
         // Armed and the window is over, or the tab died between the start
         // request and saving its answer (the row is `recording` with nothing
         // stored here): give the row up rather than leave it open for 14 days.
         let abandoned = false;
         if (row && (row.status === "armed" || row.status === "recording")) {
-          abandoned = !!(await this.o.backend.abandon(rec.id, row.status === "armed" ? "never started" : "the tab closed before any audio was saved").catch(() => null));
+          abandoned = !!(await withTimeout(this.o.backend.abandon(rec.id, row.status === "armed" ? "never started" : "the tab closed before any audio was saved"), this.o.armTimeoutMs).catch(() => null));
         }
         rec.phase = "abandoned"; rec.serverStatus = abandoned ? "abandoned" : (row?.status ?? rec.serverStatus);
         await this.saveRec(rec);
@@ -1237,7 +1263,7 @@ export class Recorder {
         if (now >= a.stopAt || now >= ms(rec.captureClosesAt) - STOP_MARGIN_MS) this.serial(() => this.finishInterrupted(a, "crash_recovered", "the lesson's recording time ended before the microphones opened again"));
         else if (perf - this.lastBeginTry > 2000) { this.lastBeginTry = perf; this.serial(() => this.resumeCapture()); }
       }
-      if (a.capturing && (a.rec.startedAtServer || a.rec.serverPending || a.rec.late) && now >= a.stopAt) {
+      if (a.capturing && (a.rec.startedAtServer || a.rec.serverPending || a.rec.late || a.stopAt < ms(rec.captureClosesAt) - STOP_MARGIN_MS) && now >= a.stopAt) {
         this.serial(() => this.endCapture("scheduled_end"));
       }
       if (a.capturing && !a.rec.startedAtServer) {
@@ -2549,7 +2575,7 @@ export class Recorder {
   async measureClock(): Promise<number | null> {
     try {
       const sentP = this.o.perfNow();
-      const iso = await this.o.backend.serverTime();
+      const iso = await withTimeout(this.o.backend.serverTime(), this.o.armTimeoutMs);
       const gotP = this.o.perfNow();
       const rttMs = gotP - sentP;
       // The server's time is taken to be at the request's midpoint; carried to gotP on the monotonic clock.

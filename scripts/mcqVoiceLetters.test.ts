@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   arcadeMcqHearPlan,
+  createSpokenMcqChoiceGate,
   judgeSaid,
   judgeSpokenMcq,
   spokenMcqLetterIndex,
@@ -264,5 +265,108 @@ describe("MCQ voice letter selection (A, B, C, D)", () => {
     expect(listenSrc).toContain('o.kind === "name" && seg && o.enough?.(seg, false)');
     expect(listenSrc).toContain('if (!o.preview) {');
     expect(listenSrc).toContain('o.kind !== "fix" && o.kind !== "join"');
+  });
+
+  it("Step 14: stops accepting 'hey' as A and allows only one spoken choice per question", () => {
+    const opts = ["goes", "go", "going", "gone"];
+
+    // 1. "hey" is never accepted as Letter A
+    expect(spokenMcqLetterIndex(opts, "hey")).toBeNull();
+    expect(spokenMcqLetterIndex(opts, "Hey!")).toBeNull();
+    expect(spokenMcqLetterIndex(opts, "Option hey")).toBeNull();
+    expect(spokenMcqLetterIndex(opts, "Letter hey")).toBeNull();
+    expect(spokenMcqLetterIndex(opts, "Answer hey")).toBeNull();
+    expect(spokenMcqLetterIndex(opts, "Hey teacher")).toBeNull();
+    expect(judgeSpokenMcq(Q({ answer: "goes", options: opts }), opts, { text: "Hey!" }, older).ok).toBe(false);
+    // "Hey" as leading chatter before an actual explicit choice still works for that choice
+    expect(spokenMcqLetterIndex(opts, "Hey, Option B")).toBe(1);
+    expect(spokenMcqLetterIndex(opts, "Hey, C")).toBe(2);
+
+    // 2. Saying A, B, C in turn (single breath/transcript) scores ONLY when the first answer (A) is right
+    const qAIsRight = Q({ answer: "goes", options: ["goes", "go", "going", "gone"] });
+    const qBIsRight = Q({ answer: "goes", options: ["go", "goes", "going", "gone"] });
+    const qCIsRight = Q({ answer: "goes", options: ["going", "go", "goes", "gone"] });
+
+    for (const phrase of ["A, B, C", "A B C", "Option A, Option B, Option C", "A, no B, no C"]) {
+      expect(judgeSpokenMcq(qAIsRight, qAIsRight.options, { text: phrase }, older)).toMatchObject({
+        ok: true,
+        picked: "goes",
+        letterIndex: 0,
+      });
+      expect(judgeSpokenMcq(qBIsRight, qBIsRight.options, { text: phrase }, older)).toMatchObject({
+        ok: false,
+        picked: "go",
+        letterIndex: 0,
+      });
+      expect(judgeSpokenMcq(qCIsRight, qCIsRight.options, { text: phrase }, older)).toMatchObject({
+        ok: false,
+        picked: "going",
+        letterIndex: 0,
+      });
+    }
+
+    // Saying option words in turn ("go, goes, going") also judges only the first option spoken
+    expect(judgeSpokenMcq(qBIsRight, qBIsRight.options, { text: "go, goes, going" }, older)).toMatchObject({
+      ok: false,
+      picked: "go",
+      letterIndex: 0,
+    });
+    expect(judgeSpokenMcq(qAIsRight, qAIsRight.options, { text: "goes, go, going" }, older)).toMatchObject({
+      ok: true,
+      picked: "goes",
+      letterIndex: 0,
+    });
+
+    // Noun homophones preceded by article "a" ("a bee") still match the "a bee" option rather than Letter A + Letter B
+    const insectQ = Q({ q: "What insect is it?", answer: "a bee", options: ["a cat", "a dog", "a bee"] });
+    expect(judgeSpokenMcq(insectQ, insectQ.options, { text: "a bee" }, young)).toMatchObject({
+      ok: true,
+      picked: "a bee",
+      letterIndex: 2,
+    });
+
+    // 3. Saying A, then B, then C across separate sequential utterances (per-question gate)
+    //    scores ONLY when the first spoken choice (A) is right!
+    const gateWhenARight = createSpokenMcqChoiceGate();
+    expect(gateWhenARight.hear(qAIsRight, qAIsRight.options, { text: "A" }, older)).toMatchObject({
+      ok: true,
+      picked: "goes",
+      locked: true,
+    });
+
+    const gateWhenBRight = createSpokenMcqChoiceGate();
+    // Non-choice filler ("um") does not consume the child's one choice
+    expect(gateWhenBRight.hear(qBIsRight, qBIsRight.options, { text: "um" }, older).locked).toBe(false);
+    // First spoken choice is "A" (wrong): locks the question's spoken choice
+    expect(gateWhenBRight.hear(qBIsRight, qBIsRight.options, { text: "A" }, older)).toMatchObject({
+      ok: false,
+      picked: "go",
+      letterIndex: 0,
+      locked: true,
+    });
+    // Subsequent utterances "B" and "C" cannot score once "A" was chosen
+    expect(gateWhenBRight.hear(qBIsRight, qBIsRight.options, { text: "B" }, older)).toMatchObject({
+      ok: false,
+      picked: "go",
+      letterIndex: 0,
+      locked: true,
+    });
+    expect(gateWhenBRight.hear(qBIsRight, qBIsRight.options, { text: "C" }, older)).toMatchObject({
+      ok: false,
+      picked: "go",
+      letterIndex: 0,
+      locked: true,
+    });
+
+    const gateWhenCRight = createSpokenMcqChoiceGate();
+    expect(gateWhenCRight.hear(qCIsRight, qCIsRight.options, { text: "A" }, older).ok).toBe(false);
+    expect(gateWhenCRight.hear(qCIsRight, qCIsRight.options, { text: "B" }, older).ok).toBe(false);
+    expect(gateWhenCRight.hear(qCIsRight, qCIsRight.options, { text: "C" }, older).ok).toBe(false);
+
+    // QuestionPanel and ConceptGame both wire createSpokenMcqChoiceGate
+    const panelSrc = readFileSync(resolve(REPO, "src/components/arcade/QuestionPanel.tsx"), "utf8");
+    const conceptSrc = readFileSync(resolve(REPO, "src/components/arcade/concept/ConceptGame.tsx"), "utf8");
+    expect(panelSrc).toContain("createSpokenMcqChoiceGate");
+    expect(conceptSrc).toContain("createSpokenMcqChoiceGate");
   });
 });

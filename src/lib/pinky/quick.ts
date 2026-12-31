@@ -11,6 +11,7 @@ import {
   type AssistantBrandConfig,
 } from "./brand";
 import {
+  hasExplicitPointsOrStarsWord,
   normalizePinkySkill,
   type PinkyScreenId,
   type PinkySkill,
@@ -248,6 +249,16 @@ const EXCEPTION_SPLIT_RE =
 const CLAUSE_SPLIT_RE =
   /\s*(?:;\s*|\s+(?:and\s+then|then|sau\s+đó|rồi\s+thì|rồi)\s+|\s+(?:and|và)\s+(?=(?:give|add|award|plus|grant|take|deduct|minus|remove|subtract|start|set|pause|resume|reset|open|go\s+to|show|navigate|switch|pick|spin|roll|throw|ring|play|stop|split|divide|make|mark|cộng|thưởng|cho|tặng|trừ|bớt|đặt|bật|mở|dừng|tạm\s+dừng|tiếp\s+tục|chọn|quay|tung|đổ|rung|tắt|chia)(?![\p{L}\p{N}])))\s*/iu;
 
+const NON_POINT_PREFIX_NUM_RE =
+  /(?<![\p{L}\p{N}])(?:team|group|đội|nhóm|page|pages|p|pg|unit|lesson|chapter|exercise|ex|question|q|activity|task|part|section|step|line|slide|picture|pic|photo|image|figure|fig|table|row|column|item|number|no|grade|year|class|level|book|volume|track|audio|recording|clip|room|floor|stars|trang|bài|câu|phần|mục|chương|đoạn|dòng|hình|ảnh|bức|bảng|lớp|khối|phòng|tầng|bước)\s*#?\s*(?:\d{1,4}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)(?![\p{L}\p{N}])/giu;
+
+const NON_POINT_SUFFIX_NUM_RE =
+  /(?<![\p{L}\p{N}])(?:\d{1,4}|a|an|one|two|couple|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty|thirty|forty|fifty|sixty|một|hai|ba|bốn|tư|năm|lăm|sáu|bảy|tám|chín|mười)\s*(?:minutes?|mins?|seconds?|secs?|hours?|hrs?|days?|weeks?|months?|years?|times?|pages?|sentences?|words?|lines?|paragraphs?|questions?|exercises?|examples?|items?|things?|choices?|options?|letters?|syllables?|teams?|groups?|pairs?|children|kids?|boys?|girls?|people|books?|worksheets?|sheets?|copies|pencils?|pens?|markers?|cards?|dice|coins?|rounds?|turns?|tries|attempts?|steps?|laps?|percent|%|cm|mm|km|m|kg|g|vnd|đồng|nghìn|ngàn|triệu|phút|giây|giờ|tiếng|ngày|tuần|tháng|lần|trang|câu|từ|dòng|đoạn|bài|ví\s+dụ|ý|đội|nhóm|cặp|quyển|cuốn|tờ|phiếu|thẻ|vòng|lượt)(?![\p{L}\p{N}])/giu;
+
+function stripNonPointNumbers(text: string): string {
+  return text.replace(NON_POINT_PREFIX_NUM_RE, " ").replace(NON_POINT_SUFFIX_NUM_RE, " ");
+}
+
 /**
  * Attempts to parse a single or compound spoken/typed teacher instruction locally in <3 ms.
  * Returns `null` when the cloud AI planner should handle it.
@@ -264,12 +275,14 @@ export function parseQuickCommand(
     return null;
   }
 
-  // 1. Multi-clause fast path ("start a 2 minute timer and ring the chime", "give Sam 10 and give Lan 20")
+  // 1. Multi-clause fast path ("start a 2 minute timer and ring the chime", "give Sam 10 points and give Lan 20")
   const clauses = cleaned.split(CLAUSE_SPLIT_RE).map((c) => c.trim()).filter(Boolean);
   if (clauses.length >= 2 && clauses.length <= 6) {
     const combinedSteps: PinkyQuickStep[] = [];
+    let sawPointsClauseWithKeyword = false;
     for (const clause of clauses) {
-      const sub = parseSingleQuickClause(clause, ctx, cfg);
+      if (hasExplicitPointsOrStarsWord(clause)) sawPointsClauseWithKeyword = true;
+      const sub = parseSingleQuickClause(clause, ctx, cfg, sawPointsClauseWithKeyword);
       if (!sub) return null;
       if (sub.ambiguousNote) {
         return { cleanedText: cleaned, steps: [], confidence: "low", ambiguousNote: sub.ambiguousNote };
@@ -280,13 +293,14 @@ export function parseQuickCommand(
     return { cleanedText: cleaned, steps: combinedSteps, confidence: "high" };
   }
 
-  return parseSingleQuickClause(cleaned, ctx, cfg);
+  return parseSingleQuickClause(cleaned, ctx, cfg, false);
 }
 
 function parseSingleQuickClause(
   cleaned: string,
   ctx: QuickParseContext,
   cfg: AssistantBrandConfig,
+  inheritedPointsKeyword = false,
 ): QuickParseOutcome | null {
   const low = cleaned.toLowerCase();
   const folded = foldVi(cleaned);
@@ -385,7 +399,11 @@ function parseSingleQuickClause(
   }
 
   // 3. Random student picker, dice, random number, chime, music, noise meter
-  if (/^(pick a student|pick someone|pick a name|random student|spin the wheel|spin spinner|who is next|who's next|quay tên|chọn ngẫu nhiên|chọn một bạn|gọi ngẫu nhiên)$/iu.test(low)) {
+  if (
+    /^(pick a student|pick someone|pick a name|random student|spin the wheel|spin spinner|who is next|who's next|quay tên|chọn ngẫu nhiên(?:\s+(?:1|một)\s+(?:bạn|em|học sinh))?|chọn (?:1|một) (?:bạn|em|học sinh)|gọi ngẫu nhiên)$/iu.test(
+      low,
+    )
+  ) {
     return { cleanedText: cleaned, steps: [{ do: "pick" }], confidence: "high" };
   }
   if (uRe("roll|throw|tung|đổ").test(low) && uRe("(?:two|2|hai)\\s*(?:dice|xúc xắc)").test(low)) {
@@ -437,17 +455,22 @@ function parseSingleQuickClause(
     }
   }
 
-  // 5. Quick attendance marks ("everyone is here", "everyone is here except An", "mark Minh absent", "Lan đi muộn")
-  if (/^(everyone is here|everybody is here|all present|full attendance|cả lớp có mặt|cả lớp đi đủ|lớp đủ)$/iu.test(low)) {
+  // 5. Quick attendance marks ("everyone is here", "everyone is here except An", "mark Minh absent", "Nam is not absent", "Lan đi muộn")
+  if (
+    /^(everyone is here|everybody is here|all present|full attendance|nobody is absent|no one is absent|cả lớp có mặt|cả lớp đi đủ|lớp đủ|không ai vắng|không bạn nào vắng|không ai nghỉ)$/iu.test(
+      low,
+    )
+  ) {
     return {
       cleanedText: cleaned,
       steps: [{ do: "register", absent: [], present: "rest" }],
       confidence: "high",
     };
   }
+  const hasPointsKeyword = hasExplicitPointsOrStarsWord(cleaned);
   if (
     EXCEPTION_SPLIT_RE.test(cleaned) &&
-    !uRe("point|points|star|stars|điểm|sao").test(low) &&
+    !hasPointsKeyword &&
     (/\b(everyone|everybody|all\s+present|all\s+here|whole\s+class)\b/i.test(low) || /\b(ca lop|tat ca|di du|co mat)\b/.test(folded))
   ) {
     const [headPart, exceptPart] = cleaned.split(EXCEPTION_SPLIT_RE, 2);
@@ -471,53 +494,148 @@ function parseSingleQuickClause(
       return null;
     }
   }
-  if (uRe("absent|late|present|vắng|nghỉ|đi muộn|có mặt").test(low) && !uRe("point|points|star|stars|điểm|sao").test(low)) {
-    if (EXCEPTION_SPLIT_RE.test(cleaned)) return null;
-    const m = matchRosterStudents(cleaned, ctx.roster);
-    if (m.ambiguous && m.candidates) {
-      return {
-        cleanedText: cleaned,
-        steps: [],
-        confidence: "low",
-        ambiguousNote: `More than one student matches "${m.ambiguousPhrase}": ${m.candidates.map((c) => c.name).join(", ")}.`,
-      };
-    }
-    if (m.matched.length > 0) {
-      const refs = m.matched.map((s) => s.ref);
-      if (uRe("absent|vắng|nghỉ").test(low)) {
-        return { cleanedText: cleaned, steps: [{ do: "register", absent: refs, present: [] }], confidence: "high" };
-      }
-      if (uRe("late|đi muộn|muộn").test(low)) {
-        return { cleanedText: cleaned, steps: [{ do: "register", absent: [], present: [], late: refs }], confidence: "high" };
-      }
-      if (uRe("present|is here|có mặt").test(low)) {
-        return { cleanedText: cleaned, steps: [{ do: "register", absent: [], present: refs }], confidence: "high" };
+  if (
+    !hasPointsKeyword &&
+    uRe("absent|late|present|here|off\\s+sick|out\\s+sick|vắng|nghỉ|đi\\s+muộn|đến\\s+muộn|tới\\s+muộn|có\\s+mặt|đi\\s+học|chưa\\s+đến|chưa\\s+tới").test(
+      low,
+    )
+  ) {
+    // Reject negated imperative ("don't mark Nam absent") and ordinary teaching uses of "present", "late", "here", "nghỉ"
+    const isOrdinaryNonAttendance =
+      /^(?:please\s+)?(?:don't|dont|do\s+not|never|đừng|không)\s+(?:mark|set|put|record|đánh\s+dấu|điểm\s+danh|ghi)\b/iu.test(
+        low,
+      ) ||
+      /\bpresent\s+(?:simple|continuous|perfect|progressive|tense|tenses|participle|verb|verbs|form|forms|your|their|his|her|our|my|the|a|an|this|that|it|to\b)/iu.test(
+        low,
+      ) ||
+      /(?:(?<![\p{L}\p{N}])at\s+present|\b(?:a|an|the|my|your|his|her|birthday|christmas|nice|little)\s+present)(?![\p{L}\p{N}])/iu.test(
+        low,
+      ) ||
+      /(?:\b(?:don't|dont|do\s+not|never)\s+be\s+late|\btoo\s+late\b|\bstay(?:ed|ing)?\s+up\s+late\b|\blate\s+(?:homework|work|assignment|submission|night)\b)/iu.test(
+        low,
+      ) ||
+      /(?:\bcome\s+here\b|\bsit\s+here\b|\blook\s+here\b|\bover\s+here\b|\bright\s+here\b|\bwrite\s+here\b|\bread\s+here\b|\bstand\s+here\b)/iu.test(
+        low,
+      ) ||
+      /nghỉ\s*(?:giải\s*lao|ngơi|tay|mệt|hè|tết|lễ|trưa|ngắn|một\s*chút|\d+\s*(?:phút|giây))/iu.test(low);
+
+    if (!isOrdinaryNonAttendance && !EXCEPTION_SPLIT_RE.test(cleaned)) {
+      const hasExplicitRegisterVerb = uRe(
+        "mark|record|register|attendance|điểm\\s+danh|đánh\\s+dấu|ghi\\s+nhận",
+      ).test(low);
+      const isNegatedAbsent = uRe(
+        "(?:not|isn't|isnt|aren't|arent|wasn't|wasnt|weren't|werent|never|no\\s+longer)\\s+absent|(?:không|chưa|chẳng|đâu\\s+có)\\s+(?:vắng(?:\\s+mặt)?|nghỉ(?:\\s+học)?)",
+      ).test(low);
+      const isNegatedHereOrPresent = uRe(
+        "(?:not|isn't|isnt|aren't|arent|wasn't|wasnt|weren't|werent)\\s+(?:here|present|in\\s+class)|(?:không|chưa)\\s+(?:có\\s+mặt|đi\\s+học|đến\\s+lớp|tới\\s+lớp|đến|tới)",
+      ).test(low);
+      const isNegatedLate = uRe(
+        "(?:not|isn't|isnt|aren't|arent|wasn't|wasnt|weren't|werent)\\s+late|(?:không|chưa)\\s+(?:đi\\s+muộn|đến\\s+muộn|muộn|trễ)",
+      ).test(low);
+      const isAffirmativeAbsent =
+        !isNegatedAbsent &&
+        (uRe("absent|off\\s+sick|out\\s+sick|vắng(?:\\s+mặt)?|nghỉ\\s+(?:học|ốm|buổi\\s+học|hôm\\s+nay)").test(
+          low,
+        ) ||
+          (hasExplicitRegisterVerb && uRe("nghỉ").test(low)) ||
+          uRe("hôm\\s+nay[^.!?;]{0,30}nghỉ|nghỉ\\s+hôm\\s+nay").test(low));
+      const isAffirmativeLate =
+        !isNegatedLate &&
+        (uRe("đi\\s+muộn|đến\\s+muộn|tới\\s+muộn|vào\\s+muộn|đi\\s+trễ").test(low) ||
+          (hasExplicitRegisterVerb && uRe("late|muộn|trễ").test(low)) ||
+          /(?:\b(?:is|are|was|were|'s|came|arrived|got\s+here)\s+(?:\d+\s*(?:minutes?|mins?)\s+)?late\b|^late\s*[:,-]|\blate(?:\s+today)?$)/iu.test(
+            low,
+          ));
+      const isAffirmativePresent =
+        !isNegatedHereOrPresent &&
+        (uRe("có\\s+mặt").test(low) ||
+          (hasExplicitRegisterVerb && uRe("present|here|đi\\s+học").test(low)) ||
+          /(?:\b(?:is|are|was|were|'s)\s+(?:here|present)(?:\s+(?:today|now))?\b|^(?:present|here)\s*[:,-]|\bpresent(?:\s+today)?$)/iu.test(
+            low,
+          ));
+
+      if (
+        isNegatedAbsent ||
+        isNegatedHereOrPresent ||
+        isNegatedLate ||
+        isAffirmativeAbsent ||
+        isAffirmativeLate ||
+        isAffirmativePresent
+      ) {
+        const m = matchRosterStudents(cleaned, ctx.roster);
+        if (m.ambiguous && m.candidates) {
+          return {
+            cleanedText: cleaned,
+            steps: [],
+            confidence: "low",
+            ambiguousNote: `More than one student matches "${m.ambiguousPhrase}": ${m.candidates.map((c) => c.name).join(", ")}.`,
+          };
+        }
+        if (m.matched.length > 0) {
+          const refs = m.matched.map((s) => s.ref);
+          if (isNegatedAbsent) {
+            if (isAffirmativeLate) {
+              return { cleanedText: cleaned, steps: [{ do: "register", absent: [], present: [], late: refs }], confidence: "high" };
+            }
+            return { cleanedText: cleaned, steps: [{ do: "register", absent: [], present: refs }], confidence: "high" };
+          }
+          if (isNegatedHereOrPresent || isAffirmativeAbsent) {
+            return { cleanedText: cleaned, steps: [{ do: "register", absent: refs, present: [] }], confidence: "high" };
+          }
+          if (isNegatedLate) {
+            return { cleanedText: cleaned, steps: [{ do: "register", absent: [], present: refs }], confidence: "high" };
+          }
+          if (isAffirmativeLate) {
+            return { cleanedText: cleaned, steps: [{ do: "register", absent: [], present: [], late: refs }], confidence: "high" };
+          }
+          if (isAffirmativePresent) {
+            return { cleanedText: cleaned, steps: [{ do: "register", absent: [], present: refs }], confidence: "high" };
+          }
+        }
       }
     }
   }
 
   // 6. Points & Stars (EN & VI: positive awards and negative deductions)
+  // Act on points ONLY when "point(s)" / "star(s)" / "điểm" / "sao" is explicitly spoken (or inherited from an earlier points clause in the same utterance).
+  if (!hasPointsKeyword && !inheritedPointsKeyword) {
+    return null;
+  }
+
   // Evaluate deduction verbs before any "except / trừ <Name>" tail so Vietnamese "trừ <Name>" ("except <Name>") never flips "+5" to "-5".
   const verbHeadLow = EXCEPTION_SPLIT_RE.test(cleaned)
     ? (cleaned.split(EXCEPTION_SPLIT_RE, 2)[0] || "").toLowerCase()
     : low;
   const isDeduct =
-    /\b(take|deduct|minus|remove|subtract|lose)\b/i.test(verbHeadLow) ||
+    /\b(take|deduct|minus|remove|subtract|lose|loses)\b/i.test(verbHeadLow) ||
     uRe("trừ|bớt").test(verbHeadLow) ||
+    (/(?<![\p{L}\p{N}])(?:tru|bot)(?![\p{L}\p{N}])/iu.test(verbHeadLow) && /\bdiem\b/i.test(verbHeadLow)) ||
     /(?:^|\s)-\s*\d+/.test(verbHeadLow);
+  const hasQuantifiedPointsPhrase =
+    /(?:(?:\d{1,4}|a|an|one|two|couple|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|hundred|một|hai|ba|bốn|tư|năm|lăm|sáu|bảy|tám|chín|mười|trăm)(?:\s+[\p{L}]+){0,2}\s+(?:points?|stars?|điểm|diem|sao))(?![\p{L}\p{N}])/iu.test(
+      cleaned,
+    );
   const isAwardVerb =
-    /\b(give|add|award|plus|grant|bonus)\b/i.test(low) ||
-    uRe("cộng|thưởng|cho|tặng").test(low) ||
-    uRe("points?|stars?|điểm|sao").test(low);
+    /\b(give|add|award|plus|grant|bonus|earn|earns|deserve|deserves)\b/i.test(low) ||
+    uRe("cộng|thưởng|cho|tặng|cong|thuong").test(low) ||
+    /(?:^|\s)\+\s*\d+/.test(low) ||
+    hasQuantifiedPointsPhrase ||
+    inheritedPointsKeyword;
 
   if (isDeduct || isAwardVerb) {
-    // Extract skill if mentioned ("for speaking", "for teamwork", "vì phát biểu", "điểm nói")
+    // Extract skill if mentioned ("for speaking", "for teamwork", "vì phát biểu", "điểm nói").
+    // Never treat "for <StudentName>" / "for Team 1" / "for everyone" ("Plus 5 points for Bảo Nam", "10 points for Rainbow") as a skill reason!
     let skill: PinkySkill | null = null;
-    const reasonMatch = /(?<![\p{L}\p{N}])(?:for|because|vì|kỹ năng)\s+([\p{L}\s]{2,28})$/iu.exec(cleaned);
-    if (reasonMatch) {
-      const candReason = reasonMatch[1];
-      // Do not mistake "except ..." inside a trailing phrase for a skill reason
-      if (!EXCEPTION_SPLIT_RE.test(candReason)) {
+    const rawReasonMatch = /(?<![\p{L}\p{N}])(?:for|because|vì|kỹ năng)\s+([\p{L}\p{N}\s]{2,32})$/iu.exec(cleaned);
+    let reasonMatch: RegExpExecArray | null = null;
+    if (rawReasonMatch) {
+      const candReason = rawReasonMatch[1].trim();
+      const candLow = candReason.toLowerCase();
+      const namesRosterTarget =
+        matchRosterStudents(candReason, ctx.roster).matched.length > 0 ||
+        /\b(everyone|everybody|class|all\s+students|team|group|him|her|picked)\b/i.test(candLow);
+      if (!EXCEPTION_SPLIT_RE.test(candReason) && !namesRosterTarget) {
+        reasonMatch = rawReasonMatch;
         skill = normalizePinkySkill(candReason);
       }
     }
@@ -534,13 +652,12 @@ function parseSingleQuickClause(
       reasonMatch && !EXCEPTION_SPLIT_RE.test(reasonMatch[1])
         ? cleaned.slice(0, reasonMatch.index).trim()
         : cleaned;
+    const strippedForAmounts = stripNonPointNumbers(cleanWithoutReason);
 
-    // 6a. Multi-student distinct amounts in one sentence ("give Sam 10 and Lan 20", "cộng Minh Anh 5 điểm và Bảo Nam 10 điểm")
-    const allDigitGroups: string[] = Array.from(cleanWithoutReason.match(/\b\d+\b/g) ?? []);
+    // 6a. Multi-student distinct amounts in one sentence ("give Sam 10 points and Lan 20", "cộng Minh Anh 5 điểm và Bảo Nam 10 điểm")
+    const allDigitGroups: string[] = Array.from(strippedForAmounts.match(/\b\d+\b/g) ?? []);
     const teamNumberMatch = /(?<![\p{L}\p{N}])(?:team|group|đội|nhóm)\s+(\d+)(?![\p{L}\p{N}])/iu.exec(low);
-    const nonTeamDigits = teamNumberMatch
-      ? allDigitGroups.filter((d, idx) => !(d === teamNumberMatch[1] && idx === allDigitGroups.lastIndexOf(teamNumberMatch[1]) && allDigitGroups.length > 1))
-      : allDigitGroups;
+    const nonTeamDigits = allDigitGroups;
 
     if (nonTeamDigits.length > 1 && !EXCEPTION_SPLIT_RE.test(cleanWithoutReason)) {
       const pairSegments = cleanWithoutReason
@@ -552,11 +669,11 @@ function parseSingleQuickClause(
         for (const seg of pairSegments) {
           const segLow = seg.toLowerCase();
           const segDeduct =
-            /\b(take|deduct|minus|remove|subtract|lose)\b/i.test(segLow) ||
+            /\b(take|deduct|minus|remove|subtract|lose|loses)\b/i.test(segLow) ||
             uRe("trừ|bớt").test(segLow) ||
             /(?:^|\s)-\s*\d+/.test(segLow) ||
             (isDeduct && !/\b(give|add|award|plus|grant|bonus)\b/i.test(segLow) && !uRe("cộng|thưởng|cho|tặng").test(segLow));
-          const segAmt = parseSpokenInt(segLow);
+          const segAmt = parseSpokenInt(stripNonPointNumbers(segLow));
           if (!segAmt || segAmt <= 0 || segAmt > 100) return null;
           const segMatch = matchRosterStudents(seg, ctx.roster);
           if (segMatch.ambiguous && segMatch.candidates) {
@@ -586,8 +703,8 @@ function parseSingleQuickClause(
       return null;
     }
 
-    // Strip team number before parsing points amount so "give team 2 ten points" reads 10, not 2
-    const amountSource = low.replace(/(?<![\p{L}\p{N}])(?:team|group|đội|nhóm)\s+\d+(?![\p{L}\p{N}])/giu, " ");
+    // Strip team/page/time numbers before parsing points amount so "give team 2 ten points" reads 10, not 2, and "2 minutes" / "page 5" never become points
+    const amountSource = stripNonPointNumbers(low);
     const rawAmt = parseSpokenInt(amountSource);
     if (!rawAmt || rawAmt <= 0 || rawAmt > 100) {
       return null;

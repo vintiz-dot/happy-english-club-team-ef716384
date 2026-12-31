@@ -379,6 +379,9 @@ def process_one(api, row: dict, model, step0: dict, keep_local: bool, prog=None)
         # SystemExit too: whatever ends the job, the children's audio copy goes first.
         left = delete_audio_copy(folder, room)
         remove_draft(rid)  # a lesson that failed leaves nothing unverified behind
+        if isinstance(e, ApiError) and _hiccup(e):
+            pc.log(f"{rid} transient database/network fault ({e.status}); will retry on next poll ({left} files left)")
+            return "failed"
         code = str(e) if str(e) == "chunk_hash_mismatch" else f"error_{type(e).__name__.lower()}"[:40]
         code = "".join(ch for ch in code if ch.isalnum() or ch == "_").lower() or "error"
         try:
@@ -1660,9 +1663,14 @@ def finite_numbers(body) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-_SEEN: set[str] = set()  # --watch only: recordings this run has already taken up
+_SEEN: set[str] = set()  # --watch only: recordings this run has already finished
 _RERUN_HONOURED: set = set()  # --watch only: (recording, request time) of the teacher's requests already acted on
 _BATCH_WORK = [0]  # lessons handled (processed or refused) by the batch just run; main() reads it for --stop-after-done
+_FINISHED_OUTCOMES = frozenset({"saved", "draft", "kept_local", "audio_gone", "room_track_incomplete", "refused"})
+
+
+def _is_finished_outcome(outcome: str) -> bool:
+    return outcome in _FINISHED_OUTCOMES or outcome in FINAL_REFUSALS
 
 
 def _run_batch(api, a, step0, model, progress, transcribe):
@@ -1676,11 +1684,11 @@ def _run_batch(api, a, step0, model, progress, transcribe):
         # A teacher's "Transcribe again" / "Done, transcribe now" on a lesson this run already took (rerun_requests.py).
         for rid in rerun_requests.readmit(api, pending, _SEEN, _RERUN_HONOURED):
             pc.log(f"{rid} asked to be transcribed again")
-        # --watch looks every few minutes: a lesson already handled (or refused) in this run is not tried or logged again.
+        # --watch looks every few minutes: a lesson already finished (or refused) in this run is not tried again.
+        # IMPORTANT (Step 8, 31 Dec 2026): never mark a lesson in _SEEN before it actually finishes — otherwise a short
+        # database fault during lark_waiting, record_run, voice_upkeep or process_one skips the lesson until restart.
         tonight.refuse = [(r, why) for r, why in tonight.refuse if r["recording_id"] not in _SEEN]
         tonight.process = [r for r in tonight.process if r["recording_id"] not in _SEEN]
-        _SEEN.update(r["recording_id"] for r, _ in tonight.refuse)
-        _SEEN.update(r["recording_id"] for r in tonight.process)
     if tonight.process:
         # A lesson whose Lark mic files are still being imported waits, unrecorded and undownloaded, and is looked at
         # again at the next poll (one or two RPCs per look).
@@ -1690,7 +1698,6 @@ def _run_batch(api, a, step0, model, progress, transcribe):
             if why is None:
                 keep.append(r)
                 continue
-            _SEEN.discard(r["recording_id"])
             if r["recording_id"] not in _LARK_WAIT_LOGGED:
                 _LARK_WAIT_LOGGED.add(r["recording_id"])
                 pc.log(f"{r['recording_id']} waits: {why}")
@@ -1710,6 +1717,8 @@ def _run_batch(api, a, step0, model, progress, transcribe):
         return model
     for r, why in tonight.refuse:
         api.rpc("lesson_monitor_record_run", {"p_recording": r["recording_id"], "p_outcome": "refused", "p_reason": why})
+        if a.watch:
+            _SEEN.add(r["recording_id"])
         pc.log(f"{r['recording_id']} refused: {why}")
         _BATCH_WORK[0] += 1
     if not tonight.process:
@@ -1736,9 +1745,12 @@ def _run_batch(api, a, step0, model, progress, transcribe):
             pc.log(f"stopping: another lesson would not finish before {a.until}")
             break
         _say("working", doing="lesson", recording=r["recording_id"])
-        outcomes.append(process_one(api, r, model, step0, a.no_upload, prog))
+        outcome = process_one(api, r, model, step0, a.no_upload, prog)
+        outcomes.append(outcome)
+        if a.watch and _is_finished_outcome(outcome):
+            _SEEN.add(r["recording_id"])
         _BATCH_WORK[0] += 1
-        prog.finish(r["recording_id"], outcomes[-1])
+        prog.finish(r["recording_id"], outcome)
     prog.end()
     pc.log(f"done: {', '.join(outcomes) or 'nothing processed'}")
     if VOICE is not None:

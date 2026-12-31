@@ -40,7 +40,8 @@ CHUNK_MS = 240000
 CHUNK_FRAMES = OUT_RATE // 1000 * CHUNK_MS
 PAD_OUT = 256          # output samples read either side of a part, so the resampling filter has its context
 MAX_ROWS = 4           # tracks made per look; lessons first, the next look takes the rest
-LOOK_ROWS = 24         # rows read per look: a row the server does not hand out yet (too soon) must not hold the line
+LOOK_ROWS = 24         # rows read per look: a row the server does not hand out yet (too soon) or a failing row must not hold the line
+MAX_TRIES = 3          # set a failing upload aside after 3 tries so later uploads run
 
 
 # ---------------------------------------------------------------- the queue
@@ -48,7 +49,7 @@ def waiting(api, limit: int = LOOK_ROWS) -> list[dict]:
     """Rows whose files are all up (or a claim that went stale), oldest first. Admin reads every row (RLS). More than
     one look makes (run stops at MAX_ROWS): lark_raw_claim answers False for a row whose time has not come."""
     return api.select("lark_raw_uploads", {
-        "state": "in.(uploaded,processing)", "select": "id,recording_id,transmitter,duration_ms,source,layout,state,updated_at",
+        "state": "in.(uploaded,processing)", "select": "id,recording_id,transmitter,duration_ms,source,layout,state,tries,updated_at",
         "order": "uploaded_at.asc.nullslast", "limit": str(limit)})
 
 
@@ -206,11 +207,16 @@ FINAL_WORDS = ("only a teacher", "switched off", "consent", "deletion", "deleted
 WAIT_WORDS = ("too soon after the lesson",)
 
 
-def _final(e: Exception) -> bool:
+def _is_wait(e: Exception) -> bool:
     m = str(e).lower()
-    if any(w in m for w in WAIT_WORDS):
+    return any(w in m for w in WAIT_WORDS)
+
+
+def _final(e: Exception) -> bool:
+    if _is_wait(e):
         return False
-    return any(w in m for w in FINAL_WORDS) or getattr(e, "status", 0) in (400, 401, 403) and "network" not in m
+    m = str(e).lower()
+    return any(w in m for w in FINAL_WORDS) or getattr(e, "status", 0) in (400, 401, 403, 404) and "network" not in m
 
 
 def make_track(api, row: dict, reader=None, log=print, stopped=lambda: False) -> dict:
@@ -261,11 +267,11 @@ def delete_raw(api, row: dict, log=print) -> int:
 
 
 def run(api, log=print, stopped=lambda: False, rows: list[dict] | None = None, reader=None) -> int:
-    """Take the waiting rows in turn, at most MAX_ROWS of them (a row the server does not hand out, because another
-    run holds it or its time has not come, is passed over and does not count). Returns how many tracks were made."""
+    """Take the waiting rows in turn until MAX_ROWS tracks are made (up to LOOK_ROWS claims per pass so failing uploads
+    never block a good upload behind them; a failing upload is set aside after MAX_TRIES tries). Returns tracks made."""
     made = taken = 0
     for row in rows if rows is not None else waiting(api):
-        if stopped() or taken >= MAX_ROWS:
+        if stopped() or made >= MAX_ROWS or taken >= LOOK_ROWS:
             break
         try:
             if not api.rpc("lark_raw_claim", {"p_id": row["id"]}):
@@ -280,11 +286,15 @@ def run(api, log=print, stopped=lambda: False, rows: list[dict] | None = None, r
             api.rpc("lark_raw_done", {"p_id": row["id"], "p_error": "stopped", "p_requeue": True})
             break
         except Exception as e:  # noqa: BLE001
-            final = _final(e)
-            log(f"{row['recording_id']} lark raw: mic{row['transmitter']} {'refused' if final else 'will retry'} "
+            wait = _is_wait(e)
+            tries = int(row.get("tries") or 0) + (0 if wait else 1)
+            row["tries"] = tries
+            set_aside = (not wait) and (_final(e) or tries >= MAX_TRIES)
+            log(f"{row['recording_id']} lark raw: mic{row['transmitter']} "
+                f"{'set aside' if set_aside else 'will retry'} (try {tries}/{MAX_TRIES}) "
                 f"error_{type(e).__name__.lower()}")
             try:
-                api.rpc("lark_raw_done", {"p_id": row["id"], "p_error": str(e)[:500], "p_requeue": not final})
+                api.rpc("lark_raw_done", {"p_id": row["id"], "p_error": str(e)[:500], "p_requeue": not set_aside})
             except Exception:  # noqa: BLE001
                 pass  # the claim goes stale after 2 hours and is taken again
             continue

@@ -785,6 +785,39 @@ const GOOD = S("For planting at home, {{NAME}} had an idea: {q1}.", { vi: "Về 
   const section = readFileSync(resolve(repo, "src/components/lessonReports/ChildPartEvidence.tsx"), "utf8");
   ok("... and the section says it as its first sentence, not under Details",
     /failure\.detail === CHILD_PARTS_NOT_YET \? <p>\{CHILD_PARTS_NOT_YET\} Families see what they saw before\.<\/p>/.test(section));
+
+  // Step 4 (31 Dec 2026): every report with 0 named children says WHY nobody was named, and reminds the teacher when
+  // there has been no voice roll call.
+  const bNoMics = { lines: [{ t: 1, e: 3, text: "Hello" }] };
+  const bNoRollCall = { lines: [{ t: 1, e: 3, text: "Hello" }], mics: { tracks: ["mic1", "mic2"], enrol: { turns: 0, roll_call: [] } } };
+  const bShortRoll = { mics: { tracks: ["mic1"], enrol: { turns: 0, roll_call: [{ outcome: "refused", reason: "too_little_speech" }] } } };
+  const bSilent = { mics: { tracks: ["mic1"], enrol: { turns: 1, roll_call: [], mic_first: { live: { on: false } } } } };
+  const bWaiting = { mics: { tracks: ["mic1"], enrol: { turns: 1, roll_call: [{ outcome: "group" }], mic_first: { turns: { all: 1, bound: 1 }, second: { anchored: 2, teacher_anchor: true } } } } };
+  eq("whyNobodyNamedCode and whyNobodyNamedFromBody agree across every unnamed-report case",
+    [
+      [E.whyNobodyNamedCode(null, 0), P.whyNobodyNamedFromBody(null, 0)],
+      [E.whyNobodyNamedCode(bNoMics, 0), P.whyNobodyNamedFromBody(bNoMics, 0)],
+      [E.whyNobodyNamedCode(bNoRollCall, 0), P.whyNobodyNamedFromBody(bNoRollCall, 0)],
+      [E.whyNobodyNamedCode(bShortRoll, 0), P.whyNobodyNamedFromBody(bShortRoll, 0)],
+      [E.whyNobodyNamedCode(bSilent, 3), P.whyNobodyNamedFromBody(bSilent, 3)],
+      [E.whyNobodyNamedCode(bWaiting, 4), P.whyNobodyNamedFromBody(bWaiting, 4)],
+      [E.whyNobodyNamedCode(bWaiting, 0), P.whyNobodyNamedFromBody(bWaiting, 0)],
+    ],
+    [
+      [null, null],
+      ["no_mics", "no_mics"],
+      ["no_roll_call_or_taps", "no_roll_call_or_taps"],
+      ["roll_call_too_short", "roll_call_too_short"],
+      ["silent_testing", "silent_testing"],
+      ["voices_waiting", "voices_waiting"],
+      ["no_clear_match", "no_clear_match"],
+    ]);
+  const wNoRoll = P.nobodyNamedWords("no_roll_call_or_taps", 5);
+  ok("nobodyNamedWords states why nobody was named, reminds the teacher to run a ~30 s voice roll call, and notes waiting voice questions",
+    wNoRoll && /no voice roll call/.test(wNoRoll.reason) && /30 seconds/.test(wNoRoll.reminder ?? "") && /5 voice questions/.test(wNoRoll.reminder ?? "") && wNoRoll.needsRollCall === true);
+  const mWhy = P.readChildrenMeta({ children: { engine: E.CHILD_ENGINE, lines: "ok", second_read: "nothing_to_read", why_none: "no_roll_call_or_taps", unanswered_voices: 6 } });
+  eq("readChildrenMeta reads optional why_none and unanswered_voices when present",
+    [mWhy.whyNone, mWhy.unansweredVoices], ["no_roll_call_or_taps", 6]);
 }
 
 console.log(`${pass} passed, ${fail} failed`);

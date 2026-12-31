@@ -8,7 +8,7 @@
  */
 import type { ClipItem } from "./queue";
 // With the extension on purpose: node (the tests) resolves a relative import only with it; tsconfig.app.json allows it.
-import { ERR_LOST, ERR_STALLED, ERR_TOO_BIG, isPermanentUploadMessage } from "./queue.ts";
+import { ERR_LOST, ERR_STALLED, ERR_TOO_BIG, isPermanentUploadMessage, isTooBigUploadMessage } from "./queue.ts";
 
 type Vars = Record<string, string | number>;
 export interface Say { key: string; vars?: Vars }
@@ -35,7 +35,7 @@ export interface ClipLine {
 export function failReason(i: ClipItem): Say {
   const e = i.error ?? "";
   if (e === ERR_LOST) return { key: "fail.lost" };
-  if (e === ERR_TOO_BIG) return { key: "fail.tooBig" };
+  if (e === ERR_TOO_BIG || isTooBigUploadMessage(e)) return { key: "fail.tooBig" };
   if (i.errorStep === "send") {
     if (/enrolled/i.test(e)) return { key: "fail.notEnrolled" };
     return { key: i.permanent ? "fail.sendRefused" : "fail.sendConnection" };

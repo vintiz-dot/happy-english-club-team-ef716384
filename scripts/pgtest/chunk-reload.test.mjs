@@ -145,5 +145,59 @@ console.log("=== the error page: one instruction, one filled button, no Back it 
   okx("the new copy has its Vietnamese", ["error.larkImportChunk", "error.reloadLark"].every((k) => new RegExp(`"${k.replace(".", "\\.")}": \\{\\s*en: "[^"]+",\\s*vi: "[^"]+"`).test(shell)));
 }
 
+// Step 7 (31 Dec 2026): check the connection before clearing anything — an update while offline erases nothing.
+console.log("=== offline update check: erases nothing when offline or unreachable ===");
+{
+  const deleted = [];
+  const savedCaches = new Set(["happy-class-mate-v7", "hec-voiceprint-v1"]);
+  const prevCaches = globalThis.caches;
+  const prevWin = globalThis.window;
+  const origDesc = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const setNavigator = (nav) => Object.defineProperty(globalThis, "navigator", { value: nav, configurable: true, writable: true });
+  try {
+    globalThis.caches = {
+      keys: async () => [...savedCaches],
+      delete: async (n) => { deleted.push(n); return savedCaches.delete(n); },
+    };
+    let reloads = 0;
+    globalThis.window = {
+      location: {
+        origin: "https://hec.test",
+        href: "https://hec.test/teacher/recorder",
+        pathname: "/teacher/recorder",
+        search: "",
+        hash: "",
+        reload: () => { reloads++; },
+      },
+    };
+    setNavigator({ onLine: false });
+    const clearedOfflineFlag = await C.clearAppCaches(new Error("chunk"), async () => ({ ok: true, headers: new Map([["content-type", "text/html"]]) }));
+    ok("clearAppCaches erases nothing when navigator.onLine is false",
+      clearedOfflineFlag === false && deleted.length === 0 && savedCaches.has("happy-class-mate-v7"));
+    ok("reloadForNewVersion refuses to wipe or loop when navigator.onLine is false",
+      C.reloadForNewVersion(null, 9_000_000) === false && reloads === 0 && savedCaches.has("happy-class-mate-v7"));
+
+    // Even if navigator.onLine claims true while Wi-Fi has no internet, failing the HEAD probe preserves every cache.
+    setNavigator({ onLine: true });
+    const clearedDeadWifi = await C.clearAppCaches(new Error("chunk"), async () => { throw new TypeError("Failed to fetch"); });
+    ok("clearAppCaches erases nothing when the server cannot be reached",
+      clearedDeadWifi === false && deleted.length === 0 && savedCaches.has("happy-class-mate-v7"));
+
+    // When the server answers 200 HTML to the live probe, the app cache is refreshed while hec-* feature caches survive.
+    const probeCalls = [];
+    const clearedOnline = await C.clearAppCaches(new Error("chunk"), async (url, init) => {
+      probeCalls.push({ url: String(url), method: init?.method, cache: init?.cache });
+      return { ok: true, status: 200, headers: new Map([["content-type", "text/html; charset=utf-8"]]) };
+    });
+    ok("clearAppCaches checks connection first via HEAD /index.html?__hec_online=1 and only then clears non-hec-* caches",
+      clearedOnline === true && probeCalls[0]?.method === "HEAD" && probeCalls[0]?.cache === "no-store"
+      && !savedCaches.has("happy-class-mate-v7") && savedCaches.has("hec-voiceprint-v1"));
+  } finally {
+    if (prevCaches === undefined) delete globalThis.caches; else globalThis.caches = prevCaches;
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (origDesc) Object.defineProperty(globalThis, "navigator", origDesc);
+  }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

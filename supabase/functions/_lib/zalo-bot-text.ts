@@ -219,7 +219,7 @@ export function customBroadcastMessage(title: string | null | undefined, body: s
   return `${header}\n\n${cleanBody}`.slice(0, 2000);
 }
 
-export type TeacherAlertKind = "recording_uploaded" | "lark_uploaded" | "report_ready";
+export type TeacherAlertKind = "recording_uploaded" | "lark_uploaded" | "report_ready" | "register_unmarked";
 
 export interface TeacherAlertJob {
   kind: TeacherAlertKind;
@@ -251,6 +251,12 @@ function formatMicList(mics: string[] | undefined): string {
 export function lessonReportLink(siteBase: string | null | undefined, sessionId: string): string {
   const base = String(siteBase || "https://user.hanoienglish.com").replace(/\/+$/, "");
   return `${base}/teacher/lesson-report/${sessionId}`;
+}
+
+/** Direct link to open a lesson's attendance register for teachers. */
+export function lessonAttendanceLink(siteBase: string | null | undefined, sessionId: string): string {
+  const base = String(siteBase || "https://user.hanoienglish.com").replace(/\/+$/, "");
+  return `${base}/teacher/attendance?session=${sessionId}`;
 }
 
 /**
@@ -294,6 +300,15 @@ export function teacherAlertMessage(j: TeacherAlertJob): string {
       `Lesson page: ${link}`,
     ];
     return lines.join("\n").slice(0, 2000);
+  }
+
+  if (j.kind === "register_unmarked") {
+    const registerLink = lessonAttendanceLink(j.siteBase, j.sessionId);
+    return [
+      `${SCHOOL}: Attendance register is not saved yet for ${where}.`,
+      "Please check each child's mark and save the register so the lesson is recorded as held and its report can be approved.",
+      `Open register: ${registerLink}`,
+    ].join("\n").slice(0, 2000);
   }
 
   // report_ready

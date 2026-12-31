@@ -215,7 +215,7 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: givenFetc
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify(body),
     }, t.signMs, async (r) => ({ r, j: await r.json().catch(() => ({})) }));
-    if (!r.ok) throw new Error(j?.error || `File service error (${r.status})`);
+    if (!r.ok) throw Object.assign(new Error(j?.error || `File service error (${r.status})`), { status: r.status });
     return j;
   }
 
@@ -272,7 +272,7 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: givenFetc
     }
     const began = Date.now();
     const { ok, status, j } = await put(to, file, type);
-    if (!ok) throw new Error(j?.error || `Upload failed (${status})`);
+    if (!ok) throw Object.assign(new Error(j?.error || `Upload failed (${status})`), { status });
     sent(file.size, howOf(began, j));
     const held = typeof j?.sha256 === "string" && /^[0-9a-f]{64}$/.test(j.sha256) ? j.sha256 : null;
     return { verifiedSha256: held };

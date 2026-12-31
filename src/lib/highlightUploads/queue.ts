@@ -25,7 +25,7 @@
  */
 import type { ClipStore } from "./store";
 
-export const MAX_CLIP_BYTES = 100 * 1024 * 1024; // the file store's 100 MB a file
+export const MAX_CLIP_BYTES = 40 * 1024 * 1024; // the class-highlights bucket's real 40 MB limit (41,943,040 bytes)
 /** An original at most this big is also kept on the device the moment it is added (a bigger one only once it is shrunk). */
 export const KEEP_ORIGINAL_BELOW = 40 * 1024 * 1024;
 export const RETRY_DELAYS_MS = [5_000, 15_000, 45_000, 120_000, 300_000];
@@ -130,7 +130,7 @@ export interface AddInput {
  * file service or the database. Nothing here is shown as it is: words.ts turns it into a sentence of the copy file.
  */
 export const ERR_LOST = "clip_lost"; // the video was not on the device any more (a reload before it was shrunk)
-export const ERR_TOO_BIG = "clip_too_big"; // over 100 MB even after the shrink
+export const ERR_TOO_BIG = "clip_too_big"; // over 40 MB even after the shrink
 export const ERR_STALLED = "upload_stalled"; // an upload that never answered
 
 export function mimeOf(ext: string): string {
@@ -147,9 +147,29 @@ function permanentError(message: string): Error & { permanent: true } {
   return Object.assign(new Error(message), { permanent: true as const });
 }
 
-/** A refusal by the file service (its messages end in the HTTP status): not yours / too big / not a video. */
-export function isPermanentUploadMessage(message: string): boolean {
-  return /\((400|401|403|404|413|415|422)\)/.test(message) || /sign in again/i.test(message);
+/** True when a refusal message is specifically about exceeding the bucket's 40 MB size limit. */
+export function isTooBigUploadMessage(message: string): boolean {
+  return (
+    /file is \d+ bytes; .+ allows \d+/i.test(message) ||
+    /exceeded the maximum allowed size|payload too large|entity too large|file too large|\(413\)/i.test(message)
+  );
+}
+
+/** A refusal by the file service or storage policy: not yours / too big / not a video. Never retried automatically. */
+export function isPermanentUploadMessage(message: string, status?: number | null): boolean {
+  if (typeof status === "number" && [400, 401, 403, 404, 413, 415, 422].includes(status)) {
+    return true;
+  }
+  return (
+    /\((400|401|403|404|413|415|422)\)/.test(message) ||
+    isTooBigUploadMessage(message) ||
+    /sign in again/i.test(message) ||
+    /not allowed to upload/i.test(message) ||
+    /does not take .+ files/i.test(message) ||
+    /no bucket called/i.test(message) ||
+    /invalid mime type|mime type .+ is not supported/i.test(message) ||
+    /row-level security|permission denied/i.test(message)
+  );
 }
 
 /** A refusal by the database (an RLS, check or foreign-key error) rather than a connection problem. */
@@ -323,8 +343,12 @@ export function makeHighlightQueue(deps: QueueDeps) {
     const cur = get(id);
     if (!cur) { cancelled.delete(id); return; } // taken out while it ran: nothing to report
     const message = messageOf(e);
-    const permanent = (e as { permanent?: boolean })?.permanent === true || (step === "upload" && isPermanentUploadMessage(message));
-    const conflict = step === "upload" && /\(409\)/.test(message); // the name is taken: use a new one
+    const status = typeof (e as { status?: unknown })?.status === "number" ? (e as { status: number }).status : null;
+    const conflict = step === "upload" && (status === 409 || /\(409\)|already there|holds that name/i.test(message)); // the name is taken: use a new one
+    const permanent =
+      !conflict &&
+      ((e as { permanent?: boolean })?.permanent === true ||
+        (step === "upload" && isPermanentUploadMessage(message, status)));
     const attempts = cur.attempts + 1;
     const giveUp = permanent || attempts > delays.length;
     const next = patch(id, {

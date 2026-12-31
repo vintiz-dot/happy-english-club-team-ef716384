@@ -308,14 +308,61 @@ Deno.serve(async (req) => {
 
     // Who is in which class today (active students in active classes).
     type Kid = { id: string; name: string; photo: string | null };
-    const kids = new Map<string, Kid>();
+    const rawKids = new Map<string, { id: string; name: string; rawPhoto: string | null }>();
     const roster = new Map<string, Set<string>>(); // class -> students
     for (const e of enrollRes.data ?? []) {
       const s: any = e.students;
       if (!s?.is_active || !classById.has(e.class_id)) continue;
-      kids.set(s.id, { id: s.id, name: s.full_name, photo: s.avatar_url ?? null });
+      rawKids.set(s.id, { id: s.id, name: s.full_name, rawPhoto: s.avatar_url ?? null });
       if (!roster.has(e.class_id)) roster.set(e.class_id, new Set());
       roster.get(e.class_id)!.add(s.id);
+    }
+
+    // Honor each child's "Hide my photo" & display_mode setting across every Reception TV scene
+    // (leaderboard, class boards, champions, top speakers, featured student items).
+    const gameProfileById = new Map<string, { display_mode?: string | null; hide_photo_on_class_screen?: boolean | null }>();
+    let maskAllRealPhotos = false;
+    if (rawKids.size > 0) {
+      const gpRes: any = await db.from("student_game_profiles")
+        .select("student_id, display_mode, hide_photo_on_class_screen")
+        .in("student_id", [...rawKids.keys()])
+        .then((r: any) => r, () => ({ data: null, error: { code: "NETWORK" } }));
+      if (gpRes?.error) {
+        const code = String(gpRes.error.code ?? "");
+        if (code !== "PGRST205" && code !== "42P01") maskAllRealPhotos = true;
+      } else {
+        for (const gp of gpRes?.data ?? []) {
+          if (gp?.student_id) gameProfileById.set(gp.student_id, gp);
+        }
+      }
+    }
+    const receptionPhotoOf = (studentId: string, rawUrl: string | null): string | null => {
+      const trimmed = (rawUrl ?? "").trim();
+      if (!trimmed) return null;
+      if (
+        trimmed === "hec-initials" ||
+        trimmed.startsWith("hec-custom-avatar:") ||
+        trimmed.startsWith("hec-avatar:") ||
+        trimmed.startsWith("/src/assets/avatars/avatar-") ||
+        /\/assets\/avatars\/avatar-\d+/i.test(trimmed)
+      ) {
+        return null;
+      }
+      if (maskAllRealPhotos) return null;
+      const gp = gameProfileById.get(studentId);
+      if (
+        gp?.hide_photo_on_class_screen === true ||
+        gp?.display_mode === "initials" ||
+        gp?.display_mode === "custom" ||
+        gp?.display_mode === "preset"
+      ) {
+        return null;
+      }
+      return trimmed;
+    };
+    const kids = new Map<string, Kid>();
+    for (const [id, rk] of rawKids.entries()) {
+      kids.set(id, { id, name: rk.name, photo: receptionPhotoOf(id, rk.rawPhoto) });
     }
 
     // This month's points, per class and across the centre.

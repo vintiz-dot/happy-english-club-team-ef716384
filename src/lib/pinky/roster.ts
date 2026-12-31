@@ -22,17 +22,30 @@ let rosterCache: CachedRosterEntry | null = null;
 const inFlightRosterByKey = new Map<string, Promise<{ students: PinkyRosterStudent[]; registerSaved: boolean }>>();
 const nicknameCacheByClass = new Map<string, { at: number; map: Map<string, string[]> }>();
 
-export function invalidatePinkyRosterCache(): void {
+export function invalidatePinkyRosterCache(clearNicknames = false): void {
   rosterCache = null;
+  inFlightRosterByKey.clear();
+  if (clearNicknames) {
+    nicknameCacheByClass.clear();
+  }
+}
+
+function buildRosterCacheKey(
+  userId: string | null | undefined,
+  classId: string,
+  sessionId: string | null,
+): string {
+  return `${userId || "anon"}:${classId}:${sessionId || "none"}`;
 }
 
 /** Synchronous 0 ms read of the warm class roster when cached within the 15-minute SWR window. */
 export function peekPinkyClassRoster(
   classId: string | null,
   sessionId: string | null,
+  userId?: string | null,
 ): { students: PinkyRosterStudent[]; registerSaved: boolean } | null {
   if (!classId || !rosterCache) return null;
-  const cacheKey = `${classId}:${sessionId || "none"}`;
+  const cacheKey = buildRosterCacheKey(userId, classId, sessionId);
   if (rosterCache.key !== cacheKey) return null;
   if (Date.now() - rosterCache.at >= ROSTER_SWR_MAX_AGE_MS) return null;
   return { students: rosterCache.students, registerSaved: rosterCache.registerSaved };
@@ -197,12 +210,13 @@ async function fetchFreshPinkyRoster(
 export async function loadPinkyClassRoster(opts: {
   classId: string | null;
   sessionId: string | null;
+  userId?: string | null;
   force?: boolean;
 }): Promise<{ students: PinkyRosterStudent[]; registerSaved: boolean }> {
-  const { classId, sessionId } = opts;
+  const { classId, sessionId, userId } = opts;
   if (!classId) return { students: [], registerSaved: false };
 
-  const cacheKey = `${classId}:${sessionId || "none"}`;
+  const cacheKey = buildRosterCacheKey(userId, classId, sessionId);
   if (!opts.force && rosterCache && rosterCache.key === cacheKey) {
     const age = Date.now() - rosterCache.at;
     if (age < ROSTER_FRESH_TTL_MS) {

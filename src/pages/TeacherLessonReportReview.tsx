@@ -488,10 +488,13 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   const approvedAtNow = approved.data?.approved_at ?? null;
   // A refusal over the approval read now (C9, R12 Minor 8): one made against an older approval no longer stands.
   const refusedNow = refusedFor(approvedAtNow);
+  const L = lesson.data;
+  const lessonRegisterHref = `/teacher/attendance?session=${sessionId}`;
   // Everything the decision reads but the approval itself, so the check before Approve decides from the same inputs (it
   // passes `refused` for the approval it has just read).
   const readinessIn = {
     problems: problems.length, classList, refused: refusedNow, canEdit, edited: touched, draftAt, approvalRead, checkFailed,
+    lessonStatus: L?.status ?? null,
   };
   const approvedHereNow = hereFor(approvedAtNow);
   // The strip says it could not check whether the report was approved (reportReadiness' failed check, or a failed read
@@ -565,6 +568,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     // known whether the report was already approved, and while it is being checked.
     if (nothingNew || !approvalKnown || checking) return;
     if (problems.length) { jumpTo(problems[0]); return; }
+    if (L && L.status !== "Held") return;
     // C8 (R11 Major 1): read the approval again NOW and decide the dialog from that answer, never from the one the page
     // opened with: an approval made elsewhere while this page was open must never be replaced behind the first-time
     // dialog. A check that fails opens no dialog and says so (approval_failed, with Check again).
@@ -757,7 +761,6 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     field?.focus({ preventScroll: true });
   }
 
-  const L = lesson.data;
   const draftStale = row?.status === "building" && isDraftBuildStale(row.started_at);
   const building = buildDraft.isPending || writeChildren.isPending || (row?.status === "building" && !draftStale);
   // The run under way is the children's parts only (started from this page), so the page says that and not "the draft".
@@ -825,6 +828,10 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   ) : readiness.kind === "approval_failed" ? (
     // Below `lg` the bar holds the same retry, under the same name (C8, R11 Minor 4).
     <CheckAgainButton className="hidden lg:inline-flex" busy={approvalChecking} onClick={retryApproval} />
+  ) : readiness.kind === "register_unsaved" ? (
+    <Button asChild variant="outline" className="hidden lg:inline-flex">
+      <Link to={lessonRegisterHref}>Mark attendance</Link>
+    </Button>
   ) : null;
 
   // The region the workspace opens on.
@@ -1049,7 +1056,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
             {canEdit ? (
               <div className="mb-3 sm:hidden"><WriteChildPartsButton busy={building} running={childrenRunning} onClick={onWriteChildren} /></div>
             ) : null}
-            <ChildPartsStatus meta={childrenMeta} stale={staleParts} canEdit={canEdit} failure={childrenFailure}
+            <ChildPartsStatus meta={childrenMeta} freshness={partsFreshness.data ?? null} stale={staleParts} canEdit={canEdit} failure={childrenFailure}
               onRetry={onWriteChildren} retrying={childrenRunning} />
             {classList === "failed" ? (
               <ErrorState className="mb-4" title="The class list could not be loaded"
@@ -1329,6 +1336,16 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                   ) : readiness.kind === "approval_failed" ? (
                     // The one retry, under its one name (C8, R11 Minor 4); below `lg` the bar holds it.
                     <CheckAgainButton className="hidden lg:inline-flex" busy={approvalChecking} onClick={retryApproval} />
+                  ) : readiness.kind === "register_unsaved" ? (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <p className="flex min-w-0 flex-1 basis-56 items-start gap-2 text-hec-small text-hec-warn">
+                        <CircleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>Save the attendance register for this lesson before approving its report, so attendance and points match what families read.</span>
+                      </p>
+                      <Button asChild variant="outline" className="hidden lg:inline-flex">
+                        <Link to={lessonRegisterHref}>Mark attendance</Link>
+                      </Button>
+                    </div>
                   ) : (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                       <p className="flex min-w-0 flex-1 basis-56 items-start gap-2 text-hec-small text-hec-danger">
@@ -1345,11 +1362,11 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                     </div>
                   )}
                 {/* No Approve while there is nothing new to approve; none while whether it was approved could not be
-                    checked (Check again is the way on); held while that is being checked (C7, R10 Major 2; C8). */}
+                    checked (Check again is the way on); held while that is being checked or the register is unsaved (C7, R10 Major 2; C8). */}
                 {nothingNew || readiness.kind === "approval_failed" ? null : (
                   <div className="hidden lg:block">
                     <ApproveButton again={!!approved.data} retry={readiness.kind === "refused"} busy={!!approve.isPending} checking={checking}
-                      disabled={problems.length > 0 || classList !== "ready" || !approvalKnown} onClick={pressApprove} />
+                      disabled={problems.length > 0 || classList !== "ready" || readiness.kind === "register_unsaved" || !approvalKnown} onClick={pressApprove} />
                   </div>
                 )}
                 {/* Admin only: how many of the class's families can read it in the app, and the way to send the others
@@ -1369,6 +1386,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
         <ApprovalBar readiness={readiness} problems={problems.length} firstProblem={problems[0] ?? null} onShowMe={() => jumpTo(problems[0])}
           onSeeWhy={goToApprove} onRetryList={retryClassList} listRetrying={classListRetrying}
           onRetryApproval={retryApproval} approvalRetrying={approvalChecking}
+          registerHref={lessonRegisterHref}
           approve={(
             <ApproveButton again={!!approved.data} retry={readiness.kind === "refused"} busy={!!approve.isPending} checking={checking}
               disabled={classList !== "ready" || !approvalKnown} onClick={pressApprove} />

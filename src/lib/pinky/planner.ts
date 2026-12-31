@@ -26,6 +26,7 @@ export interface PinkyHistoryTurn {
 }
 
 export interface PinkyPlanInput {
+  userId?: string | null;
   rawText: string;
   lang: PinkyLang;
   roster: PinkyRosterStudent[];
@@ -80,7 +81,7 @@ let speculativeEntry: SpeculativePlanEntry | null = null;
 
 function buildSpeculativeKey(input: PinkyPlanInput, cleanedText: string): string {
   const activeClassId = input.classes.find((c) => c.now)?.id ?? "none";
-  return `${input.lang}|${activeClassId}|${input.roster.length}|${input.pickedStudentRef || ""}|${cleanedText.toLowerCase()}`;
+  return `${input.userId || "anon"}|${input.lang}|${activeClassId}|${input.roster.length}|${input.pickedStudentRef || ""}|${cleanedText.toLowerCase()}`;
 }
 
 export function clearSpeculativePinkyPlan(): void {

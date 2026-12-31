@@ -26,6 +26,7 @@ import type { Answer, Ask } from "@/lib/arcade/ask";
 import {
   arcadeHearPlan,
   arcadeMcqHearPlan,
+  createSpokenMcqChoiceGate,
   judgeBuilt,
   judgeSaid,
   judgeSpokenMcq,
@@ -33,6 +34,7 @@ import {
   judgeTyped,
   spokenMcqLetterIndex,
   type ArcadeHearPlan,
+  type SpokenMcqChoiceGate,
 } from "@/lib/arcade/judge";
 import type { Plan } from "@/lib/arcade/levels";
 import { rightOption } from "@/lib/arcade/sheet";
@@ -165,6 +167,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
   const [typed, setTyped] = useState("");
   const [placed, setPlaced] = useState<number[]>([]);
   const [simReadyCrews, setSimReadyCrews] = useState<number[]>([]);
+  const mcqChoiceGateRef = useRef<{ askKey: string; gate: SpokenMcqChoiceGate } | null>(null);
 
   useEffect(() => {
     setSimReadyCrews([]);
@@ -209,13 +212,14 @@ export function QuestionPanel(p: QuestionPanelProps) {
       seconds: number,
       accept: (text: string, isPartial?: boolean) => boolean,
       onMatch: () => void,
-      opts?: { tapAlso?: boolean; mcqOptions?: readonly string[] },
+      opts?: { tapAlso?: boolean; mcqOptions?: readonly string[]; mcqGate?: SpokenMcqChoiceGate },
     ) => {
       if (!usable(ear)) return;
       const since = Date.now();
       let tries = 0;
       const tapAlso = !!opts?.tapAlso;
       const mcqOpts = opts?.mcqOptions;
+      const mcqGate = opts?.mcqGate;
       const isSolo = !!live.current.plan.solo && !t.together;
       const maxTries = isSolo ? (tapAlso ? 4 : 2) : 6;
       const maxListenMs = isSolo ? 25000 : t.seconds != null ? t.seconds * 1000 : 35000;
@@ -238,7 +242,11 @@ export function QuestionPanel(p: QuestionPanelProps) {
           kind: hp.kind, say: hp.say, phrases: hp.phrases, scripted: hp.scripted, seconds,
           onPartial: (text) => {
             setHeard(text);
-            const mcqV = mcqOpts ? judgeSpokenMcq(q, mcqOpts, { text }, plan, t.struck, { partial: true }) : null;
+            const mcqV = mcqOpts
+              ? (mcqGate
+                ? mcqGate.hear(q, mcqOpts, { text }, plan, t.struck, { partial: true })
+                : judgeSpokenMcq(q, mcqOpts, { text }, plan, t.struck, { partial: true }))
+              : null;
             const v = mcqV ?? judgeSaid(q, { text }, plan);
             if (mcqV?.letterIndex != null) setVoicePickIdx(mcqV.letterIndex);
             fx?.charge?.(
@@ -249,7 +257,15 @@ export function QuestionPanel(p: QuestionPanelProps) {
                   : Math.min(0.8, spokenWords(text).length / 4),
             );
           },
-          enough: accept, signal,
+          enough: (text, isPartial) => {
+            if (accept(text, isPartial)) return true;
+            if (!isPartial && mcqOpts && mcqGate) {
+              mcqGate.hear(q, mcqOpts, { text }, plan, t.struck, { partial: false });
+              return mcqGate.lockedVerdict !== null;
+            }
+            return false;
+          },
+          signal,
         });
         if (signal.aborted) break;
         const vState = voiceRef.current;
@@ -260,7 +276,9 @@ export function QuestionPanel(p: QuestionPanelProps) {
           if (got.error) vState.lastError = got.error;
         }
         const mcqV = !t.together && mcqOpts
-          ? judgeSpokenMcq(q, mcqOpts, got, plan, t.struck, { partial: false })
+          ? (mcqGate
+            ? mcqGate.hear(q, mcqOpts, got, plan, t.struck, { partial: false })
+            : judgeSpokenMcq(q, mcqOpts, got, plan, t.struck, { partial: false }))
           : null;
         const v = t.together
           ? { ok: spokenWords(got.text).length > 0, why: spokenWords(got.text).length > 0 ? "ok" : "silent" }
@@ -282,10 +300,23 @@ export function QuestionPanel(p: QuestionPanelProps) {
               const L = LETTERS[idx] ?? "";
               setNote(
                 isSolo
-                  ? L ? `Heard ${L} (“${mcqV.picked}”) — try another one!` : `Heard “${mcqV.picked}” — try another one!`
-                  : L ? `Heard ${L} (“${mcqV.picked}”) — try again! (Teacher: tap ${L} or press X)` : `Heard “${mcqV.picked}” — try again!`,
+                  ? L
+                    ? `Heard ${L} (“${mcqV.picked}”) — one spoken choice per question; tap an answer to continue.`
+                    : `Heard “${mcqV.picked}” — one spoken choice per question; tap an answer to continue.`
+                  : L
+                    ? `Heard ${L} (“${mcqV.picked}”) — one spoken choice per question. (Teacher: tap ${L}, SPACE = right, X = not yet)`
+                    : `Heard “${mcqV.picked}” — one spoken choice per question. (Teacher: SPACE = right, X = not yet)`,
               );
             }
+            // One spoken choice per question: stop listening for further spoken guesses (B, C, D).
+            if (isSolo && !tapAlso) {
+              reportVoice("unheard");
+              setListening(false);
+              fx?.duck?.(false);
+              submit({ ok: false, by: "say", unheard: true });
+              return;
+            }
+            break;
           }
         }
         // the microphone never marks a child wrong: after two goes at home (or once a class turn settles) it steps back and the teacher decides
@@ -355,9 +386,14 @@ export function QuestionPanel(p: QuestionPanelProps) {
             ? q.options
             : null;
       if (activeMcqOptions && (t.way.by === "tap" || judged)) {
+        if (!mcqChoiceGateRef.current || mcqChoiceGateRef.current.askKey !== p.askKey) {
+          mcqChoiceGateRef.current = { askKey: p.askKey, gate: createSpokenMcqChoiceGate() };
+        }
+        const mcqGate = mcqChoiceGateRef.current.gate;
+        if (mcqGate.lockedVerdict && !mcqGate.lockedVerdict.ok) return;
         let voicePicked: string | undefined;
         const accept = (text: string, isPartial = false) => {
-          const v = judgeSpokenMcq(q, activeMcqOptions, { text }, plan, t.struck, { partial: isPartial });
+          const v = mcqGate.hear(q, activeMcqOptions, { text }, plan, t.struck, { partial: isPartial });
           if (v.ok) voicePicked = v.picked;
           return v.ok;
         };
@@ -371,7 +407,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
             fx?.pulse?.();
             submit({ ok: true, by: "say", ...(voicePicked ? { picked: voicePicked } : {}) });
           },
-          { tapAlso: t.way.by === "tap", mcqOptions: activeMcqOptions },
+          { tapAlso: t.way.by === "tap", mcqOptions: activeMcqOptions, mcqGate },
         );
       } else if (t.way.by === "say" && judged) {
         const accept = (text: string) => judgeSaid(q, { text }, plan).ok;

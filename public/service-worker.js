@@ -3,7 +3,28 @@
 // without end (Mars, 9 Dec). A new name drops every v1 cache when this worker takes over.
 // v3 (11 Dec 2026): new app icons under the same addresses (/icons/icon-192.png, -512); a new name drops the old
 // copies so the browser's icon check sees the new pictures, not the cached ones.
-const CACHE_NAME = "happy-class-mate-v6";
+// v7 (31 Dec 2026): save only the app's own start page (/ or /index.html), never parent report (/r/...) or Reception
+// TV (/reception-tv/...) pages, and never erase an old offline cache unless the new shell is cached or reachable.
+const CACHE_NAME = "happy-class-mate-v7";
+
+function isStartPagePath(pathname) {
+  return pathname === "/" || pathname === "/index.html";
+}
+
+function isPrivateOrStandalonePath(pathname) {
+  return (
+    pathname === "/r" ||
+    pathname.startsWith("/r/") ||
+    pathname.startsWith("/r-manifest/") ||
+    pathname === "/reception-tv" ||
+    pathname.startsWith("/reception-tv/")
+  );
+}
+
+function isPrivateCacheControl(response) {
+  const cc = ((response && response.headers && response.headers.get("cache-control")) || "").toLowerCase();
+  return cc.includes("no-store") || cc.includes("private");
+}
 
 // Is this response what the request asked for? A script or style sheet that comes back as a web page is never kept
 // and never served from the cache.
@@ -15,6 +36,7 @@ function fitsRequest(request, response) {
   if (/\.css$/i.test(path)) return type.includes("css");
   if (/\.(png|jpe?g|gif|svg|ico|webp|avif)$/i.test(path)) return !type.includes("html");
   if (/\.(woff2?|ttf|otf)$/i.test(path)) return !type.includes("html");
+  if (type.includes("html") && !isStartPagePath(path)) return false;
   return true;
 }
 const ASSETS_TO_CACHE = [
@@ -30,34 +52,61 @@ const ASSETS_TO_CACHE = [
   "/apple-touch-icon.png"
 ];
 
+async function canClearOldCaches() {
+  try {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return false;
+    }
+    const current = await caches.open(CACHE_NAME);
+    if (current && typeof current.match === "function") {
+      const shell = await current.match("/index.html");
+      if (shell) return true;
+    }
+    const probe = await fetch("/index.html?__hec_online=1", {
+      method: "HEAD",
+      cache: "no-store",
+      credentials: "same-origin",
+    });
+    return !!(probe && probe.status >= 200 && probe.status < 300);
+  } catch {
+    return false;
+  }
+}
+
 // Install Event
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      console.log("[Service Worker] Caching App Shell and static assets");
-      return cache.addAll(ASSETS_TO_CACHE);
-    })
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => {
+        console.log("[Service Worker] Caching App Shell and static assets");
+        return cache.addAll(ASSETS_TO_CACHE);
+      })
+      .then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 // Activate Event
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.map((cache) => {
-          // "hec-*" caches belong to app features, not to this worker: the voice points model
-          // (hec-voiceprint-v1, 26.5 MB) is downloaded once and must survive a worker update.
-          if (cache !== CACHE_NAME && !cache.startsWith("hec-")) {
-            console.log("[Service Worker] Deleting old cache:", cache);
-            return caches.delete(cache);
-          }
-        })
-      );
-    })
+    canClearOldCaches()
+      .then((safeToClear) => {
+        if (!safeToClear) return;
+        return caches.keys().then((cacheNames) => {
+          return Promise.all(
+            cacheNames.map((cache) => {
+              // "hec-*" caches belong to app features, not to this worker: the voice points model
+              // (hec-voiceprint-v1, 26.5 MB) is downloaded once and must survive a worker update.
+              if (cache !== CACHE_NAME && !cache.startsWith("hec-")) {
+                console.log("[Service Worker] Deleting old cache:", cache);
+                return caches.delete(cache);
+              }
+            })
+          );
+        });
+      })
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 // Fetch Event
@@ -66,6 +115,11 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
 
   const url = new URL(event.request.url);
+
+  // Explicit live-connection probe from chunkReload / service worker: always hit the real network.
+  if (url.searchParams.has("__hec_online")) {
+    return;
+  }
 
   // Skip supabase and database endpoints
   if (url.hostname.includes("supabase.co") || url.pathname.startsWith("/sb/")) {
@@ -95,9 +149,19 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Never cache or serve the app's offline copy for a child's private report page (/r/<token>, /r-manifest/<token>)
+  // or the Reception TV display (/reception-tv/...).
+  if (isPrivateOrStandalonePath(url.pathname)) {
+    return;
+  }
+
   // Handle SPA client-side routing (Navigation Mode): revalidate HTML against the network so a newly deployed
   // bundle's index.html is picked up immediately instead of reading stale HTML from the browser's HTTP disk cache.
+  // Save ONLY the app's own start page (/ or /index.html), never report, TV or other standalone HTML pages.
   if (event.request.mode === "navigate") {
+    if (/\.html?$/i.test(url.pathname) && !isStartPagePath(url.pathname)) {
+      return;
+    }
     const navReq =
       typeof Request === "function"
         ? new Request(event.request.url, { cache: "no-cache", credentials: "same-origin" })
@@ -105,7 +169,13 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(navReq)
         .then((res) => {
-          if (res && res.status === 200 && (res.headers.get("content-type") || "").toLowerCase().includes("html")) {
+          if (
+            isStartPagePath(url.pathname) &&
+            res &&
+            res.status === 200 &&
+            (res.headers.get("content-type") || "").toLowerCase().includes("html") &&
+            !isPrivateCacheControl(res)
+          ) {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", copy)).catch(() => {});
           }
@@ -132,7 +202,12 @@ self.addEventListener("fetch", (event) => {
         // Fetch a fresh version in the background to update the cache
         fetch(event.request)
           .then((networkResponse) => {
-            if (networkResponse.status === 200 && fitsRequest(event.request, networkResponse)) {
+            if (
+              networkResponse &&
+              networkResponse.status === 200 &&
+              !isPrivateCacheControl(networkResponse) &&
+              fitsRequest(event.request, networkResponse)
+            ) {
               caches.open(CACHE_NAME).then((cache) => {
                 cache.put(event.request, networkResponse);
               });
@@ -165,7 +240,13 @@ self.addEventListener("fetch", (event) => {
         })
         .then((networkResponse) => {
           // Verify valid response before caching
-          if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== "basic" || !fitsRequest(event.request, networkResponse)) {
+          if (
+            !networkResponse ||
+            networkResponse.status !== 200 ||
+            networkResponse.type !== "basic" ||
+            isPrivateCacheControl(networkResponse) ||
+            !fitsRequest(event.request, networkResponse)
+          ) {
             return networkResponse;
           }
 

@@ -203,14 +203,63 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { data: rawPoints, error: pointsError } = studentIds.length
-      ? await adminClient.from("student_points")
-          .select("student_id, participation_points, homework_points, reading_theory_points, vocabulary_quiz_points, total_points")
-          .eq("class_id", classId).eq("month", month).in("student_id", studentIds)
-      : { data: [] as any[], error: null as any };
+    const [{ data: rawPoints, error: pointsError }, gameProfilesRes] = await Promise.all([
+      studentIds.length
+        ? adminClient.from("student_points")
+            .select("student_id, participation_points, homework_points, reading_theory_points, vocabulary_quiz_points, total_points")
+            .eq("class_id", classId).eq("month", month).in("student_id", studentIds)
+        : Promise.resolve({ data: [] as any[], error: null as any }),
+      studentIds.length
+        ? adminClient.from("student_game_profiles")
+            .select("student_id, display_mode, hide_photo_on_class_screen, custom_avatar")
+            .in("student_id", studentIds)
+            .then((r: any) => r, () => ({ data: null, error: { code: "NETWORK" } }))
+        : Promise.resolve({ data: [] as any[], error: null as any }),
+    ]);
     if (pointsError) {
       console.error("Error fetching points:", pointsError);
     }
+
+    const PRESETS = [
+      "/src/assets/avatars/avatar-003.png",
+      "/src/assets/avatars/avatar-006.png",
+      "/src/assets/avatars/avatar-007.png",
+      "/src/assets/avatars/avatar-009.png",
+      "/src/assets/avatars/avatar-018.png",
+      "/src/assets/avatars/avatar-025.png",
+      "/src/assets/avatars/avatar-050.png",
+      "/src/assets/avatars/avatar-051.png",
+      "/src/assets/avatars/avatar-054.png",
+      "/src/assets/avatars/avatar-055.png",
+    ];
+    const seededPreset = (sid: string) => {
+      let h = 0;
+      for (let i = 0; i < sid.length; i++) h = ((h << 5) - h + sid.charCodeAt(i)) | 0;
+      return PRESETS[Math.abs(h) % PRESETS.length];
+    };
+    const gpMap = new Map<string, any>();
+    let maskLegacyPhotos = false;
+    if (gameProfilesRes?.error) {
+      const code = String(gameProfilesRes.error.code ?? "");
+      if (code !== "PGRST205" && code !== "42P01") maskLegacyPhotos = true;
+    } else {
+      for (const gp of gameProfilesRes?.data ?? []) {
+        if (gp?.student_id) gpMap.set(gp.student_id, gp);
+      }
+    }
+    const legacyBoardAvatar = (sid: string, rawAvatarUrl: string | null | undefined): string | null => {
+      const raw = (rawAvatarUrl ?? "").trim() || null;
+      const isPreset = !!raw && (raw.startsWith("/src/assets/avatars/avatar-") || /\/assets\/avatars\/avatar-\d+/i.test(raw));
+      if (maskLegacyPhotos) return isPreset ? raw : seededPreset(sid);
+      const gp = gpMap.get(sid);
+      const hasCustom = gp?.custom_avatar && typeof gp.custom_avatar === "object" && !Array.isArray(gp.custom_avatar);
+      const customVal = hasCustom ? `hec-custom-avatar:${JSON.stringify(gp.custom_avatar)}` : null;
+      if (gp?.display_mode === "initials") return "hec-initials";
+      if (gp?.display_mode === "custom" && customVal) return customVal;
+      if (gp?.display_mode === "preset") return isPreset ? raw : seededPreset(sid);
+      if (gp?.hide_photo_on_class_screen === true) return customVal ?? (isPreset ? raw : seededPreset(sid));
+      return raw ?? customVal;
+    };
 
     // Typed explicitly: `pointsRes` is `any`, so an untyped `p` in the map
     // below is implicitly any and the Map's value type collapses to `{}`.
@@ -238,7 +287,7 @@ Deno.serve(async (req) => {
         return {
           student_id: enrollment.student_id,
           student_name: student?.full_name || "Unknown",
-          avatar_url: student?.avatar_url || null,
+          avatar_url: legacyBoardAvatar(enrollment.student_id, student?.avatar_url),
           participation_points: studentPoints?.participation_points || 0,
           homework_points: studentPoints?.homework_points || 0,
           // Added so the student board can show the same breakdown the

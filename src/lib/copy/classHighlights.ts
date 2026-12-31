@@ -160,8 +160,8 @@ export const classHighlightsCopy = {
     draft: true,
   },
   "fail.tooBig": {
-    en: "This clip is still over 100 MB after it was shrunk. Trim it to 15 to 45 seconds and add it again.",
-    vi: "Clip này vẫn trên 100 MB sau khi thu nhỏ. Hãy cắt còn 15 đến 45 giây rồi thêm lại.",
+    en: "This clip is still over 40 MB after it was shrunk. Trim it to 15 to 45 seconds and add it again.",
+    vi: "Clip này vẫn trên 40 MB sau khi thu nhỏ. Hãy cắt còn 15 đến 45 giây rồi thêm lại.",
     draft: true,
   },
   "fail.connection": {

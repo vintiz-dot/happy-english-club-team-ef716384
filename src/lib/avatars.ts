@@ -1,4 +1,8 @@
+import { normalizeCustomAvatar, renderCustomAvatarDataUri } from "./arcade/playerAvatars";
 import { getSupabaseStorageUrl } from "./supabaseUrl";
+
+const CUSTOM_AVATAR_PREFIX = "hec-custom-avatar:";
+const INITIALS_SENTINEL = "hec-initials";
 
 const PRESET_AVATAR_PATHS = [
   "/src/assets/avatars/avatar-003.png",
@@ -34,7 +38,17 @@ const avatarArray: string[] = PRESET_AVATAR_PATHS.map((p) => avatarMap[p]);
 export function getAvatarUrl(dbUrl: string | null | undefined): string {
   if (!dbUrl) return "";
   const trimmed = dbUrl.trim();
-  if (!trimmed) return "";
+  if (!trimmed || trimmed === INITIALS_SENTINEL) return "";
+  if (trimmed.startsWith(CUSTOM_AVATAR_PREFIX)) {
+    try {
+      const parsed = JSON.parse(trimmed.slice(CUSTOM_AVATAR_PREFIX.length));
+      const spec = normalizeCustomAvatar(parsed);
+      return spec ? renderCustomAvatarDataUri(spec) : "";
+    } catch {
+      return "";
+    }
+  }
+  if (trimmed.startsWith("data:image/")) return trimmed;
   if (avatarMap[trimmed]) return avatarMap[trimmed];
   return getSupabaseStorageUrl(trimmed);
 }

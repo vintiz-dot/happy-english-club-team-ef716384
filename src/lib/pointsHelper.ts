@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { monthKey } from "@/lib/date";
+import { dayjs, monthKey, todayKey } from "@/lib/date";
 import { shouldTrackInSkillAssessments, formatSkillLabel } from "@/lib/skillConfig";
 import { gotNoAnswer, keepOrSendPoints, newRowId, waitSignal } from "@/lib/classroomOutboxLive";
 import type { PointsTap } from "@/lib/classroomOutbox";
@@ -59,7 +59,7 @@ export async function awardPoints(params: AwardPointsParams): Promise<AwardPoint
 
   const userId = params.userId || (await signedInUserId());
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayKey();
   const currentMonth = monthKey();
   
   // For homework, use the due date for month attribution if provided
@@ -72,6 +72,11 @@ export async function awardPoints(params: AwardPointsParams): Promise<AwardPoint
   const shouldTrackSkill = shouldTrackInSkillAssessments(skill);
   const isCorrection = skill === "correction";
   const isAdjustment = skill === "adjustment";
+
+  // Keep the lesson link on class points even when awarded after the register is saved (Held)
+  // or from a screen that did not pre-read sessionId.
+  const isClassPoint = !isHomework && !isCorrection && !isAdjustment && !isReadingTheory;
+  const resolvedSessionId = sessionId || (isClassPoint && classId ? await getTodaySession(classId) : null);
   
   // Get type for point_transactions
   let transactionType: string;
@@ -95,7 +100,7 @@ export async function awardPoints(params: AwardPointsParams): Promise<AwardPoint
     id: newRowId(),
     student_id: studentId,
     class_id: classId,
-    session_id: sessionId || null,
+    session_id: resolvedSessionId || null,
     skill: skill,
     score: points,
     date: today,
@@ -109,7 +114,7 @@ export async function awardPoints(params: AwardPointsParams): Promise<AwardPoint
     id: newRowId(),
     student_id: studentId,
     class_id: classId,
-    session_id: sessionId || null,
+    session_id: resolvedSessionId || null,
     type: transactionType,
     points: points,
     date: effectiveDate,
@@ -189,32 +194,48 @@ export async function getTodaySession(classId: string): Promise<string | null> {
 }
 
 /**
+ * Pick today's active or most-recently-started lesson (including Held lessons so post-class points keep their link).
+ */
+export function pickTodaySession<T extends { id: string; start_time?: string | null; end_time?: string | null }>(
+  lessons: T[],
+  nowTime: string,
+): T | null {
+  if (!lessons.length) return null;
+  const running = lessons.find((l) => !!l.start_time && !!l.end_time && l.start_time <= nowTime && nowTime <= l.end_time);
+  if (running) return running;
+  const started = lessons.filter((l) => !!l.start_time && l.start_time <= nowTime);
+  return started[started.length - 1] ?? lessons[0] ?? null;
+}
+
+/**
  * Remember today's lesson of a class from another read that found it (the live strip reads every lesson of the
  * day), so a popover opened for the first time during a freeze still knows its lesson.
  */
 export function noteTodaySession(classId: string, id: string | null | undefined): void {
-  if (id) rememberTodaySession(classId, new Date().toISOString().slice(0, 10), id);
+  if (id) rememberTodaySession(classId, todayKey(), id);
 }
 
 /**
- * Today's lesson, read with a time limit; with no answer (a frozen server) this device's last answer for today
- * is used (`noAnswer` then says so), so attendance and points in class still know their lesson
- * (src/lib/classroomOutbox.ts).
+ * Today's lesson (Scheduled or Held, on the Hanoi clock), read with a time limit; with no answer (a frozen server)
+ * this device's last answer for today is used (`noAnswer` then says so), so attendance and points in or after class
+ * still keep their lesson link (src/lib/classroomOutbox.ts).
  */
 export async function readTodaySession(classId: string): Promise<{ id: string | null; noAnswer: boolean }> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayKey();
+  const nowTime = dayjs().tz().format("HH:mm:ss");
   try {
     const { data, error } = await supabase
       .from("sessions")
-      .select("id")
+      .select("id, start_time, end_time")
       .eq("class_id", classId)
       .eq("date", today)
-      .eq("status", "Scheduled")
-      .abortSignal(waitSignal(8_000))
-      .maybeSingle();
+      .in("status", ["Scheduled", "Held"])
+      .order("start_time")
+      .abortSignal(waitSignal(8_000));
     if (!error) {
-      rememberTodaySession(classId, today, data?.id || null);
-      return { id: data?.id || null, noAnswer: false };
+      const picked = pickTodaySession(data ?? [], nowTime);
+      rememberTodaySession(classId, today, picked?.id || null);
+      return { id: picked?.id || null, noAnswer: false };
     }
     if (!gotNoAnswer(error)) return { id: null, noAnswer: false };
   } catch {
@@ -231,11 +252,11 @@ export interface ActiveSession {
 }
 
 /**
- * Get the currently active session for a class (one that is running right now)
+ * Get the currently active session for a class (one that is running right now, in Hanoi time)
  */
 export async function getCurrentSession(classId: string): Promise<ActiveSession | null> {
-  const today = new Date().toISOString().slice(0, 10);
-  const now = new Date().toTimeString().slice(0, 8); // HH:MM:SS
+  const today = todayKey();
+  const now = dayjs().tz().format("HH:mm:ss");
   
   const { data } = await supabase
     .from("sessions")
@@ -245,7 +266,8 @@ export async function getCurrentSession(classId: string): Promise<ActiveSession 
     .in("status", ["Scheduled", "Held"])
     .lte("start_time", now)
     .gte("end_time", now)
-    .maybeSingle();
+    .order("start_time")
+    .limit(1);
   
-  return data;
+  return data?.[0] ?? null;
 }

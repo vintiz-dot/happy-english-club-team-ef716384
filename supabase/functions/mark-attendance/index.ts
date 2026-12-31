@@ -95,7 +95,7 @@ Deno.serve(async (req) => {
     const isAdmin = roles?.some((r) => r.role === 'admin') ?? false;
 
     const { data: currentSession, error: currentSessionError } = await supabase
-      .from('sessions').select('status').eq('id', sessionId).maybeSingle();
+      .from('sessions').select('status, date, start_time').eq('id', sessionId).maybeSingle();
     if (currentSessionError || !currentSession) {
       return new Response(JSON.stringify({ error: 'Session not found' }), {
         status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -103,6 +103,13 @@ Deno.serve(async (req) => {
     }
     if (currentSession.status === 'Canceled') {
       return new Response(JSON.stringify({ error: 'Cancelled lessons cannot be marked. All students are Excused and uncharged.' }), {
+        status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+    const sessionStartMs = Date.parse(`${currentSession.date}T${String(currentSession.start_time ?? '00:00:00').slice(0, 8)}+07:00`);
+    const canHoldNow = !Number.isFinite(sessionStartMs) || Date.now() >= sessionStartMs + 5 * 60_000;
+    if (!isAdmin && !canHoldNow) {
+      return new Response(JSON.stringify({ error: 'This lesson has not started yet. The register opens 5 minutes after the lesson starts.' }), {
         status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
@@ -306,12 +313,14 @@ Deno.serve(async (req) => {
       throw new Error(`Failed to mark attendance: ${attendanceError.message}`);
     }
 
-    // Auto-mark session as Held (as the writer above)
-    await writer
-      .from('sessions')
-      .update({ status: 'Held' })
-      .eq('id', sessionId)
-      .eq('status', 'Scheduled');
+    // Auto-mark session as Held once the lesson has started in Hanoi time (+5 min window)
+    if (canHoldNow) {
+      await writer
+        .from('sessions')
+        .update({ status: 'Held' })
+        .eq('id', sessionId)
+        .eq('status', 'Scheduled');
+    }
 
     // Get session info once for post-processing
     const { data: sessionData } = await supabase

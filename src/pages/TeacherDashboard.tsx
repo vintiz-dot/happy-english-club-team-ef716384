@@ -290,8 +290,9 @@ function TeacherDashboardInner() {
 
     const refresh = () => {
       if (teacherId) queryClient.invalidateQueries({ queryKey: ["teacher-payroll", currentMonth, teacherId] });
-      // A lesson marked, moved or cancelled elsewhere: today's states follow (a reread, no write).
+      // A lesson marked, moved or cancelled elsewhere: today's and recent unmarked states follow (a reread, no write).
       queryClient.invalidateQueries({ queryKey: [DAY_LESSONS_KEY] });
+      queryClient.invalidateQueries({ queryKey: ["teacher-past-unmarked-registers"] });
     };
 
     const channel = supabase.channel('teacher-dashboard-sessions');
@@ -334,6 +335,63 @@ function TeacherDashboardInner() {
     ? Math.round((payrollView?.heldSessions ?? 0) / projectedCount * 100)
     : 0;
 
+  // Past lessons in the last 14 days whose attendance register is still Scheduled (read-only).
+  const todayIso = now.tz().format("YYYY-MM-DD");
+  const windowStartIso = now.tz().subtract(14, "day").format("YYYY-MM-DD");
+  const pastUnmarkedQuery = useQuery({
+    queryKey: ["teacher-past-unmarked-registers", user?.id, teacherId ?? null, taId ?? null, todayIso],
+    enabled: !!user && !!(teacherId || taId),
+    queryFn: async (): Promise<Array<{ id: string; date: string; start_time: string; end_time: string; class_name: string }>> => {
+      const byId = new Map<string, { id: string; date: string; start_time: string; end_time: string; class_name: string }>();
+      if (teacherId) {
+        const { data, error } = await supabase
+          .from("sessions")
+          .select("id, date, start_time, end_time, classes(name)")
+          .eq("teacher_id", teacherId)
+          .eq("status", "Scheduled")
+          .gte("date", windowStartIso)
+          .lt("date", todayIso)
+          .order("date", { ascending: false })
+          .order("start_time", { ascending: false });
+        if (error) throw error;
+        for (const r of (data ?? []) as any[]) {
+          const cls = Array.isArray(r.classes) ? r.classes[0] : r.classes;
+          byId.set(String(r.id), {
+            id: String(r.id),
+            date: String(r.date),
+            start_time: String(r.start_time ?? ""),
+            end_time: String(r.end_time ?? ""),
+            class_name: String(cls?.name ?? "Class"),
+          });
+        }
+      }
+      if (taId) {
+        const { data, error } = await supabase
+          .from("session_participants")
+          .select("sessions!inner(id, date, start_time, end_time, status, classes(name))")
+          .eq("teaching_assistant_id", taId)
+          .eq("sessions.status", "Scheduled")
+          .gte("sessions.date", windowStartIso)
+          .lt("sessions.date", todayIso);
+        if (error) throw error;
+        for (const row of (data ?? []) as any[]) {
+          const s = Array.isArray(row.sessions) ? row.sessions[0] : row.sessions;
+          if (!s?.id || byId.has(String(s.id))) continue;
+          const cls = Array.isArray(s.classes) ? s.classes[0] : s.classes;
+          byId.set(String(s.id), {
+            id: String(s.id),
+            date: String(s.date),
+            start_time: String(s.start_time ?? ""),
+            end_time: String(s.end_time ?? ""),
+            class_name: String(cls?.name ?? "Class"),
+          });
+        }
+      }
+      return [...byId.values()].sort((a, b) => b.date.localeCompare(a.date) || b.start_time.localeCompare(a.start_time));
+    },
+  });
+  const pastWaiting = pastUnmarkedQuery.data ?? [];
+
   // Registers waiting today (from today's lessons, no new read): open by the one rule and not saved
   // (the lesson is not Held). The lesson in progress counts as soon as its register opens, so "Needs you"
   // never says nothing is waiting while the card above offers "Mark attendance".
@@ -343,6 +401,7 @@ function TeacherDashboardInner() {
     ...withState.filter((x) => registerWaiting(x.state) && x.state.kind === "unmarked"),
     ...withState.filter((x) => registerWaiting(x.state) && x.state.kind !== "unmarked"),
   ];
+  const totalWaitingRegisters = (today.isSuccess ? waiting.length : 0) + (pastUnmarkedQuery.isSuccess ? pastWaiting.length : 0);
   // The next register to open today, for the "nothing waiting yet" line.
   const nextToOpen = withState.find((x) => x.state.kind === "upcoming" || (x.state.kind === "in_progress" && !x.state.held && !x.state.registerOpen));
   const allCancelled = withState.length > 0 && withState.every((x) => x.state.kind === "cancelled");
@@ -351,8 +410,8 @@ function TeacherDashboardInner() {
   const videoCount = videoQueue.data?.length ?? 0;
 
   const needsYouSummary: string[] = [];
-  if (today.isSuccess && waiting.length > 0) {
-    needsYouSummary.push(`${waiting.length} register${waiting.length === 1 ? "" : "s"} waiting`);
+  if (totalWaitingRegisters > 0) {
+    needsYouSummary.push(`${totalWaitingRegisters} register${totalWaitingRegisters === 1 ? "" : "s"} waiting`);
   }
   if (pendingQuery.isSuccess && (pendingGrading ?? 0) > 0) {
     needsYouSummary.push(`${pendingGrading} to grade`);
@@ -423,10 +482,10 @@ function TeacherDashboardInner() {
             <SkeletonText lines={1} label="Checking today's registers" />
           ) : today.isError ? (
             <p className="text-hec-small text-hec-danger">Registers: could not be checked (today's lessons did not load).</p>
-          ) : waiting.length > 0 ? (
+          ) : waiting.length > 0 || pastWaiting.length > 0 ? (
             <div className="space-y-2">
               <p className="text-hec-body font-medium text-hec-ink tabular-nums">
-                {waiting.length} register{waiting.length === 1 ? "" : "s"} waiting
+                {waiting.length + pastWaiting.length} register{waiting.length + pastWaiting.length === 1 ? "" : "s"} waiting
               </p>
               {/* Each one by name, with its one action (the same link as the card and the timeline). */}
               <ul className="space-y-2">
@@ -448,6 +507,19 @@ function TeacherDashboardInner() {
                         phone this list comes after the day, so the link stays. */}
                     <TextLink to={registerHref(lesson.id)} arrow className="lg:hidden">
                       {notes[lesson.id]?.action ?? REGISTER_ACTIONS.mark}
+                    </TextLink>
+                  </li>
+                ))}
+                {pastWaiting.map((lesson) => (
+                  <li key={lesson.id} className="space-y-0.5">
+                    <p className="text-pretty text-hec-small text-hec-ink">
+                      <span className="font-semibold [hyphens:none]">{lesson.class_name}</span>
+                      <span className="text-hec-ink-soft">
+                        {`, ${dayjs(lesson.date).format("D MMM")} (${lesson.start_time.slice(0, 5)}–${lesson.end_time.slice(0, 5)}), ${REGISTER_WORDS.notMarked.toLowerCase()}`}
+                      </span>
+                    </p>
+                    <TextLink to={registerHref(lesson.id)} arrow>
+                      {REGISTER_ACTIONS.mark}
                     </TextLink>
                   </li>
                 ))}

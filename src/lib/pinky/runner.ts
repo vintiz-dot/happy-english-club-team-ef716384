@@ -12,15 +12,15 @@ import { playChime } from "@/components/classroom-tools/audio";
 import { music, type Mood } from "@/components/classroom-tools/generativeMusic";
 import { refusedBatchText, refusedStudentIds } from "@/lib/attendanceProof";
 import { functionRefusalText } from "@/lib/moneyGuard";
-import { awardPoints } from "@/lib/pointsHelper";
+import { awardPoints, type AwardPointsResult } from "@/lib/pointsHelper";
 import { announceVoiceAward } from "@/lib/voiceAward/events";
-import { formatNote, saveKey, signed, skillLabel } from "@/lib/voiceAward/flow";
+import { formatNote, saveKey, signed, skillLabel, writesSkillRow } from "@/lib/voiceAward/flow";
 import type { VoiceAwardSkill } from "@/lib/voiceAward/types";
 import { PINKY_CONFIG, pinkyCopy } from "./brand";
 import type { PinkyRosterStudent } from "./names";
 import type { PinkyLang } from "./prefs";
 import { invalidatePinkyRosterCache } from "./roster";
-import { executeScreenDomStep, resolveHecScreenRoute } from "./screenMap";
+import { executeScreenDomStep, lookupMappedControlLabel, resolveHecScreenRoute } from "./screenMap";
 import { speakPinkyReply } from "./speech";
 
 export interface PinkyTeamGroup {
@@ -47,14 +47,16 @@ export interface PinkyRunnerBridge {
     heard: string;
     immediate: boolean;
   }): Promise<string>;
-  /** Holds points for an Absent/Excused student in VoiceAwardContext's waiting list. */
+  /** Holds points for an Absent/Excused student in VoiceAwardContext's waiting list (returns waiting ID if stored). */
   holdForRegister(opts: {
     student: PinkyRosterStudent;
     points: number;
     skill: VoiceAwardSkill | null;
     heard: string;
     mark: "Absent" | "Excused";
-  }): void;
+  }): string | void;
+  /** Drops a held waiting award by ID when undoing a class/batch award. */
+  dropWaitingById?(id: string): void;
   /** Invalidates React Query caches for a class after writes. */
   invalidateClassQueries(classId: string): void;
   /** Checks waiting points right after an attendance mark update. */
@@ -169,6 +171,8 @@ export const MUTATING_PINKY_STEPS = new Set([
   "register",
   "homework",
   "undo",
+  "press",
+  "fill",
 ]);
 
 export const SIMPLE_PINKY_STEPS = new Set([
@@ -188,9 +192,7 @@ export const SIMPLE_PINKY_STEPS = new Set([
   "leaderboard",
   "screen",
   "remind",
-  "press",
   "scroll",
-  "fill",
 ]);
 
 export function isSimplePinkyStep(step: unknown): boolean {
@@ -275,6 +277,7 @@ export function evaluatePinkyHitlBounds(
   let hasPointsOverride = false;
   let hasRegister = false;
   let hasHomework = false;
+  let hasDomControl = false;
   let hasUnknown = false;
 
   for (const raw of steps) {
@@ -290,6 +293,10 @@ export function evaluatePinkyHitlBounds(
     }
     if (action === "homework") {
       hasHomework = true;
+      continue;
+    }
+    if (action === "press" || action === "fill") {
+      hasDomControl = true;
       continue;
     }
     if (action === "points") {
@@ -331,6 +338,9 @@ export function evaluatePinkyHitlBounds(
   if (hasHomework) {
     return { hitlRequired: true, hitlReason: "homework_mutation" };
   }
+  if (hasDomControl) {
+    return { hitlRequired: true, hitlReason: "dom_control_mutation" };
+  }
   if (hasUnknown) {
     return { hitlRequired: true, hitlReason: "unknown_step" };
   }
@@ -369,7 +379,40 @@ interface RegisterUndoSnapshot {
   skippedNoPrior: string[];
 }
 
+interface BatchPointsUndoLeg {
+  students: Array<{ id: string; name: string }>;
+  points: number;
+  skill: VoiceAwardSkill | null;
+  skillKey: string;
+  heardText: string;
+  waitingIds: string[];
+  inFlight: Promise<AwardPointsResult | null>;
+}
+
+export interface BatchPointsUndoSnapshot {
+  turnId: string;
+  userId: string;
+  sessionId: string;
+  classId: string;
+  at: number;
+  summary: string;
+  legs: BatchPointsUndoLeg[];
+}
+
 let lastRegisterUndo: RegisterUndoSnapshot | null = null;
+let batchPointsUndoStack: BatchPointsUndoSnapshot[] = [];
+
+export function clearPinkyUndoState(keepUserId?: string | null): void {
+  if (!keepUserId) {
+    lastRegisterUndo = null;
+    batchPointsUndoStack = [];
+    return;
+  }
+  if (lastRegisterUndo && lastRegisterUndo.userId !== keepUserId) {
+    lastRegisterUndo = null;
+  }
+  batchPointsUndoStack = batchPointsUndoStack.filter((b) => b.userId === keepUserId);
+}
 
 export function getLastPinkyRegisterUndoMeta(
   userId: string | null | undefined,
@@ -385,6 +428,127 @@ export function getLastPinkyRegisterUndoMeta(
     return null;
   }
   return { at: lastRegisterUndo.at };
+}
+
+export function getLastPinkyBatchPointsUndoMeta(
+  userId: string | null | undefined,
+  sessionId: string | null | undefined,
+): { at: number; summary: string } | null {
+  if (!userId || !sessionId) return null;
+  for (let i = batchPointsUndoStack.length - 1; i >= 0; i--) {
+    const snap = batchPointsUndoStack[i];
+    if (snap.userId === userId && snap.sessionId === sessionId) {
+      return { at: snap.at, summary: snap.summary };
+    }
+  }
+  return null;
+}
+
+export function recordPinkyBatchPointsForTest(snap: BatchPointsUndoSnapshot): void {
+  batchPointsUndoStack.push(snap);
+  if (batchPointsUndoStack.length > 10) {
+    batchPointsUndoStack = batchPointsUndoStack.slice(-10);
+  }
+}
+
+/**
+ * Undoes the most recent class/team/batch points award in the active lesson session
+ * for the signed-in teacher: awaits any in-flight save, deletes its `point_transactions`
+ * and matching `skill_assessments` rows (or writes a compensating entry if offline/immutable),
+ * drops any waiting absent-student awards from the same batch, and refreshes class queries.
+ */
+export async function undoLastPinkyBatchPoints(bridge: PinkyRunnerBridge): Promise<string | null> {
+  if (!bridge.userId || !bridge.sessionId) return null;
+  let matchIdx = -1;
+  for (let i = batchPointsUndoStack.length - 1; i >= 0; i--) {
+    const item = batchPointsUndoStack[i];
+    if (item.userId === bridge.userId && item.sessionId === bridge.sessionId) {
+      matchIdx = i;
+      break;
+    }
+  }
+  if (matchIdx < 0) return null;
+  const [snap] = batchPointsUndoStack.splice(matchIdx, 1);
+  const vi = bridge.lang === "vi";
+
+  for (const leg of snap.legs) {
+    for (const wid of leg.waitingIds) {
+      bridge.dropWaitingById?.(wid);
+    }
+    if (!leg.students.length) continue;
+
+    const settled = await leg.inFlight.catch(() => null);
+    const txIds = settled?.transactionIds ?? [];
+    const deletedTxIds = new Set<string>();
+
+    if (txIds.length > 0 && !settled?.kept) {
+      const { data, error } = await supabase
+        .from("point_transactions")
+        .delete()
+        .in("id", txIds)
+        .eq("created_by", bridge.userId)
+        .select("id");
+      if (!error && Array.isArray(data)) {
+        for (const row of data as Array<{ id?: string }>) {
+          if (row?.id) deletedTxIds.add(String(row.id));
+        }
+      }
+    }
+
+    if (writesSkillRow({ points: leg.points, skill: leg.skill }) && leg.skill && !settled?.kept) {
+      const studentIds = leg.students.map((s) => s.id);
+      const { data: skillRows } = await supabase
+        .from("skill_assessments")
+        .select("id, student_id, created_at")
+        .in("student_id", studentIds)
+        .eq("class_id", snap.classId)
+        .eq("session_id", snap.sessionId)
+        .eq("skill", leg.skill)
+        .eq("score", leg.points)
+        .eq("created_by", bridge.userId)
+        .order("created_at", { ascending: false })
+        .limit(Math.max(10, studentIds.length * 2));
+      const matchedSkillIds: string[] = [];
+      const claimedStudentIds = new Set<string>();
+      for (const row of (skillRows ?? []) as Array<{ id?: string; student_id?: string; created_at?: string }>) {
+        if (!row?.id || !row?.student_id || claimedStudentIds.has(row.student_id)) continue;
+        const createdMs = row.created_at ? Date.parse(row.created_at) : NaN;
+        if (Number.isFinite(createdMs) && Math.abs(createdMs - snap.at) <= 20_000) {
+          claimedStudentIds.add(row.student_id);
+          matchedSkillIds.push(row.id);
+        }
+      }
+      if (matchedSkillIds.length > 0) {
+        await supabase.from("skill_assessments").delete().in("id", matchedSkillIds);
+      }
+    }
+
+    // Any student whose transaction row was not directly deleted (e.g. offline outbox) gets an exact compensating entry
+    const unremovedStudentIds: string[] = [];
+    leg.students.forEach((stu, idx) => {
+      const txId = txIds[idx];
+      if (!txId || !deletedTxIds.has(txId)) {
+        unremovedStudentIds.push(stu.id);
+      }
+    });
+    if (unremovedStudentIds.length > 0 && settled !== null) {
+      await awardPoints({
+        studentIds: unremovedStudentIds,
+        classId: snap.classId,
+        skill: "participation",
+        points: -leg.points,
+        sessionId: snap.sessionId,
+        notes: `Undo: ${snap.summary}`.slice(0, 120),
+        allowOffline: true,
+        userId: bridge.userId,
+      });
+    }
+  }
+
+  invalidatePinkyRosterCache();
+  bridge.invalidateClassQueries(snap.classId);
+
+  return vi ? `Đã hoàn tác: ${snap.summary}.` : `Undid ${snap.summary}.`;
 }
 
 /**
@@ -449,7 +613,61 @@ export async function undoLastPinkyRegister(bridge: PinkyRunnerBridge): Promise<
     : `Restored previous attendance for ${snap.restorable.length} student${snap.restorable.length === 1 ? "" : "s"}.${skipNote}`;
 }
 
-/** Human-readable preview of a planned turn (used when mutating plans need confirmation). */
+function formatAttendanceMarkLabel(mark: ExplicitAttendanceStatus, vi: boolean): string {
+  if (!vi) return mark;
+  switch (mark) {
+    case "Present":
+      return "Có mặt";
+    case "Late":
+      return "Đi muộn";
+    case "Excused":
+      return "Nghỉ có phép";
+    case "Absent":
+      return "Vắng";
+  }
+}
+
+function summarizeRegisterStep(st: any, roster: PinkyRosterStudent[], vi: boolean): string {
+  const byRef = new Map(roster.map((s) => [s.ref, s.name]));
+  const absentRefs: string[] = Array.isArray(st.absent) ? st.absent.map(String) : [];
+  const excusedRefs: string[] = Array.isArray(st.excused) ? st.excused.map(String) : [];
+  const lateRefs: string[] = Array.isArray(st.late) ? st.late.map(String) : [];
+  const absentSet = new Set(absentRefs);
+  const excusedSet = new Set(excusedRefs);
+  const lateSet = new Set(lateRefs);
+  const presentRefs: string[] =
+    st.present === "rest"
+      ? roster
+          .map((s) => s.ref)
+          .filter((r) => !absentSet.has(r) && !excusedSet.has(r) && !lateSet.has(r))
+      : Array.isArray(st.present)
+        ? st.present.map(String)
+        : [];
+
+  // Same final-mark precedence as executePinkySteps (`absent` > `excused` > `late` > `present`), ordered with exceptions first
+  const finalByRef = new Map<string, ExplicitAttendanceStatus>();
+  for (const r of presentRefs) finalByRef.set(r, "Present");
+  for (const r of lateRefs) finalByRef.set(r, "Late");
+  for (const r of excusedRefs) finalByRef.set(r, "Excused");
+  for (const r of absentRefs) finalByRef.set(r, "Absent");
+
+  const priority: Record<ExplicitAttendanceStatus, number> = {
+    Absent: 0,
+    Excused: 1,
+    Late: 2,
+    Present: 3,
+  };
+  const entries = Array.from(finalByRef.entries()).sort((a, b) => priority[a[1]] - priority[b[1]]);
+  if (!entries.length) {
+    return vi ? "Cập nhật điểm danh" : "Update attendance";
+  }
+  const pairs = entries.map(
+    ([ref, status]) => `${byRef.get(ref) || ref}: ${formatAttendanceMarkLabel(status, vi)}`,
+  );
+  return `${vi ? "Điểm danh" : "Attendance"} — ${pairs.join(", ")}`;
+}
+
+/** Human-readable preview of a planned turn (used when mutating or on-screen control plans need confirmation). */
 export function summarizePinkyPlan(
   steps: any[],
   roster: PinkyRosterStudent[],
@@ -470,6 +688,9 @@ export function summarizePinkyPlan(
       else if (st.to?.team) who = String(st.to.team);
       else if (Array.isArray(st.to?.students)) {
         who = st.to.students.map((r: string) => byRef.get(r) || r).join(", ");
+      } else if (st.to?.group && Array.isArray(st.to.group.except) && st.to.group.except.length) {
+        const exNames = st.to.group.except.map((r: string) => byRef.get(r) || r).join(", ");
+        who = vi ? `cả lớp trừ ${exNames}` : `everyone except ${exNames}`;
       } else {
         who = vi ? "nhóm học sinh" : "selected group";
       }
@@ -480,10 +701,18 @@ export function summarizePinkyPlan(
       const dur = mins > 0 ? `${mins}m${secs ? ` ${secs}s` : ""}` : `${secs}s`;
       parts.push(vi ? `Hẹn giờ ${dur}` : `Timer ${dur}`);
     } else if (st.do === "register") {
-      parts.push(vi ? "Cập nhật điểm danh" : "Update attendance");
+      parts.push(summarizeRegisterStep(st, roster, vi));
     } else if (st.do === "homework") {
       const title = st.title ? ` “${String(st.title).slice(0, 60)}”` : "";
       parts.push(vi ? `Giao bài tập${title}` : `Create homework${title}`);
+    } else if (st.do === "press") {
+      const label = st.part || lookupMappedControlLabel(st.id) || st.id || (vi ? "nút" : "button");
+      const where = st.on ? (vi ? ` trên ${st.on}` : ` on ${st.on}`) : "";
+      parts.push(vi ? `Bấm “${label}”${where}` : `Press “${label}”${where}`);
+    } else if (st.do === "fill") {
+      const label = st.part || lookupMappedControlLabel(st.id) || st.id || (vi ? "ô nhập" : "field");
+      const val = String(st.text ?? "").slice(0, 40);
+      parts.push(vi ? `Điền “${val}” vào “${label}”` : `Fill “${label}” with “${val}”`);
     } else if (st.do === "open") {
       parts.push(vi ? `Mở ${st.tab}` : `Open ${st.tab}`);
     } else if (st.do === "pick") {
@@ -520,6 +749,11 @@ export async function executePinkySteps(opts: {
   const outcomes: string[] = [];
   let navigated = false;
   let spokeCustom = false;
+  const totalImmediatePointsSteps = steps.filter(
+    (s) => s && typeof s === "object" && s.do === "points" && !s.in && !s.at && !s.when,
+  ).length;
+  const turnUndoId = `pk_batch_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  let currentTurnBatchSnap: BatchPointsUndoSnapshot | null = null;
 
   const runSingleStep = async (st: any): Promise<void> => {
     if (!st || typeof st !== "object") return;
@@ -572,10 +806,21 @@ export async function executePinkySteps(opts: {
         return;
 
       case "undo": {
-        const regUndone = await undoLastPinkyRegister(bridge);
-        if (regUndone) {
-          outcomes.push(regUndone);
-          return;
+        const regMeta = getLastPinkyRegisterUndoMeta(bridge.userId, bridge.sessionId);
+        const batchMeta = getLastPinkyBatchPointsUndoMeta(bridge.userId, bridge.sessionId);
+        if (regMeta && (!batchMeta || regMeta.at >= batchMeta.at)) {
+          const regUndone = await undoLastPinkyRegister(bridge);
+          if (regUndone) {
+            outcomes.push(regUndone);
+            return;
+          }
+        }
+        if (batchMeta) {
+          const batchUndone = await undoLastPinkyBatchPoints(bridge);
+          if (batchUndone) {
+            outcomes.push(batchUndone);
+            return;
+          }
         }
         await bridge.undoLastAward();
         return;
@@ -608,7 +853,7 @@ export async function executePinkySteps(opts: {
         if (pts === 0) return;
         const skill = (st.skill as VoiceAwardSkill | null) ?? null;
 
-        if (targets.length === 1) {
+        if (targets.length === 1 && totalImmediatePointsSteps <= 1) {
           const line = await bridge.awardSingleStudent({
             student: targets[0],
             points: pts,
@@ -620,66 +865,104 @@ export async function executePinkySteps(opts: {
           return;
         }
 
-        // Batch award for multiple students / whole class / team
+        // Batch award for multiple students / whole class / team / multi-student turn
         const presentStudents: PinkyRosterStudent[] = [];
+        const waitingIds: string[] = [];
         for (const student of targets) {
           if (student.mark === "Absent" || student.mark === "Excused") {
-            bridge.holdForRegister({
+            const wid = bridge.holdForRegister({
               student,
               points: pts,
               skill,
               heard: heardText,
               mark: student.mark,
             });
+            if (typeof wid === "string" && wid) waitingIds.push(wid);
           } else {
             presentStudents.push(student);
           }
         }
 
-        if (presentStudents.length > 0) {
-          // Celebrate and acknowledge immediately (0 ms perceived wait); outbox-backed `awardPoints`
-          // persists reliably in the background and refreshes React Query + roster cache when settled.
-          presentStudents.slice(0, 3).forEach((s) => {
-            announceVoiceAward({
-              classId: bridge.classId!,
-              studentId: s.id,
-              studentName: s.name,
-              points: pts,
-              skill,
-              transactionId: null,
+        if (presentStudents.length > 0 || waitingIds.length > 0) {
+          if (presentStudents.length > 0) {
+            presentStudents.slice(0, 3).forEach((s) => {
+              announceVoiceAward({
+                classId: bridge.classId!,
+                studentId: s.id,
+                studentName: s.name,
+                points: pts,
+                skill,
+                transactionId: null,
+              });
             });
-          });
+          }
           const label =
-            presentStudents.length <= 3
-              ? presentStudents.map((s) => s.name).join(", ")
+            presentStudents.length > 0
+              ? presentStudents.length <= 3
+                ? presentStudents.map((s) => s.name).join(", ")
+                : vi
+                  ? `${presentStudents.length} học sinh`
+                  : `${presentStudents.length} students`
               : vi
-                ? `${presentStudents.length} học sinh`
-                : `${presentStudents.length} students`;
-          outcomes.push(`${label} ${signed(pts)} ${skillLabel(skill)}`);
+                ? `${waitingIds.length} học sinh đang chờ điểm danh`
+                : `${waitingIds.length} waiting student${waitingIds.length === 1 ? "" : "s"}`;
+          const stepSummary = `${label} ${signed(pts)}${skill ? ` ${skillLabel(skill)}` : ""}`.trim();
+          outcomes.push(stepSummary);
 
           const targetClassId = bridge.classId;
           const targetSessionId = bridge.sessionId;
-          void awardPoints({
-            studentIds: presentStudents.map((s) => s.id),
-            classId: targetClassId,
-            skill: saveKey({ points: pts, skill }),
+          const skillKey = saveKey({ points: pts, skill });
+          const inFlight: Promise<AwardPointsResult | null> =
+            presentStudents.length > 0
+              ? awardPoints({
+                  studentIds: presentStudents.map((s) => s.id),
+                  classId: targetClassId,
+                  skill: skillKey,
+                  points: pts,
+                  sessionId: targetSessionId,
+                  notes: formatNote(skill, heardText),
+                  allowOffline: true,
+                  userId: bridge.userId,
+                })
+                  .then((res) => {
+                    invalidatePinkyRosterCache();
+                    bridge.invalidateClassQueries(targetClassId);
+                    return res;
+                  })
+                  .catch(() => {
+                    toast.error(
+                      vi
+                        ? "Chưa lưu được điểm lên máy chủ. Vui lòng kiểm tra kết nối."
+                        : "Could not save points right now. Please check your connection.",
+                    );
+                    return null;
+                  })
+              : Promise.resolve(null);
+
+          const leg: BatchPointsUndoLeg = {
+            students: presentStudents.map((s) => ({ id: s.id, name: s.name })),
             points: pts,
-            sessionId: targetSessionId,
-            notes: formatNote(skill, heardText),
-            allowOffline: true,
-            userId: bridge.userId,
-          })
-            .then(() => {
-              invalidatePinkyRosterCache();
-              bridge.invalidateClassQueries(targetClassId);
-            })
-            .catch(() => {
-              toast.error(
-                vi
-                  ? "Chưa lưu được điểm lên máy chủ. Vui lòng kiểm tra kết nối."
-                  : "Could not save points right now. Please check your connection.",
-              );
-            });
+            skill,
+            skillKey,
+            heardText,
+            waitingIds,
+            inFlight,
+          };
+          if (!currentTurnBatchSnap) {
+            currentTurnBatchSnap = {
+              turnId: turnUndoId,
+              userId: bridge.userId,
+              sessionId: targetSessionId,
+              classId: targetClassId,
+              at: Date.now(),
+              summary: stepSummary,
+              legs: [leg],
+            };
+            recordPinkyBatchPointsForTest(currentTurnBatchSnap);
+          } else {
+            currentTurnBatchSnap.legs.push(leg);
+            currentTurnBatchSnap.summary = `${currentTurnBatchSnap.summary}, ${stepSummary}`;
+          }
         }
         return;
       }

@@ -516,6 +516,25 @@ console.log("=== Pause and Continue; a stopped import goes again when the connec
   q2.retryAll(); // the 'online' event
   ok("the connection is back: it finishes", await until(() => jobOf(q2)?.phase === "done", 8000), jobOf(q2)?.phase);
   q2.stop();
+
+  // Step 8 (31 Dec 2026): a failing upload is set aside after 3 automatic tries so later uploads run without starvation.
+  const store3 = Q.memoryLarkStore(), srv3 = server({ uploadMs: 1 });
+  const q3 = tab({ store: store3, keep: keeper("blob"), srv: srv3 });
+  await q3.start(ME);
+  srv3.failUploads = 10000;
+  await q3.add(addInput([1]));
+  ok("try 1 fails and pauses", await until(() => jobOf(q3)?.phase === "paused" && jobOf(q3)?.tries === 1, 8000));
+  q3.retryAll();
+  ok("try 2 fails and pauses", await until(() => jobOf(q3)?.phase === "paused" && jobOf(q3)?.tries === 2, 8000));
+  q3.retryAll();
+  ok("try 3 fails and sets the job aside (wanted = pause)", await until(() => jobOf(q3)?.phase === "paused" && jobOf(q3)?.tries === 3 && jobOf(q3)?.wanted === "pause", 8000));
+  q3.retryAll();
+  await new Promise((r) => setTimeout(r, 30));
+  ok("retryAll leaves a 3-times-failed upload set aside", jobOf(q3)?.phase === "paused" && jobOf(q3)?.wanted === "pause");
+  srv3.failUploads = 0;
+  q3.resume(REC);
+  ok("manual Continue resets tries and finishes it", await until(() => jobOf(q3)?.phase === "done", 8000));
+  q3.stop();
 }
 
 // ---- 6. chunkReload waits ------------------------------------------------------------------------------------------

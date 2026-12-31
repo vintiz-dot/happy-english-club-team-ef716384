@@ -68,7 +68,7 @@ export default function NotificationBell() {
         const { data, error } = await supabase
           .from("notifications")
           .select("*")
-          .or(`type.eq.homework_submitted,type.eq.journal_collaboration,type.eq.economy_request,type.eq.lesson_report_ready,type.eq.lesson_highlights_ready,type.eq.lark_mics_added,type.eq.lesson_pack_ready`)
+          .or(`type.eq.homework_submitted,type.eq.journal_collaboration,type.eq.economy_request,type.eq.lesson_report_ready,type.eq.lesson_highlights_ready,type.eq.lark_mics_added,type.eq.lesson_pack_ready,type.eq.register_unmarked`)
           .order("created_at", { ascending: false })
           .limit(50);
 
@@ -83,7 +83,7 @@ export default function NotificationBell() {
           // journal carries no class, and one sent before 20261202130100 carries none either, so the class test hid them.
           // "Lark mics uploaded" (20261205120000) is addressed to the lesson's teacher the same way.
           // "Run sheet ready" (lesson packs, 20261210200000) is addressed to the lesson's teacher and assistants.
-          return n.type === "lesson_report_ready" || n.type === "lesson_highlights_ready" || n.type === "lark_mics_added" || n.type === "lesson_pack_ready"
+          return n.type === "lesson_report_ready" || n.type === "lesson_highlights_ready" || n.type === "lark_mics_added" || n.type === "lesson_pack_ready" || n.type === "register_unmarked"
             || (n.type === "journal_collaboration" && n.user_id === user!.id)
             || classIds.includes(metadata.class_id);
         }) || [];
@@ -132,6 +132,8 @@ export default function NotificationBell() {
     if ((notification.type === 'lesson_report_ready' || notification.type === 'lark_mics_added') && metadata.session_id) {
       // The class report a lesson's transcript and class work built (20261127100000): review and approve it.
       navigate(`/teacher/lesson-report/${metadata.session_id}`);
+    } else if (notification.type === 'register_unmarked') {
+      navigate(metadata.session_id ? `/teacher/attendance?session=${metadata.session_id}` : '/teacher/attendance');
     } else if (notification.type === 'lesson_pack_ready' && metadata.session_id) {
       // The lesson's run sheet, teacher's copy and paper (lesson packs, 10 Dec 2026).
       navigate(`/lesson-pack/${metadata.session_id}`);

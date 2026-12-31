@@ -60,8 +60,10 @@ export interface LarkJobRecord {
   files: LarkJobFile[];
   /** Each transmitter's last state, so a reload shows where it was. */
   states: Record<number, TxState>;
-  /** "pause": the teacher pressed Pause; nothing starts until Continue. */
+  /** "pause": the teacher pressed Pause (or set aside after 3 failed runs); nothing starts until Continue. */
   wanted: "run" | "pause";
+  /** Automatic run attempts that failed in a row; set aside after MAX_AUTO_TRIES (3) so later uploads are not starved. */
+  tries?: number;
   /** Whole-file uploads under way (5 Dec 2026), by R2 path: where each got to, so a reload carries on. */
   raw?: Record<string, { uploadId: string; parts: Record<number, string> }>;
   addedAt: number;
@@ -210,6 +212,7 @@ export const DONE_KEPT_MS = 7 * 24 * 3600 * 1000;
  */
 export const STUCK_ENDED_MS = 2 * 60 * 1000;
 export const STUCK_CHECKING_MS = 10 * 60 * 1000;
+export const MAX_AUTO_TRIES = 3;
 
 /** A transmitter that needs no more work. */
 export const txEnded = (s: TxState | undefined) => s?.kind === "done" || s?.kind === "refused";
@@ -263,6 +266,7 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
     // Plain data only: a File in here would be copied onto the device at every save (see plainData).
     id: i.id, userId: i.userId, recordingId: i.recordingId, label: i.label, layouts: plainData(i.layouts),
     files: i.files.map((f) => ({ ...f })), states: { ...i.states }, wanted: i.wanted, addedAt: i.addedAt, updatedAt: nowFn(),
+    ...(typeof i.tries === "number" ? { tries: i.tries } : {}),
     ...(i.raw ? { raw: { ...i.raw } } : {}),
   });
   const persist = (i: LarkJobRecord) => {
@@ -420,7 +424,17 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
           if (joining.has(id) && cur.wanted === "run") { await takeIn(id); return; }
           if (allEnded(cur)) { await finished(id); return; }
           const stoppedBy = Object.values(cur.states).find((s) => s.kind === "paused" && s.error !== deps.pausedByTeacher) as { error: string } | undefined;
-          patch(id, { phase: "paused", pausing: false, lanes: null, error: cur.wanted === "pause" ? null : stoppedBy?.error ?? null });
+          const nextTries = cur.wanted === "pause" || !stoppedBy ? (cur.tries ?? 0) : (cur.tries ?? 0) + 1;
+          const setAside = cur.wanted !== "pause" && !!stoppedBy && nextTries >= MAX_AUTO_TRIES;
+          const updated = patch(id, {
+            phase: "paused",
+            pausing: false,
+            lanes: null,
+            tries: nextTries,
+            ...(setAside ? { wanted: "pause" as const } : {}),
+            error: cur.wanted === "pause" ? null : stoppedBy?.error ?? null,
+          });
+          if (updated) await persist(updated);
           return;
         }
       }
@@ -485,7 +499,17 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
       if (joining.has(id) && cur.wanted === "run") { await takeIn(id); return; }
       if (allEnded(cur)) { await finished(id); return; }
       const stoppedBy = Object.values(cur.states).find((s) => s.kind === "paused" && s.error !== deps.pausedByTeacher) as { error: string } | undefined;
-      patch(id, { phase: "paused", pausing: false, lanes: null, error: cur.wanted === "pause" ? null : stoppedBy?.error ?? null });
+      const nextTries = cur.wanted === "pause" || !stoppedBy ? (cur.tries ?? 0) : (cur.tries ?? 0) + 1;
+      const setAside = cur.wanted !== "pause" && !!stoppedBy && nextTries >= MAX_AUTO_TRIES;
+      const updated = patch(id, {
+        phase: "paused",
+        pausing: false,
+        lanes: null,
+        tries: nextTries,
+        ...(setAside ? { wanted: "pause" as const } : {}),
+        error: cur.wanted === "pause" ? null : stoppedBy?.error ?? null,
+      });
+      if (updated) await persist(updated);
     } finally {
       if (running === id) running = null;
       stopFlags.delete(id);
@@ -618,7 +642,7 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
     if (old) for (const l of input.layouts) if (old.states[l.transmitter]?.kind === "done") states[l.transmitter] = old.states[l.transmitter];
     const rec: LarkJobRecord = {
       id, userId, recordingId: input.recordingId, label: input.label, layouts: input.layouts, files, states,
-      wanted: "run", addedAt: old?.addedAt ?? nowFn(), updatedAt: nowFn(),
+      wanted: "run", tries: 0, addedAt: old?.addedAt ?? nowFn(), updatedAt: nowFn(),
     };
     const item = fresh(rec);
     items = old ? items.map((i) => (i.id === id ? item : i)) : [...items, item];
@@ -672,16 +696,19 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
   function resume(id: string) {
     const cur = get(id);
     if (!cur || cur.phase === "running" || cur.phase === "checking_files" || cur.phase === "done" || cur.phase === "elsewhere") return;
-    const next = patch(id, { wanted: "run", phase: "queued", error: null });
+    const next = patch(id, { wanted: "run", tries: 0, phase: "queued", error: null });
     if (next) void persist(next);
     pump();
   }
 
-  /** The connection is back, or the app is in front again: an import that stopped after its tries goes again. */
+  /** The connection is back, or the app is in front again: an import that stopped after its tries goes again (up to MAX_AUTO_TRIES). */
   function retryAll() {
     let any = false;
     for (const i of items) {
-      if (i.phase === "paused" && i.wanted === "run" && i.error) { patch(i.id, { phase: "queued", error: null }); any = true; }
+      if (i.phase === "paused" && i.wanted === "run" && i.error && (i.tries ?? 0) < MAX_AUTO_TRIES) {
+        patch(i.id, { phase: "queued", error: null });
+        any = true;
+      }
     }
     if (any) pump();
   }

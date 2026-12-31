@@ -9,6 +9,7 @@
 import { useMemo } from "react";
 import { BeforeJoinedError, NoTermError, useClassBoard } from "@/hooks/useClassBoard";
 import { THIS_MONTH } from "@/components/leaderboard/PeriodPicker";
+import { getAvatarUrl } from "@/lib/avatars";
 import type { ServerRow } from "@/lib/leaderboard/board";
 
 export interface Classmate {
@@ -36,7 +37,7 @@ export function useClassmates(classId: string | undefined, studentId: string | u
       .map((r) => ({
         id: r.student_id,
         name: r.name,
-        avatarUrl: r.avatar_url,
+        avatarUrl: getAvatarUrl(r.avatar_url ?? null) || null,
         points: pointsOf(r),
         rank: r.rank,
         gainWeek: r.gain_week,

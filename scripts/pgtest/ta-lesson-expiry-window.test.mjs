@@ -34,6 +34,8 @@ const findMig = (needle) => MIGS.find((f) => f.includes(needle));
 const M_RES_BUCKET = findMig("20260508015301");
 const M_RES_HUB = findMig("20260508120000_add_resource_hub");
 const M_RES_FAM = findMig("20260508130000_fix_resource_rls_for_families");
+const M_JUL_UPLOAD = findMig("20260711235255");
+const M_JUL_READ = findMig("20260711235319");
 const M_LESSON_RES = findMig("20260721090000_lesson_context_resources_aliases");
 const M_TA_STANDING = findMig("20261111110000_ta_standing_assignments");
 const M_F21 = findMig("20261113140000_creator_rows_need_class_staff");
@@ -46,10 +48,11 @@ const M_BOT = findMig("20261210180000_zalo_bot_reports");
 const M_PACKS = findMig("20261210200000_lesson_packs");
 const M_UNSUB = findMig("20261222143000_lesson_pack_unsubmitted_homework");
 const M_MINE = findMig("20261226180000_ta_lesson_expiry_window");
+const M_CLOSE_STORAGE = findMig("20261231110500_close_resource_files_expired_ta");
 
 const REQUIRED = [
-  M_RES_BUCKET, M_RES_HUB, M_RES_FAM, M_LESSON_RES, M_TA_STANDING, M_F21, M_F18,
-  M_DECK_STATE, M_ZALO, M_PUSH, M_SIGNUP, M_BOT, M_PACKS, M_UNSUB, M_MINE,
+  M_RES_BUCKET, M_RES_HUB, M_RES_FAM, M_JUL_UPLOAD, M_JUL_READ, M_LESSON_RES, M_TA_STANDING, M_F21, M_F18,
+  M_DECK_STATE, M_ZALO, M_PUSH, M_SIGNUP, M_BOT, M_PACKS, M_UNSUB, M_MINE, M_CLOSE_STORAGE,
 ];
 if (REQUIRED.some((x) => !x)) {
   console.log("usage: missing required migration argument(s) for ta-lesson-expiry-window.test.mjs");
@@ -211,10 +214,11 @@ const U_CLAY = "33333333-3333-3333-3333-333333333333";    // Lead teacher of Sta
 const U_TA = "44444444-4444-4444-4444-444444444444";      // Standing TA of Venus (TA-only)
 const U_BOTH = "66666666-6666-6666-6666-666666666666";    // Lead teacher of Stars + TA on Venus
 const U_FAMILY = "55555555-5555-5555-5555-555555555555";  // Family of An (enrolled in Venus)
+const U_STUDENT = "77777777-7777-7777-7777-777777777777"; // Student account (cannot upload resources)
 
 const db = new PGlite();
 await db.exec(PRELUDE);
-for (const u of [ADMIN, U_VIC, U_CLAY, U_TA, U_BOTH, U_FAMILY]) {
+for (const u of [ADMIN, U_VIC, U_CLAY, U_TA, U_BOTH, U_FAMILY, U_STUDENT]) {
   await db.query(`INSERT INTO auth.users (id) VALUES ($1)`, [u]);
 }
 await db.exec(`
@@ -224,7 +228,27 @@ await db.exec(`
     ('${U_CLAY}', 'teacher'),
     ('${U_TA}', 'teacher'),
     ('${U_BOTH}', 'teacher'),
-    ('${U_FAMILY}', 'family');
+    ('${U_FAMILY}', 'family'),
+    ('${U_STUDENT}', 'student');
+`);
+
+// Seed July 2026 policies ("Users upload resources to own folder" and "Authenticated read resources own folder")
+// exactly as production had them, so 20261231110500_close_resource_files_expired_ta.sql proves they are removed.
+await db.exec(`
+  CREATE POLICY "Users upload resources to own folder"
+  ON storage.objects FOR INSERT TO authenticated
+  WITH CHECK (bucket_id = 'resources' AND (auth.uid())::text = (storage.foldername(name))[1]);
+
+  CREATE POLICY "Authenticated read resources own folder"
+  ON storage.objects FOR SELECT TO authenticated
+  USING (
+    bucket_id = 'resources'
+    AND (
+      (auth.uid())::text = (storage.foldername(name))[1]
+      OR public.has_role(auth.uid(), 'admin'::public.app_role)
+      OR public.has_role(auth.uid(), 'teacher'::public.app_role)
+    )
+  );
 `);
 
 const PRE_MIGS = [
@@ -242,12 +266,23 @@ await db.exec(`
 
 console.log("\n1. migration install & idempotency");
 const MINE_SQL = readFileSync(M_MINE, "utf8");
+const CLOSE_SQL = readFileSync(M_CLOSE_STORAGE, "utf8");
 {
-  let err1 = null, err2 = null;
+  let err1 = null, err2 = null, err3 = null, err4 = null;
   try { await db.exec(MINE_SQL); } catch (e) { err1 = e.message; }
   try { await db.exec(MINE_SQL); } catch (e) { err2 = e.message; }
-  ok("installs cleanly", err1 === null, err1 ?? "");
-  ok("installs cleanly a second time", err2 === null, err2 ?? "");
+  ok("20261226180000 installs cleanly", err1 === null, err1 ?? "");
+  ok("20261226180000 installs cleanly a second time", err2 === null, err2 ?? "");
+  // Confirm the July 2026 legacy policies were still present before 20261231110500
+  const legacyCount = (await db.query(
+    `SELECT count(*)::int AS n FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects'
+       AND policyname IN ('Users upload resources to own folder', 'Authenticated read resources own folder')`,
+  )).rows[0].n;
+  eq("reproduced pre-fix production state: both July 2026 policies survived 20261226180000", legacyCount, 2);
+  try { await db.exec(CLOSE_SQL); } catch (e) { err3 = e.message; }
+  try { await db.exec(CLOSE_SQL); } catch (e) { err4 = e.message; }
+  ok("20261231110500 installs cleanly and passes postflight", err3 === null, err3 ?? "");
+  ok("20261231110500 installs cleanly a second time", err4 === null, err4 ?? "");
 }
 
 const q = async (s, p) => (await db.query(s, p)).rows;
@@ -532,6 +567,12 @@ console.log("\n5. resources & storage 48-hour TA window");
   refused("TA cannot insert into storage.objects ('resources')",
     await tryAs(U_TA, `INSERT INTO storage.objects (bucket_id, name, owner, owner_id) VALUES ('resources', $1, $2::uuid, ($2::uuid)::text)`, [`${U_TA}/hack.pdf`, U_TA]),
     /row-level security/);
+  refused("Student account cannot upload to storage.objects ('resources') even under own uid folder",
+    await tryAs(U_STUDENT, `INSERT INTO storage.objects (bucket_id, name, owner, owner_id) VALUES ('resources', $1, $2::uuid, ($2::uuid)::text)`, [`${U_STUDENT}/student-upload.pdf`, U_STUDENT]),
+    /row-level security/);
+  refused("Student account cannot upload to storage.objects ('lesson-resources')",
+    await tryAs(U_STUDENT, `INSERT INTO storage.objects (bucket_id, name, owner, owner_id) VALUES ('lesson-resources', $1, $2::uuid, ($2::uuid)::text)`, [`${VENUS}/student-upload.pdf`, U_STUDENT]),
+    /row-level security/);
   eq("TA cannot delete resource_class_access rows",
     (await rowsAs(U_TA, `DELETE FROM public.resource_class_access RETURNING id`)).length,
     0);
@@ -566,9 +607,16 @@ console.log("\n5. resources & storage 48-hour TA window");
   eq("once 48h window expires, TA sees 0 lesson_resources rows",
     (await rowsAs(U_TA, `SELECT id FROM public.lesson_resources`)).length,
     0);
-  eq("meanwhile Lead Teacher Victor still sees all 6 resources and flipbook",
-    [(await rowsAs(U_VIC, `SELECT id FROM public.resources`)).length, (await rowsAs(U_VIC, `SELECT id FROM public.teacher_flipbooks WHERE class_id = $1`, [VENUS])).length],
-    [6, 1]);
+  eq("once 48h window expires, TA sees 0 'lesson-resources' storage objects",
+    (await rowsAs(U_TA, `SELECT id FROM storage.objects WHERE bucket_id = 'lesson-resources'`)).length,
+    0);
+  eq("meanwhile Lead Teacher Victor still sees all 6 resources, all 6 'resources' files, and flipbook",
+    [
+      (await rowsAs(U_VIC, `SELECT id FROM public.resources`)).length,
+      (await rowsAs(U_VIC, `SELECT id FROM storage.objects WHERE bucket_id = 'resources'`)).length,
+      (await rowsAs(U_VIC, `SELECT id FROM public.teacher_flipbooks WHERE class_id = $1`, [VENUS])).length,
+    ],
+    [6, 6, 1]);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

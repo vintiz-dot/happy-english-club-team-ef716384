@@ -5,10 +5,13 @@
  */
 import { useSyncExternalStore } from "react";
 
+export const PINKY_PLAN_TTL_MS = 60_000;
+
 export interface PinkyAnswerCard {
   question: string;
   answer: string;
   at: number;
+  userId?: string | null;
 }
 
 export interface PinkyPendingPlan {
@@ -16,6 +19,8 @@ export interface PinkyPendingPlan {
   steps: any[];
   heardText: string;
   at: number;
+  ttlMs?: number;
+  userId?: string | null;
 }
 
 export interface PinkyRejectedVoice {
@@ -23,6 +28,7 @@ export interface PinkyRejectedVoice {
   score: number;
   seconds: number;
   at: number;
+  userId?: string | null;
 }
 
 export interface PinkyUiState {
@@ -32,12 +38,16 @@ export interface PinkyUiState {
   rejectedVoice: PinkyRejectedVoice | null;
 }
 
-let uiState: PinkyUiState = {
+const EMPTY_UI_STATE: PinkyUiState = {
   askBusy: false,
   answerCard: null,
   pendingPlan: null,
   rejectedVoice: null,
 };
+
+let uiState: PinkyUiState = { ...EMPTY_UI_STATE };
+let activeOwnerUserId: string | null = null;
+let planExpiryTimer: ReturnType<typeof setTimeout> | null = null;
 
 const subs = new Set<() => void>();
 
@@ -45,12 +55,91 @@ function notify(): void {
   subs.forEach((fn) => fn());
 }
 
+function clearPlanExpiryTimer(): void {
+  if (planExpiryTimer !== null) {
+    clearTimeout(planExpiryTimer);
+    planExpiryTimer = null;
+  }
+}
+
+export function isPinkyPlanExpired(
+  plan: PinkyPendingPlan | null | undefined,
+  now = Date.now(),
+): boolean {
+  if (!plan || !Number.isFinite(plan.at)) return true;
+  const ttl = Number.isFinite(plan.ttlMs) && (plan.ttlMs ?? 0) > 0 ? Number(plan.ttlMs) : PINKY_PLAN_TTL_MS;
+  return now - plan.at >= ttl;
+}
+
+function schedulePlanExpiry(plan: PinkyPendingPlan | null): void {
+  clearPlanExpiryTimer();
+  if (!plan) return;
+  const ttl = Number.isFinite(plan.ttlMs) && (plan.ttlMs ?? 0) > 0 ? Number(plan.ttlMs) : PINKY_PLAN_TTL_MS;
+  const remaining = Math.max(0, plan.at + ttl - Date.now());
+  planExpiryTimer = setTimeout(() => {
+    planExpiryTimer = null;
+    if (uiState.pendingPlan && isPinkyPlanExpired(uiState.pendingPlan)) {
+      uiState = { ...uiState, pendingPlan: null };
+      notify();
+    }
+  }, remaining);
+}
+
+/**
+ * Binds the UI store to the currently signed-in teacher/admin and immediately clears any
+ * previous teacher's answer card, pending plan, or voice rejection prompt on account switch.
+ */
+export function setPinkyUiOwner(userId: string | null): void {
+  const nextOwner = userId ?? null;
+  if (activeOwnerUserId === nextOwner) return;
+  activeOwnerUserId = nextOwner;
+  clearPlanExpiryTimer();
+  const hadVisibleState =
+    uiState.askBusy ||
+    uiState.answerCard !== null ||
+    uiState.pendingPlan !== null ||
+    uiState.rejectedVoice !== null;
+  uiState = { ...EMPTY_UI_STATE };
+  if (hadVisibleState) notify();
+}
+
+export function getPinkyUiOwner(): string | null {
+  return activeOwnerUserId;
+}
+
+export function resetPinkyUiState(): void {
+  clearPlanExpiryTimer();
+  uiState = { ...EMPTY_UI_STATE };
+  notify();
+}
+
 export function getPinkyUiState(): PinkyUiState {
+  if (uiState.pendingPlan && isPinkyPlanExpired(uiState.pendingPlan)) {
+    clearPlanExpiryTimer();
+    uiState = { ...uiState, pendingPlan: null };
+  }
   return uiState;
 }
 
 export function patchPinkyUiState(patch: Partial<PinkyUiState>): void {
-  uiState = { ...uiState, ...patch };
+  // Reject stale async patches belonging to a teacher who has already signed out
+  if (activeOwnerUserId !== null) {
+    if (patch.answerCard?.userId && patch.answerCard.userId !== activeOwnerUserId) return;
+    if (patch.pendingPlan?.userId && patch.pendingPlan.userId !== activeOwnerUserId) return;
+    if (patch.rejectedVoice?.userId && patch.rejectedVoice.userId !== activeOwnerUserId) return;
+  }
+  const nextPlan =
+    patch.pendingPlan !== undefined
+      ? patch.pendingPlan && !isPinkyPlanExpired(patch.pendingPlan)
+        ? patch.pendingPlan
+        : null
+      : uiState.pendingPlan && !isPinkyPlanExpired(uiState.pendingPlan)
+        ? uiState.pendingPlan
+        : null;
+  uiState = { ...uiState, ...patch, pendingPlan: nextPlan };
+  if (patch.pendingPlan !== undefined) {
+    schedulePlanExpiry(nextPlan);
+  }
   notify();
 }
 

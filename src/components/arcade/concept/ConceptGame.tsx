@@ -29,7 +29,12 @@ import {
   type ConceptState,
 } from "@/lib/arcade/conceptGames";
 import { CONCEPT_MECHANICS, linkConceptToQuestion } from "@/lib/arcade/conceptMechanics";
-import { arcadeMcqHearPlan, judgeSpokenMcq, spokenMcqLetterIndex } from "@/lib/arcade/judge";
+import {
+  arcadeMcqHearPlan,
+  createSpokenMcqChoiceGate,
+  spokenMcqLetterIndex,
+  type SpokenMcqChoiceGate,
+} from "@/lib/arcade/judge";
 import type { Question } from "@/lib/arcade/types";
 import type { Ear } from "@/lib/speakGames/listen";
 import { prefetchGameSpeech, sayAloud, stopVoice } from "@/lib/speakGames/voice";
@@ -90,6 +95,7 @@ export function ConceptGame(p: ConceptScreenProps) {
   const [voiceNote, setVoiceNote] = useState("");
   const [listening, setListening] = useState(false);
   const [hearNonce, setHearNonce] = useState(0);
+  const conceptChoiceGateRef = useRef<{ key: string; gate: SpokenMcqChoiceGate } | null>(null);
 
   const t = run.current;
   const crew = t ? run.crews[t.crew] : null;
@@ -251,9 +257,25 @@ export function ConceptGame(p: ConceptScreenProps) {
         };
         const hp = arcadeMcqHearPlan(conceptQ, p.plan, promptSnap.options);
         const phrases = hp.phrases;
+        const gateKey = `${run.turn}:${promptSnap.id}`;
+        if (!conceptChoiceGateRef.current || conceptChoiceGateRef.current.key !== gateKey) {
+          conceptChoiceGateRef.current = { key: gateKey, gate: createSpokenMcqChoiceGate() };
+        }
+        const choiceGate = conceptChoiceGateRef.current.gate;
+        if (choiceGate.lockedVerdict && !choiceGate.lockedVerdict.ok) {
+          const prevIdx =
+            choiceGate.lockedVerdict.letterIndex ??
+            (choiceGate.lockedVerdict.picked ? promptSnap.options.indexOf(choiceGate.lockedVerdict.picked) : -1);
+          if (prevIdx >= 0 && prevIdx <= 2) {
+            setVoiceHeardIdx(prevIdx);
+            const L = CONCEPT_LETTERS[prevIdx as OptionSlot];
+            setVoiceNote(`Heard ${L} — one spoken choice per question; tap an option to choose`);
+          }
+          return;
+        }
 
         const checkVoice = (text: string, isPartial = false) =>
-          judgeSpokenMcq(conceptQ, promptSnap.options, { text }, p.plan, [], { partial: isPartial });
+          choiceGate.hear(conceptQ, promptSnap.options, { text }, p.plan, [], { partial: isPartial });
         const isCorrectVoice = (text: string, isPartial = false): boolean => checkVoice(text, isPartial).ok;
 
         const since = Date.now();
@@ -273,7 +295,14 @@ export function ConceptGame(p: ConceptScreenProps) {
               const pv = checkVoice(text, true);
               if (pv.letterIndex != null && pv.letterIndex <= 2) setVoiceHeardIdx(pv.letterIndex);
             },
-            enough: isCorrectVoice,
+            enough: (text, isPartial) => {
+              if (isCorrectVoice(text, isPartial)) return true;
+              if (!isPartial) {
+                checkVoice(text, false);
+                return choiceGate.lockedVerdict !== null;
+              }
+              return false;
+            },
             signal,
           });
           if (signal.aborted) break;
@@ -285,7 +314,7 @@ export function ConceptGame(p: ConceptScreenProps) {
             pickOption(promptSnap.correctIndex);
             return;
           }
-          // HEC mic safety rule: never auto-penalize background noise or misheard letters; show what was heard.
+          // HEC mic safety rule: never auto-penalize background noise; allow only one spoken choice per question.
           if (got.text.trim()) {
             tries += 1;
             setLiveHeard(got.text);
@@ -294,8 +323,9 @@ export function ConceptGame(p: ConceptScreenProps) {
               if (idx >= 0 && idx <= 2) {
                 setVoiceHeardIdx(idx);
                 const L = CONCEPT_LETTERS[idx as OptionSlot];
-                setVoiceNote(`Heard ${L} — try another option, or tap ${L} to lock it in`);
+                setVoiceNote(`Heard ${L} — one spoken choice per question; tap an option to choose`);
               }
+              break;
             }
           }
           if (tries >= 6 || Date.now() - since > 35_000) break;

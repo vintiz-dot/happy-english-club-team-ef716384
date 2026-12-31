@@ -760,6 +760,42 @@ def live_names(results: list[dict], seats: attribute.Seats, ready: dict | None, 
     return out
 
 
+def why_none_code(ready: dict | None, rc_rows: list[dict] | None = None, taps_count: int = 0,
+                  on: bool = True, model: str = LIVE_MODEL) -> str:
+    """Short safe reason code (never a child id or forbidden key) when automatic mic-first naming named 0 children."""
+    if not on:
+        return "silent_testing"
+    rows = [r for r in (rc_rows or []) if isinstance(r, dict)]
+    if ready is None:
+        if rows:
+            reasons = [str(r.get("reason") or "") for r in rows if r.get("outcome") == "refused"]
+            if any(x == "too_little_speech" for x in reasons):
+                return "roll_call_too_short"
+            if any(x in ("no_mic_heard", "no_audio") for x in reasons):
+                return "roll_call_no_mic"
+            if any(x in ("not_one_voice", "mic_unclear") for x in reasons):
+                return "roll_call_mixed"
+            return "roll_call_refused"
+        if taps_count <= 0:
+            return "no_roll_call_or_taps"
+        return "turns_not_bound"
+    if not ready.get("bound"):
+        if rows and all(r.get("outcome") == "refused" for r in rows):
+            reasons = [str(r.get("reason") or "") for r in rows]
+            if any(x == "too_little_speech" for x in reasons):
+                return "roll_call_too_short"
+            if any(x in ("no_mic_heard", "no_audio") for x in reasons):
+                return "roll_call_no_mic"
+            if any(x in ("not_one_voice", "mic_unclear") for x in reasons):
+                return "roll_call_mixed"
+            return "roll_call_refused"
+        return "turns_not_bound"
+    v = next((x for x in (ready.get("voices") or []) if x.get("model") == model), None)
+    if v is None or len(v.get("cents") or {}) <= 1:
+        return "single_voice"
+    return "no_clear_match"
+
+
 def decisions(results: list[dict], seats: attribute.Seats, ready: dict | None, rec: str | None = None,
               s: dict = SETTINGS) -> list[dict]:
     """What the rule says of EACH clip outside the children's own turns, for the hand-checked set's scorer (the

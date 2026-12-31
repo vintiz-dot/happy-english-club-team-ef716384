@@ -70,7 +70,12 @@ export function VersionsCheck({ data, loading, error, server, update, onUpdate }
   }
 
   return (
-    <Surface padding="sm" className="mb-6" role={summary.level === "act" ? "alert" : "status"} aria-label="Versions">
+    <Surface
+      padding="sm"
+      className={summary.level === "act" ? "mb-6 border-hec-danger/30 bg-hec-danger-tint" : "mb-6"}
+      role={summary.level === "act" ? "alert" : "status"}
+      aria-label="Versions"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge tone={TONE[summary.level]}>{LEVEL_WORDS[summary.level]}</StatusBadge>
         <span className="font-medium">{summary.title}</span>

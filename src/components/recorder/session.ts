@@ -30,7 +30,7 @@
 import type { RecorderError, RecorderState, ServerRefusal, UploadProgress } from "@/lib/recorder";
 import { backoffDelay } from "@/lib/recorder/backoff";
 import { withTimeout } from "@/lib/recorder/controller";
-import { addMinutes, DEFAULT_MINUTES, hanoiDate, hanoiMs, shortDate, lessonPhase, lessonTimes, nextAfter, pickLesson, refusalView, type LessonLike, type WindowMinutes } from "@/lib/recorderUi";
+import { addMinutes, DEFAULT_MINUTES, hanoiDate, hanoiMs, shortDate, lessonPhase, lessonTimes, nextAfter, pickLesson, refusalView, unrecordedLessonNow, type LessonLike, type WindowMinutes } from "@/lib/recorderUi";
 import type { RecorderLike } from "./engine";
 import { registerSignOutHook } from "./signOutGuard";
 import { setRecorderBusy } from "@/lib/chunkReload";
@@ -57,7 +57,15 @@ export const ALREADY_LIVE_NOTE = "another device is recording this lesson - this
 // ------------------------------------------------------------ "Ready for today", per teacher, per day, this device
 
 export const READY_PREFIX = "hec-recorder-ready:";
-export interface ReadyRecord { date: string; armed: string[]; capturing?: string | null; /** R5-1: lessons the server refused today, and its reason in plain words. */ refused?: Record<string, string> }
+export interface ReadyRecord {
+  date: string;
+  armed: string[];
+  capturing?: string | null;
+  /** Lessons that captured audio and stopped/completed cleanly today (so they are not flagged as unrecorded). */
+  finished?: string[];
+  /** R5-1: lessons the server refused today, and its reason in plain words. */
+  refused?: Record<string, string>;
+}
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 let storageOverride: StorageLike | null | undefined;
 /** Tests: a stand-in for localStorage (null = none). */
@@ -80,18 +88,59 @@ function readRaw(userId: string): ReadyRecord | null {
  */
 export const LESSONS_PREFIX = "hec-recorder-lessons:";
 const CALL_LIMIT_MS = 15_000;
-async function readLessons(d: { deps: DayDeps; w: WindowMinutes }, userId: string, date: string): Promise<LessonLike[]> {
-  const key = `${LESSONS_PREFIX}${userId}:${date}`;
+
+export interface CachedLessonsRecord {
+  w?: WindowMinutes;
+  lessons?: LessonLike[];
+  switches?: Record<string, boolean>;
+}
+
+export function readCachedLessons(userId: string, date: string): CachedLessonsRecord | null {
+  try {
+    const raw = ls()?.getItem(`${LESSONS_PREFIX}${userId}:${date}`);
+    if (!raw) return null;
+    const c = JSON.parse(raw);
+    return c && typeof c === "object" ? (c as CachedLessonsRecord) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedLessons(userId: string, date: string, patch: CachedLessonsRecord) {
+  try {
+    const prev = readCachedLessons(userId, date) ?? {};
+    const next: CachedLessonsRecord = {
+      w: patch.w ?? prev.w,
+      lessons: patch.lessons ?? prev.lessons,
+      switches: patch.switches ? { ...(prev.switches ?? {}), ...patch.switches } : prev.switches,
+    };
+    ls()?.setItem(`${LESSONS_PREFIX}${userId}:${date}`, JSON.stringify(next));
+  } catch { /* storage full or private: fine */ }
+}
+
+async function readLessons(d: { deps: DayDeps; w: WindowMinutes; switches?: Map<string, { on: boolean; at: number }>; lessonsFailed?: boolean }, userId: string, date: string): Promise<LessonLike[]> {
+  const cached = readCachedLessons(userId, date);
+  if (cached?.switches && d.switches) {
+    for (const [cid, on] of Object.entries(cached.switches)) {
+      if (!d.switches.has(cid)) d.switches.set(cid, { on: !!on, at: 0 });
+    }
+  }
   try {
     d.w = await withTimeout(d.deps.window(), CALL_LIMIT_MS);
+  } catch {
+    if (cached?.w) d.w = cached.w;
+  }
+  try {
     const lessons = await withTimeout(d.deps.lessons(date), CALL_LIMIT_MS);
-    try { ls()?.setItem(key, JSON.stringify({ w: d.w, lessons })); } catch { /* storage full or private: fine */ }
+    d.lessonsFailed = false;
+    writeCachedLessons(userId, date, { w: d.w, lessons });
     return lessons;
   } catch (e) {
-    try {
-      const raw = ls()?.getItem(key);
-      if (raw) { const c = JSON.parse(raw); if (c?.w) d.w = c.w; if (Array.isArray(c?.lessons)) return c.lessons as LessonLike[]; }
-    } catch { /* unreadable: as if none */ }
+    if (cached && Array.isArray(cached.lessons)) {
+      d.lessonsFailed = false;
+      return cached.lessons;
+    }
+    d.lessonsFailed = true;
     throw e;
   }
 }
@@ -142,6 +191,7 @@ interface Day {
   date: string;
   lessons: LessonLike[] | null;
   lessonsAt: number;
+  lessonsFailed?: boolean;
   w: WindowMinutes;
   switches: Map<string, { on: boolean; at: number }>;
   arming: boolean;
@@ -228,6 +278,10 @@ export interface BarExtra {
   resume?: { status: "resuming" | "resumed" | "not_resumed"; gapSec?: number; reason?: string } | null;
   /** 30 Nov 2026: a lesson's recording window is open now and nothing is being captured (offers "Start recording now"). */
   lessonNow?: boolean;
+  /** 31 Dec 2026: a lesson is at least 2 minutes in with no recording. */
+  unrecorded?: { className: string; minutesIn: number } | null;
+  /** 31 Dec 2026: reading today's timetable failed with no cached copy on this laptop. */
+  lessonsFailed?: boolean;
   /** 1 Dec 2026 (lesson highlights): the lesson being captured, from the day state (never from the label). */
   captureSessionId?: string | null;
 }
@@ -278,6 +332,7 @@ function barText(state: RecorderState, label: string, attached: boolean, extra: 
     case "starting": return bar(`Recording${what} - saved on this laptop, sent to the school server by itself`, { stop: true });
     case "armed":
       if (extra.needsClick) return bar(now ? `NOT RECORDING${what} - press Start recording now` : `NOT READY - click "Allow sound" so this lesson is recorded${what}`, { alert: true, startNow: now });
+      if (extra.unrecorded) return bar(`NOT RECORDING - ${extra.unrecorded.className} is ${extra.unrecorded.minutesIn} min in with no recording - press Start recording now`, { alert: true, startNow: true });
       if (extra.startOverdue) return bar(`NOT RECORDING YET${what} - press Start recording now; if it still does not start, open the recorder to see why`, { alert: true, startNow: true });
       if (extra.micsOpen === false) return bar(`Armed${what} - click anywhere on this page once before ${extra.armedAt ?? "the lesson's start"} so the browser lets the recorder open the microphones`, { startNow: now });
       return bar(`Armed${what} - recording starts at ${extra.armedAt ?? "the lesson's start"} by itself`);
@@ -289,6 +344,11 @@ function barText(state: RecorderState, label: string, attached: boolean, extra: 
       return bar(extra.interrupted ? "The page was reloaded during the lesson: the recording so far is being saved - keep this tab open" : "Saving the recording - you can leave: keep this tab open and the laptop open, on power");
     default:
       if (extra.refusal) return refused(extra.refusal);
+      if (extra.lessonsFailed) return bar("Today's lessons could not be loaded - retrying by itself. Check the internet or open the recorder.", { alert: true, allowSound: false });
+      if (extra.unrecorded && !extra.notArmed) {
+        if (extra.problem) return bar(`NOT RECORDING - ${extra.unrecorded.className} is ${extra.unrecorded.minutesIn} min in (${extra.problem}) - open the recorder`, { alert: true, startNow: true });
+        return bar(`NOT RECORDING - ${extra.unrecorded.className} is ${extra.unrecorded.minutesIn} min in with no recording - press Start recording now`, { alert: true, startNow: true });
+      }
       if (!extra.next && extra.sending) { const t = sendingText(extra.sending); return bar(t.text, { alert: t.alert, allowSound: false }); }
       if (!extra.next && extra.saved) return bar(extra.saved, { allowSound: false });
       if (!extra.next) return off;
@@ -454,7 +514,12 @@ export async function armTick(): Promise<void> {
       if (!lesson) break;
       let sw = d.switches.get(lesson.classId);
       if (!sw || now - sw.at > 60_000) {
-        try { sw = { on: await withTimeout(d.deps.switchOn(lesson.classId), CALL_LIMIT_MS), at: now }; d.switches.set(lesson.classId, sw); } catch { /* keep the last answer */ }
+        try {
+          const on = await withTimeout(d.deps.switchOn(lesson.classId), CALL_LIMIT_MS);
+          sw = { on, at: now };
+          d.switches.set(lesson.classId, sw);
+          writeCachedLessons(s.userId, date, { switches: { [lesson.classId]: on } });
+        } catch { /* keep the last or cached answer */ }
       }
       if (!sw || sw.on) break;
       const skip = lesson.sessionId;
@@ -528,8 +593,14 @@ function onState(s: Session) {
   if (!d) return;
   const date = d.date;
   if (CAPTURING_STATES.includes(s.state) && d.lastArmed) updateReady(s.userId, date, (x) => { x.capturing = d.lastArmed; });
-  else if (SAVING_STATES.includes(s.state) || s.state === "complete" || s.state === "abandoned" || s.state === "error")
-    updateReady(s.userId, date, (x) => { if (x.capturing) x.capturing = null; });
+  else if (SAVING_STATES.includes(s.state) || s.state === "complete" || s.state === "abandoned" || s.state === "error") {
+    const cleanFinish = SAVING_STATES.includes(s.state) || s.state === "complete";
+    updateReady(s.userId, date, (x) => {
+      const doneId = x.capturing ?? (cleanFinish ? d.lastArmed : null);
+      if (cleanFinish && doneId) x.finished = [...new Set([...(x.finished ?? []), doneId])];
+      if (x.capturing) x.capturing = null;
+    });
+  }
   trackStopped(s, d);
   if (!CAPTURING_STATES.includes(s.state) && s.micsGone.length) s.micsGone = [];   // the next lesson opens its microphones anew
   if (!CAPTURING_STATES.includes(s.state) && s.state !== "armed") void armTick();   // back-to-back: the next lesson at once
@@ -593,6 +664,7 @@ export async function startRecordingNow(): Promise<string | null> {
   // The teacher's click outranks "armed today": this lesson is to be armed and started now.
   const r = readyFor(s.userId, date) ?? { date, armed: [] };
   r.armed = r.armed.filter((x) => x !== lesson.sessionId);
+  if (r.finished) r.finished = r.finished.filter((x) => x !== lesson.sessionId);
   if (r.refused) delete r.refused[lesson.sessionId];
   writeRaw(s.userId, r);
   d.retryAt = 0; d.prepareAt = 0; d.refusal = null; d.notArmed = null;
@@ -734,9 +806,10 @@ async function refreshHeld(s: Session): Promise<void> {
       if (typeof setTimeout !== "undefined") setTimeout(redraw, SAVED_SHOW_MS + 500);
     }
     s.held = now;
-    // The hint for the next sign-in: everything not finished here, the lesson being captured too (a tab
-    // that dies mid-lesson leaves it), but not what the server gave up or refused for good.
-    writeUnsentHint(s.userId, list.filter((u) => u.phase !== "abandoned" && !unfinishedState(u, s.progress.get(u.recordingId)).stuck).length);
+    // The hint for the next sign-in: everything not finished here (including a prepared/armed lesson so a reload brings it back),
+    // the lesson being captured too (a tab that dies mid-lesson leaves it), but not what the server gave up or refused for good.
+    const armedCount = s.rec.armedSessions ? (await s.rec.armedSessions().catch(() => [])).length : (s.state === "armed" ? 1 : 0);
+    writeUnsentHint(s.userId, armedCount + list.filter((u) => u.phase !== "abandoned" && !unfinishedState(u, s.progress.get(u.recordingId)).stuck).length);
   } finally {
     s.refreshing = false;
     if (s.refreshAgain) { s.refreshAgain = false; void refreshHeld(s); }
@@ -773,7 +846,7 @@ function teardown() {
 /** Kept while busy, while uploads of any recording are pending, or while Ready waits for a lesson today. */
 function keep(s: Session) {
   return s.holding || s.attached > 0 || isBusy(s.state) || s.pending > 0 || sendable(s).length > 0 || s.refreshing
-    || !!(s.day && readyFor(s.userId, s.day.date) && (s.day.next || s.day.lessons === null || s.day.refusal));
+    || !!(s.day && readyFor(s.userId, s.day.date) && (s.day.next || s.day.lessons === null || s.day.lessonsFailed || s.day.refusal || unrecordedNow(s)));
 }
 function maybeEnd() {
   if (current && !keep(current)) void endSession();
@@ -845,6 +918,13 @@ export async function boot(deps: BootDeps): Promise<void> {
       await rec.recover({ resume: true }).catch(() => null);
       if (current?.rec !== rec) return;
       if (sendOnly) {
+        const armed = rec.armedSessions ? await rec.armedSessions().catch(() => []) : [];
+        if (armed.length) {
+          // A prepared lesson survived the reload even without Ready in storage: keep Ready and run the day.
+          pressReady(deps.userId, hanoiDate(deps.day.now()));
+          startDay(deps.day);
+          return;
+        }
         if (current) { current.holding = false; await refreshHeld(current); }
         return;
       }
@@ -875,11 +955,42 @@ function hookFullscreen() {
   document.addEventListener("webkitfullscreenchange", on);
 }
 
+/** External 2-minute unrecorded warning when no recorder engine has been started yet (Ready not pressed). */
+let externalUnrecorded: { sessionId: string; className: string; minutesIn: number; onStart?: () => Promise<string | null> } | null = null;
+export function setUnrecordedWatch(w: { sessionId: string; className: string; minutesIn: number; onStart?: () => Promise<string | null> } | null) {
+  const changed = (externalUnrecorded?.sessionId ?? null) !== (w?.sessionId ?? null)
+    || (externalUnrecorded?.minutesIn ?? 0) !== (w?.minutesIn ?? 0)
+    || (externalUnrecorded?.className ?? "") !== (w?.className ?? "");
+  externalUnrecorded = w;
+  if (changed) redraw();
+}
+
+function unrecordedNow(s: Session): { sessionId: string; className: string; minutesIn: number } | null {
+  const d = s.day;
+  if (!d?.lessons || CAPTURING_STATES.includes(s.state) || SAVING_STATES.includes(s.state)) return null;
+  const ready = readyFor(s.userId, d.date);
+  const now = serverNow(s);
+  const candidates = d.lessons.filter((l) => {
+    if (ready?.finished?.includes(l.sessionId)) return false;
+    if (ready?.refused?.[l.sessionId]) return false;
+    const sw = d.switches.get(l.classId);
+    if (sw && !sw.on) return false;
+    return true;
+  });
+  const hit = unrecordedLessonNow(candidates, now, d.w);
+  return hit ? { sessionId: hit.lesson.sessionId, className: hit.lesson.className, minutesIn: hit.minutesIn } : null;
+}
+
 export function barExtra(): BarExtra {
   const s = current;
-  if (!s) return {};
+  if (!s) {
+    return externalUnrecorded
+      ? { unrecorded: { className: externalUnrecorded.className, minutesIn: externalUnrecorded.minutesIn }, lessonNow: true }
+      : {};
+  }
   const d = s.day;
   const ready = d ? !!readyFor(s.userId, d.date) : false;
+  const unrec = ready ? unrecordedNow(s) : null;
   return {
     next: ready && d?.next ? { className: d.next.className, at: d.next.at } : null,
     problem: d?.problem ?? null,
@@ -895,7 +1006,9 @@ export function barExtra(): BarExtra {
     sending: sendingView(s),
     saved: savedText(s.userId),
     resume: resumeView(s.resume, Date.now()),
-    lessonNow: lessonNow(s),
+    lessonNow: lessonNow(s) || !!unrec,
+    unrecorded: unrec ? { className: unrec.className, minutesIn: unrec.minutesIn } : null,
+    lessonsFailed: ready && !!d?.lessonsFailed && !d?.lessons,
     captureSessionId: capturingSessionId(s),
   };
 }
@@ -921,8 +1034,9 @@ let startNote: { text: string; at: number } | null = null;
 let startBusy = false;
 function startFromBar() {
   if (startBusy) return;
+  const run = !current && externalUnrecorded?.onStart ? externalUnrecorded.onStart : startRecordingNow;
   startBusy = true; startNote = { text: "Starting...", at: Date.now() }; redraw();
-  void startRecordingNow().then((why) => { startNote = why ? { text: why, at: Date.now() } : null; })
+  void run().then((why) => { startNote = why ? { text: why, at: Date.now() } : null; })
     .catch(() => { startNote = { text: "Not started: open the recorder to see why.", at: Date.now() }; })
     .finally(() => { startBusy = false; redraw(); if (typeof setTimeout !== "undefined") setTimeout(redraw, 20_500); });
 }
@@ -954,6 +1068,7 @@ function startOverdue(s: Session): boolean {
 // 19 Nov 2026: a start held back by the browser is said outside the page too,
 // once per lesson, where the browser allows notifications (asked at "Ready").
 let notifiedFor: string | null = null;
+let notifiedUnrecordedFor: string | null = null;
 /** "Ready for today" (a click): ask once whether the recorder may show a notification. */
 export function askNotifications() {
   try {
@@ -974,6 +1089,19 @@ function notifyOverdue(s: Session) {
     });
     n.onclick = () => { try { window.focus(); n.close(); } catch { /* */ } };
   } catch { /* notifications refused or unsupported: the bar and the title still say it */ }
+}
+function notifyUnrecorded(u: { sessionId: string; className: string; minutesIn: number } | null) {
+  if (!u || notifiedUnrecordedFor === u.sessionId) return;
+  notifiedUnrecordedFor = u.sessionId;
+  try {
+    const N = typeof window !== "undefined" ? (window as any).Notification : undefined;
+    if (!N || N.permission !== "granted") return;
+    const n = new N(`Class recorder: ${u.className} is ${u.minutesIn} min in with no recording`, {
+      body: "Open HEC Classroom or press Start recording now.",
+      requireInteraction: true, tag: "hec-recorder-unrecorded",
+    });
+    n.onclick = () => { try { window.focus(); n.close(); } catch { /* */ } };
+  } catch { /* notifications refused or unsupported */ }
 }
 const OVERDUE_TITLE = "⚠ NOT RECORDING - ";
 const TITLE_PREFIXES = /^(● RECORDING|◌ ARMED|⚠ NOT RECORDING|◌ WAITING FOR THE SERVER) - /;
@@ -1043,12 +1171,15 @@ function redraw() {
   if (current && CAPTURING_STATES.includes(current.state) && current.rec.recordingId) noteRecordedHere(current.rec.recordingId);
   if (typeof document === "undefined") return;
   hookFullscreen();
-  if (current && startOverdue(current)) {
+  const unrec = current ? unrecordedNow(current) : externalUnrecorded;
+  if ((current && startOverdue(current)) || unrec) {
     // The tab title too (the engine rewrites it on its next state change).
     if (!document.title.startsWith(OVERDUE_TITLE)) document.title = OVERDUE_TITLE + document.title.replace(TITLE_PREFIXES, "");
-    notifyOverdue(current);
+    if (current && startOverdue(current)) notifyOverdue(current);
+    if (unrec) notifyUnrecorded(unrec);
   }
   const m = current ? floatingBarModel(current.state, current.label, current.attached > 0, barExtra())
+    : externalUnrecorded ? floatingBarModel("idle", "", false, barExtra())
     : floatingBarModel("idle", "", !savedText(lastUser), { saved: savedText(lastUser) });
   let el = document.getElementById(BAR_ID);
   if (!m.show) { el?.remove(); syncStrip(null, null); return; }

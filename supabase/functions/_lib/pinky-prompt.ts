@@ -412,6 +412,58 @@ export function normalizePinkySkill(raw: unknown): PinkySkill | null {
 }
 
 /**
+ * True only when the utterance explicitly uses a points or stars word in English or Vietnamese
+ * ("point", "points", "star", "stars", "điểm", "sao"), excluding non-point idioms such as
+ * "điểm danh" (attendance), "tại sao / vì sao / không sao" (why / no problem), or "point at / point out".
+ */
+export function hasExplicitPointsOrStarsWord(raw: string): boolean {
+  const s = String(raw ?? "").trim();
+  if (!s) return false;
+  // English "point(s)" / "star(s)" (excluding "point out", "point at", "point to the/page/picture/board/screen/word/map/chart", "decimal/bullet/main/good/starting/turning point")
+  if (
+    /(?<![\p{L}\p{N}])(?:points|stars)(?![\p{L}\p{N}])/iu.test(s) &&
+    !/(?<![\p{L}\p{N}])stars\s+(?:\d+\s*,|\d+\s+(?:open|turn|read|look|listen|take|quiet)|class\b)/iu.test(s)
+  ) {
+    return true;
+  }
+  if (
+    /(?<![\p{L}\p{N}])(?<!(?:good|great|fair|main|key|valid|interesting|important|starting|turning|talking|bullet|decimal|power|check|view)\s)point(?!\s+(?:out\b|at\b|to\s+(?:the|a|an|this|that|your|my|our|page|picture|board|screen|word|line|sentence|map|chart|number|question|answer)\b|of\b))(?![\p{L}\p{N}])/iu.test(
+      s,
+    )
+  ) {
+    return true;
+  }
+  if (/(?<![\p{L}\p{N}])(?<!(?:gold|rock|pop|movie|super|morning|lucky|shooting|north)\s)star(?!\s+class\b)(?![\p{L}\p{N}])/iu.test(s)) {
+    return true;
+  }
+  // Vietnamese "điểm" (excluding "điểm danh", "điểm thi", "điểm kiểm tra", "điểm số", "điểm mạnh/yếu/chính/đến/dừng")
+  if (
+    /(?<![\p{L}\p{N}])điểm(?!\s*(?:danh|số|thi|kiểm\s*tra|trung\s*bình|mạnh|yếu|chính|đến|dừng|tựa|nhấn))(?![\p{L}\p{N}])/iu.test(
+      s,
+    )
+  ) {
+    return true;
+  }
+  // Vietnamese "sao" (excluding "tại sao", "vì sao", "làm sao", "ra sao", "không sao", "chẳng sao", "sao lại/thế/vậy/chép/hỏa/kim/mộc/thủy/thổ")
+  if (
+    /(?<![\p{L}\p{N}])(?<!(?:tại|vì|làm|ra|không|chẳng|chả|thế|như|ngôi)\s)sao(?!\s*(?:lại|thế|vậy|đâu|nhỉ|hả|cơ|rồi|chép|lưu|hỏa|kim|thổ|mộc|thủy))(?![\p{L}\p{N}])/iu.test(
+      s,
+    )
+  ) {
+    return true;
+  }
+  // Unaccented typed Vietnamese "diem" with a number or points verb ("cong 10 diem", "tru 5 diem")
+  if (
+    /(?<![\p{L}\p{N}])(?:\d+\s*diem|(?:cong|thuong|tru|bot)\b[^.!?;]{0,32}\bdiem)(?!\s*danh)(?![\p{L}\p{N}])/iu.test(
+      s,
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Spoken-reply instructions for live voice reading in English or Vietnamese.
  * Interpolates assistantName and appName exclusively from `cfg`.
  */
@@ -914,6 +966,7 @@ Turn the teacher's request (English, Vietnamese, or mixed) into a short ordered 
 
 1. POINTS & STARS:
 {"do":"points","to":WHO,"points":N,"skill":SKILL,"reason":R}
+- ONLY emit a "points" step when the teacher explicitly says the word "point(s)", "star(s)", "điểm", or "sao". Ordinary classroom instructions ("give the class 2 minutes", "Nam take page 5", "open page 10") are NOT point commands — return "steps":[] (or {"none":true}).
 - Positive N awards points/stars; negative N deducts points (1..500; never 0; omit "reason" when N < 0).
 - WHO: "class" (everyone present), "teams", "picked", {"team":"label"}, {"students":["s1",...]}, or {"group":G}.
 - SKILL: ${JSON.stringify(PINKY_SKILLS)} or null.
@@ -923,6 +976,7 @@ Turn the teacher's request (English, Vietnamese, or mixed) into a short ordered 
 2. ATTENDANCE:
 {"do":"register","absent":["s1",...],"present":"rest"|["s2",...],"late":["s3",...]}
 - Whole class ("everyone is here except An"): "present":"rest","absent":["s1"]. Named only: list refs in "present"/"late"/"absent" ([] for unused).
+- Respect negations: "Nam is not absent" / "Nam không vắng" means Nam is PRESENT ("present":["s2"],"absent":[]), NEVER absent; "Nam is not here" / "Nam is not present" means Nam is ABSENT. Ordinary teaching talk ("present tense", "present your poster", "don't be late tomorrow", "nghỉ giải lao") is NOT attendance.
 
 3. CLASSROOM TOOLS:
 {"do":"timer","seconds":N,"start":true} (1..7200s); {"do":"teams","count":N} or {"do":"teams","size":S} or {"do":"teams","groups":[["s1","s2"]],"names":["..."]}; {"do":"pick"}; {"do":"dice","count":1|2}; {"do":"number","max":N}; {"do":"music","mood":"calm"|"energetic"|"space"|"off"}; {"do":"chime"}; {"do":"noise","on":true|false}; {"do":"leaderboard","period":"today"|"week"|"month"}; {"do":"screen","tool":"timer"|"teams"|"pick"|"dice"|"number"|"board"}; {"do":"close"}.
@@ -1043,6 +1097,7 @@ export function evaluatePinkyPlanBounds(
   let negativeTargetsCount = 0;
   let hasRegister = false;
   let hasHomework = false;
+  let hasDomControl = false;
 
   for (const step of steps) {
     const op = String(step.do || "");
@@ -1050,6 +1105,8 @@ export function evaluatePinkyPlanBounds(
       hasRegister = true;
     } else if (op === "homework") {
       hasHomework = true;
+    } else if (op === "press" || op === "fill") {
+      hasDomControl = true;
     } else if (op === "points") {
       const targetCount = estimatePointsTargetCount(step.to, ctx);
       const ptsValue =
@@ -1066,6 +1123,7 @@ export function evaluatePinkyPlanBounds(
   const reasons: string[] = [];
   if (hasRegister) reasons.push("attendance_register_mutation");
   if (hasHomework) reasons.push("homework_assignment_mutation");
+  if (hasDomControl) reasons.push("dom_control_mutation");
   if (negativeTargetsCount > PINKY_HITL_NEGATIVE_TARGETS_THRESHOLD) {
     reasons.push(`negative_deduction_targets_${negativeTargetsCount}_exceeds_${PINKY_HITL_NEGATIVE_TARGETS_THRESHOLD}`);
   }
@@ -1104,8 +1162,32 @@ export interface NormalizedPlanResult {
 export function normalizePinkyPlan(
   so: any,
   ctx: NormalizedContext,
-  opts: { conv?: boolean; hasLeftOut?: boolean } = {},
+  opts: {
+    conv?: boolean;
+    hasLeftOut?: boolean;
+    instruction?: string;
+    allowPointsWithoutKeyword?: boolean;
+  } = {},
 ): NormalizedPlanResult {
+  const checkedInstruction = typeof opts.instruction === "string" ? opts.instruction.trim() : "";
+  const blockPointsWithoutKeyword =
+    Boolean(checkedInstruction) &&
+    !opts.allowPointsWithoutKeyword &&
+    !hasExplicitPointsOrStarsWord(checkedInstruction);
+  const instructionHasNegatedAbsent =
+    Boolean(checkedInstruction) &&
+    !/(?:except|apart\s+from|other\s+than|but\s+not|ngoại\s+trừ|trừ\s+bạn|trừ\s+em|không\s+tính)/iu.test(
+      checkedInstruction,
+    ) &&
+    /(?<![\p{L}\p{N}])(?:(?:not|isn't|isnt|aren't|arent|wasn't|wasnt|weren't|werent|never|no\s+longer)\s+absent|(?:không|chưa|chẳng)\s+(?:vắng|nghỉ))(?![\p{L}\p{N}])/iu.test(
+      checkedInstruction,
+    );
+  const instructionMentionsLate =
+    Boolean(checkedInstruction) &&
+    !/(?<![\p{L}\p{N}])(?:not|isn't|isnt|aren't|arent|never|không|chưa)\s+(?:late|đi\s+muộn|muộn)(?![\p{L}\p{N}])/iu.test(
+      checkedInstruction,
+    ) &&
+    /(?<![\p{L}\p{N}])(?:late|đi\s+muộn|đến\s+muộn)(?![\p{L}\p{N}])/iu.test(checkedInstruction);
   if (opts.hasLeftOut && so && so.more === true) {
     return { say: "", steps: [], asks: [], cant: [], lost: [], notFound: [], bad: [], more: true };
   }
@@ -1196,6 +1278,7 @@ export function normalizePinkyPlan(
     const w = cleanWait(x, LATER_OPS.has(op));
 
     if (op === "points") {
+      if (blockPointsWithoutKeyword) return null;
       const hasSet = x.set != null && x.set !== "" && Number.isFinite(Number(x.set));
       const hasPts = Number.isFinite(Number(x.points)) && Math.round(Number(x.points)) !== 0;
       if (!hasSet && !hasPts) return null;
@@ -1258,12 +1341,21 @@ export function normalizePinkyPlan(
     }
 
     if (op === "register") {
-      const absent = okRefs(x.absent);
-      const late = okRefs(x.late);
-      const present =
+      let absent = okRefs(x.absent);
+      let late = okRefs(x.late);
+      let present: "rest" | string[] =
         x.present === "rest" || (x.present == null && !absent.length && !late.length)
           ? "rest"
           : okRefs(x.present);
+      // Guard against an LLM misreading "Nam is not absent" as absent:["s2"]
+      if (instructionHasNegatedAbsent && absent.length > 0 && present !== "rest" && present.length === 0) {
+        if (instructionMentionsLate) {
+          late = Array.from(new Set([...late, ...absent]));
+        } else {
+          present = absent;
+        }
+        absent = [];
+      }
       if (!absent.length && !late.length && present !== "rest" && !present.length) return null;
       return {
         do: "register",

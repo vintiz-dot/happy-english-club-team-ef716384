@@ -21,9 +21,10 @@ const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ?
 export interface RecorderSettings extends WindowMinutes { wordingVersion: string | null; retentionDays: number }
 
 export async function fetchRecorderSettings(client: Client): Promise<RecorderSettings> {
-  const { data } = await client.from("recorder_settings")
+  const { data, error } = await client.from("recorder_settings")
     .select("pre_roll_minutes, grace_minutes, arm_window_minutes, consent_wording_version, retention_days")
     .eq("id", 1).maybeSingle();
+  if (error) throw new Error(String(error.message ?? error));
   return {
     preRoll: data?.pre_roll_minutes ?? DEFAULT_MINUTES.preRoll,
     grace: data?.grace_minutes ?? DEFAULT_MINUTES.grace,
@@ -39,16 +40,19 @@ export async function fetchRecorderSettings(client: Client): Promise<RecorderSet
 /**
  * Today's lessons for the signed-in teacher - the same read as the teacher
  * dashboard (TeacherDashboard.tsx "teacher-today-sessions": teachers by
- * user_id, then sessions by teacher_id and date).
+ * user_id, then sessions by teacher_id and date). Throws on a failed read so
+ * callers never mistake an offline / failed request for "no lessons today".
  */
 export async function fetchTodayLessons(client: Client, userId: string, date: string): Promise<LessonLike[]> {
-  const { data: teacher } = await client.from("teachers").select("id").eq("user_id", userId).maybeSingle();
+  const { data: teacher, error: teacherError } = await client.from("teachers").select("id").eq("user_id", userId).maybeSingle();
+  if (teacherError) throw new Error(String(teacherError.message ?? teacherError));
   if (!teacher?.id) return [];
-  const { data } = await client.from("sessions")
+  const { data, error } = await client.from("sessions")
     .select("id, date, start_time, end_time, status, class_id, classes!inner(name, id)")
     .eq("teacher_id", teacher.id)
     .eq("date", date)
     .order("start_time", { ascending: true });
+  if (error) throw new Error(String(error.message ?? error));
   return (data ?? []).map((s: any) => {
     const cls = one<any>(s.classes);
     return { sessionId: s.id, classId: s.class_id ?? cls?.id, className: cls?.name ?? "Class", date: s.date, startTime: s.start_time, endTime: s.end_time, status: s.status };
@@ -65,10 +69,10 @@ export function dayDeps(client: Client, userId: string, now: () => number) {
   };
 }
 
-/** The class switch. No row, an error or anything unclear reads as OFF. */
+/** The class switch. No row reads as OFF; a failed read throws so callers keep their cached answer or record on the laptop first. */
 export async function fetchClassSwitch(client: Client, classId: string): Promise<boolean> {
   const { data, error } = await client.from("class_recording_settings").select("recording_enabled").eq("class_id", classId).maybeSingle();
-  if (error) return false;
+  if (error) throw new Error(String(error.message ?? error));
   return data?.recording_enabled === true;
 }
 

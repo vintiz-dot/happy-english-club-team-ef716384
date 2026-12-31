@@ -46,7 +46,7 @@ import { DEFAULT_FILES_WORKER } from "../_lib/file-store.ts";
 import { cleanNicknames, officialName } from "../_lib/student-name.ts";
 import {
   applyChildParts, CHILD_ENGINE, CHILD_JSON_SCHEMA, CHILD_SYSTEM, checkChildren, childCallGroups, childCounts, childEvidence,
-  childPrompt, type ChildEngineInput, type ChildPart, type ChildRecord, type OwnedLine,
+  childPrompt, whyNobodyNamedCode, type ChildEngineInput, type ChildPart, type ChildRecord, type OwnedLine,
 } from "../_lib/child-highlights.ts";
 import { gradeFraction, quizPlan, type QuizSignal } from "../_lib/quiz-level.ts";
 import { PICTURE_WORDS } from "../_lib/picture-words.ts";
@@ -247,11 +247,16 @@ async function childParts(a: {
   // What the calls that answered cost. A call left behind at the deadline is billed too, but its count never arrives.
   const usage: ChildOut["usage"] = callsOk ? spent : null;
   const parts = checkChildren(raw, ev);
+  const counts = childCounts(ev, parts);
+  const whyNone = lines === "ok" && counts.by_model + counts.by_rules === 0
+    ? whyNobodyNamedCode(input.body, input.unanswered_voices)
+    : null;
   return {
     parts, usage,
     meta: {
       engine: CHILD_ENGINE, at, mode, lines, second_read: secondRead, ...(usage ? { model: usage.model } : {}),
-      ...(groups.length && mode !== "off" ? { calls: groups.length, calls_ok: callsOk } : {}), ...childCounts(ev, parts),
+      ...(groups.length && mode !== "off" ? { calls: groups.length, calls_ok: callsOk } : {}), ...counts,
+      ...(whyNone ? { why_none: whyNone, unanswered_voices: input.unanswered_voices } : {}),
     },
   };
 }

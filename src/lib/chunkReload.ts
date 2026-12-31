@@ -56,34 +56,89 @@ export function larkImportBusy(): boolean {
 export function setLarkImportBusy(on: boolean) {
   try { (globalThis as { __hecLarkImportBusy?: boolean }).__hecLarkImportBusy = on; } catch { /* */ }
 }
-/** Must the page not reload by itself now? A lesson being recorded, or a Lark import running. */
+/** Must the page not reload by itself now? A lesson being recorded, a Lark import running, or offline. */
+export function isBrowserOffline(): boolean {
+  try {
+    return typeof navigator !== "undefined" && navigator.onLine === false;
+  } catch {
+    return false;
+  }
+}
+
 export function reloadBlocked(): boolean {
   return recorderBusy() || larkImportBusy();
 }
 
 /**
+ * Verify a live connection to the app's own origin before wiping any saved offline cache.
+ * Uses HEAD + `__hec_online=1` + `cache: "no-store"` so both the service worker (`method !== "GET"`)
+ * and the browser's HTTP disk cache are bypassed.
+ */
+export async function canReachAppOrigin(
+  fetchImpl: typeof fetch | undefined = typeof fetch === "function" ? fetch : undefined,
+): Promise<boolean> {
+  if (isBrowserOffline() || !fetchImpl) return false;
+  let probeUrl = "/index.html?__hec_online=1";
+  try {
+    if (typeof window !== "undefined" && window.location?.origin && window.location.origin !== "null") {
+      probeUrl = `${window.location.origin}/index.html?__hec_online=1`;
+    }
+  } catch { /* relative fallback */ }
+  try {
+    const res = await fetchImpl(probeUrl, {
+      method: "HEAD",
+      cache: "no-store",
+      credentials: "same-origin",
+    });
+    if (!res || !res.ok) return false;
+    const ct = (res.headers?.get?.("content-type") ?? "").toLowerCase();
+    return !ct || ct.includes("html");
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Reload the current URL once for a stale chunk. False when it must not
- * (already tried for this URL a moment ago, a lesson is being recorded, or a Lark import is running).
+ * (offline, already tried for this URL a moment ago, a lesson is being recorded, or a Lark import is running).
  */
 export function reloadForNewVersion(
   store: StoreLike | null = safeSession(),
   nowMs = Date.now(),
   cause?: unknown,
 ): boolean {
-  if (typeof window === "undefined" || reloadBlocked()) return false;
+  if (typeof window === "undefined" || reloadBlocked() || isBrowserOffline()) return false;
   const url = window.location.pathname + window.location.search + window.location.hash;
   if (!mayReload(store?.getItem(RELOAD_KEY) ?? null, url, nowMs)) return false;
   try { store?.setItem(RELOAD_KEY, JSON.stringify({ url, at: nowMs })); } catch { /* private window: reload anyway */ }
   // Mars, 9 Dec 2026: the service worker's cache held a web page under a script's address, so every reload got the
-  // same bad copy and the page reloaded without end. Empty the app's own cache first (never the "hec-" feature
-  // caches, such as the voice points model) and ask for the newest worker, then reload. At most 2 s.
-  const done = () => window.location.reload();
-  Promise.race([clearAppCaches(cause), new Promise((r) => setTimeout(r, 2000))]).then(done, done);
+  // same bad copy and the page reloaded without end. Verify the connection first, then empty the app's own cache
+  // (never the "hec-" feature caches, such as the voice points model) and ask for the newest worker, then reload.
+  // When offline (31 Dec 2026), clearAppCaches leaves the saved app untouched and skips an unrecoverable reload.
+  const hasCaches = typeof caches !== "undefined";
+  const finish = (cleared: boolean | "timeout") => {
+    if (cleared === false && hasCaches) return;
+    window.location.reload();
+  };
+  Promise.race([
+    clearAppCaches(cause),
+    new Promise<"timeout">((r) => setTimeout(() => r("timeout"), 2000)),
+  ]).then(finish, () => finish("timeout"));
   return true;
 }
 
-/** Drop the service worker's app cache (not the "hec-" feature caches) and ask the browser for the newest worker. */
-export async function clearAppCaches(cause?: unknown): Promise<void> {
+/**
+ * Check the connection first; only when the server answers, drop the service worker's app cache
+ * (not the "hec-" feature caches) and ask the browser for the newest worker. Returns false when
+ * offline or unreachable so an update attempt while offline erases nothing.
+ */
+export async function clearAppCaches(
+  cause?: unknown,
+  fetchImpl?: typeof fetch,
+): Promise<boolean> {
+  const reachable = await canReachAppOrigin(fetchImpl);
+  if (!reachable) return false;
+  const fn = fetchImpl ?? (typeof fetch === "function" ? fetch : undefined);
   try {
     if (typeof caches !== "undefined") {
       const names = await caches.keys();
@@ -95,8 +150,8 @@ export async function clearAppCaches(cause?: unknown): Promise<void> {
     await reg?.update();
   } catch { /* no worker: nothing to update */ }
   try {
-    if (typeof window !== "undefined" && typeof fetch === "function") {
-      await fetch(window.location.href, { cache: "reload", credentials: "same-origin" });
+    if (typeof window !== "undefined" && fn && window.location?.href) {
+      await fn(window.location.href, { cache: "reload", credentials: "same-origin" });
       if (typeof document !== "undefined") {
         const urls = new Set<string>(
           Array.from(
@@ -112,11 +167,12 @@ export async function clearAppCaches(cause?: unknown): Promise<void> {
           urls.add(m[0]);
         }
         await Promise.all(
-          Array.from(urls).map((u) => fetch(u, { cache: "reload", mode: "cors", credentials: "same-origin" }).catch(() => {})),
+          Array.from(urls).map((u) => fn(u, { cache: "reload", mode: "cors", credentials: "same-origin" }).catch(() => {})),
         );
       }
     }
   } catch { /* offline: reload falls back cleanly */ }
+  return true;
 }
 
 function safeSession(): StoreLike | null {
