@@ -499,7 +499,7 @@ export function CrewRun(p: CrewRunProps) {
 
         {(run.phase === "gate" || run.phase === "echo") && t && crew && rider && (
           <QuestionPanel
-            ask={t} phase={run.phase === "gate" ? "ask" : "echo"} askKey={`${run.gate}:${run.log.length}:${t.q.id}`}
+            ask={t} phase={run.phase === "gate" ? "ask" : "echo"} askKey={`${run.gate}:${run.log.length}:${run.boss?.tries ?? 0}:${t.q.id}`}
             echo={run.phase === "echo" && run.last ? {
               ok: run.last.ok, together: run.last.together,
               headline: run.last.ok ? (t.boss ? "A HIT!" : run.last.together ? "TOGETHER!" : "OUTPOST STAMPED!") : t.boss ? "THE HUSH HOLDS" : "OUTPOST HELD",

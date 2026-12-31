@@ -441,6 +441,23 @@ console.log("=== the device kept nothing but the server already holds the audio:
   f.stop();
 }
 
+// ---- 2c. a mic this device had finished is sent again (31 Dec 2026) ---------------------------------------------------
+console.log("=== a finished mic sent again: uploaded again unless the server still holds it ===");
+for (const [what, holds, parts] of [["the server lost it", [], PARTS], ["the server still holds it", [1], 0]]) {
+  const store = Q.memoryLarkStore(), keep = keeper("blob"), srv = server();
+  const q = tab({ store, keep, srv, alreadyThere: async () => holds });
+  await q.start(ME);
+  await q.add(addInput([1]));
+  await until(() => jobOf(q)?.phase === "done");
+  const before = srv.encodes.length;
+  srv.objects?.clear?.(); srv.finished.length = 0; srv.chunks?.clear?.();
+  await q.add(addInput([1]));
+  ok(`${what}: it ends done`, await until(() => jobOf(q)?.phase === "done"), jobOf(q)?.phase);
+  eq(`${what}: parts made again`, srv.encodes.length - before, parts);
+  ok(`${what}: the mic shows as done`, jobOf(q).states[1]?.kind === "done" && !jobOf(q).again);
+  q.stop();
+}
+
 // ---- 3. a browser that kept nothing: choose the files again --------------------------------------------------------
 console.log("=== where the device kept nothing, it names the files and carries on when they are chosen ===");
 {

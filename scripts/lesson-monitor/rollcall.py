@@ -171,7 +171,7 @@ def script_stretches(act: dict, mic: str, a: float, b: float, s: dict = SETTINGS
     embedded."""
     es = enrol.SETTINGS
     F = segments.FRAME_S
-    i, j = int(a / F), int(b / F)
+    i, j = enrol.frames(act, a, b)
     mics, who, _ = enrol.frame_leader(act, i, j, es)
     if j <= i or mic not in mics:
         return []
@@ -326,7 +326,7 @@ def part_evidence(act: dict, a: float, b: float) -> dict:
     is taken off); room_speech_s: the same on the room mic. A part the room heard and no live mic did was read away
     from every mic in the report."""
     F = segments.FRAME_S
-    i, j = int(a / F), int(b / F)
+    i, j = enrol.frames(act, a, b)
     db, vad = act.get("db") or {}, act.get("vad") or {}
     mics = [m for m in sorted(act.get("child") or {}) if m in db and m in vad]
     if j <= i or not mics:

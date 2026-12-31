@@ -91,6 +91,8 @@ export interface Core {
   log: AnswerLog[];
   /** the last round: how many questions it has, how many were asked and how many were right */
   boss: { rounds: number; asked: number; hits: number } | null;
+  /** the last-round questions the teacher skipped: never asked again in it, and each skip makes a fresh card */
+  passed?: string[];
   /** the random number state */
   rs: number;
 }
@@ -162,9 +164,12 @@ function pickQuestion(s: Core, form: number, boss: boolean): Question | null {
     const wrong = new Map<string, number>();
     for (const l of s.log) if (!l.ok) wrong.set(l.q, (wrong.get(l.q) ?? 0) + 1);
     const asked = new Set(s.log.filter((l) => l.boss).map((l) => l.q));
-    const fresh = s.questions.filter((q) => !asked.has(q.id) && q.type !== "talk");
+    const passed = new Set(s.passed ?? []);
+    const open = s.questions.filter((q) => !passed.has(q.id));
+    if (!open.length) return null;   // every one skipped: the round is over
+    const fresh = open.filter((q) => !asked.has(q.id) && q.type !== "talk");
     const nonRepeat = fresh.filter((q) => !lastKey || answerKey(q) === "" || answerKey(q) !== lastKey);
-    const from = nonRepeat.length ? nonRepeat : fresh.length ? fresh : s.questions;
+    const from = nonRepeat.length ? nonRepeat : fresh.length ? fresh : open;
     const top = from.slice().sort((a, b) => (wrong.get(b.id) ?? 0) - (wrong.get(a.id) ?? 0));
     const ties = top.filter((q) => (wrong.get(q.id) ?? 0) === (wrong.get(top[0].id) ?? 0));
     return ties[Math.floor(rand(s) * ties.length)];
@@ -245,6 +250,15 @@ export function startBoss(s: Core): boolean {
   s.boss = { rounds: Math.max(2, s.crews.length), asked: 0, hits: 0 };
   return nextTurn(s, true);
 }
+
+/** The teacher skipped a last-round question: it is not scored, and it does not come back in this round. */
+export function passBoss(s: Core): void {
+  if (s.current) s.passed = [...(s.passed ?? []), s.current.q.id];
+}
+
+/** A key that is new for every question asked, also when the same question comes straight back after a skip. */
+export const turnKey = (s: Pick<Core, "gate" | "log" | "passed" | "current">): string =>
+  `${s.gate}:${s.log.length}:${s.passed?.length ?? 0}:${s.current?.q.id ?? ""}`;
 
 /** After a last-round answer: the next crew's question, or false when the round is over. */
 export function nextBoss(s: Core): boolean {

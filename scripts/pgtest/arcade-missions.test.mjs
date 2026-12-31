@@ -53,6 +53,28 @@ const byId = (id) => SET.find((q) => q.id === id);
 const rand = () => J.rng(5);
 const way = (id, answers, mic) => A.soloWay(byId(id), answers, SET, rand(), mic);
 
+console.log("a miss never takes the right answer off the screen");
+{
+  const plan = L.planFor(8);
+  let took = 0, struck = 0, few = 0;
+  for (let n = 1; n <= 400; n++) {
+    const r = J.rng(n);
+    // the answer is written on the sheet as the option, or as the whole sentence with the gap filled
+    const q = Q({ id: "c", type: "choose", q: "She ___ to school.", answer: n % 2 ? "goes" : "She goes to school.", options: ["go", "goes", "going", "gone"] });
+    // nothing tapped (the time ran out), a wrong tap, and the right words marked as a miss by the teacher
+    for (const a of [{ ok: false }, { ok: false, picked: "go" }, { ok: false, picked: "Goes" }]) {
+      const ask = { q, way: { by: "tap", options: q.options.slice() }, tryNo: 1, struck: [], together: false, frame: null };
+      A.afterMiss(ask, { ...plan, tries: 3 }, a, r);
+      A.afterMiss(ask, { ...plan, tries: 3 }, a, r);
+      if (ask.struck.some((o) => o.toLowerCase() === "goes")) took++;
+      struck += ask.struck.length;
+      if (q.options.length - ask.struck.length < 2) few++;
+      if (a.picked === "go" && !ask.struck.includes("go")) few++;
+    }
+  }
+  eq("in 1,200 questions the right answer always stayed, two options always stayed, and one wrong option went each time", [took, few, struck], [0, 0, 2400]);
+}
+
 console.log("what can be asked with nobody to judge");
 {
   eq("something acted out is never asked at home", [way("q9", "question", true), way("q9", "question", false), way("q9", "quiet", false)], [null, null, null]);

@@ -79,6 +79,15 @@ ACTIVITY_CARDS = {
 }
 
 
+def frames(act: dict, a: float, b: float) -> tuple[int, int]:
+    """[a, b) seconds as frames, kept inside the tracks. A mark can lie past the end of the audio (the lesson's length is
+    the longest track's, a mark is the board's clock): the frames then ran past the arrays and the whole voice part of
+    the report failed (31 Dec 2026)."""
+    n = len(act["teacher"])
+    i = min(max(0, int(a / segments.FRAME_S)), n)
+    return i, max(i, min(int(b / segments.FRAME_S), n))
+
+
 def frame_leader(act: dict, i: int, j: int, s: dict = SETTINGS) -> tuple[list[str], np.ndarray, np.ndarray]:
     """For frames [i, j): (mics, index of the mic that clearly leads, -1 for none; its lead in dB). A frame is led by a
     mic that hears child speech there, is mic_lead_db louder in raw level than every other mic (four identical
@@ -102,7 +111,7 @@ def turn_mic_detail(act: dict, a: float, b: float, s: dict = SETTINGS) -> dict:
     spoke away from every mic, e.g. next to the teacher, whose lapel then takes the voice for the teacher's own),
     "mic_unclear" (heard, but no mic won mic_share of it: two mics about equally near, or two children at two mics)."""
     F = segments.FRAME_S
-    i, j = int(a / F), int(b / F)
+    i, j = frames(act, a, b)
     mics, who, lead = frame_leader(act, i, j, s)
     heard = np.zeros(max(0, j - i), dtype=bool)
     for m in mics:
@@ -137,7 +146,7 @@ def clean_windows(act: dict, mic: str, a: float, b: float, s: dict = SETTINGS) -
     """3-second stretches inside [a, b) where this mic clearly leads with child speech and the teacher is silent (a
     classmate heard louder at another mic is left out)."""
     F = segments.FRAME_S
-    i, j = int(a / F), int(b / F)
+    i, j = frames(act, a, b)
     mics, who, _ = frame_leader(act, i, j, s)
     ok = segments.smooth(who == mics.index(mic), s.get("smooth_frames", 5)) & ~act["teacher"][i:j]
     out = []

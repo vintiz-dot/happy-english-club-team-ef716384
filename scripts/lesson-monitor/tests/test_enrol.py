@@ -119,3 +119,17 @@ def test_taps_become_turns_ended_by_the_teacher():
 def test_activity_cards_have_all_three_parts():
     for level, c in enrol.ACTIVITY_CARDS.items():
         assert len(c["read"]) == 3 and len(c["ask"]) >= 3 and c["tell"], level
+
+
+@pytest.mark.parametrize("a, b, kept", [(150.0, 215.0, 1), (205.0, 215.0, 0)])
+def test_a_mark_past_the_end_of_the_audio_never_stops_the_voice_part(a, b, kept):
+    """31 Dec 2026: a turn running past the last frame raised in frame_leader, and the report lost its voices."""
+    import rollcall
+    tracks, act = lesson({KA: ("mic2", [(20, 80), (150, 199)], 21)})
+    emb = {"ecapa": BandEmbedder()}
+    groups, refused = enrol.enrol_groups(act, tracks, [(KA, a, b)], emb)
+    assert len(groups) == kept and len(refused) == 1 - kept
+    for part in ((KA, a, b, "read"), (KA, a, b, "script", "junior-01")):
+        groups, rows = rollcall.enrol_parts(act, tracks, [part], emb)
+        assert len(groups) == kept and len(rows) == 1
+        assert all(e <= 200.0 for g in groups for _, e in g["spans"])

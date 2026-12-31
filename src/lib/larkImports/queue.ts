@@ -66,6 +66,8 @@ export interface LarkJobRecord {
   tries?: number;
   /** Whole-file uploads under way (5 Dec 2026), by R2 path: where each got to, so a reload carries on. */
   raw?: Record<string, { uploadId: string; parts: Record<number, string> }>;
+  /** Mics this device had already finished and the teacher sent again: the server says whether it still holds them. */
+  again?: number[];
   addedAt: number;
   updatedAt: number;
 }
@@ -268,6 +270,7 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
     files: i.files.map((f) => ({ ...f })), states: { ...i.states }, wanted: i.wanted, addedAt: i.addedAt, updatedAt: nowFn(),
     ...(typeof i.tries === "number" ? { tries: i.tries } : {}),
     ...(i.raw ? { raw: { ...i.raw } } : {}),
+    ...(i.again?.length ? { again: [...i.again] } : {}),
   });
   const persist = (i: LarkJobRecord) => {
     const rec = toRecord(i);
@@ -298,6 +301,26 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
     return { blobs: hand };
   }
 
+  /** Of these mics, mark done the ones the server already holds whole. True when any was. A server that cannot be asked
+   *  leaves them open: the upload's own first step asks it again. */
+  async function settle(id: string, txs: number[]): Promise<boolean> {
+    const g = gen;
+    const asked = get(id);
+    if (!asked || !deps.alreadyThere || !txs.length) return false;
+    const there = new Set(await deps.alreadyThere(asked, txs).catch(() => [] as number[]));
+    const job = get(id);
+    if (g !== gen || !job) return false;
+    const settled = job.layouts.filter((l) => txs.includes(l.transmitter) && there.has(l.transmitter));
+    const states = { ...job.states };
+    for (const l of settled) {
+      const was = states[l.transmitter] as { total?: number; done?: number } | undefined;
+      states[l.transmitter] = { kind: "done", chunks: was?.total ?? was?.done ?? 0, minutes: Math.round(l.durationMs / 60000), raw: !!job.raw && Object.keys(job.raw).length > 0 };
+    }
+    if (!settled.length && !job.again) return false;
+    await persist(patch(id, { states, again: undefined })!);
+    return settled.length > 0;
+  }
+
   /** Run the next job that wants to run, if none is running. */
   function pump() {
     if (!active || !holder || running) return;
@@ -313,6 +336,13 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
     lastMove = nowFn();
     patch(id, { phase: "checking_files", error: null, missing: [] });
     try {
+      if (job.again?.length && deps.alreadyThere) {
+        await settle(id, job.again);
+        if (g !== gen) return;
+        job = get(id);
+        if (!job) return;
+        if (allEnded(job)) { await finished(id); return; }
+      }
       let files = await gather(job);
       if (g !== gen) return;
       job = get(id);
@@ -320,19 +350,11 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
       if (("missing" in files || "permission" in files) && deps.alreadyThere) {
         // Before the teacher is asked for anything: the server may have had it all along.
         const open = job.layouts.filter((l) => !txEnded(job!.states[l.transmitter]));
-        const there = new Set(await deps.alreadyThere(job, open.map((l) => l.transmitter)).catch(() => [] as number[]));
+        const settled = await settle(id, open.map((l) => l.transmitter));
         if (g !== gen) return;
         job = get(id);
         if (!job) return;
-        const settled = open.filter((l) => there.has(l.transmitter));
-        if (settled.length) {
-          const states = { ...job.states };
-          for (const l of settled) {
-            const was = states[l.transmitter] as { total?: number; done?: number } | undefined;
-            states[l.transmitter] = { kind: "done", chunks: was?.total ?? was?.done ?? 0, minutes: Math.round(l.durationMs / 60000), raw: !!job.raw && Object.keys(job.raw).length > 0 };
-          }
-          job = patch(id, { states })!;
-          await persist(job);
+        if (settled) {
           if (allEnded(job)) { await finished(id); return; }
           files = await gather(job);
           if (g !== gen) return;
@@ -638,11 +660,14 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
       files.push({ key: f.key, name: f.name, relativePath: f.relativePath, bytes: f.bytes, lastModified: f.lastModified, transmitter: f.transmitter, device: f.device, kept });
     }
     inHand.set(id, hand);
+    // A mic sent again is sent again (31 Dec 2026): this device's old "done" used to be kept, so a copy the server had
+    // lost or refused was never uploaded. Whether it is still needed is asked of the server when the job runs.
     const states: Record<number, TxState> = {};
-    if (old) for (const l of input.layouts) if (old.states[l.transmitter]?.kind === "done") states[l.transmitter] = old.states[l.transmitter];
+    const again = input.layouts.map((l) => l.transmitter).filter((tx) => old?.states[tx]?.kind === "done" || old?.again?.includes(tx));
     const rec: LarkJobRecord = {
       id, userId, recordingId: input.recordingId, label: input.label, layouts: input.layouts, files, states,
       wanted: "run", tries: 0, addedAt: old?.addedAt ?? nowFn(), updatedAt: nowFn(),
+      ...(again.length ? { again } : {}),
     };
     const item = fresh(rec);
     items = old ? items.map((i) => (i.id === id ? item : i)) : [...items, item];
