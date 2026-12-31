@@ -209,7 +209,7 @@ const S_UID = "22222222-2222-4222-8222-222222222222";
 const KID_ID = "33333333-3333-4333-8333-333333333333";
 
 await db.query(`INSERT INTO public.user_roles (user_id, role) VALUES ($1, 'teacher'), ($2, 'student')`, [T_UID, S_UID]);
-const teacherId = (await db.query(`INSERT INTO public.teachers (full_name, user_id) VALUES ('Ms Lan', $1) RETURNING id`, [T_UID])).rows[0].id;
+const teacherId = (await db.query(`INSERT INTO public.teachers (full_name, user_id) VALUES ('Teacher A', $1) RETURNING id`, [T_UID])).rows[0].id;
 const classId = (await db.query(`INSERT INTO public.classes (name, default_teacher_id) VALUES ('Venus', $1) RETURNING id`, [teacherId])).rows[0].id;
 const botId = (await db.query(`INSERT INTO public.zalo_bots (token) VALUES ('tok-test') RETURNING id`)).rows[0].id;
 const chatId = (await db.query(`INSERT INTO public.zalo_bot_chats (bot, chat_id) VALUES ($1, 'zchat-1') RETURNING id`, [botId])).rows[0].id;
@@ -223,7 +223,7 @@ const futureLesson = (await db.query(`
     $1,
     ((now() + interval '2 hours') AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
     ((now() + interval '2 hours') AT TIME ZONE 'Asia/Ho_Chi_Minh')::time,
-    ((now() + interval '3 hours') AT TIME ZONE 'Asia/Ho_Chi_Minh')::time,
+    LEAST(((now() + interval '2 hours') AT TIME ZONE 'Asia/Ho_Chi_Minh')::time + interval '1 hour', '23:59:59'::time),
     $2
   )
   RETURNING id
@@ -248,16 +248,13 @@ eq("Hanoi guard blocks marking a future lesson Held before start + 5 min",
   (await db.query(`SELECT status FROM public.sessions WHERE id = $1`, [futureLesson])).rows[0].status,
   "Scheduled");
 
-// Move start_time to 10 minutes ago in Hanoi time -> Held now succeeds
+// Fixed Hanoi evening reference (in the past relative to live now() so Held guard allows saving,
+// while keeping date, start_time, and end_time on the same Hanoi calendar day even when CI runs at 00:xx Hanoi)
+const REMIND_NOW = "2026-12-30 19:30:00+07";
+
 const startedLesson = (await db.query(`
   INSERT INTO public.sessions (class_id, date, start_time, end_time, teacher_id)
-  VALUES (
-    $1,
-    ((now() - interval '90 minutes') AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
-    ((now() - interval '90 minutes') AT TIME ZONE 'Asia/Ho_Chi_Minh')::time,
-    ((now() - interval '20 minutes') AT TIME ZONE 'Asia/Ho_Chi_Minh')::time,
-    $2
-  )
+  VALUES ($1, '2026-12-30'::date, '17:30'::time, '19:00'::time, $2)
   RETURNING id, date
 `, [classId, teacherId])).rows[0];
 
@@ -282,23 +279,17 @@ ok("approve_lesson_report_if_unchanged refuses with REGISTER_NOT_SAVED (PT409) w
 const marsClassId = (await db.query(`INSERT INTO public.classes (name, default_teacher_id) VALUES ('Mars', $1) RETURNING id`, [teacherId])).rows[0].id;
 const recentLesson = (await db.query(`
   INSERT INTO public.sessions (class_id, date, start_time, end_time, teacher_id)
-  VALUES (
-    $1,
-    ((now() - interval '40 minutes') AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
-    ((now() - interval '40 minutes') AT TIME ZONE 'Asia/Ho_Chi_Minh')::time,
-    ((now() - interval '5 minutes') AT TIME ZONE 'Asia/Ho_Chi_Minh')::time,
-    $2
-  )
+  VALUES ($1, '2026-12-30'::date, '18:00'::time, '19:25'::time, $2)
   RETURNING id
 `, [marsClassId, teacherId])).rows[0].id;
 
 const ancientLesson = (await db.query(`
   INSERT INTO public.sessions (class_id, date, start_time, end_time, teacher_id)
-  VALUES ($1, ((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 20), '17:30', '19:00', $2)
+  VALUES ($1, '2026-12-10'::date, '17:30'::time, '19:00'::time, $2)
   RETURNING id
 `, [marsClassId, teacherId])).rows[0].id;
 
-const sent1 = (await db.query(`SELECT public.remind_unmarked_lesson_registers(now()) AS n`)).rows[0].n;
+const sent1 = (await db.query(`SELECT public.remind_unmarked_lesson_registers($1::timestamptz) AS n`, [REMIND_NOW])).rows[0].n;
 eq("remind_unmarked_lesson_registers reminds only for lesson ended >= 15 min ago within 14 days", sent1, 1);
 
 const notifs1 = (await db.query(`SELECT type, is_read, metadata ->> 'session_id' AS sid FROM public.notifications WHERE user_id = $1`, [T_UID])).rows;
@@ -311,7 +302,7 @@ eq("zalo_teacher_alerts queued 1 waiting register_unmarked alert", alerts1, [
   { kind: "register_unmarked", state: "waiting", session_id: startedLesson.id },
 ]);
 
-const sent2 = (await db.query(`SELECT public.remind_unmarked_lesson_registers(now()) AS n`)).rows[0].n;
+const sent2 = (await db.query(`SELECT public.remind_unmarked_lesson_registers($1::timestamptz) AS n`, [REMIND_NOW])).rows[0].n;
 eq("re-running remind_unmarked_lesson_registers on the same day sends 0 duplicates", sent2, 0);
 ok("ancient (>14d) and just-ended (<15m) lessons did not trigger reminders",
   recentLesson !== startedLesson.id && ancientLesson !== startedLesson.id);
