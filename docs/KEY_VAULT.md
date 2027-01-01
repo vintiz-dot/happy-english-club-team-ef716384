@@ -11,6 +11,13 @@ a commit, a pull request or a log: this repository is public. Names are fine, va
 The free plan allows 3 projects and 3 machine accounts. `hec-mover` can write, and exists only for the move;
 `hec-server` (reads `hec-app`) and `hec-github` (reads `hec-deploy`) come with the move to our own server.
 
+## Our own server
+
+`scripts/own-server/vault_sync.py` fetches `hec-app` with the read-only account `hec-server` and writes
+`/etc/hec-supabase/vault.env` (root only). The owner gives the server its access token once, on the laptop: double-click
+`Give the server its key.cmd` (kept with `server-key.ps1` and `server-address.txt` in the laptop's `keys.local` folder).
+A new or changed key in Bitwarden reaches the server with `vault_sync.py`, then `setup_hec_supabase.py`.
+
 ## How keys get there
 
 - **From GitHub:** Actions > move-keys > Run workflow (`.github/workflows/move-keys.yml`). Copies the repository

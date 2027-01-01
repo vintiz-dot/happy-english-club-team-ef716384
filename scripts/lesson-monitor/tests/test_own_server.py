@@ -63,3 +63,27 @@ def test_the_restore_clears_the_images_own_privileges_before_the_schema(tmp_path
     clear = "@" + hec.restore_test.PRE_RESTORE_CLEAR_DEFAULT_ACL_SQL
     assert steps[steps.index("/restore/schema.sql") - 1] == clear
     assert json.dumps(steps).index("/restore/data.sql") < json.dumps(steps).index("/restore/cron.sql")
+
+
+def test_the_vaults_keys_become_one_line_each_or_nothing_changes():
+    import vault_sync
+    need = [{"key": n, "value": "v" + str(i)} for i, n in enumerate(vault_sync.NEEDED)]
+    text = vault_sync.as_env(need + [{"key": "GOOGLE_CREDENTIALS", "value": '{\n "a": "b"\n}'}])
+    assert 'GOOGLE_CREDENTIALS={"a":"b"}\n' in text
+    for bad, why in (([], "missing"), (need + [{"key": "A B", "value": "x"}], "cannot be used"),
+                     (need + [{"key": "X", "value": "l1\nl2"}], "several lines"),
+                     (need + [{"key": vault_sync.NEEDED[0], "value": "other"}], "twice")):
+        with pytest.raises(vault_sync.Stop, match=why):
+            vault_sync.as_env(bad)
+
+
+def test_a_refused_token_changes_nothing_and_shows_no_value(folder, monkeypatch, capsys):
+    import io
+
+    import vault_sync
+    hec.VAULT_ENV.write_text("KEEP=1\n")
+    monkeypatch.setattr(vault_sync, "ask", lambda *a: (_ for _ in ()).throw(ValueError("secret-token")))
+    monkeypatch.setattr("sys.stdin", io.StringIO("secret-token\n"))
+    assert vault_sync.main(["--token"]) == 1
+    assert "secret-token" not in capsys.readouterr().out
+    assert hec.VAULT_ENV.read_text() == "KEEP=1\n" and not (folder / "bws-token").exists()
