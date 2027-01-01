@@ -625,6 +625,46 @@ Deno.serve(async (req) => {
       });
       return reply(200, { success: true, rolesRemoved: !roleDelError });
 
+    } else if (action === 'setTeacherPassword') {
+      // A teacher who forgot the password (no mail leaves our server, 2 Jan 2027). Teachers only: families and children
+      // use an access card, and no administrator's password is ever set by another.
+      if (!userId) return reply(400, { error: 'User ID required' });
+      if (typeof password !== 'string' || password.length < 8 || password.length > 72) {
+        return reply(400, { error: 'The new password needs 8 to 72 characters' });
+      }
+      const { data: theirs, error: theirsError } = await supabase.from('user_roles').select('role').eq('user_id', userId);
+      if (theirsError) return reply(500, { error: 'Their role could not be read, so nothing was changed.' });
+      const roles = (theirs ?? []).map((r: { role: string }) => r.role);
+      if (roles.includes('admin')) return reply(403, { error: "An administrator's password cannot be set here. Nothing was changed." });
+      if (!roles.includes('teacher')) return reply(403, { error: 'This is for teachers. Families and children set a new password with an access card.' });
+
+      const { data: changed, error: passwordError } = await supabase.auth.admin.updateUserById(userId, { password });
+      if (passwordError) return reply(400, { error: passwordError.message });
+
+      // Everyone already signed in on the account goes out. signOut takes a session's token, not an id, so the function
+      // signs in once with the new password and ends every session, that one too (as redeem-access-code does).
+      let signedOut = false;
+      try {
+        const anon = Deno.env.get('SUPABASE_ANON_KEY');
+        const theirEmail = changed?.user?.email;
+        if (!anon || !theirEmail) throw new Error('no anon key or email');
+        const once = createClient(supabaseUrl, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { data: inOnce, error: inError } = await once.auth.signInWithPassword({ email: theirEmail, password });
+        const own = inOnce?.session?.access_token;
+        if (inError || !own) throw new Error(inError?.message ?? 'no session');
+        const { error: outError } = await supabase.auth.admin.signOut(own, 'global');
+        if (outError) throw new Error(outError.message);
+        signedOut = true;
+      } catch (e) {
+        console.warn('old sessions could not be ended:', (e as Error).message);
+      }
+
+      const { error: auditError } = await supabase.from('audit_log').insert({
+        actor_user_id: user.id, action: 'set_teacher_password', entity: 'user', entity_id: userId, diff: { signed_out: signedOut },
+      });
+      if (auditError) console.error('set_teacher_password was not written to the audit log:', auditError.message);
+      return reply(200, { success: true, signedOut });
+
     } else if (action === 'updateEmail') {
       // Update user email
       if (!userId || !newEmail) {

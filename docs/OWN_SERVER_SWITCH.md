@@ -61,3 +61,6 @@ functions to the old hosted project unless `HEC_DEPLOY_TARGET` is explicitly set
   `setup_hec_supabase.py`, validates and reloads `/opt/hec-supabase/nginx.conf` if changed (rolling back functions and
   `nginx.conf` if checks fail), updates `/opt/hec-supabase/code` and `/opt/hec-supabase/live-commit`, and keeps the last
   3 releases.
+
+## No mail service yet (2 Jan 2027)
+Our server sends no mail and self sign-up is off. The sign-in page says so: "Forgot password?" points to a school code and `/claim`, and an admin sets a teacher's password in Data > Sign-in accounts > More > "Set a new password" (`manage-admin-users`, `setTeacherPassword`: teachers only, never an administrator). When a mail service is connected, build the website with `VITE_AUTH_MAIL=on` and the reset mail is back. Test: suite "sign in help".

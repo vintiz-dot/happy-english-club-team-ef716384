@@ -226,6 +226,8 @@ const SUITES = [
   // New-student adaptive diagnostic tests & placement drafts (26 Dec 2026).
   { name: "adaptive diagnostic db", file: "adaptive-diagnostic-db.test.mjs", migrations: [] },
   // The public sign-up form offers no staff role (audit F-01).
+  // Sign-in without a mail service: no sign-up, no reset mail; the admin sets a teacher's password (2 Jan 2027).
+  { name: "sign in help", file: "sign-in-help.test.mjs", migrations: [] },
   { name: "signup form (F-01)", file: "signup-form.test.mjs", migrations: [] },
   // Bug audit fixes (A31 recovery flow, A34/Minor 5 login streak, Minor 7b teacher+TA class access).
   { name: "bug audit fixes", file: "bug-audit-fixes.test.mjs", migrations: [] },
