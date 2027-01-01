@@ -1536,6 +1536,14 @@ describe("2 Jan 2027: who gets the points, which way, and what is only talk", ()
     }
   });
 
+  test("a counted group is named when the number fits the plan", () => {
+    const some = (n: number) => give({ students: kids.slice(0, n).map((k) => k.ref) }, 5);
+    for (const t of ["give all three students 5 points", "give these 3 kids 5 points", "cộng cả ba bạn 5 điểm"]) {
+      expect([t, checked(t, [some(3)]).steps.length]).toEqual([t, 1]);
+      if (!t.includes("these")) expect([t, checked(t, [some(2)]).steps, checked(t, [some(2)]).say]).toEqual([t, [], t.startsWith("cộng") ? "Cho ai?" : "Who?"]);
+    }
+  });
+
   test("the answer to Who? finishes the command", () => {
     const reply = (asked: string, answer: string) => planWhoReply(asked, answer, { roster: kids, teams })?.steps;
     expect(reply("100 stars", "Ruby")).toMatchObject([{ to: { students: ["s1"] }, points: 100 }]);

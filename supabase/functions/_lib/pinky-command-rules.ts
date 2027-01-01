@@ -270,6 +270,16 @@ export function awardNeedsYes(text: string, steps: ReadonlyArray<any>, students:
   return awards.some((s) => (Number(s.points) < 0 && !takes) || (Array.isArray(s.to?.students) && s.to.students.some((r: string) => !named.has(r)) && !CLASS_RE.test(text)));
 }
 
+const COUNT: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, hai: 2, ba: 3, bốn: 4, năm: 5, sáu: 6, bảy: 7, tám: 8, chín: 9, mười: 10 };
+
+/** "All four students", "these 3 girls", "cả 4 bạn": how many children were said, or null. */
+export function countSaid(text: string): number | null {
+  const m = /(?<![\p{L}\p{N}])(?:all|these|those|cả)\s+(\d+|\p{L}+)\s+(?:of\s+(?:them|the\s+\p{L}+)|students?|children|kids|boys|girls|bạn|em|con|học\s+sinh)(?![\p{L}\p{N}])/iu.exec(text.normalize("NFC"));
+  if (!m) return null;
+  const n = /^\d+$/.test(m[1]) ? Number(m[1]) : COUNT[m[1].toLowerCase()] ?? 0;
+  return n > 1 ? n : null;
+}
+
 /**
  * One award from the AI, held to what the teacher said. Nobody named: no award, and "Who?". Points
  * "from Ruby" or "take ... " that came back as a gift are taken instead (and asked first).
@@ -284,7 +294,11 @@ export function holdAwardToSentence(
   const everyone = to === "class" || to === "teams" || (to?.group && !to.group.top && !to.group.bottom && !to.group.level && !to.group.inTeam && !to.group.notInTeam && !to.group.absent);
   const named = namedRefs(said, students);
   const some = SOME_RE.test(splitReason(said, students).head) || TEAM_RE.test(said);
-  if (everyone) {
+  // a counted group is named when the number fits: all four students, and the plan holds four
+  const count = countSaid(said);
+  if (count !== null && count === (Array.isArray(to?.students) ? to.students.length : to === "class" ? students.length : 0)) {
+    // who they are is checked by the yes the teacher gives
+  } else if (everyone) {
     if (!CLASS_RE.test(said) && !(to === "teams" && TEAM_RE.test(said)) && !(to?.group && some)) return { step: null, who: true };
   } else if (to === "picked") {
     if (!some && !named.size) return { step: null, who: true };
