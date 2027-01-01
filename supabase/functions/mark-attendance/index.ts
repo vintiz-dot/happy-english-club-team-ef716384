@@ -3,6 +3,7 @@ import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { checkRateLimit, getClientIP, rateLimitResponse } from '../_lib/rate-limit.ts';
 import { afterAttendanceMarked } from '../_lib/attendance-effects.ts';
 import { attendanceRefusalKind, callerClient, mapDbError } from '../_lib/session-guard.ts';
+import { madeAt, markedSince } from '../_lib/late-mark.ts';
 import { BILLABLE, lessonEndedMoreThanAWeekAgo, monthIsPast, moneyPreview } from '../_lib/money-guard.ts';
 
 const corsHeaders = {
@@ -23,6 +24,8 @@ const RequestSchema = z.object({
   status: z.enum(['Present', 'Absent', 'Excused', 'Late']).optional(),
   notes: z.string().max(500).optional(),
   batch: z.array(SingleEntry).optional(),
+  // How long ago the tap was made, for one kept on a device while the server was away. Left out: made now.
+  madeAgoMs: z.number().optional(),
 });
 
 Deno.serve(async (req) => {
@@ -153,6 +156,25 @@ Deno.serve(async (req) => {
       });
     }
 
+    // A tap kept on a device never overwrites a mark somebody saved after it was made (_lib/late-mark.ts).
+    const arrivedMs = Date.now();
+    const madeMs = madeAt(validationResult.data.madeAgoMs, arrivedMs);
+    let newer: string[] = [];
+    if (madeMs < arrivedMs) {
+      const { data: marks, error: marksError } = await supabase
+        .from('attendance').select('student_id, marked_by, marked_at')
+        .eq('session_id', sessionId).in('student_id', entries.map((e) => e.studentId));
+      if (marksError) throw new Error(`Failed to read the register: ${marksError.message}`);
+      const since = markedSince(marks ?? [], madeMs);
+      newer = entries.filter((e) => since.has(e.studentId)).map((e) => e.studentId);
+      entries = entries.filter((e) => !since.has(e.studentId));
+      if (entries.length === 0) {
+        return new Response(JSON.stringify({ success: true, count: 0, newer }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+    }
+
     console.log(`Marking attendance for ${entries.length} students in session ${sessionId}`);
 
     // D4 step 1b (docs/evidence/D4-design.md b.3, G-11). WHO WRITES:
@@ -236,7 +258,7 @@ Deno.serve(async (req) => {
     }
     if (refusedIds.size > 0) entries = entries.filter((e) => !refusedIds.has(e.studentId));
 
-    const now = new Date().toISOString();
+    const now = new Date(madeMs).toISOString(); // when the mark was made, also for a tap that came in late
     const upsertRows = entries.map(e => ({
       session_id: sessionId,
       student_id: e.studentId,
@@ -344,7 +366,7 @@ Deno.serve(async (req) => {
     console.log(`Attendance marked for ${entries.length} students`);
 
     return new Response(
-      JSON.stringify({ success: true, count: entries.length, ...(refusedForProof.length > 0 ? { refused: refusedForProof } : {}) }),
+      JSON.stringify({ success: true, count: entries.length, ...(newer.length > 0 ? { newer } : {}), ...(refusedForProof.length > 0 ? { refused: refusedForProof } : {}) }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (error: any) {

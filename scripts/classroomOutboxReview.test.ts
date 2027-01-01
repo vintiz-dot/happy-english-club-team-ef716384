@@ -29,16 +29,18 @@ function memoryStorage(seed?: Map<string, string>): StorageLike & { map: Map<str
 let n = 0;
 const id = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
 
+/** The taps' `at` counts from a minute ago: a tap days old is no longer sent (attendance, 36 hours). */
+const T0 = Date.now() - 60_000;
 function points(at: number, kid = "kid-1", user = ME): PointsTap {
   const rowId = id();
   return {
-    kind: "points", id: rowId, userId: user, classId: "class-1", at, tries: 0, label: "Quick award +5", points: 5,
+    kind: "points", id: rowId, userId: user, classId: "class-1", at: T0 + at, tries: 0, label: "Quick award +5", points: 5,
     studentIds: [kid], skillRows: [], pointRows: [{ id: rowId, student_id: kid, class_id: "class-1", points: 5 }],
   };
 }
 
 function attendance(at: number, status: AttendanceTap["status"], kid = "kid-1", user = ME): AttendanceTap {
-  return { kind: "attendance", id: id(), userId: user, classId: "class-1", at, tries: 0, sessionId: "lesson-1", studentId: kid, status };
+  return { kind: "attendance", id: id(), userId: user, classId: "class-1", at: T0 + at, tries: 0, sessionId: "lesson-1", studentId: kid, status };
 }
 
 /** One pretend server shared by several devices. Each call's fate is taken from `plan` (default: answers). */

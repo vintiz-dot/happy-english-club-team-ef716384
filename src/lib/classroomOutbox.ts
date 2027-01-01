@@ -13,6 +13,8 @@
  * was lost, but which the server did save, is not saved again. An attendance mark sets a status, so sending
  * it again sets the same status.
  *
+ * A mark somebody else saved after the tap was made stands (2 Jan 2027): the tap says how long ago it was made.
+ *
  * Whose taps: the key carries the user id (`hec-classroom-outbox:v1:<userId>`) and so does every tap; only
  * that person's session sends them, so a teacher who signs in after another on the same laptop never sends
  * the previous one's taps. A tap holds ids, the points and the award's words, never a child's name.
@@ -28,6 +30,9 @@ export const TAP_WAIT_MS = 8_000;
 export const SEND_WAIT_MS = 15_000;
 /** How often kept taps are tried again while any are waiting. */
 export const RETRY_EVERY_MS = 15_000;
+
+/** An attendance tap older than this is not sent any more; the teacher is told (2 Jan 2027). */
+export const ATTENDANCE_MAX_AGE_MS = 36 * 60 * 60 * 1000;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -92,8 +97,8 @@ export type Outcome =
 export interface OutboxDeps {
   /** Insert rows, ignoring any whose id is already stored. */
   insertIgnoringRepeats(table: "skill_assessments" | "point_transactions", rows: Row[], waitMs: number): Promise<Answer>;
-  /** mark-attendance for one child. */
-  markAttendance(body: { sessionId: string; studentId: string; status: AttendanceStatus }, waitMs: number): Promise<Answer>;
+  /** mark-attendance for one child. `madeAgoMs`: how long ago it was tapped; a mark saved since then stands. */
+  markAttendance(body: { sessionId: string; studentId: string; status: AttendanceStatus; madeAgoMs: number }, waitMs: number): Promise<Answer>;
 }
 
 export function outboxKey(userId: string): string {
@@ -225,7 +230,7 @@ export function outcomeOf(a: Answer): Outcome {
 }
 
 /** Send one tap: points (skill row first, then the point rows) or one attendance mark. Never throws. */
-export async function sendTap(tap: Tap, deps: OutboxDeps, waitMs: number): Promise<Outcome> {
+export async function sendTap(tap: Tap, deps: OutboxDeps, waitMs: number, now: number = Date.now()): Promise<Outcome> {
   try {
     if (tap.kind === "points") {
       if (tap.skillRows.length > 0) {
@@ -235,7 +240,7 @@ export async function sendTap(tap: Tap, deps: OutboxDeps, waitMs: number): Promi
       return outcomeOf(await deps.insertIgnoringRepeats("point_transactions", tap.pointRows, waitMs));
     }
     return outcomeOf(
-      await deps.markAttendance({ sessionId: tap.sessionId, studentId: tap.studentId, status: tap.status }, waitMs),
+      await deps.markAttendance({ sessionId: tap.sessionId, studentId: tap.studentId, status: tap.status, madeAgoMs: Math.max(0, now - tap.at) }, waitMs),
     );
   } catch (e) {
     return { kind: "later", why: e instanceof Error ? e.message : "No answer from the server" };
@@ -297,7 +302,10 @@ export async function drainOutbox(
     const next = waitingTaps(readOutbox(storage, userId)).find((t) => !tried.has(t.id));
     if (!next) break;
     tried.add(next.id);
-    const outcome = await sendTap(next, deps, waitMs);
+    const outcome: Outcome =
+      next.kind === "attendance" && now() - next.at > ATTENDANCE_MAX_AGE_MS
+        ? { kind: "refused", message: "More than 36 hours old, so it was not sent. Check the register" }
+        : await sendTap(next, deps, waitMs, now());
     if (outcome.kind === "saved") {
       dropTap(storage, userId, next.id);
       result.sent.push(next);

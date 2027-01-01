@@ -387,6 +387,15 @@ const SUITES = [
       "20261207020000_daily_checkin_points.sql",
     ],
   },
+  // Bug audit, 2 Jan 2027: two points at once, and an attendance tap that comes in late.
+  {
+    name: "points and register races",
+    file: "points-and-register-races.test.mjs",
+    migrations: [
+      "20261207020000_daily_checkin_points.sql",
+      "20270102070000_student_points_one_at_a_time.sql",
+    ],
+  },
   // Security review, 12 Dec 2026: a child's check-in, early bonus and class-cash request pay only what the school
   // decides (1, 5, the class's rate), whatever the browser sent; a deposit gives back only cash the child holds.
   {
