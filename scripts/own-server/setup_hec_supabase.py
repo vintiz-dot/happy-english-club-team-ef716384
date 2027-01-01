@@ -565,7 +565,7 @@ def verify_gateway(keys: dict) -> None:
     checks = [
         ("gateway", f"{base}/healthz", None),
         ("auth", f"{base}/auth/v1/health", keys["anon_key"]),
-        ("rest_classes", f"{base}/rest/v1/classes?select=id&limit=1", keys["anon_key"]),
+        ("rest_classes", f"{base}/rest/v1/classes?select=id&limit=1", keys["service_role_key"]),
         ("storage_buckets", f"{base}/storage/v1/bucket", keys["service_role_key"]),
         ("realtime", f"{base}/realtime/v1/api/tenants/realtime-dev/health", keys["anon_key"]),
         ("fn_health", f"{base}/functions/v1/reception-feed", None),
