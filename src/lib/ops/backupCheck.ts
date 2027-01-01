@@ -11,6 +11,7 @@
  *   - the settings a database copy leaves out are saved every night (kitWords);
  *   - a missed night also names the stand-in: the copy made by hand on GitHub.
  */
+import { onOwnServer } from "../../../supabase/functions/_lib/app-host";
 export interface GdriveStatus {
   ok?: boolean; configured?: boolean; encrypted?: boolean; mode?: string | null;
   day?: string | null; key?: string | null;
@@ -100,7 +101,8 @@ export function whenWords(iso: string, now: number): string {
 }
 
 /** rows: newest first. */
-export function backupWords(rows: BackupRow[], now: number): BackupWords {
+/** `own`: on our own server the by-hand copy on GitHub would copy the hosted project we left, so it is not offered. */
+export function backupWords(rows: BackupRow[], now: number, own: boolean = onOwnServer()): BackupWords {
   const last = rows[0];
   if (!last) {
     return { level: "unknown", title: "No database backup yet", why: "The first copy is made tonight at 03:23.", fix: null, runUrl: null };
@@ -124,9 +126,9 @@ export function backupWords(rows: BackupRow[], now: number): BackupWords {
       why: goodWords,
       // The stand-in (12 Dec 2026): the lesson server is the only machine that makes the nightly copy, so when it is
       // gone the same copy is made by hand with the GitHub workflow.
-      fix: "The lesson server makes the copy at 03:23 every night. Further down this page, check that the lesson server is running and up to date, and press Update the server if it offers it. If the next night is missed too, ask Claude to look. If the lesson server is gone for good, the copy can be made by hand: open the link below and press Run workflow.",
+      fix: "The lesson server makes the copy at 03:23 every night. Further down this page, check that the lesson server is running and up to date, and press Update the server if it offers it. If the next night is missed too, ask Claude to look." + (own ? "" : " If the lesson server is gone for good, the copy can be made by hand: open the link below and press Run workflow."),
       runUrl: last.runUrl,
-      link: { label: "Make the copy on GitHub", url: BACKUP_BY_HAND_URL },
+      link: own ? null : { label: "Make the copy on GitHub", url: BACKUP_BY_HAND_URL },
     };
   }
   return { level: "ok", title: "Database backed up", why: goodWords, fix: null, runUrl: last.runUrl };
@@ -480,7 +482,7 @@ export function gdriveWords(rows: BackupRow[], now: number, config?: GdriveConfi
     return {
       level: "unknown",
       title: "Google Drive backup not set up yet",
-      why: "Keeps an encrypted daily copy in your Google Drive in case both Supabase and Cloudflare cannot be reached.",
+      why: "Keeps an encrypted daily copy in your Google Drive in case both the server and Cloudflare cannot be reached.",
       fix: "Press Set up Google Drive below to save your Drive folder and encryption key.",
     };
   }

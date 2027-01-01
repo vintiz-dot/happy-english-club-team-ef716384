@@ -33,6 +33,7 @@ import { BackupCheck } from "@/components/admin/fixit/BackupCheck";
 import { StandbyCheck } from "@/components/admin/fixit/StandbyCheck";
 import { LarkKeysCheck } from "@/components/admin/fixit/LarkKeysCheck";
 import { TvPermissionCheck } from "@/components/admin/fixit/TvPermissionCheck";
+import { onOwnServer } from "../../../../supabase/functions/_lib/app-host";
 import { DbMemoryCheck } from "@/components/admin/fixit/DbMemoryCheck";
 import { DatabaseCheck } from "@/components/admin/fixit/DatabaseCheck";
 import { VersionsCheck } from "@/components/admin/fixit/VersionsCheck";
@@ -223,7 +224,7 @@ export default function FixItTab() {
         </div>
       ) : null}
       {heldBack ? <HeldBackUpdateWarning line={heldBack} /> : null}
-      {needsSql.length ? <MigrationNote which={needsSql} auto={!!dbq.data?.auto} heldBack={!!heldBack} /> : null}
+      {needsSql.length ? <MigrationNote which={needsSql} auto={!!dbq.data?.auto || onOwnServer()} heldBack={!!heldBack} /> : null}
       {server.data && !server.data.missing ? <ServerLine row={server.data.row} /> : null}
       <DbMemoryCheck />
       <BackupCheck />

@@ -227,6 +227,8 @@ const SUITES = [
   { name: "adaptive diagnostic db", file: "adaptive-diagnostic-db.test.mjs", migrations: [] },
   // The public sign-up form offers no staff role (audit F-01).
   // Sign-in without a mail service: no sign-up, no reset mail; the admin sets a teacher's password (2 Jan 2027).
+  // The Control center on our own server: no call or link to the hosted project, only measured facts (2 Jan 2027).
+  { name: "own server control", file: "own-server-control.test.mjs", migrations: [] },
   { name: "sign in help", file: "sign-in-help.test.mjs", migrations: [] },
   { name: "signup form (F-01)", file: "signup-form.test.mjs", migrations: [] },
   // Bug audit fixes (A31 recovery flow, A34/Minor 5 login streak, Minor 7b teacher+TA class access).

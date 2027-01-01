@@ -29,10 +29,13 @@
  * No secret value is ever stored: _lib/rebuild-kit.ts replaces them by name, then looks once more for anything
  * shaped like a key and, if it finds one, stores nothing that night and says where (the name, never the value).
  *
+ * On our own server (_lib/app-host.ts) it answers 409 "not on this server" and reads nothing.
+ *
  * Two callers: the timer (the schedule runner token, as storage-backup), and an admin from the app (to save a kit
  * now). Both get counts and problems back, never the kit.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
+import { NOT_ON_THIS_SERVER, onOwnServer } from "../_lib/app-host.ts";
 import { requireRole } from "../_lib/auth.ts";
 import { runnerSecretMatches } from "../_lib/runner-secret.ts";
 import { buildKit, fitKit, kitSummary, looksLikeSecret, PARTS, type Kit, type Part, type Read } from "../_lib/rebuild-kit.ts";
@@ -125,6 +128,9 @@ Deno.serve(async (req) => {
     const gate = await requireRole(req, sb, ["admin"], corsHeaders, { allowServiceRole: false });
     if (gate instanceof Response) return gate;
   }
+
+  // Our own server keeps these settings in files of its own, and the addresses above are the project we left.
+  if (onOwnServer()) return json(NOT_ON_THIS_SERVER, 409);
 
   const tokens = [...new Set([Deno.env.get("HEC_SUPABASE_MGMT_TOKEN"), Deno.env.get("HEC_MGMT_TOKEN")]
     .map((t) => (t ?? "").trim()).filter((t) => t !== ""))];

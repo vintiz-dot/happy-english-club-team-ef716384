@@ -14,6 +14,7 @@ import {
   CONTROL_ACTIONS, parseVitals, parseView,
   type CommandAnswer, type CommandRow, type DbVitals, type RestartAnswer, type ServerCommand, type SupabaseView,
 } from "@/lib/ops/controlCenter";
+import type { HourlyCopy } from "@/lib/ops/ownServer";
 import type { FixLogRow } from "@/lib/ops/lessonHealth";
 
 // The new tables and functions are not in the generated types yet.
@@ -65,6 +66,26 @@ export async function readVitals(): Promise<{ vitals: DbVitals | null; ms: numbe
     throw e;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+// ------------------------------------------------------------------------------------------------- our own server
+
+const FILES_WORKER = (import.meta.env?.VITE_HEC_FILES_URL as string | undefined) ?? "https://hec-files.vintizfjes.workers.dev";
+
+/** The newest hourly copy, asked of the place that stores it (hec-files GET /v1/backup/newest). null: there is none. */
+export async function readHourlyCopy(): Promise<Exclude<HourlyCopy, undefined>> {
+  try {
+    const r = await fetch(`${FILES_WORKER}/v1/backup/newest`, {
+      cache: "no-store", signal: AbortSignal.timeout(10_000), headers: { Authorization: `Bearer ${await accessToken()}` },
+    });
+    if (!r.ok) return "no_answer";
+    const b = (await r.json()) as { hourly?: { at?: unknown; bytes?: unknown } | null } | null;
+    if (b?.hourly === null) return null;
+    if (typeof b?.hourly?.at !== "string") return "no_answer";
+    return { at: b.hourly.at, bytes: typeof b.hourly.bytes === "number" ? b.hourly.bytes : null };
+  } catch {
+    return "no_answer";
   }
 }
 

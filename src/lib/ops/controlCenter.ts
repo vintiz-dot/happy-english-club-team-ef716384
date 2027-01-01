@@ -12,6 +12,7 @@
  *   The lesson server   The Oracle Cloud machine that makes the lesson reports and keeps the backup copy. It checks
  *                       in every few minutes (ops_server_checkins; detail.vm carries its CPU, memory and disk).
  */
+import { onOwnServer } from "../../../supabase/functions/_lib/app-host";
 import { SWAP_ACT_MB, SWAP_WATCH_MB } from "./dbMemoryCheck";
 import { hanoiWhen, SERVER_IDLE_STALE_MS, SERVER_WORK_STALE_MS, updateNoteWords, type ServerCheckin, type ServerUpdate } from "./lessonHealth";
 
@@ -326,10 +327,11 @@ const DOING: Record<string, string> = {
  * checks in THROUGH that database, so then its silence says nothing about the server itself, and the card says so
  * instead of "not reporting" (it is probably fine, and its restart would not help).
  */
-export function serverState(c: ServerCheckin | null | undefined, now: number, opts: { dbSilent?: boolean } = {}): StateWords {
+export function serverState(c: ServerCheckin | null | undefined, now: number, opts: { dbSilent?: boolean; own?: boolean } = {}): StateWords {
+  const own = opts.own ?? onOwnServer();
   const waitingForDb = (last: string | null): StateWords => ({
     level: "unknown", badge: "Not known", title: "Waiting for the main database",
-    why: `The lesson server reports through the main database, which is not answering. The server itself is probably fine.${last ? ` Last heard from it ${last}.` : ""}`,
+    why: `The lesson server reports through the main database, which is not answering.${own ? " Both are on the same machine." : " The server itself is probably fine."}${last ? ` Last heard from it ${last}.` : ""}`,
   });
   if (c === undefined) return opts.dbSilent ? waitingForDb(null) : { level: "unknown", badge: "Checking", title: "Checking the lesson server", why: "" };
   if (c === null) {
@@ -344,7 +346,7 @@ export function serverState(c: ServerCheckin | null | undefined, now: number, op
   if (!Number.isFinite(age) || age > stale) {
     return {
       level: "act", badge: "Not reporting", title: "The lesson server is not reporting",
-      why: `It last said something ${agoWords(c.lastSeen, now) || "a while ago"}. If it was mid-lesson it may still be busy; otherwise restart it from Oracle Cloud (Compute > Instances > Reboot).`,
+      why: `It last said something ${agoWords(c.lastSeen, now) || "a while ago"}. If it was mid-lesson it may still be busy; ${own ? "otherwise ask Claude to look (the database is on the same machine, so restarting it takes the app offline)" : "otherwise restart it from Oracle Cloud (Compute > Instances > Reboot)"}.`,
     };
   }
   if (c.state === "working") {
@@ -454,7 +456,9 @@ export const COMMAND_TEXT: Record<ServerCommand, CommandText> = {
     label: "Restart the whole server",
     description: "The last resort, when nothing else helps. Back in about 3 minutes.",
     confirmTitle: "Restart the whole lesson server?",
-    confirmBody: "The machine turns off and on again, between lessons only. Reports and the backup copy pause for about 3 minutes and then carry on by themselves.",
+    confirmBody: onOwnServer()
+      ? "The machine turns off and on again, between lessons only. The main database and sign-in are on it too, so the whole app is offline for everyone for those minutes."
+      : "The machine turns off and on again, between lessons only. Reports and the backup copy pause for about 3 minutes and then carry on by themselves.",
     confirmAction: "Restart the server",
     busy: "Asking…",
     tone: "danger",

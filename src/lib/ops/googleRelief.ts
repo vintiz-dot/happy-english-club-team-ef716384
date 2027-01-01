@@ -4,6 +4,7 @@
  *
  * Zero React, zero DOM, zero network: plain everyday English matching src/lib/ops/controlCenter.ts.
  */
+import { onOwnServer } from "../../../supabase/functions/_lib/app-host";
 import type { Gauge, Level, StateWords } from "./controlCenter";
 
 export type WorkerCapabilityKey =
@@ -108,26 +109,26 @@ export interface ArchitecturePillar {
   cost: string;
 }
 
-export const ARCHITECTURE_PILLARS: ArchitecturePillar[] = [
+export const architecturePillars = (own: boolean = onOwnServer()): ArchitecturePillar[] => [
   {
     key: "supabase",
     name: "Main database",
-    provider: "Supabase (Singapore)",
+    provider: own ? "Our own server (Oracle Cloud)" : "Supabase (Singapore)",
     owns: "Students, classes, attendance, bills, grades, sign-in, and permissions.",
     cost: "Free plan",
   },
   {
     key: "oracle",
     name: "Lesson server",
-    provider: "Oracle Cloud (24 GB)",
-    owns: "Class recordings, voice naming, lesson reports, and the live backup copy.",
+    provider: own ? "The same machine (24 GB)" : "Oracle Cloud (24 GB)",
+    owns: own ? "Class recordings, voice naming, lesson reports, and the backups." : "Class recordings, voice naming, lesson reports, and the live backup copy.",
     cost: "Free plan",
   },
   {
     key: "cloudrun",
     name: "Heavy worker",
     provider: "Google Cloud Run (Singapore)",
-    owns: "Game voice audio, AI tasks, PDF documents, and the outside 4:17 AM database guard.",
+    owns: own ? "Game voice audio, AI tasks, and PDF documents." : "Game voice audio, AI tasks, PDF documents, and the outside 4:17 AM database guard.",
     cost: "Free tier (2M/mo)",
   },
   {
@@ -173,8 +174,8 @@ export function cloudRunState(health: CloudRunHealth | null | undefined): StateW
       badge: "Not answering",
       title: "Google Cloud worker did not answer",
       why: health.error
-        ? `Last error: ${health.error}. The app automatically falls back to Supabase while it is unreachable.`
-        : "The app automatically falls back to Supabase while it is unreachable.",
+        ? `Last error: ${health.error}. The app does the work itself while it is unreachable.`
+        : "The app does the work itself while it is unreachable.",
     };
   }
   const { ready, total, missing } = countReadyCapabilities(health.capabilities);
@@ -190,7 +191,7 @@ export function cloudRunState(health: CloudRunHealth | null | undefined): StateW
     level: "ok",
     badge: "Running",
     title: "All 7 Google worker tools are running",
-    why: "Handling game voice audio, AI jobs, PDF creation, and the external 4:17 AM database guard.",
+    why: "Handling game voice audio, AI jobs and PDF creation.",
   };
 }
 
@@ -255,7 +256,7 @@ export function firebaseLiveState(health: FirebaseLiveHealth | null | undefined)
       level: "unknown",
       badge: "Not connected",
       title: "Firebase live layer is not connected on this site",
-      why: "Screens are still refreshing through Supabase. Add VITE_FIREBASE_DATABASE_URL in Cloudflare Pages to switch on.",
+      why: "Screens are still refreshing through the main database. Add VITE_FIREBASE_DATABASE_URL in Cloudflare Pages to switch on.",
     };
   }
   if (!health.reachable) {
@@ -278,7 +279,7 @@ export function firebaseLiveState(health: FirebaseLiveHealth | null | undefined)
     level: "ok",
     badge: "Live",
     title: "Firebase is carrying live classroom updates",
-    why: "Defend My Level Live Monitor, Reception TV, and Class Boards stream here instead of polling Supabase.",
+    why: "Defend My Level Live Monitor, Reception TV, and Class Boards stream here instead of asking the main database again and again.",
   };
 }
 
@@ -293,7 +294,7 @@ export function firebaseLiveGauges(health: FirebaseLiveHealth | null | undefined
       label: "Live channels",
       value: health?.configured ? activeChannels / 3 : null,
       figure: health?.configured ? `${activeChannels}/3` : "–",
-      sub: activeChannels === 3 ? "offloaded" : "on Supabase",
+      sub: activeChannels === 3 ? "offloaded" : "on the main database",
       level: !health?.configured ? "unknown" : health.reachable ? "ok" : "act",
     },
     {

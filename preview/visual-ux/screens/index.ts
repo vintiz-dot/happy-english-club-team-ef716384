@@ -47,6 +47,7 @@ import { CLOSED_DAYS_SCREENS } from "./closedDays";
 import { CLASS_HIGHLIGHT_SCREENS } from "./classHighlights";
 import { UXAUDIT_SCREENS } from "./uxaudit";
 import { ZALOFOLD_SCREENS } from "./zalofold";
+import { CONTROL_CENTER_SCREENS } from "./controlcenter";
 import { PARENT_REPORT_FLOW_SCREENS } from "./parentReportFlow";
 import type { ScreenDef } from "./types";
 
@@ -99,6 +100,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...C11LI_SCREENS, // C11 LI: What was recorded opened; the database's own refusal with its Details (R14)
   ...CLASS_HIGHLIGHT_SCREENS, // class highlights (1 Dec 2026): clips upload in the background
   ...ZALOFOLD_SCREENS, // Fix it's Zalo parts folded to one line (12 Dec 2026); &problems=1
+  ...CONTROL_CENTER_SCREENS, // the Control center on our own server (2 Jan 2027); &old=1
   ...UXAUDIT_SCREENS, // UX audit (12 Dec 2026): Fix it's parent report pages opened on one class
   ...PARENT_REPORT_FLOW_SCREENS, // Rebuilt parent lesson report flow (/r/<token>), 21 Dec 2026
 };

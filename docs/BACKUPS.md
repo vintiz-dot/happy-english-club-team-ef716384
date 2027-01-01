@@ -55,7 +55,8 @@ free plan keeps no backups of its own.
   `service_role`) with main **in the same moment** the dump read. The result is stored on the night's
   `ops_backups.restore` and shown in Fix it under the backup line. If the documented one-transaction restore stops on
   an error, it says so and restores again past the errors to see whether anything would be lost.
-- **Seen in the app:** Admin > Fix it, "Database backup" line, from `public.ops_backups` (one row per run).
+- **Seen in the app:** Admin > Fix it, "Database backup" line, from `public.ops_backups` (one row per run); the age of
+  the newest hourly copy on Admin > Control center, read from the bucket itself (`GET /v1/backup/newest`).
 - **Encrypted Google Drive secondary copy (12 Dec 2026; Admin UI controls added 17 Dec 2026):** every nightly backup can
   also be encrypted with `age` (`age1...` public recipient) and uploaded via `rclone` to Google Drive (`daily/*.tar.gz.age`
   + `monthly/*.tar.gz.age`, keeping 14 daily and 12 monthly encrypted copies). From **Admin > System > Fix it** or

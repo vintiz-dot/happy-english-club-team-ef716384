@@ -441,5 +441,30 @@ eq("another origin may not", r.headers.get("Access-Control-Allow-Origin"), null)
 const own = await signLink(W, SECRET, "r", "homework", "a b/c.jpg", Date.now());
 ok("links encode spaces and still verify", own.includes("/f/homework/a%20b/c.jpg?"));
 
+console.log("=== the newest hourly copy (Control center) ===");
+{
+  const ADMIN = jwt("11111111-1111-1111-1111-111111111111");
+  const objects = [["hourly/2027-01-02T05.tar.gz.age", "2027-01-01T22:14:00Z", 20], ["hourly/2027-01-02T06.tar.gz.age", "2027-01-01T23:14:00Z", 21],
+    ["hourly/2027-01-02T06.manifest.json", "2027-01-01T23:15:00Z", 1]].map(([key, at, size]) => ({ key, size, uploaded: new Date(at) }));
+  const was = globalThis.fetch;
+  let asked = [], answer = true, status = 200;
+  globalThis.fetch = async (u, init) => { asked.push([String(u).split("/rest/v1/")[1], init.headers.Authorization, JSON.parse(init.body)]); return Response.json(answer, { status }); };
+  const ask = (list, token = ADMIN, bucket = { list: async ({ prefix }) => ({ objects: list.filter((o) => o.key.startsWith(prefix)) }) }) =>
+    handle(new Request(`${W}/v1/backup/newest`, { headers: { Origin: "https://user.hanoienglish.com", ...(token ? { Authorization: `Bearer ${token}` } : {}) } }), { ...env, BACKUPS: bucket });
+  let x = await ask(objects);
+  eq("an admin is told when the newest copy arrived and its size, never its name", [x.status, await x.json()], [200, { hourly: { at: "2027-01-01T23:14:00.000Z", bytes: 21 } }]);
+  eq("the database is asked, as the caller, whether this is an admin", asked, [["rpc/has_role", `Bearer ${ADMIN}`, { _user_id: "11111111-1111-1111-1111-111111111111", _role: "admin" }]]);
+  eq("the app may read the answer, and it is not kept", [x.headers.get("Access-Control-Allow-Origin"), x.headers.get("Cache-Control")], ["https://user.hanoienglish.com", "no-store"]);
+  eq("no copy there: says so", await (await ask([])).json(), { hourly: null });
+  asked = []; answer = false;
+  eq("a teacher is refused", (await ask(objects, TEACHER)).status, 403);
+  eq("nobody signed in is refused before the database is asked", [(await ask(objects, null)).status, asked.length], [401, 1]);
+  status = 401; eq("an expired sign-in is told to sign in again", (await ask(objects)).status, 401);
+  status = 500; eq("a database that does not answer: no figure, not 'none'", (await ask(objects)).status, 503);
+  status = 200; answer = true;
+  eq("no bucket connected: says so", (await ask(objects, ADMIN, null)).status, 501);
+  globalThis.fetch = was;
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
