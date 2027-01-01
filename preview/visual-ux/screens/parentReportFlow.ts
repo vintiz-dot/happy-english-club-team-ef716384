@@ -1,4 +1,5 @@
 // Rebuilt parent lesson report flow (/r/<token>) preview screens (21 Dec 2026).
+//   parent-zalo-connect   &result=ok|expired|full   the page the Zalo bot's one-time link opens
 //   parent-report-link
 //     &flow=new|no-notif|ready   default new (not logged in yet)
 //     &ua=ios-safari|zalo-ios|android   emulates browser UA so translated iPhone animation & Zalo handoff can be verified
@@ -14,6 +15,14 @@ const HW_PREV = "10000000-0000-4000-8000-000000000003";
 const PHOTO_1 = "20000000-0000-4000-8000-000000000001";
 const PHOTO_2 = "20000000-0000-4000-8000-000000000002";
 const WORK_1 = "30000000-0000-4000-8000-000000000001";
+
+// The page reads what the tap kept before it asks the database, so it is put there at once, not in build().
+if (param("screen") === "parent-zalo-connect") {
+  try {
+    if (param("result") === "expired") localStorage.removeItem("hec.zaloAsk");
+    else localStorage.setItem("hec.zaloAsk", "fedcba9876543210fedcba9876543210");
+  } catch { /* no storage */ }
+}
 
 function maybeSpoofDevice() {
   if (typeof navigator === "undefined") return;
@@ -219,6 +228,21 @@ function makeLinkLeaderboard(category?: string | null) {
 }
 
 export const PARENT_REPORT_FLOW_SCREENS: Record<string, ScreenDef> = {
+  // The one-time link the Zalo bot answers with: &result=ok|expired|full (default ok). "expired" holds no tap.
+  "parent-zalo-connect": {
+    role: "none",
+    path: "/z/0123456789abcdef0123456789abcdef",
+    name: "",
+    build: () => {
+      const result = param("result") ?? "ok";
+      return {
+        tables: {},
+        rpcs: {
+          parent_zalo_finish: () => result === "ok" ? { ok: true, who: "Mẹ Khôi", names: ["Lê Minh Khôi", "Lê Minh An"] } : { ok: false, why: result },
+        },
+      };
+    },
+  },
   "parent-report-link": {
     role: "none",
     path: `/r/${TOKEN}`,
@@ -281,6 +305,7 @@ export const PARENT_REPORT_FLOW_SCREENS: Record<string, ScreenDef> = {
             bot_name: "HEC Thông báo",
             bot_link: "https://zalo.me/0975679889",
           }),
+          parent_zalo_ask: () => true,
           parent_link_me: () => ({ student_id: FAMILY_CHILD_ID, name: "Lê Minh Khôi" }),
           lesson_reports_by_parent_link: (args: any) => (args?.p_before ? [] : REPORTS),
           lesson_report_clips_by_link: () => [],

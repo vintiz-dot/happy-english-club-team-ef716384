@@ -18,6 +18,15 @@ export interface ReportJob {
 
 export type ReplyKind = "linked" | "full" | "wrong" | "locked" | "stopped" | "help" | "help_linked" | "none";
 
+/** The one-time link that joins this Zalo to the child whose page the parent began from (20270101020000). */
+export function connectText(link: string): string {
+  return [
+    `Xin chào! Ba mẹ bấm vào đây để nhận báo cáo buổi học của con: ${link}`,
+    `Đường dẫn dùng một lần, trong 1 giờ, chỉ dành cho Zalo này.`,
+    `(Hello! Tap the link to get your child's lesson reports here. It works once, for 1 hour, for this Zalo only.)`,
+  ].join("\n");
+}
+
 const SCHOOL = "Happy English Club";
 const clean = (s: string, max: number) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
@@ -68,14 +77,14 @@ export function replyText(kind: ReplyKind, names: string[] = [], left = 0): stri
     case "locked":
       return `Đã nhập sai mã nhiều lần. Ba mẹ vui lòng thử lại sau 24 giờ, hoặc nhắn nhà trường để được hỗ trợ.\n(Too many wrong codes. Please try again in 24 hours or message the school.)`;
     case "stopped":
-      return `Đã dừng gửi báo cáo vào Zalo này. Muốn nhận lại, ba mẹ gửi mã 8 số trên trang báo cáo của con.\n(Stopped. To get reports again, send the 8-digit code from the report page.)`;
+      return `Đã dừng gửi báo cáo vào Zalo này. Muốn nhận lại, ba mẹ bấm nút Zalo trên trang báo cáo của con.\n(Stopped. To get reports again, tap the Zalo button on the report page.)`;
     case "help_linked":
       return `Đây là tin nhắn tự động của ${SCHOOL}. Zalo này đang nhận báo cáo buổi học của ${who || "con"}. Để trao đổi với giáo viên, ba mẹ vui lòng nhắn Zalo của nhà trường. Muốn dừng, nhắn: DỪNG`;
     case "help":
       return [
         `Xin chào! Đây là tin nhắn tự động của ${SCHOOL}.`,
-        `Để nhận báo cáo buổi học của con qua Zalo, ba mẹ gửi vào đây mã 8 số trên trang báo cáo của con.`,
-        `(Hello! To get your child's lesson reports here, send the 8-digit code shown on the report page.)`,
+        `Để nhận báo cáo buổi học của con qua Zalo, ba mẹ mở trang báo cáo của con và bấm nút “Nhận báo cáo qua Zalo”.`,
+        `(Hello! To get your child's lesson reports here, open the report page and tap “Get reports on Zalo”.)`,
       ].join("\n");
     default:
       return "";

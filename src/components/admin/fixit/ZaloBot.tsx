@@ -74,18 +74,21 @@ async function readSends(): Promise<SendRow[]> {
   return (data ?? []) as SendRow[];
 }
 
-interface Pilot { only: boolean; class_id: string | null; class_name: string | null; children: number; connected: number }
-/** null until the update that brings the one-class start is in. */
+interface PilotClass { id: string; name: string; children: number; connected: number }
+interface Pilot { only: boolean; classes: PilotClass[]; children: number; connected: number }
+/** null until the update that brings the list of classes is in (20270101020000). */
 async function readPilot(): Promise<Pilot | null> {
   const { data, error } = await db.rpc("zalo_bot_pilot");
   if (error) { if (missing(error)) return null; throw error; }
-  return data as Pilot;
+  return Array.isArray(data?.classes) ? (data as Pilot) : null;
 }
 async function readClasses(): Promise<{ id: string; name: string }[]> {
   const { data, error } = await db.from("classes").select("id, name").eq("is_active", true).order("name");
   if (error) throw error;
   return data ?? [];
 }
+
+const classNames = (p: Pilot) => p.classes.map((c) => c.name).join(", ");
 
 type Act = (name: string, fn: () => Promise<string | void>) => Promise<void>;
 
@@ -143,10 +146,11 @@ export function ZaloBot() {
     return m === "off" ? "The Zalo Bot is off." : m === "test" ? "Test: each approved lesson sends one message to your own Zalo." : "On: parents now see the Zalo card on the report page.";
   });
 
-  const setPilot = (id: string | null) => act("pilot", async () => {
-    const { data, error } = await db.rpc("zalo_bot_set_pilot", { p_class: id });
+  const setClasses = (ids: string[] | null) => act("pilot", async () => {
+    const { data, error } = await db.rpc("zalo_bot_set_classes", { p_classes: ids });
     if (error) throw error;
-    return id ? `Only families of ${data.class_name} can get Zalo messages now.` : "Families of every class can get Zalo messages now.";
+    return ids === null ? "Families of every class can get Zalo messages now."
+      : ids.length ? `Families of ${classNames(data as Pilot)} can get Zalo messages now.` : "No class is chosen, so no family gets Zalo messages.";
   });
 
   return (
@@ -169,21 +173,28 @@ export function ZaloBot() {
         </div>
         <p className="text-sm text-hec-ink-soft">{MODE_WORDS[mode].says}</p>
         {pilot.data ? (
-          <div className="flex flex-wrap items-center gap-2 text-sm text-hec-ink" data-zalo-pilot>
-            <label htmlFor="zalo-pilot-class">Who can get messages</label>
-            <select id="zalo-pilot-class" value={pilot.data.only ? pilot.data.class_id ?? "none" : "all"} disabled={!!busy}
-              className="min-h-hec-target rounded-hec-md border border-hec-line-strong bg-hec-raised px-3 text-sm text-hec-ink"
-              onChange={(e) => (e.target.value === "all" ? setAskAll(true) : void setPilot(e.target.value))}>
-              {pilot.data.only && !pilot.data.class_id ? <option value="none" disabled>Nobody: choose a class</option> : null}
-              {(classes.data ?? (pilot.data.class_id ? [{ id: pilot.data.class_id, name: pilot.data.class_name ?? "Class" }] : [])).map((c) => <option key={c.id} value={c.id}>Only {c.name}</option>)}
-              <option value="all">Every class</option>
-            </select>
-            {pilot.data.only && pilot.data.class_id ? (
-              <span className="text-hec-ink-soft">
-                {pilot.data.connected} of {pilot.data.children} children in {pilot.data.class_name} are connected. Try one class until {Math.ceil(pilot.data.children * 0.8)} are.
-              </span>
-            ) : null}
-          </div>
+          <fieldset className="space-y-1 text-sm text-hec-ink" data-zalo-pilot disabled={!!busy}>
+            <legend>Who can get messages</legend>
+            <div className="flex flex-wrap gap-x-4">
+              <label className="flex min-h-hec-target items-center gap-2">
+                <input type="checkbox" checked={!pilot.data.only}
+                  onChange={() => (pilot.data!.only ? setAskAll(true) : void setClasses(pilot.data!.classes.map((c) => c.id)))} />
+                Every class
+              </label>
+              {(classes.data ?? pilot.data.classes).map((c) => {
+                const chosen = pilot.data!.classes.find((x) => x.id === c.id);
+                const ids = pilot.data!.classes.map((x) => x.id);
+                return (
+                  <label key={c.id} className="flex min-h-hec-target items-center gap-2">
+                    <input type="checkbox" disabled={!pilot.data!.only || !!busy} checked={!pilot.data!.only || !!chosen}
+                      onChange={() => void setClasses(chosen ? ids.filter((x) => x !== c.id) : [...ids, c.id])} />
+                    {c.name}
+                    {chosen && pilot.data!.only ? <span className="text-hec-ink-soft">{chosen.connected} of {chosen.children} connected</span> : null}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
         ) : null}
         <div className="flex flex-wrap gap-2 pt-1">
           {(["off", "test", "on"] as const).map((m) => (
@@ -291,7 +302,7 @@ export function ZaloBot() {
         open={askOn}
         onOpenChange={setAskOn}
         title="Start sending to parents?"
-        description={`${pilot.data?.only ? `Only for ${pilot.data.class_name ?? "the class you choose"}. ` : ""}Parents will see a “Get each report on Zalo” card on their child's report page. Each parent who sends their code to the bot then gets every approved lesson report as a Zalo message. It costs nothing. You can switch it off here at any time.`}
+        description={`${pilot.data?.only ? `Only for ${classNames(pilot.data) || "the classes you choose"}. ` : ""}Parents will see a “Get reports on Zalo” button on their child's report page. Each parent who connects then gets every approved lesson report as a Zalo message. It costs nothing. You can switch it off here at any time.`}
         keepLabel="Not yet"
         actionLabel="Send to parents"
         busyLabel="Turning on…"
@@ -302,12 +313,12 @@ export function ZaloBot() {
         open={askAll}
         onOpenChange={setAskAll}
         title="Open Zalo messages to every class?"
-        description="Families of every class who connect will get lesson reports, homework notices and reminders before class. It is better to wait until most of the first class is connected."
+        description="Families of every class who connect will get lesson reports, homework notices and reminders before class. A bot has room for 50 people on Zalo's free plan; add the next bot before it fills."
         keepLabel="Not yet"
         actionLabel="Open to every class"
         busyLabel="Opening…"
         tone="confirm"
-        onConfirm={async () => { await setPilot(null); setAskAll(false); }}
+        onConfirm={async () => { await setClasses(null); setAskAll(false); }}
       />
     </FoldSection>
   );

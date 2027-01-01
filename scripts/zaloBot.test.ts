@@ -3,11 +3,11 @@
 // (src/lib/zaloBot.ts). The database side is scripts/pgtest/zalo-bot-reports.test.mjs.
 import { describe, expect, test } from "bun:test";
 import {
-  dayMonth, namesVi, replyText, reportMessage, sendOutcome, testMessage, type ReplyKind,
+  connectText, dayMonth, namesVi, replyText, reportMessage, sendOutcome, testMessage, type ReplyKind,
 } from "../supabase/functions/_lib/zalo-bot-text.ts";
 import {
   BOT_MONTH_LIMIT, MODE_WORDS, botSendWords, botsToShow, codeShown, monthLevel, roomLevel, toZaloCard, tokenLooksWhole,
-  zaloLink, type BotRow,
+  inZalo, isConnectKey, keepAsk, keptAsk, newAsk, otherSite, pasteText, toConnectResult, zaloLink, type BotRow,
 } from "../src/lib/zaloBot.ts";
 
 const LINK = "https://happy-class-mate.pages.dev/r/0123456789abcdef0123456789abcdef";
@@ -163,5 +163,43 @@ describe("Fix it", () => {
   test("every queue state and every mode has plain words", () => {
     for (const s of ["sent", "test_sent", "waiting", "sending", "test_skipped", "expired", "failed"]) expect(botSendWords(s).label).not.toBe(s);
     for (const m of ["off", "test", "on"] as const) expect(MODE_WORDS[m].says.length).toBeGreaterThan(20);
+  });
+});
+
+describe("connecting with no code to copy (1 Jan 2027)", () => {
+  const box = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
+  test("a secret is 32 random hex digits, kept and read back; anything else is not", () => {
+    const a = newAsk((n) => Uint8Array.from({ length: n }, (_, i) => i));
+    expect(a).toBe("000102030405060708090a0b0c0d0e0f");
+    const s = box();
+    expect(keepAsk(s, a)).toBe(true);
+    expect(keptAsk(s)).toBe(a);
+    expect(keepAsk(box(), "abc")).toBe(false);
+    expect(keepAsk(null, a)).toBe(false);
+    expect(keepAsk({ getItem: () => null, setItem: () => { throw new Error("private mode"); } }, a)).toBe(false);
+    expect(keptAsk({ getItem: () => "<script>", setItem: () => {} })).toBeNull();
+    expect(isConnectKey(a)).toBe(true);
+    expect(isConnectKey(a + "0")).toBe(false);
+  });
+  test("Zalo's own browser is known, Safari and Chrome are not it", () => {
+    expect(inZalo("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36 Zalo android/24060635 ZaloTheme/light ZaloLanguage/vi")).toBe(true);
+    expect(inZalo("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/21A329 Zalo iOS/553 ZaloTheme/light")).toBe(true);
+    expect(inZalo("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Version/17.0 Mobile Safari/604.1")).toBe(false);
+  });
+  test("the page looks at the school's other address, and nowhere else", () => {
+    expect(otherSite("https://user.hanoienglish.com")).toBe("https://happy-class-mate.pages.dev");
+    expect(otherSite("https://happy-class-mate.pages.dev")).toBe("https://user.hanoienglish.com");
+    expect(otherSite("http://localhost:5173")).toBeNull();
+  });
+  test("connected only when the server says so and names a child", () => {
+    expect(toConnectResult({ ok: true, names: ["An"], who: "Mẹ An" })).toEqual({ ok: true, names: ["An"], who: "Mẹ An", why: null });
+    for (const v of [null, {}, { ok: true, names: [] }, { ok: false, why: "expired" }]) expect(toConnectResult(v)).toMatchObject({ ok: false, why: "expired" });
+    expect(toConnectResult({ ok: false, why: "full" }).why).toBe("full");
+  });
+  test("the bot's words carry the link once and ask for no code", () => {
+    const link = "https://happy-class-mate.pages.dev/z/0123456789abcdef0123456789abcdef";
+    expect(connectText(link).split(link).length).toBe(2);
+    expect(replyText("help", [], 0)).not.toMatch(/mã|code/);
+    expect(pasteText("48291357")).toContain("48291357");
   });
 });

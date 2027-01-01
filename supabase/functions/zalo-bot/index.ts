@@ -33,6 +33,7 @@ import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supa
 import { keysMatch, requireRole } from "../_lib/auth.ts";
 import { runnerSecretMatches } from "../_lib/runner-secret.ts";
 import {
+  connectText,
   customBroadcastMessage,
   homeworkMessage,
   preclassReminderMessage,
@@ -207,6 +208,17 @@ async function webhook(req: Request, sb: SupabaseClient, presented: string): Pro
     });
     if (error) throw error;
     const r = (data ?? {}) as { reply?: ReplyKind; send?: boolean; names?: string[]; left?: number };
+    // Somebody who began on a child's page and wrote anything: a one-time link, to this Zalo only (20270101020000).
+    // An error (the migration is not in yet) answers as before.
+    if (r.reply === "help" || r.reply === "help_linked") {
+      const invite = await sb.rpc("zalo_bot_invite", { p_bot: mine.id, p_chat: chatId, p_reply: r.reply });
+      if (!invite.error && typeof invite.data === "string" && /^[0-9a-f]{32}$/.test(invite.data)) {
+        const { data: set } = await sb.from("zalo_bot_settings").select("link_base").eq("id", 1).maybeSingle();
+        const base = String(set?.link_base || "https://user.hanoienglish.com").replace(/\/+$/, "");
+        await say(sb, mine, chatId, connectText(`${base}/z/${invite.data}`));
+        return json({ ok: true });
+      }
+    }
     const words = r.send === true ? replyText(r.reply ?? "none", r.names ?? [], Number(r.left ?? 0)) : "";
     if (words) await say(sb, mine, chatId, words);
   } catch (e) {

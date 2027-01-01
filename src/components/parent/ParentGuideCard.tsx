@@ -47,7 +47,10 @@ export function ParentGuideCard({
   onSignupStart?: () => void;
   onAlertsStatus: (status: { setup: AlertsSetup; on: boolean }) => void;
 }) {
-  const [preferZalo, setPreferZalo] = useState(false);
+  const [choice, setChoice] = useState<boolean | null>(null);
+  // Inside Zalo's own browser connecting Zalo is the short way, so it comes first there (owner, 1 Jan 2027).
+  const preferZalo = choice ?? (step === "open-in-browser" && zaloBotOn && zaloConnected === 0);
+  const setPreferZalo = (next: (v: boolean) => boolean) => setChoice(next(preferZalo));
 
   if (step === "none") return null;
 
@@ -61,7 +64,7 @@ export function ParentGuideCard({
       className="space-y-4 border-hec-brass-fill/80"
       aria-label={progress ? progress.vi : "Hướng dẫn cài đặt"}
     >
-      {progress && step !== "app-login" ? (
+      {progress && step !== "app-login" && !(step === "open-in-browser" && preferZalo) ? (
         <div className="flex items-center justify-between gap-2">
           <span className="text-hec-caption font-semibold text-hec-brass" lang="vi">
             {progress.vi}
@@ -129,12 +132,16 @@ export function ParentGuideCard({
         </div>
       ) : step === "open-in-browser" ? (
         <div className="space-y-3">
-          <ParentAlerts
-            token={token}
-            embedded
-            compactSteps
-            onStatusChange={onAlertsStatus}
-          />
+          {preferZalo && zaloBotOn ? (
+            <ParentZalo token={token} embedded />
+          ) : (
+            <ParentAlerts
+              token={token}
+              embedded
+              compactSteps
+              onStatusChange={onAlertsStatus}
+            />
+          )}
           {zaloBotOn && zaloConnected === 0 ? (
             <div className="border-t border-hec-line pt-3">
               <button
@@ -147,10 +154,9 @@ export function ParentGuideCard({
               >
                 <MessageCircle className="h-4 w-4" aria-hidden="true" />
                 <span lang="vi">
-                  {preferZalo ? "Ẩn Zalo Bot" : "Hoặc nhận báo cáo nhanh qua Zalo Bot (2 chạm)"}
+                  {preferZalo ? "Hoặc bật thông báo trên điện thoại" : "Hoặc nhận báo cáo qua Zalo"}
                 </span>
               </button>
-              {preferZalo ? <div className="mt-3"><ParentZalo token={token} embedded /></div> : null}
             </div>
           ) : null}
         </div>

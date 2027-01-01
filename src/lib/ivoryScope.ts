@@ -125,6 +125,7 @@ export const IVORY_ROUTES: IvoryRoute[] = [
   { path: "/watch/:token" },
   { path: "/r/:token" },
   { path: "/cal/:token" },
+  { path: "/z/:key" },
   { path: "/diagnostic/:token" },
   { path: "/claim" },
   { path: "/auth" },

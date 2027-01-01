@@ -59,6 +59,7 @@ const PUBLIC = {
   "/watch/:token": "a parent's secret video link, sent by a teacher (TeacherVideoDashboard)",
   "/r/:token": "a parent's secret lesson-report link, the button of the Zalo message (zalo-reports)",
   "/cal/:token": "a calendar link's page, from the class's Zalo group or the app's own card (CalendarSync)",
+  "/z/:key": "the one-time link the Zalo bot answers a parent with, to connect their Zalo (zalo-bot, ZaloConnect)",
   "/diagnostic/:token": "a new child's diagnostic test link, copied by staff from Level Defence > New-student diagnostics (DiagnosticTestsPanel) or a child's defence panel (CefrDefensePanel); in PUBLIC_PATHS",
   "/feedback": "the reception QR code (ReceptionTab)",
   "/board-preview/:style": "the display boards with made-up children, for checking a look (leaderboard AGENTS.md)",
