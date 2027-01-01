@@ -5,8 +5,6 @@ import { Flag, MessageCircleQuestion, Sparkles, Star, Trophy, Type } from "lucid
 import { EmptyState, ErrorState, Section, SkeletonRows } from "@/components/aurelia";
 import { CountTo, reward, soft, useMotionLevel } from "@/components/fx";
 import { PeriodPicker } from "@/components/speakingJourney/PeriodPicker";
-import { JourneyDetail } from "@/components/speakingJourney/JourneyDetail";
-import { HowCounted } from "@/components/speakingJourney/HowCounted";
 import { supabase } from "@/integrations/supabase/client";
 import { jw, type JourneyCopyKey } from "@/lib/copy/journey";
 import { lessonDay } from "@/lib/lessonWorkspace";
@@ -14,7 +12,7 @@ import {
   byMonth, joinedOn, milestones, nextMilestones, reachedMilestones, type EvidenceRow, type Milestone, type MilestoneGroup,
 } from "@/lib/learningJourney";
 import {
-  RULES, addDays, hanoiToday, inRange, periodRange, previousRange, summarize, talkTime,
+  RULES, addDays, hanoiToday, inRange, periodRange, previousRange, summarize,
   type JourneyRow, type PeriodKey, type Range,
 } from "@/lib/speakingJourney";
 import { cn } from "@/lib/utils";
@@ -24,6 +22,9 @@ import { cn } from "@/lib/utils";
  * family. Read through speaking_journey_for_student and learning_journey_evidence, which ask can_view_student, so a
  * login sees only its own child. Everything here was checked by a person; the voice engine's own guesses never appear.
  * The child is compared only with their own past.
+ *
+ * How much the child spoke (minutes, turns, words a turn, sentences, how sure the figures are) is NOT here: those count
+ * only the speech that was tied to a child, and are for staff (owner, 2 Jan 2027: "students should never see this").
  *
  * Motion (apple-design, the Aurelia kit): figures count up from zero once, milestones settle in on a spring, progress
  * bars grow on a soft spring. The person's motion level decides it: "calm" keeps the counts and drops the springs,
@@ -114,14 +115,11 @@ export function MyJourneyView({ studentId, audience, givenName }: {
   const allRows = speaking.data ?? [];
   const allEvidence = evidence.data ?? [];
   const rows = useMemo(() => allRows.filter((r) => inRange(r, range)), [allRows, range.from, range.to]);
-  const beforeRows = useMemo(() => (period === "all" ? [] : allRows.filter((r) => inRange(r, before))), [allRows, period, before.from, before.to]);
   const items = useMemo(() => allEvidence.filter((e) => e.item_date >= range.from && e.item_date <= range.to), [allEvidence, range.from, range.to]);
   const itemsBefore = useMemo(() => (period === "all" ? [] : allEvidence.filter((e) => e.item_date >= before.from && e.item_date <= before.to)),
     [allEvidence, period, before.from, before.to]);
 
-  const now = useMemo(() => summarize(rows), [rows]);
-  const prev = useMemo(() => summarize(beforeRows), [beforeRows]);
-  const hasSentences = allRows.some((r) => r.sentences !== undefined && r.sentences !== null);
+  const lessons = useMemo(() => summarize(rows).lessonsObserved, [rows]);
   const newWords = (xs: EvidenceRow[]) => xs.filter((e) => e.kind === "words").reduce((a, e) => a + (Number((e.detail as any)?.count) || 0), 0);
   const words = newWords(items), wordsBefore = newWords(itemsBefore);
   const ms = useMemo(() => milestones(allRows, allEvidence), [allRows, allEvidence]);
@@ -129,7 +127,6 @@ export function MyJourneyView({ studentId, audience, givenName }: {
   const next = nextMilestones(ms);
   const highlights = items.filter((e) => e.kind === "highlight" && (e.detail as any)?.quote);
   const groups = useMemo(() => byMonth(items.filter((e) => e.kind !== "highlight")), [items]);
-  const atLeast = now.confidence === "low" || now.confidence === "none";
 
   const viFirst = audience === "family";
   const loading = joinedQ.isLoading || speaking.isLoading || evidence.isLoading;
@@ -155,12 +152,9 @@ export function MyJourneyView({ studentId, audience, givenName }: {
     return audience === "family" ? "cmp.fewer" : null;
   };
 
-  const stats: { key: string; label: JourneyCopyKey; value: number; format?: (n: number) => string; note?: JourneyCopyKey | null; diff?: number }[] = [
-    { key: "speaking", label: "stat.speaking", value: now.seconds, format: (n) => talkTime(n) },
-    ...(hasSentences ? [{ key: "sentences", label: "stat.sentences" as JourneyCopyKey, value: now.sentences,
-      note: cmp(now.sentences, prev.sentences), diff: Math.abs(now.sentences - prev.sentences) }] : []),
+  const stats: { key: string; label: JourneyCopyKey; value: number; note?: JourneyCopyKey | null; diff?: number }[] = [
     { key: "words", label: "stat.words", value: words, note: cmp(words, wordsBefore), diff: Math.abs(words - wordsBefore) },
-    { key: "lessons", label: "stat.lessons", value: now.lessonsObserved },
+    { key: "lessons", label: "stat.lessons", value: lessons },
   ];
 
   return (
@@ -173,8 +167,8 @@ export function MyJourneyView({ studentId, audience, givenName }: {
         <SkeletonRows rows={4} label={viFirst ? `${jw("loading").vi} · ${jw("loading").en}` : jw("loading").en} />
       ) : (
         <>
-          {/* The period in four figures, each counting up once. */}
-          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {/* The period in two figures, each counting up once. */}
+          <dl className="grid grid-cols-2 gap-3">
             {stats.map((s, i) => (
               <motion.div key={s.key}
                 initial={springs ? { opacity: 0, y: 12 } : false} animate={{ opacity: 1, y: 0 }}
@@ -182,15 +176,12 @@ export function MyJourneyView({ studentId, audience, givenName }: {
                 className="rounded-hec-lg border border-hec-line bg-hec-raised p-4">
                 <dt className="text-hec-small font-medium text-hec-ink"><Bi k={s.label} viFirst={viFirst} /></dt>
                 <dd className="mt-3 text-hec-h2 font-semibold tracking-tight tabular-nums text-hec-ink">
-                  <CountTo value={s.value} kind="count" from={0} format={s.format} id={`journey:${studentId}:${s.key}:${range.from}`} />
+                  <CountTo value={s.value} kind="count" from={0} id={`journey:${studentId}:${s.key}:${range.from}`} />
                 </dd>
                 {s.note ? <p className="mt-1 text-hec-small text-hec-ink-soft"><Bi k={s.note} vars={{ n: s.diff ?? 0 }} viFirst={viFirst} viClassName="text-hec-caption" /></p> : null}
               </motion.div>
             ))}
           </dl>
-          {atLeast && now.lessonsObserved > 0 ? (
-            <p className="-mt-8 text-hec-small text-hec-ink-soft"><Bi k="stat.atLeast" viFirst={viFirst} viClassName="text-hec-caption" /></p>
-          ) : null}
 
           <Section as="h2" title={<Bi k="milestones.title" viFirst={viFirst} />}>
             <div className="space-y-8">
@@ -239,14 +230,6 @@ export function MyJourneyView({ studentId, audience, givenName }: {
             </Section>
           ) : null}
 
-          <Section as="h2" title={<Bi k="speaking.title" viFirst={viFirst} />}>
-            {rows.length === 0 ? (
-              <EmptyState kind="none" compact title={<Bi k="speaking.none" viFirst={viFirst} />} body={<Bi k="speaking.noneBody" viFirst={viFirst} />} />
-            ) : (
-              <JourneyDetail audience="family" viFirst={viFirst} range={range} rows={rows} beforeRows={beforeRows} />
-            )}
-          </Section>
-
           <Section as="h2" title={<Bi k="checked.title" viFirst={viFirst} />}>
             {groups.length === 0 ? (
               <EmptyState kind="none" compact title={<Bi k="checked.none" viFirst={viFirst} />} body={<Bi k="checked.noneBody" viFirst={viFirst} />} />
@@ -287,8 +270,6 @@ export function MyJourneyView({ studentId, audience, givenName }: {
           </Section>
         </>
       )}
-
-      <HowCounted title={viFirst ? `${jw("howCounted").vi} · ${jw("howCounted").en}` : `${jw("howCounted").en} · ${jw("howCounted").vi}`} />
     </div>
   );
 }

@@ -123,7 +123,7 @@ ok("every journey line has Vietnamese, marked draft", Object.values(copy.journey
 ok("no journey line ranks a child against classmates", !Object.values(copy.journeyCopy).some((e) => /classmate|class average|best in|top of|rank/i.test(e.en)));
 const view = readFileSync(resolve(repo, "src/components/journey/MyJourneyView.tsx"), "utf8");
 ok("the page reads only through the child's own readers", /speaking_journey_for_student/.test(view) && /learning_journey_evidence/.test(view) && !/speaking_journey_lessons/.test(view));
-ok("the family's speaking view never shows the engine's guess", /JourneyDetail audience="family"/.test(view));
+ok("the speaking figures are for staff: not on the child's page", !/JourneyDetail|talkTime|stat\.speaking/.test(view));
 ok("motion follows the person's motion level", /useMotionLevel\(\)/.test(view) && /springs \? /.test(view));
 ok("a child is told only of growth or the same", /return audience === "family" \? "cmp\.fewer" : null/.test(view));
 ok("the route is there", /path="\/student\/journey" element=\{<MyJourney \/>\}/.test(readFileSync(resolve(repo, "src/App.tsx"), "utf8")));

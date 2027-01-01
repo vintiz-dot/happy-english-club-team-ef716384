@@ -16,11 +16,8 @@ export const journeyCopy = {
   "lead.family": { en: "What {name} has said and done in English, lesson by lesson. Only what a teacher checked is here.", vi: "Những gì {name} đã nói và làm bằng tiếng Anh qua từng buổi học. Ở đây chỉ có những gì giáo viên đã kiểm tra.", draft: true },
   "viDraft": { en: "The Vietnamese on this page is a draft.", vi: "Phần tiếng Việt trên trang này là bản nháp.", draft: true },
 
-  "stat.speaking": { en: "Speaking time", vi: "Thời gian nói", draft: true },
-  "stat.sentences": { en: "English sentences", vi: "Câu tiếng Anh", draft: true },
   "stat.words": { en: "New words", vi: "Từ mới", draft: true },
   "stat.lessons": { en: "Recorded lessons", vi: "Buổi học được ghi âm", draft: true },
-  "stat.atLeast": { en: "At least this much: teachers have not named every voice yet.", vi: "Ít nhất là chừng này: giáo viên chưa xác định hết các giọng nói.", draft: true },
   "cmp.more": { en: "{n} more than the period before", vi: "Nhiều hơn {n} so với khoảng trước", draft: true },
   "cmp.same": { en: "The same as the period before", vi: "Bằng khoảng trước", draft: true },
   "cmp.fewer": { en: "{n} fewer than the period before", vi: "Ít hơn {n} so với khoảng trước", draft: true },
@@ -35,9 +32,6 @@ export const journeyCopy = {
   "words.title.family": { en: "In {name}'s own words", vi: "Chính lời của {name}", draft: true },
   "words.body": { en: "Moments a teacher picked from recorded lessons.", vi: "Những khoảnh khắc giáo viên chọn từ các buổi học được ghi âm.", draft: true },
 
-  "speaking.title": { en: "Speaking, lesson by lesson", vi: "Nói tiếng Anh qua từng buổi học", draft: true },
-  "speaking.none": { en: "No recorded lessons in this period", vi: "Không có buổi học được ghi âm trong khoảng này", draft: true },
-  "speaking.noneBody": { en: "A lesson shows here after it is recorded and the teacher has checked who spoke.", vi: "Buổi học sẽ hiện ở đây sau khi được ghi âm và giáo viên đã kiểm tra ai nói.", draft: true },
 
   "checked.title": { en: "Checked by a teacher", vi: "Giáo viên đã kiểm tra", draft: true },
   "checked.none": { en: "Nothing checked in this period yet", vi: "Chưa có mục nào được kiểm tra trong khoảng này", draft: true },
@@ -48,7 +42,6 @@ export const journeyCopy = {
   "failedBody": { en: "Nothing was changed. Try again in a moment.", vi: "Không có gì bị thay đổi. Vui lòng thử lại sau.", draft: true },
   "notOn": { en: "The journey is not ready yet", vi: "Hành trình chưa sẵn sàng", draft: true },
   "notOnBody": { en: "The school is switching it on. Come back soon.", vi: "Nhà trường đang mở tính năng này. Vui lòng quay lại sau.", draft: true },
-  "howCounted": { en: "How this is counted", vi: "Cách tính", draft: true },
 
   "home.card.child": { en: "My journey", vi: "Hành trình của em", draft: true },
   "home.card.family": { en: "{name}'s journey", vi: "Hành trình của {name}", draft: true },

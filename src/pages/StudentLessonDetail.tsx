@@ -4,7 +4,7 @@
  * Keyed by a lesson_overviews id. Aggregates the student's own data for
  * that lesson: the shared overview (summary, materials, homework), their
  * personal participation from the transcript (contribution, teacher
- * feedback, next step, CEFR, talk share, questions), the grammar/vocab
+ * feedback, next step), the grammar/vocab
  * points flagged for them, the points they earned that day, and any work
  * artifacts (theirs or their team's) from that lesson. RLS guarantees a
  * student only ever sees their own rows.
@@ -13,7 +13,7 @@
  * above it, then sections divided by hairlines (no stack of cards). The published text has a clear type ladder
  * (body for what we did, small for the rest). Pictures open in the lightbox. The queries are unchanged.
  *
- * STU-PAGES-R2: the participation fields (contribution, feedback, next step, CEFR, counts, talk share) are written by
+ * STU-PAGES-R2: the participation notes (contribution, feedback, next step) are written by
  * analyze-transcript from a model's answer, so they sit under one heading that says so and are never labelled as
  * the teacher's words. Section titles carry the Vietnamese beneath for the younger bands. Every read stops on its
  * error.
@@ -39,7 +39,6 @@ import {
 import { studentLessonsCopy } from "@/lib/copy/studentLessons";
 import { pageRef } from "@/components/student/looking/pageRef";
 import { safeHttpUrl } from "@/lib/safeUrl";
-import { useAgeBand } from "@/hooks/useAgeBand";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
 import { BiText } from "@/components/student/lessons/BiText";
 import { LkText } from "@/components/student/looking/LkText";
@@ -53,7 +52,6 @@ export default function StudentLessonDetail() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const carryNavigate = useCarryNavigate();
-  const { band } = useAgeBand();
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["student-lesson-detail", id, user?.id],
@@ -85,7 +83,8 @@ export default function StudentLessonDetail() {
         overview.transcript_id
           ? (supabase as any)
               .from("transcript_speaker_metrics")
-              .select("*")
+              // the written notes only: the counted figures are for staff and are not even sent here
+              .select("contribution, teacher_feedback, recommendation, edited_by_teacher")
               .eq("transcript_id", overview.transcript_id)
               .eq("student_id", student.id)
               .maybeSingle()
@@ -206,8 +205,6 @@ export default function StudentLessonDetail() {
   const points: any[] = data?.points || [];
   const errors: any[] = data?.errors || [];
   const totalPoints = points.reduce((s: number, p: any) => s + (p.points || 0), 0);
-  // The early band sees no percentage of the class and no red: the same facts, in a calmer tone.
-  const calmTone = band === "early";
   const materials: any[] = Array.isArray(overview.materials) ? overview.materials : [];
   const hasWhatWeDid = !!overview.summary || materials.length > 0 || !!overview.homework;
   const lessonDay = overview.lesson_date ? dayjs(overview.lesson_date) : null;
@@ -300,33 +297,16 @@ export default function StudentLessonDetail() {
         {/* Aurelia STU-PAGES-R2 (ruling 1, R1-STUDENT-PAGES finding 1). Everything in this block was written or counted
             by analyze-transcript from the model's answer (transcript_speaker_metrics), so it is never shown as the
             teacher's words: one heading says it is the computer's notes from the recording, not checked by the
-            teacher, and may be wrong. The counted figures are back at the size and place they had before Aurelia
-            (small tiles at the top of this block, a553c4d7), labelled as the computer's estimate, and are never the
-            page's lead figure. Rows a teacher edited (edited_by_teacher) are titled as checked by the teacher; the counted figures stay labelled as the computer's estimate. No model-made level is shown. Same row,
-            same reader; whether a child should see it at all is the owner's decision (status file). */}
-        {m && (
+            teacher, and may be wrong. Rows a teacher edited (edited_by_teacher) are titled as checked by the teacher.
+            The counted figures (times spoke, questions, share of the class) and the model's level are for staff only and
+            never shown here (owner, 2 Jan 2027: "students should never see this"; AGENTS.md, "Who may see and write
+            what"). A row with figures and no notes draws nothing. */}
+        {m && (m.contribution || m.teacher_feedback || m.recommendation) && (
           <Section
             title={<BiText k={m.edited_by_teacher ? "lesson.machine.titleChecked" : "lesson.machine.title"} />}
             description={<BiText k={m.edited_by_teacher ? "lesson.machine.bodyChecked" : "lesson.machine.body"} />}
           >
             <div className="space-y-4">
-              <div className="space-y-2">
-                <p className="text-hec-caption font-medium text-hec-ink-soft"><BiText k="lesson.machine.estimate" /></p>
-                <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-3">
-                  <MachineFigure value={m.utterance_count ?? 0} label={<BiText k="lesson.machine.spoke" />} />
-                  <MachineFigure value={m.questions_asked ?? 0} label={<BiText k="lesson.machine.questions" />} />
-                  {!calmTone && (
-                    <MachineFigure
-                      value={`${Math.round((m.participation_share || 0) * 100)}%`}
-                      label={<BiText k="lesson.machine.share" />}
-                    />
-                  )}
-                  {/* The model's level estimate (m.cefr_estimate) is NOT shown to a child: a model-made level is a
-                      staff-only draft until a teacher approves it (AGENTS.md, "Who may see and write what"). Before
-                      Aurelia this page showed it as "Your level this lesson". The row is still readable by the
-                      child's login; closing that is a policy change for the owner (KNOWN_ISSUES.md A19). */}
-                </div>
-              </div>
               {m.contribution && <p className="max-w-prose break-words text-hec-body text-hec-ink-soft">{m.contribution}</p>}
               {m.teacher_feedback && <p className="max-w-prose break-words text-hec-body text-hec-ink-soft">{m.teacher_feedback}</p>}
               {m.recommendation && (
@@ -396,15 +376,5 @@ export default function StudentLessonDetail() {
         )}
       </Page>
     </Layout>
-  );
-}
-
-/** One counted figure from the recording: the small sunken tile these figures had before Aurelia (a553c4d7). */
-function MachineFigure({ value, label }: { value: React.ReactNode; label: React.ReactNode }) {
-  return (
-    <div className="min-w-0 rounded-hec-md bg-hec-sunken p-3">
-      <p className="font-sans text-hec-h3 font-medium tabular-nums text-hec-ink">{value}</p>
-      <p className="text-hec-caption text-hec-ink-soft">{label}</p>
-    </div>
   );
 }
