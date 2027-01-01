@@ -490,7 +490,10 @@ export function createEdgeRouter(deps: EdgeRouterDeps): (req: Request) => Promis
         plain.delete("accept-encoding");
         const init: RequestInit & { duplex?: "half" } = { method: req.method, headers: plain, body: req.body, signal: req.signal };
         if (req.body) init.duplex = "half";
-        req = new Request(req.url, init);
+        const copy = new Request(req.url, init);
+        // The runtime hands a worker only a request that carries its own mark.
+        (globalThis as { EdgeRuntime?: { applySupabaseTag?: (from: Request, to: Request) => void } }).EdgeRuntime?.applySupabaseTag?.(req, copy);
+        req = copy;
       }
       const resp = await worker.fetch(req);
 
