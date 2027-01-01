@@ -9,6 +9,7 @@ After=network-online.target docker.service
 
 [Service]
 Type=oneshot
+EnvironmentFile=-/etc/hec-supabase/backup.env
 ExecStart=/opt/hec-standby/venv/bin/python -I /opt/hec-monitor/code/scripts/lesson-monitor/standby/db_backup.py
 TimeoutStartSec=5h
 Nice=10

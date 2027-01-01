@@ -240,11 +240,24 @@ def test_restore_steps_clear_target_default_privileges_before_schema_and_restore
 
     # When an archive carries its own default_acl.sql dump, use that instead of the fallback block.
     (tmp_path / "default_acl.sql").write_text("-- default acls\n")
+    (tmp_path / "supabase_migrations.sql").write_text("-- migrations\n")
     steps_with_dump = restore_test.steps_for(tmp_path)
     assert post_cmd not in steps_with_dump
+    idx_migs = steps_with_dump.index("/restore/supabase_migrations.sql")
     idx_defacl = steps_with_dump.index("/restore/default_acl.sql")
+    assert idx_authstorage < idx_migs < steps_with_dump.index("/restore/schema.sql")
+    assert steps_with_dump[idx_migs - 1] == clear_cmd
     assert idx_changes < idx_defacl < steps_with_dump.index("/restore/cron.sql")
     assert steps_with_dump[idx_defacl - 1] == clear_cmd
+
+
+def test_supabase_migrations_compared_when_recorded():
+    with_migs = fp(supabase_migrations=[412, "hash_a"])
+    assert restore_test.compare(with_migs, fp(supabase_migrations=[412, "hash_a"]))["ok"]
+    r_diff = restore_test.compare(with_migs, fp(supabase_migrations=[411, "hash_b"]))
+    assert not r_diff["ok"] and "migration history rows differ" in " ".join(r_diff["problems"])
+    r_missing = restore_test.compare(with_migs, fp())
+    assert not r_missing["ok"] and "migration history rows differ" in " ".join(r_missing["problems"])
 
 
 def test_a_missing_row_a_missing_table_and_changed_rows_are_all_named():

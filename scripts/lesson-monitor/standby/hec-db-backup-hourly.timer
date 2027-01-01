@@ -1,0 +1,11 @@
+# Every hour at :13 UTC (away from the 20:23 UTC nightly backup and :41 UTC storage file backup).
+[Unit]
+Description=HEC hourly encrypted database backup timer
+
+[Timer]
+OnCalendar=*-*-* *:13:00 UTC
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

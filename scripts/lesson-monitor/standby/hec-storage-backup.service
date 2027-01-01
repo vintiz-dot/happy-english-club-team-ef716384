@@ -1,0 +1,21 @@
+# Hourly copy of new or updated Supabase Storage files on the self-hosted server to Cloudflare R2
+# (`hec-backups/storage/<bucket>/<path>`), updating `ops_storage_backups` and `ops_storage_backup_runs`.
+# Skips automatically while a lesson is recording or a Lark upload is moving.
+# Its log: journalctl -u hec-storage-backup
+[Unit]
+Description=HEC hourly Storage file backup to Cloudflare R2
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/hec-supabase/backup.env
+ExecStart=/opt/hec-standby/venv/bin/python -I /opt/hec-monitor/code/scripts/lesson-monitor/standby/storage_backup.py
+TimeoutStartSec=30min
+Nice=19
+IOSchedulingClass=idle
+PrivateTmp=true
+ProtectHome=true
+NoNewPrivileges=true
+StandardOutput=journal
+StandardError=journal

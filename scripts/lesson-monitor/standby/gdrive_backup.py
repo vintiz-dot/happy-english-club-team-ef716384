@@ -178,8 +178,11 @@ def _write_secret_file(folder: Path, name: str, content: str) -> Path:
     fd, tmp = tempfile.mkstemp(dir=folder, prefix=f".{name}.")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            os.fchmod(f.fileno(), 0o600)
+            if hasattr(os, "fchmod"):
+                os.fchmod(f.fileno(), 0o600)
             f.write(content)
+        if not hasattr(os, "fchmod"):
+            os.chmod(tmp, 0o600)
         os.replace(tmp, dest)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)

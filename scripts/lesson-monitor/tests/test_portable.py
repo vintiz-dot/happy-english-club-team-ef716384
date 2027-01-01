@@ -561,3 +561,29 @@ def test_shows_a_bug_in_portable_py_a_rule_at_the_very_end_of_a_dump_takes_the_n
     assert sql_lines(changes) == ["SET check_function_bodies = false;", 'DROP POLICY IF EXISTS "only" ON "storage"."objects";',
                                   'CREATE POLICY "only" ON "storage"."objects" USING (true);']
     assert "SET statement_timeout = 0;" in base
+
+
+def test_render_default_acl_sql_captures_roles_schemas_pg17_maintain_and_grant_options():
+    acl_rows = [
+        ("postgres", "public", "r", "anon", "SELECT", False, "postgres"),
+        ("postgres", "public", "r", "service_role", "MAINTAIN", False, "postgres"),
+        ("supabase_admin", "cron", "f", "postgres", "EXECUTE", True, "supabase_admin"),
+        ("supabase_auth_admin", "auth", "S", "dashboard_user", "USAGE", False, "supabase_auth_admin"),
+        ("postgres", None, "T", "", "USAGE", False, "postgres"),
+    ]
+    schema_rows = [
+        ("realtime", "anon", "USAGE", False),
+        ("realtime", "authenticated", "USAGE", False),
+        ("graphql_public", "", "USAGE", False),
+    ]
+    sql = portable.render_default_acl_sql(acl_rows, schema_rows)
+    assert 'GRANT USAGE ON SCHEMA "realtime" TO "anon";' in sql
+    assert 'GRANT USAGE ON SCHEMA "graphql_public" TO PUBLIC;' in sql
+    assert 'ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT MAINTAIN ON TABLES TO "service_role";' in sql
+    assert 'ALTER DEFAULT PRIVILEGES FOR ROLE "supabase_admin" IN SCHEMA "cron" GRANT EXECUTE ON FUNCTIONS TO "postgres" WITH GRANT OPTION;' in sql
+    assert 'SET LOCAL ROLE "supabase_auth_admin";\n    ALTER DEFAULT PRIVILEGES FOR ROLE "supabase_auth_admin" IN SCHEMA "auth" GRANT USAGE ON SEQUENCES TO "dashboard_user";\n    RESET ROLE;' in sql
+    assert 'ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" GRANT USAGE ON TYPES TO PUBLIC;' in sql
+
+    with pytest.raises(ValueError):
+        portable.render_default_acl_sql([("postgres", "public", "r", "anon", "DROP; --", False, "postgres")])
+

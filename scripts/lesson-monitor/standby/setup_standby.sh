@@ -109,8 +109,19 @@ install_backup_timer() {
   if [ -f "$CODE/hec-backup-gdrive.service" ]; then
     install -m 0644 "$CODE/hec-backup-gdrive.service" "$gunit" || echo "standby: the Google Drive sync unit (hec-backup-gdrive) is NOT installed"
   fi
+  local sysd; sysd="$(dirname "$BUNIT")"
+  for u in hec-db-backup-hourly.service hec-db-backup-hourly.timer hec-storage-backup.service hec-storage-backup.timer; do
+    if [ -f "$CODE/$u" ]; then
+      install -m 0644 "$CODE/$u" "$sysd/$u" || echo "standby: $u is NOT installed"
+    fi
+  done
   systemctl daemon-reload
   systemctl enable --now hec-db-backup.timer >/dev/null 2>&1 || return 1
+  if grep -qsE '^HEC_BACKUP_SOURCE=(own-server|own_server|local|hec-supa-db)$' /etc/hec-supabase/backup.env \
+     || grep -qsE '^(own-server|own_server|local|hec-supa-db)$' "$DATA/backup-source"; then
+    systemctl enable --now hec-db-backup-hourly.timer hec-storage-backup.timer >/dev/null 2>&1 \
+      && echo "standby: hourly encrypted R2 DB and Storage file backup timers enabled"
+  fi
   # No copy here from the last 20 hours (the first install, or nights missed): make one now, in the background. It
   # waits by itself while a lesson is recording.
   if [ -z "$(find "$DATA/backups/daily" -maxdepth 1 -name '*.tar.gz' -mmin -1200 2>/dev/null | head -n 1)" ] \

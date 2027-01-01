@@ -1,0 +1,11 @@
+# Every hour at :41 UTC (matching the schedule of the earlier storage-backup cron job).
+[Unit]
+Description=HEC hourly Storage file backup timer
+
+[Timer]
+OnCalendar=*-*-* *:41:00 UTC
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

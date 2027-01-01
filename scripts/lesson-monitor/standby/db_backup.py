@@ -1,37 +1,33 @@
-"""The nightly database backup, made on this server (owner, 8 Dec 2026: "build the nightly backup").
+"""The nightly and hourly database backup, made on this server (owner, 8 Dec 2026: "build the nightly backup";
+extended Jan 2027 for the self-hosted primary database and encrypted hourly R2 backups).
 
-Why here: .github/workflows/db-backup.yml was meant to run every night, but GitHub has never started a scheduled run
-in this repository (10 Dec 2026: 0 scheduled runs ever, for every workflow), so only the two copies made by hand
-exist. This server has its own clock (hec-db-backup.timer, 03:23 Hanoi) and already signs in to the main database
-read-only as hec_standby (the backup copy's login, migration 20261209120000), so no new key is needed.
+Two database sources, chosen by one setting (`HEC_BACKUP_SOURCE`, or `<HEC_STANDBY_DATA>/backup-source`):
+  - `standby` (default): signs in through the IPv4 pooler read-only as `hec_standby` and runs the dump tools inside
+    `hec-standby-db` (or a throwaway `supabase/postgres` container).
+  - `own-server` (`local` / `hec-supa-db`): signs in locally to the self-hosted primary `hec-supa-db` container in one
+    repeatable-read snapshot (`pg_export_snapshot` + `pg_dump --snapshot`), producing the exact same portable archive
+    (`roles.sql`, `schema.sql`, `data.sql`, `authstorage.sql`, `authstorage_changes.sql`, `cron.sql`,
+    `default_acl.sql`, `supabase_migrations.sql`) and running the same proven `restore_test.py` + `rebuild_drill.py`.
+    Replaces `scripts/own-server/hec_supa_backup.py`. Every missing prerequisite, snapshot failure, missing part,
+    restore-test mismatch, or hand-over failure fails loudly (non-zero exit code).
 
-What one run does (as root, because the dump runs inside the backup copy's Docker container, which has pg_dump 17):
-
-  1. waits while a lesson is recording or a Lark upload is moving (at most BUSY_WAIT_S): the main server is small;
-  2. makes the three files the Supabase CLI makes (roles.sql, schema.sql, data.sql: dump/*.sh, copied from the CLI)
-     through the IPv4 pooler; the connection, password included, goes in on stdin, never on a command line;
-  3. checks them as the workflow does (not tiny, has the students and the sign-in accounts), packs them as
-     <backups>/daily/YYYY-MM-DD.tar.gz (the Hanoi date; also monthly/YYYY-MM.tar.gz on the 1st) and keeps the
-     newest KEEP_DAILY / KEEP_MONTHLY here: a copy off Supabase even before it reaches Cloudflare;
-  4. hands the file to the lesson monitor (<monitor data>/backup/YYYY-MM-DD.tar.gz + .json): its job account sends
-     it to the private R2 bucket hec-backups through the hec-files Worker and writes the row Admin > Fix it reads
-     (backup_hook.py). A run that fails after TRIES tries hands over only the reason, in plain words.
-
-Nothing here writes to the main database. Its log: journalctl -u hec-db-backup
-
-`db_backup.py --retest` (12 Dec 2026, the "Test last night's backup" button; hec-backup-retest.service): no dump and
-no connection to the main database at all. It takes the newest copy kept here, restores it in the throwaway test
-database, compares it with the fingerprint of main that was kept beside the copy when it was made, runs the rebuild
-drill (rebuild_drill.py: can the school run from this copy with no Supabase?) and hands the result to the lesson
-monitor as retest-YYYY-MM-DD.json. Its log: journalctl -u hec-backup-retest
+Modes:
+  - `db_backup.py` (nightly, `hec-db-backup.timer`, 03:23 Hanoi): full single-snapshot backup, local retention
+    (`KEEP_DAILY = 14`, `KEEP_MONTHLY = 12`), full `restore_test.py` + `rebuild_drill.py`, hand-over to the lesson
+    monitor for R2 (`daily/`, `monthly/`), and optional encrypted Google Drive secondary copy.
+  - `db_backup.py --hourly` (`hec-db-backup-hourly.timer`, hourly at :13): single-snapshot backup kept 48 hours
+    locally (`<backups>/hourly/YYYY-MM-DDTHH.tar.gz`), encrypted client-side with `age` (`BACKUP_AGE_RECIPIENT`), and
+    sent off-server to R2 (`hec-backups/hourly/YYYY-MM-DDTHH.tar.gz.age`, kept 48 hours / 2 days inside R2's 10 GB
+    free tier). Fails loudly if encryption or off-server upload fails.
+  - `db_backup.py --retest`: restore-tests the newest local archive in a throwaway container without touching main.
+  - `db_backup.py --gdrive-sync` / `--verify-gdrive`: encrypted Google Drive upload and restore verification.
 """
 from __future__ import annotations
 
-import fcntl
+from dataclasses import dataclass
 import hashlib
 import json
 import os
-import pwd
 import re
 import shlex
 import shutil
@@ -42,6 +38,17 @@ import tempfile
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Callable, Mapping
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows local test environment
+    fcntl = None  # type: ignore[assignment]
+
+try:
+    import pwd
+except ImportError:  # pragma: no cover - Windows local test environment
+    pwd = None  # type: ignore[assignment]
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # the service runs python -I, which leaves the script's folder out
@@ -54,22 +61,63 @@ HAND_USER = os.environ.get("HEC_BACKUP_HAND_USER", "hecmon")
 IMAGE = os.environ.get("HEC_STANDBY_IMAGE", "supabase/postgres:17.6.1.054")
 DUMP = HERE / "dump"
 PARTS = ("roles", "schema", "data")
-# Packed when made. cron (11 Dec 2026): the scheduled jobs, which pg_dump leaves out. authstorage and
-# authstorage_changes (12 Dec 2026): Supabase's own sign-in and file tables as main has them, and what this app
-# added there (the access rules on stored files, the new-account trigger); see portable.py and docs/BACKUPS.md.
-EXTRA_PARTS = ("cron", "authstorage", "authstorage_changes")
+# Packed when made:
+#   cron (11 Dec 2026): scheduled jobs (pg_cron).
+#   authstorage & authstorage_changes (12 Dec 2026): baseline auth/storage tables + app policies & triggers.
+#   default_acl & supabase_migrations (Jan 2027): source pg_default_acl + platform schema grants, and migration ledger.
+EXTRA_PARTS = ("cron", "authstorage", "authstorage_changes", "default_acl", "supabase_migrations")
 KEEP_DAILY = 14
 KEEP_MONTHLY = 12
+KEEP_HOURLY = int(os.environ.get("HEC_KEEP_HOURLY_LOCAL", "48"))
+KEEP_HOURLY_R2 = int(os.environ.get("HEC_KEEP_HOURLY_R2", "48"))
 FINGERPRINT_END = ".fingerprint.json"
 TRIES = 3
+HOURLY_TRIES = 3
 TRY_GAP_S = int(os.environ.get("HEC_BACKUP_TRY_GAP_S", 15 * 60))
+HOURLY_TRY_GAP_S = int(os.environ.get("HEC_HOURLY_TRY_GAP_S", 30))
 BUSY_WAIT_S = int(os.environ.get("HEC_BACKUP_BUSY_WAIT_S", 3 * 3600))
+HOURLY_BUSY_WAIT_S = int(os.environ.get("HEC_HOURLY_BUSY_WAIT_S", 20 * 60))
 BUSY_LOOK_S = 5 * 60
 PART_TIMEOUT_S = 30 * 60
 MIN_DATA_BYTES = 1_000_000
 RESTORE_TEST = os.environ.get("HEC_RESTORE_TEST", "1") != "0"
 REBUILD_DRILL = os.environ.get("HEC_REBUILD_DRILL", "1") != "0"
 HANOI = timedelta(hours=7)
+
+OWN_SERVER_ALIASES = frozenset({"own-server", "own_server", "local", "hec-supa-db"})
+STANDBY_ALIASES = frozenset({"standby", "cloud", "pooler"})
+
+
+@dataclass(frozen=True)
+class SourceConfig:
+    mode: str
+    strict: bool
+    container: str
+    hosts: list[str]
+    host_port: int
+    user: str
+    sslmode: str
+    dump_host_override: str | None
+    dump_port: int
+    use_host_net_fallback: bool
+
+    def dump_host(self, host: str) -> str:
+        return self.dump_host_override if self.dump_host_override else host
+
+    def dsn(self, host: str, password: str) -> str:
+        if self.mode == "standby":
+            return sb.main_dsn(host)
+        from psycopg.conninfo import make_conninfo
+        return make_conninfo(
+            host=host,
+            port=self.host_port,
+            dbname="postgres",
+            user=self.user,
+            password=password,
+            sslmode=self.sslmode,
+            connect_timeout=15,
+            application_name="hec-backup",
+        )
 
 
 def log(msg: str) -> None:
@@ -81,29 +129,171 @@ def hanoi_day(now: datetime) -> str:
     return (now.astimezone(timezone.utc) + HANOI).date().isoformat()
 
 
+def hanoi_hour(now: datetime) -> str:
+    """Hourly copies are named by the Hanoi date and hour: YYYY-MM-DDTHH."""
+    return (now.astimezone(timezone.utc) + HANOI).strftime("%Y-%m-%dT%H")
+
+
+def _is_root() -> bool:
+    return hasattr(os, "geteuid") and os.geteuid() == 0
+
+
+def _lock_file(path: Path, wait_s: int = 0, sleep: Callable[[float], None] = time.sleep):
+    f = open(path, "w")
+    if fcntl is None:
+        return f
+    deadline = time.time() + max(0, wait_s)
+    while True:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return f
+        except OSError:
+            if time.time() >= deadline:
+                f.close()
+                return None
+            sleep(5)
+
+
+# ---------------------------------------------------------------------------------------------- source selection
+
+def backup_source(env: Mapping[str, str] | None = None) -> str:
+    """Which database to back up: 'standby' (default, cloud via pooler) or 'own-server' (local hec-supa-db)."""
+    e = os.environ if env is None else env
+    raw = (e.get("HEC_BACKUP_SOURCE") or "").strip().lower()
+    if not raw:
+        src_file = sb.DATA / "backup-source"
+        try:
+            if src_file.is_file() and not src_file.is_symlink():
+                raw = src_file.read_text(encoding="utf-8").strip().lower()
+        except OSError:
+            raw = ""
+    if not raw or raw in STANDBY_ALIASES:
+        return "standby"
+    if raw in OWN_SERVER_ALIASES:
+        return "own-server"
+    raise ValueError(f"Unknown HEC_BACKUP_SOURCE value: {raw!r} (expected 'standby' or 'own-server')")
+
+
+def own_server_password(env: Mapping[str, str] | None = None) -> str:
+    """Read the own-server database password from a 0600 file (`HEC_OWN_DB_PASSWORD_FILE`, `keys.json`, or `db.env`)."""
+    e = os.environ if env is None else env
+    pw_file = (e.get("HEC_OWN_DB_PASSWORD_FILE") or "").strip()
+    if pw_file:
+        p = Path(pw_file)
+        if p.is_symlink() or not p.is_file():
+            raise OSError("HEC_OWN_DB_PASSWORD_FILE is missing or is a symlink")
+        val = p.read_text(encoding="utf-8").strip()
+        if not val:
+            raise OSError("HEC_OWN_DB_PASSWORD_FILE is empty")
+        return val
+
+    keys_path = Path((e.get("HEC_OWN_KEYS_FILE") or "").strip() or "/etc/hec-supabase/keys.json")
+    if keys_path.is_file() and not keys_path.is_symlink():
+        try:
+            data = json.loads(keys_path.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            raise OSError("HEC_OWN_KEYS_FILE is not valid JSON") from exc
+        val = str((data or {}).get("db_password") or "").strip()
+        if val:
+            return val
+
+    env_path = Path((e.get("HEC_OWN_ENV_FILE") or "").strip() or "/etc/hec-supabase/db.env")
+    if env_path.is_file() and not env_path.is_symlink():
+        for line in env_path.read_text(encoding="utf-8").splitlines():
+            s = line.strip()
+            if s.startswith("POSTGRES_PASSWORD="):
+                val = s.split("=", 1)[1].strip().strip('"').strip("'")
+                if val:
+                    return val
+
+    raise OSError("Own-server database password is not configured (set HEC_OWN_DB_PASSWORD_FILE or /etc/hec-supabase/keys.json)")
+
+
+def source_config(env: Mapping[str, str] | None = None, *, force_strict: bool = False) -> SourceConfig:
+    e = os.environ if env is None else env
+    mode = backup_source(e)
+    strict = force_strict or mode == "own-server" or (e.get("HEC_BACKUP_STRICT") or "").strip() == "1"
+    if mode == "own-server":
+        host = (e.get("HEC_OWN_DB_HOST") or "127.0.0.1").strip()
+        host_port = int((e.get("HEC_OWN_DB_PORT") or "54323").strip())
+        use_host_net = (e.get("HEC_OWN_DB_USE_HOST_NET") or "").strip() == "1"
+        c_host = host if use_host_net else (e.get("HEC_OWN_DB_CONTAINER_HOST") or "127.0.0.1").strip()
+        c_port = host_port if use_host_net else int((e.get("HEC_OWN_DB_CONTAINER_PORT") or "5432").strip())
+        return SourceConfig(
+            mode="own-server",
+            strict=strict,
+            container=(e.get("HEC_OWN_DB_CONTAINER") or "hec-supa-db").strip(),
+            hosts=[host],
+            host_port=host_port,
+            user=(e.get("HEC_OWN_DB_USER") or "supabase_admin").strip(),
+            sslmode=(e.get("HEC_OWN_DB_SSL") or "disable").strip(),
+            dump_host_override=c_host,
+            dump_port=c_port,
+            use_host_net_fallback=use_host_net,
+        )
+    return SourceConfig(
+        mode="standby",
+        strict=strict,
+        container=sb.CONTAINER,
+        hosts=pooler_order(),
+        host_port=sb.MAIN_PORT,
+        user=sb.MAIN_USER,
+        sslmode=sb.MAIN_SSL,
+        dump_host_override=None,
+        dump_port=sb.MAIN_PORT,
+        use_host_net_fallback=True,
+    )
+
+
+def resolve_credentials(cfg: SourceConfig, env: Mapping[str, str] | None = None) -> str:
+    if cfg.mode == "own-server":
+        return own_server_password(env)
+    return sb.secret("main-password")
+
+
 # ---------------------------------------------------------------------------------------------- the dump
 
-def script_for(part: str, host: str, password: str, snapshot: str | None = None) -> bytes:
+def script_for(
+    part: str,
+    host: str,
+    password: str,
+    snapshot: str | None = None,
+    *,
+    port: int | None = None,
+    user: str | None = None,
+    sslmode: str | None = None,
+) -> bytes:
     """The bash script for one file: the connection first (on stdin, so no password shows in `ps`), then the CLI's."""
-    env = {**({"HEC_SNAPSHOT": snapshot} if snapshot else {}), "PGHOST": host, "PGPORT": str(sb.MAIN_PORT), "PGUSER": sb.MAIN_USER, "PGPASSWORD": password,
-           "PGDATABASE": "postgres", "PGSSLMODE": sb.MAIN_SSL, "PGCONNECT_TIMEOUT": "15", "PGAPPNAME": "hec-backup"}
+    env = {
+        **({"HEC_SNAPSHOT": snapshot} if snapshot else {}),
+        "PGHOST": host,
+        "PGPORT": str(sb.MAIN_PORT if port is None else port),
+        "PGUSER": sb.MAIN_USER if user is None else user,
+        "PGPASSWORD": password,
+        "PGDATABASE": "postgres",
+        "PGSSLMODE": sb.MAIN_SSL if sslmode is None else sslmode,
+        "PGCONNECT_TIMEOUT": "15",
+        "PGAPPNAME": "hec-backup",
+    }
     head = "set -euo pipefail\n" + "".join(f"export {k}={shlex.quote(v)}\n" for k, v in env.items())
     return (head + (DUMP / f"{part}.sh").read_text(encoding="utf-8")).encode()
 
 
-def container_running() -> bool:
+def container_running(name: str | None = None) -> bool:
+    target = sb.CONTAINER if name is None else name
     try:
-        r = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", sb.CONTAINER], capture_output=True, text=True,
-                timeout=30)
+        r = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", target], capture_output=True, text=True,
+                           timeout=30)
         return r.returncode == 0 and r.stdout.strip() == "true"
     except Exception:  # noqa: BLE001: no docker answer = not running
         return False
 
 
-def bash_cmd(running: bool) -> list[str]:
-    """Inside the backup copy's container when it runs; otherwise a throwaway one of the same image."""
+def bash_cmd(running: bool, container: str | None = None) -> list[str]:
+    """Inside the target database's container when it runs; otherwise a throwaway one of the same image."""
+    target = sb.CONTAINER if container is None else container
     if running:
-        return ["docker", "exec", "-i", sb.CONTAINER, "bash", "-s"]
+        return ["docker", "exec", "-i", target, "bash", "-s"]
     return ["docker", "run", "--rm", "-i", "--network", "host", "--entrypoint", "bash", IMAGE, "-s"]
 
 
@@ -115,13 +305,29 @@ def scrub(text: str, password: str) -> str:
     return text[-300:]
 
 
-def dump_part(part: str, host: str, password: str, out: Path, running: bool, snapshot: str | None = None) -> str | None:
+def dump_part(
+    part: str,
+    host: str,
+    password: str,
+    out: Path,
+    running: bool,
+    snapshot: str | None = None,
+    *,
+    container: str | None = None,
+    port: int | None = None,
+    user: str | None = None,
+    sslmode: str | None = None,
+) -> str | None:
     """Write one file; None when it worked, else the reason."""
     with open(out, "wb") as f:
         try:
-            r = subprocess.run(bash_cmd(running), input=script_for(part, host, password, snapshot), stdout=f,
-                               stderr=subprocess.PIPE,
-                    timeout=PART_TIMEOUT_S)
+            r = subprocess.run(
+                bash_cmd(running, container=container),
+                input=script_for(part, host, password, snapshot, port=port, user=user, sslmode=sslmode),
+                stdout=f,
+                stderr=subprocess.PIPE,
+                timeout=PART_TIMEOUT_S,
+            )
         except subprocess.TimeoutExpired:
             return f"reading the {part} took longer than {PART_TIMEOUT_S // 60} minutes"
     if r.returncode != 0:
@@ -154,26 +360,43 @@ def check(work: Path) -> str | None:
 
 
 class Snapshot:
-    """The moment the dump reads (11 Dec 2026, restore test): main's state is fixed for the dump and for the fingerprint
-    the restore test compares with. A connection that cannot give one leaves the backup as it was (no snapshot, and the
-    restore test is skipped that night rather than compare two different moments)."""
+    """The moment the dump reads (11 Dec 2026, restore test): the source state is fixed for every dump file and for the
+    fingerprint the restore test compares with."""
 
-    def __init__(self, host: str):
+    def __init__(self, host: str, dsn: str | None = None):
         self.conn = None
         self.id: str | None = None
+        self.error: str | None = None
         try:
             import psycopg
-            self.conn = psycopg.connect(sb.main_dsn(host))
+            self.conn = psycopg.connect(sb.main_dsn(host) if dsn is None else dsn)
             self.conn.execute("SET statement_timeout = '30min'")
             self.conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             self.id = self.conn.execute("SELECT pg_export_snapshot()").fetchone()[0]
         except Exception as e:  # noqa: BLE001
-            log(f"backup: no snapshot ({str(e)[:150]}); the restore test waits for another night")
+            self.error = str(e)[:200]
+            log(f"backup: no snapshot ({self.error[:150]}); the restore test waits for another night")
             self.close()
+
+    def has_table(self, regclass_name: str) -> bool:
+        if not self.conn:
+            return False
+        try:
+            return bool(self.conn.execute("SELECT to_regclass(%s) IS NOT NULL", (regclass_name,)).fetchone()[0])
+        except Exception:  # noqa: BLE001
+            return False
+
+    def has_schema(self, schema_name: str) -> bool:
+        if not self.conn:
+            return False
+        try:
+            return bool(self.conn.execute("SELECT to_regnamespace(%s) IS NOT NULL", (schema_name,)).fetchone()[0])
+        except Exception:  # noqa: BLE001
+            return False
 
     def cron_sql(self) -> str | None:
         """The scheduled jobs (pg_cron), as statements that make them again. pg_dump leaves them out: cron.job belongs to
-        the pg_cron extension, whose schema the CLI's dumps skip. Found by the first restore test, 11 Dec 2026."""
+        the pg_cron extension, whose schema the dumps skip."""
         if not self.conn:
             return None
         try:
@@ -181,8 +404,6 @@ class Snapshot:
                 return None
             rows = self.conn.execute(
                 "SELECT format('SELECT cron.schedule(%L, %L, %L);', jobname, schedule, command) || "
-                # A job that is switched off on main (12 Dec 2026: through pg_cron's own alter_job, which the job's
-                # owner may always call; an UPDATE of cron.job needs rights on that table).
                 "CASE WHEN active THEN '' ELSE format(' SELECT cron.alter_job((SELECT jobid FROM cron.job "
                 "WHERE jobname = %L), active := false);', jobname) END "
                 "FROM cron.job WHERE jobname IS NOT NULL ORDER BY jobname").fetchall()
@@ -194,13 +415,40 @@ class Snapshot:
             log(f"backup: could not read the scheduled jobs ({str(e)[:150]})")
             return None
 
+    def default_acl_sql(self) -> str | None:
+        """Default privileges (pg_default_acl) and platform schema USAGE grants, read in the same snapshot."""
+        if not self.conn:
+            return None
+        try:
+            import portable
+            acl_rows = self.conn.execute(
+                "SELECT pg_get_userbyid(d.defaclrole), n.nspname, d.defaclobjtype::text, "
+                "CASE WHEN a.grantee = 0 THEN '' ELSE pg_get_userbyid(a.grantee) END, "
+                "a.privilege_type, a.is_grantable, pg_get_userbyid(a.grantor) "
+                "FROM pg_default_acl d "
+                "LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace "
+                "CROSS JOIN LATERAL aclexplode(d.defaclacl) a "
+                "ORDER BY 1, 2 NULLS FIRST, 3, 7, 4, 5, 6"
+            ).fetchall()
+            schema_rows = self.conn.execute(
+                "SELECT n.nspname, CASE WHEN a.grantee = 0 THEN '' ELSE pg_get_userbyid(a.grantee) END, "
+                "a.privilege_type, a.is_grantable "
+                "FROM pg_namespace n "
+                "CROSS JOIN LATERAL aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a "
+                "WHERE n.nspname IN ('realtime', 'graphql_public') "
+                "AND (a.grantee = 0 OR pg_get_userbyid(a.grantee) IN ('anon', 'authenticated', 'service_role')) "
+                "ORDER BY 1, 2, 3, 4"
+            ).fetchall()
+            return portable.render_default_acl_sql(acl_rows, schema_rows)
+        except Exception as e:  # noqa: BLE001
+            log(f"backup: could not read default privileges ({str(e)[:150]})")
+            return None
+
     def fingerprint(self) -> dict | None:
         if not self.conn:
             return None
         try:
             import restore_test
-            # The same search path on both sides: type and function names in the fingerprint are then written out in
-            # full the same way (12 Dec 2026: six auth tables looked different only because of this).
             self.conn.execute(restore_test.FINGERPRINT_PATH)
             return json.loads(self.conn.execute(restore_test.FINGERPRINT_SQL).fetchone()[0])
         except Exception as e:  # noqa: BLE001
@@ -217,15 +465,21 @@ class Snapshot:
 
 
 def portable_parts(work: Path) -> dict | None:
-    """After the dumps: take the pg_attver lines out of schema.sql and authstorage.sql, and split authstorage.sql into
-    Supabase's baseline (kept under that name) and the app's own rules (authstorage_changes.sql). Returns the counts,
-    or None when authstorage.sql could not be split (the backup then goes without those two files and says so)."""
+    """After the dumps: take the pg_attver lines out of schema.sql, supabase_migrations.sql and authstorage.sql, and
+    split authstorage.sql into Supabase's baseline (kept under that name) and the app's own rules
+    (authstorage_changes.sql). Returns the counts, or None when authstorage.sql could not be split."""
     import portable
     try:
         cut = portable.strip_attver(work / "schema.sql")
     except OSError as e:
         log(f"backup: could not clean schema.sql ({str(e)[:120]})")
         cut = 0
+    mig = work / "supabase_migrations.sql"
+    if mig.exists():
+        try:
+            cut += portable.strip_attver(mig)
+        except OSError as e:
+            log(f"backup: could not clean supabase_migrations.sql ({str(e)[:120]})")
     src = work / "authstorage.sql"
     if not src.exists():
         return {"attver_lines": cut}
@@ -237,43 +491,97 @@ def portable_parts(work: Path) -> dict | None:
         (work / "authstorage_changes.sql").write_text(changes, encoding="utf-8")
         src.write_text(base, encoding="utf-8")
         return {"attver_lines": cut, "file_rules": n["policies"], "side_triggers": n["triggers"]}
-    except Exception as e:  # noqa: BLE001: never lose the night's backup over this
+    except Exception as e:  # noqa: BLE001
         log(f"backup: could not split authstorage.sql ({str(e)[:150]}); the copy goes without it")
         src.unlink(missing_ok=True)
         (work / "authstorage_changes.sql").unlink(missing_ok=True)
         return None
 
 
-def make_files(work: Path, hosts: list[str], password: str) -> str | None:
-    """roles, schema, data into work/; None when all three are there and pass the checks. Also cron.sql,
-    authstorage.sql and authstorage_changes.sql (packed with them when made) and, for the restore test,
-    main-fingerprint.json (never packed)."""
-    running = container_running()
-    why = "No pooler address to try"
+def make_files(
+    work: Path,
+    hosts: list[str],
+    password: str,
+    *,
+    cfg: SourceConfig | None = None,
+) -> str | None:
+    """roles, schema, data into work/; None when all required files are there and pass the checks. Also cron.sql,
+    authstorage.sql, authstorage_changes.sql, default_acl.sql and supabase_migrations.sql (packed with them when made)
+    and, for the restore test, main-fingerprint.json (never packed)."""
+    target_container = cfg.container if cfg else sb.CONTAINER
+    strict = cfg.strict if cfg else False
+    running = container_running(target_container)
+    if cfg and cfg.mode == "own-server" and not running and not cfg.use_host_net_fallback:
+        return f"Own-server database container {target_container} is not running"
+
+    why = "No pooler address to try" if not cfg or cfg.mode == "standby" else "No database address configured"
     for host in hosts:
         why = None
-        snap = Snapshot(host)
+        dsn = cfg.dsn(host, password) if cfg else None
+        dump_host = cfg.dump_host(host) if cfg else host
+        dump_port = cfg.dump_port if cfg else None
+        dump_user = cfg.user if cfg else None
+        dump_ssl = cfg.sslmode if cfg else None
+        snap = Snapshot(host, dsn=dsn)
         try:
-            for part in PARTS:
-                why = dump_part(part, host, password, work / f"{part}.sql", running, snap.id)
-                if why:
-                    why = f"{WHAT[part]}: {why}"
-                    break
-            cron = snap.cron_sql() if why is None else None
-            if cron:
-                (work / "cron.sql").write_text(cron, encoding="utf-8")
+            if strict and not snap.id:
+                why = f"Could not export a consistent database snapshot: {scrub(snap.error or 'no snapshot', password)}"
             if why is None:
-                side = dump_part("authstorage", host, password, work / "authstorage.sql", running, snap.id)
+                for part in PARTS:
+                    why = dump_part(
+                        part, dump_host, password, work / f"{part}.sql", running, snap.id,
+                        container=target_container, port=dump_port, user=dump_user, sslmode=dump_ssl,
+                    )
+                    if why:
+                        why = f"{WHAT[part]}: {why}"
+                        break
+            if why is None and snap.conn:
+                has_cron = snap.has_table("cron.job")
+                cron = snap.cron_sql() if has_cron else None
+                if cron:
+                    (work / "cron.sql").write_text(cron, encoding="utf-8")
+                elif strict and has_cron:
+                    why = "Could not read the scheduled jobs (cron.job)"
+            if why is None and snap.conn:
+                dacl = snap.default_acl_sql()
+                if dacl:
+                    (work / "default_acl.sql").write_text(dacl, encoding="utf-8")
+                elif strict:
+                    why = "Could not read default privileges (pg_default_acl)"
+            if why is None and snap.has_schema("supabase_migrations"):
+                mig_err = dump_part(
+                    "supabase_migrations", dump_host, password, work / "supabase_migrations.sql", running, snap.id,
+                    container=target_container, port=dump_port, user=dump_user, sslmode=dump_ssl,
+                )
+                if mig_err:
+                    (work / "supabase_migrations.sql").unlink(missing_ok=True)
+                    if strict:
+                        why = f"Could not read migration history: {mig_err}"
+                    else:
+                        log(f"backup: could not read supabase_migrations ({mig_err}); continuing without it")
+            if why is None:
+                side = dump_part(
+                    "authstorage", dump_host, password, work / "authstorage.sql", running, snap.id,
+                    container=target_container, port=dump_port, user=dump_user, sslmode=dump_ssl,
+                )
                 if side:
-                    log(f"backup: could not read the sign-in and file definitions ({side}); the copy goes without them")
                     (work / "authstorage.sql").unlink(missing_ok=True)
+                    if strict:
+                        why = f"Could not read sign-in and file definitions: {side}"
+                    else:
+                        log(f"backup: could not read the sign-in and file definitions ({side}); the copy goes without them")
+            if why is None:
                 made = portable_parts(work)
                 if made:
                     (work / "portable.json").write_text(json.dumps(made))
-                if snap.id and (work / "authstorage.sql").exists():
-                    fp = snap.fingerprint()
-                    if fp:
-                        (work / "main-fingerprint.json").write_text(json.dumps(fp))
+                elif strict:
+                    why = "Could not split auth and storage definitions into baseline and app changes"
+            if why is None and snap.id and (work / "authstorage.sql").exists():
+                fp = snap.fingerprint()
+                if fp:
+                    (work / "main-fingerprint.json").write_text(json.dumps(fp))
+                elif strict:
+                    why = "Could not read the source database fingerprint inside the backup snapshot"
         finally:
             snap.close()
         if why is None:
@@ -316,7 +624,7 @@ def restore_check(work: Path, need_fingerprint: bool = True) -> dict | None:
 # ---------------------------------------------------------------------------------------------- the file
 
 def pack(work: Path, dest: Path) -> tuple[int, str]:
-    """work/{roles,schema,data}.sql -> dest (.tar.gz), written beside it and renamed. Returns (bytes, sha256)."""
+    """work/{roles,schema,data,...}.sql -> dest (.tar.gz), written beside it and renamed. Returns (bytes, sha256)."""
     dest.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=".pack.")
     os.close(fd)
@@ -339,7 +647,7 @@ def pack(work: Path, dest: Path) -> tuple[int, str]:
 
 
 def prune(folder: Path, keep: int) -> list[str]:
-    """Keep the newest `keep` copies (the names sort by date)."""
+    """Keep the newest `keep` copies (the names sort by date or hour)."""
     if not folder.is_dir():
         return []
     files = sorted(p for p in folder.iterdir() if p.is_file() and p.name.endswith(".tar.gz") and not p.name.startswith("."))
@@ -355,9 +663,7 @@ def prune(folder: Path, keep: int) -> list[str]:
 
 
 def fingerprint_beside(archive: Path) -> Path:
-    """Where main's fingerprint for one kept copy lives: daily/YYYY-MM-DD.fingerprint.json. It is what the restore
-    test compared that night; kept here (never packed, never handed over) so a test asked for from the page
-    (--retest) can compare the same copy again without touching the main database."""
+    """Where main's fingerprint for one kept copy lives: <folder>/<stamp>.fingerprint.json."""
     return archive.with_name(archive.name[:-len(".tar.gz")] + FINGERPRINT_END)
 
 
@@ -366,18 +672,23 @@ def keep_fingerprint(work: Path, archive: Path) -> None:
     dest = fingerprint_beside(archive)
     try:
         if not src.exists():
-            dest.unlink(missing_ok=True)  # a copy made again today without one: the old one is of another moment
+            dest.unlink(missing_ok=True)
             return
         fd, tmp = tempfile.mkstemp(dir=archive.parent, prefix=".fp.")
         with os.fdopen(fd, "wb") as f:
             f.write(src.read_bytes())
-            os.fchmod(f.fileno(), 0o600)
+            if hasattr(os, "fchmod"):
+                os.fchmod(f.fileno(), 0o600)
+        if not hasattr(os, "fchmod"):
+            os.chmod(tmp, 0o600)
         os.replace(tmp, dest)
     except OSError as e:
         log(f"backup: could not keep main's fingerprint beside the copy ({str(e)[:120]})")
 
 
 def _owner() -> tuple[int, int] | None:
+    if pwd is None:
+        return None
     try:
         u = pwd.getpwnam(HAND_USER)
         return u.pw_uid, u.pw_gid
@@ -387,15 +698,22 @@ def _owner() -> tuple[int, int] | None:
 
 def _put(folder: Path, name: str, write) -> None:
     """A new file in the monitor's folder: made under a fresh name (never through a link someone put there), given
-    to the monitor's user, then renamed into place."""
+    to the monitor's user, then renamed into place. Fails loudly when running as root and HAND_USER does not exist."""
+    owner: tuple[int, int] | None = None
+    if _is_root():
+        owner = _owner()
+        if owner is None:
+            raise KeyError(f"hand-over user {HAND_USER!r} does not exist")
     fd, tmp = tempfile.mkstemp(dir=folder, prefix=".hand.")
     try:
         with os.fdopen(fd, "wb") as f:
             write(f)
-            owner = _owner() if os.geteuid() == 0 else None
-            if owner:
+            if owner is not None:
                 os.fchown(f.fileno(), *owner)
-            os.fchmod(f.fileno(), 0o600)
+            if hasattr(os, "fchmod"):
+                os.fchmod(f.fileno(), 0o600)
+        if not hasattr(os, "fchmod"):
+            os.chmod(tmp, 0o600)
         os.replace(tmp, folder / name)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
@@ -406,13 +724,17 @@ def hand_over(day: str, result: dict, archive: Path | None, folder: Path | None 
     """The file (if any) first, then its .json: the monitor acts on the .json only."""
     folder = folder or HAND
     if folder.is_symlink() or not folder.is_dir():
-        log(f"backup: no hand-over folder {folder}; the copy stays here only")
+        log(f"backup: no hand-over folder {folder}; hand-over failed")
         return False
-    if archive is not None:
-        with open(archive, "rb") as src:
-            _put(folder, f"{day}.tar.gz", lambda f: shutil.copyfileobj(src, f, 1 << 20))
-    _put(folder, f"{day}.json", lambda f: f.write(json.dumps({"day": day, **result}).encode()))
-    return True
+    try:
+        if archive is not None:
+            with open(archive, "rb") as src:
+                _put(folder, f"{day}.tar.gz", lambda f: shutil.copyfileobj(src, f, 1 << 20))
+        _put(folder, f"{day}.json", lambda f: f.write(json.dumps({"day": day, **result}).encode()))
+        return True
+    except (OSError, KeyError) as exc:
+        log(f"backup: hand-over failed ({str(exc)[:180]})")
+        return False
 
 
 # ---------------------------------------------------------------------------------------------- the run
@@ -423,9 +745,19 @@ def lesson_busy(hosts: list[str]) -> bool:
         import psycopg
     except ImportError:
         return False
+    cfg: SourceConfig | None = None
+    pw: str | None = None
+    try:
+        c_cfg = source_config()
+        if c_cfg.mode == "own-server":
+            cfg = c_cfg
+            pw = resolve_credentials(c_cfg)
+    except (ValueError, OSError):
+        pass
     for host in hosts:
         try:
-            with psycopg.connect(sb.main_dsn(host), autocommit=True) as c:
+            dsn = cfg.dsn(host, pw) if (cfg and pw is not None) else sb.main_dsn(host)
+            with psycopg.connect(dsn, autocommit=True) as c:
                 c.execute("SET statement_timeout = '20s'")
                 r = c.execute(
                     "SELECT (SELECT count(*) FROM public.class_recordings WHERE status IN ('recording','uploading') "
@@ -433,7 +765,7 @@ def lesson_busy(hosts: list[str]) -> bool:
                     "(SELECT count(*) FROM public.lark_raw_uploads WHERE state IN ('uploading','processing') "
                     "AND updated_at > now() - interval '30 minutes')").fetchone()
                 return bool(r and r[0])
-        except Exception:  # noqa: BLE001: the next pooler, or cannot tell (the dump will say if the database answers)
+        except Exception:  # noqa: BLE001
             continue
     return False
 
@@ -451,12 +783,12 @@ def pooler_order() -> list[str]:
     return hosts
 
 
-def run_once(day: str, password: str, hosts: list[str]) -> tuple[dict, Path | None]:
+def run_once(day: str, password: str, hosts: list[str], *, cfg: SourceConfig | None = None) -> tuple[dict, Path | None]:
     work = sb.DATA / "backup-work"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True, mode=0o700)
     try:
-        why = make_files(work, hosts, password)
+        why = make_files(work, hosts, password, cfg=cfg)
         if why:
             return {"ok": False, "error": why}, None
         daily = BACKUPS / "daily" / f"{day}.tar.gz"
@@ -469,14 +801,26 @@ def run_once(day: str, password: str, hosts: list[str]) -> tuple[dict, Path | No
             shutil.copy2(daily, m)
         prune(BACKUPS / "daily", KEEP_DAILY)
         prune(BACKUPS / "monthly", KEEP_MONTHLY)
-        out = {"ok": True, "bytes": size, "sha256": sha, "monthly": monthly,
-               "made_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        out: dict = {
+            "ok": True,
+            "source": cfg.mode if cfg else "standby",
+            "bytes": size,
+            "sha256": sha,
+            "monthly": monthly,
+            "made_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }
         parts = [p for p in PARTS + EXTRA_PARTS if (work / f"{p}.sql").exists()]
         if RESTORE_TEST:
             restored = restore_check(work)
             if restored is not None:
-                restored["parts"] = parts  # which files the packed copy holds (Fix it warns when one is missing)
+                restored["parts"] = parts
                 out["restore"] = restored
+            elif cfg and cfg.strict:
+                out["restore"] = {
+                    "ok": False,
+                    "parts": parts,
+                    "problems": ["the restore test did not run because snapshot or auth/storage files were missing"],
+                }
         try:
             import gdrive_backup
             if gdrive_backup.is_configured():
@@ -501,21 +845,29 @@ def run_once(day: str, password: str, hosts: list[str]) -> tuple[dict, Path | No
 
 def main(sleep=time.sleep) -> int:
     sb.DATA.mkdir(parents=True, exist_ok=True)
-    lock = open(sb.DATA / "backup.lock", "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+    lock = _lock_file(sb.DATA / "backup.lock")
+    if lock is None:
         log("backup: another run is going; this one stops")
         return 0
     day = hanoi_day(datetime.now(timezone.utc))
     try:
-        password = sb.secret("main-password")
-    except OSError:
-        hand_over(day, {"ok": False, "error": "The lesson server's database login is not set up yet (the backup copy "
-                                              "installs it): press Update the server in Fix it"}, None)
-        log("backup: no main-password; not set up")
+        cfg = source_config()
+    except ValueError as exc:
+        hand_over(day, {"ok": False, "error": str(exc)}, None)
+        log(f"backup: invalid source setting ({exc})")
         return 1
-    hosts = pooler_order()
+    try:
+        password = resolve_credentials(cfg)
+    except OSError as exc:
+        msg = (
+            str(exc)
+            if cfg.mode == "own-server"
+            else "The lesson server's database login is not set up yet (the backup copy installs it): press Update the server in Fix it"
+        )
+        hand_over(day, {"ok": False, "error": msg}, None)
+        log(f"backup: credentials missing ({cfg.mode}); not set up")
+        return 1
+    hosts = cfg.hosts
 
     waited = 0
     while waited < BUSY_WAIT_S and lesson_busy(hosts):
@@ -528,17 +880,173 @@ def main(sleep=time.sleep) -> int:
     archive = None
     for attempt in range(1, TRIES + 1):
         t0 = time.time()
-        result, archive = run_once(day, password, hosts)
+        result, archive = run_once(day, password, hosts, cfg=cfg)
         if result["ok"]:
-            log(f"backup: {day} made in {time.time() - t0:.0f} s, {result['bytes']} bytes (try {attempt})")
+            log(f"backup: {day} ({cfg.mode}) made in {time.time() - t0:.0f} s, {result['bytes']} bytes (try {attempt})")
             break
         log(f"backup: try {attempt} of {TRIES} failed: {result['error']}")
         if attempt < TRIES:
             sleep(TRY_GAP_S)
     if not result["ok"]:
         result["error"] = f"{result['error']} (tried {TRIES} times)"
-    hand_over(day, result, archive)
-    return 0 if result["ok"] else 1
+    handed = hand_over(day, result, archive)
+    restore_ok = True
+    if result.get("ok") and cfg.strict and RESTORE_TEST:
+        restore = result.get("restore")
+        if not isinstance(restore, dict) or not restore.get("ok"):
+            log("backup: restore test FAILED in strict mode; exiting non-zero")
+            restore_ok = False
+    if not handed:
+        log("backup: hand-over failed; exiting non-zero")
+    return 0 if (result["ok"] and handed and restore_ok) else 1
+
+
+# ---------------------------------------------------------------------------------------------- hourly encrypted R2
+
+def _write_hourly_status(backups_dir: Path, payload: dict) -> None:
+    hdir = backups_dir / "hourly"
+    hdir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd, tmp = tempfile.mkstemp(dir=hdir, prefix=".status.")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            if hasattr(os, "fchmod"):
+                os.fchmod(f.fileno(), 0o600)
+            f.write(json.dumps(payload, indent=2) + "\n")
+        if not hasattr(os, "fchmod"):
+            os.chmod(tmp, 0o600)
+        os.replace(tmp, hdir / "last-run.json")
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def hourly_once(
+    stamp: str,
+    password: str,
+    cfg: SourceConfig,
+    *,
+    backups_dir: Path | None = None,
+    env: Mapping[str, str] | None = None,
+    run_cmd=subprocess.run,
+    http_fn=None,
+) -> dict:
+    """Make one single-snapshot hourly copy, keep 48 hours locally, encrypt with age, and send off-server to R2."""
+    import r2_offsite
+
+    bdir = backups_dir or BACKUPS
+    rec = r2_offsite.age_recipient(env)
+    if not rec or not rec.startswith("age1"):
+        return {
+            "ok": False,
+            "hour": stamp,
+            "error": "BACKUP_AGE_RECIPIENT (age1...) is missing; refusing to run unencrypted hourly R2 backup",
+        }
+    tmode = r2_offsite.transport_mode(env)
+    if not tmode:
+        return {
+            "ok": False,
+            "hour": stamp,
+            "error": "No off-server R2 credentials configured (set R2 S3 keys or HEC_FILES_SERVER_KEY)",
+        }
+
+    work = sb.DATA / "hourly-work"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True, mode=0o700)
+    try:
+        why = make_files(work, cfg.hosts, password, cfg=cfg)
+        if why:
+            return {"ok": False, "hour": stamp, "source": cfg.mode, "error": why}
+        local_tar = bdir / "hourly" / f"{stamp}.tar.gz"
+        size, sha = pack(work, local_tar)
+        keep_fingerprint(work, local_tar)
+        prune(bdir / "hourly", KEEP_HOURLY)
+        parts = [p for p in PARTS + EXTRA_PARTS if (work / f"{p}.sql").exists()]
+        out: dict = {
+            "ok": True,
+            "hour": stamp,
+            "source": cfg.mode,
+            "parts": parts,
+            "bytes": size,
+            "sha256": sha,
+            "made_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }
+        e = os.environ if env is None else env
+        if (e.get("HEC_HOURLY_RESTORE_TEST") or "").strip() == "1":
+            restored = restore_check(work)
+            out["restore"] = restored
+            if not isinstance(restored, dict) or not restored.get("ok"):
+                out["ok"] = False
+                out["error"] = "Hourly restore test failed"
+                return out
+
+        kw = {"keep_remote": KEEP_HOURLY_R2, "env": env, "run_cmd": run_cmd}
+        if http_fn is not None:
+            kw["http_fn"] = http_fn
+        r2 = r2_offsite.upload_hourly_encrypted(local_tar, stamp, **kw)
+        out["r2"] = r2
+        if not r2.get("ok"):
+            out["ok"] = False
+            out["error"] = f"Off-server R2 upload failed: {r2.get('error') or 'unknown error'}"
+        return out
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def hourly(
+    sleep=time.sleep,
+    *,
+    env: Mapping[str, str] | None = None,
+    backups_dir: Path | None = None,
+    now_fn: Callable[[], datetime] | None = None,
+    run_cmd=subprocess.run,
+    http_fn=None,
+) -> int:
+    """`--hourly`: single-snapshot archive kept 48h locally and sent encrypted (`age`) to R2 `hec-backups/hourly/`."""
+    sb.DATA.mkdir(parents=True, exist_ok=True)
+    bdir = backups_dir or BACKUPS
+    lock = _lock_file(sb.DATA / "backup.lock", wait_s=120, sleep=sleep)
+    now = now_fn() if now_fn else datetime.now(timezone.utc)
+    stamp = hanoi_hour(now)
+    if lock is None:
+        msg = "Another backup held backup.lock for more than 2 minutes; hourly run aborted"
+        log(f"backup: {msg}")
+        _write_hourly_status(bdir, {"ok": False, "hour": stamp, "error": msg})
+        return 1
+    try:
+        cfg = source_config(env, force_strict=True)
+        password = resolve_credentials(cfg, env)
+    except (ValueError, OSError) as exc:
+        err = str(exc)[:300]
+        log(f"backup: hourly setup failed ({err})")
+        _write_hourly_status(bdir, {"ok": False, "hour": stamp, "error": err})
+        return 1
+
+    waited = 0
+    while waited < HOURLY_BUSY_WAIT_S and lesson_busy(cfg.hosts):
+        if waited == 0:
+            log("backup: hourly run waiting while a lesson records or a Lark upload moves")
+        sleep(min(60, BUSY_LOOK_S))
+        waited += min(60, BUSY_LOOK_S)
+
+    result: dict = {"ok": False, "hour": stamp, "error": "not tried"}
+    for attempt in range(1, HOURLY_TRIES + 1):
+        t0 = time.time()
+        result = hourly_once(
+            stamp, password, cfg, backups_dir=bdir, env=env, run_cmd=run_cmd, http_fn=http_fn,
+        )
+        if result.get("ok"):
+            log(
+                f"backup: hourly {stamp} ({cfg.mode}) stored encrypted in R2 in {time.time() - t0:.0f} s "
+                f"({result.get('bytes')} plain bytes, {result.get('r2', {}).get('cipher_bytes')} cipher bytes)"
+            )
+            break
+        log(f"backup: hourly try {attempt} of {HOURLY_TRIES} failed: {result.get('error')}")
+        if attempt < HOURLY_TRIES:
+            sleep(HOURLY_TRY_GAP_S)
+    if not result.get("ok"):
+        result["error"] = f"{result.get('error')} (tried {HOURLY_TRIES} times)"
+    _write_hourly_status(bdir, result)
+    return 0 if result.get("ok") else 1
 
 
 # ---------------------------------------------------------------------------------------------- the test from the page
@@ -604,17 +1112,19 @@ def hand_retest(day: str, result: dict, folder: Path | None = None) -> bool:
     if folder.is_symlink() or not folder.is_dir():
         log(f"backup: no hand-over folder {folder}; the test result stays in this log only")
         return False
-    _put(folder, f"retest-{day}.json", lambda f: f.write(json.dumps({"day": day, "retest": True, "restore": result}).encode()))
-    return True
+    try:
+        _put(folder, f"retest-{day}.json", lambda f: f.write(json.dumps({"day": day, "retest": True, "restore": result}).encode()))
+        return True
+    except (OSError, KeyError) as exc:
+        log(f"backup: test hand-over failed ({str(exc)[:180]})")
+        return False
 
 
 def retest() -> int:
     """`--retest`: the "Test last night's backup" button. 0 when the copy passed, 1 when it did not or could not run."""
     sb.DATA.mkdir(parents=True, exist_ok=True)
-    lock = open(sb.DATA / "backup.lock", "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+    lock = _lock_file(sb.DATA / "backup.lock")
+    if lock is None:
         log("backup: the nightly backup is running right now and tests its own copy; no second test")
         return 0
     archive = newest_archive(BACKUPS / "daily")
@@ -634,8 +1144,8 @@ def retest() -> int:
     finally:
         shutil.rmtree(work, ignore_errors=True)
     log(f"backup: test of the {day} copy {'passed' if result.get('ok') else 'FAILED'} in {time.time() - t0:.0f} s")
-    hand_retest(day, result)
-    return 0 if result.get("ok") else 1
+    handed = hand_retest(day, result)
+    return 0 if (result.get("ok") and handed) else 1
 
 
 GDRIVE_REUSE_MAX_AGE_S = 26 * 3600
@@ -647,18 +1157,20 @@ def hand_gdrive(day: str, gdrive: dict, folder: Path | None = None) -> bool:
     if folder.is_symlink() or not folder.is_dir():
         log(f"backup: no hand-over folder {folder}; the Google Drive result stays in this log only")
         return False
-    _put(folder, f"gdrive-{day}.json", lambda f: f.write(json.dumps({"day": day, "gdrive_only": True, "gdrive": gdrive}).encode()))
-    return True
+    try:
+        _put(folder, f"gdrive-{day}.json", lambda f: f.write(json.dumps({"day": day, "gdrive_only": True, "gdrive": gdrive}).encode()))
+        return True
+    except (OSError, KeyError) as exc:
+        log(f"backup: Google Drive hand-over failed ({str(exc)[:180]})")
+        return False
 
 
 def gdrive_sync(backups_dir: Path | None = None, hand_dir: Path | None = None, env: dict | None = None,
                 now_fn=time.time) -> int:
     """`--gdrive-sync`: encrypt & upload the newest local backup to Google Drive (or make a fresh backup if none is recent)."""
     sb.DATA.mkdir(parents=True, exist_ok=True)
-    lock = open(sb.DATA / "backup.lock", "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+    lock = _lock_file(sb.DATA / "backup.lock")
+    if lock is None:
         log("backup: the nightly backup is running right now and uploads to Google Drive; no second upload")
         return 0
 
@@ -708,8 +1220,8 @@ def gdrive_sync(backups_dir: Path | None = None, hand_dir: Path | None = None, e
             gd["ok"] = False
             gd["error"] = ver.get("error")
     log(f"backup: Google Drive sync of {day} {'passed' if gd.get('ok') else 'FAILED'} in {time.time() - t0:.0f} s")
-    hand_gdrive(day, gd, folder=hand_dir)
-    return 0 if gd.get("ok") else 1
+    handed = hand_gdrive(day, gd, folder=hand_dir)
+    return 0 if (gd.get("ok") and handed) else 1
 
 
 def verify_gdrive() -> int:
@@ -725,4 +1237,6 @@ if __name__ == "__main__":
         sys.exit(verify_gdrive())
     if "--gdrive-sync" in sys.argv[1:]:
         sys.exit(gdrive_sync())
+    if "--hourly" in sys.argv[1:]:
+        sys.exit(hourly())
     sys.exit(retest() if "--retest" in sys.argv[1:] else main())

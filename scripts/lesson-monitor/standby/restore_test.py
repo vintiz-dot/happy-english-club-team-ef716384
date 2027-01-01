@@ -425,6 +425,10 @@ SELECT json_build_object(
       (xpath('/row/j/text()', query_to_xml(
         'SELECT json_build_array(count(*), md5(coalesce(string_agg(coalesce(jobname, '''') || '' '' || schedule || '' '' || command || '' '' || active::text || '' '' || username, ''|'' ORDER BY jobname, jobid), ''''))) AS j FROM cron.job',
         false, true, '')))[1]::text::json END,
+  'supabase_migrations', CASE WHEN to_regclass('supabase_migrations.schema_migrations') IS NOT NULL THEN
+      (xpath('/row/m/text()', query_to_xml(
+        'SELECT json_build_array(count(*), md5(coalesce(string_agg(version || '':'' || coalesce(name, ''''), ''|'' ORDER BY version), ''''))) AS m FROM supabase_migrations.schema_migrations',
+        false, true, '')))[1]::text::json END,
   'realtime', (SELECT coalesce(json_agg(schemaname || '.' || tablename ORDER BY schemaname, tablename), '[]'::json)
                FROM pg_publication_tables WHERE pubname = 'supabase_realtime'),
   'roles', (SELECT coalesce(json_agg(rolname ORDER BY rolname), '[]'::json) FROM pg_roles
@@ -508,6 +512,11 @@ def compare(main: dict, restored: dict) -> dict:
         if a != b:
             problems.append(f"{WORDS[k]} differ ({_n(b)} restored, {_n(a)} on the live database)")
     objects["file_rules"] = main.get("file_rules")
+    if main.get("supabase_migrations") is not None:
+        m_mig, r_mig = main.get("supabase_migrations"), restored.get("supabase_migrations")
+        objects["supabase_migrations"] = _count(m_mig)
+        if m_mig != r_mig:
+            problems.append(f"migration history rows differ ({_n(r_mig) if r_mig is not None else '0'} restored, {_n(m_mig)} on the live database)")
     lost_roles = sorted(set(main.get("roles") or []) - set(restored.get("roles") or []))
     if lost_roles:
         problems.append(f"database roles missing: {', '.join(lost_roles[:5])}")
@@ -632,6 +641,10 @@ def steps_for(work: Path) -> list[str]:
         steps += ["@DROP SCHEMA IF EXISTS auth CASCADE", "@DROP SCHEMA IF EXISTS storage CASCADE",
                   "@" + PRE_RESTORE_CLEAR_DEFAULT_ACL_SQL,
                   "/restore/authstorage.sql"]
+    if (work / "supabase_migrations.sql").exists():
+        steps += ["@DROP SCHEMA IF EXISTS supabase_migrations CASCADE",
+                  "@" + PRE_RESTORE_CLEAR_DEFAULT_ACL_SQL,
+                  "/restore/supabase_migrations.sql"]
     steps += ["@" + PRE_RESTORE_CLEAR_DEFAULT_ACL_SQL,
               "/restore/schema.sql", "@SET session_replication_role = replica", "/restore/data.sql",
               "@RESET session_replication_role"]

@@ -202,3 +202,210 @@ def test_the_timer_runs_at_0323_hanoi():
     assert "OnCalendar=*-*-* 20:23:00 UTC" in timer and "Persistent=true" in timer
     svc = (db_backup.HERE / "hec-db-backup.service").read_text()
     assert "standby/db_backup.py" in svc and "Type=oneshot" in svc
+
+
+class FakeSnapshot:
+    def __init__(self, host, dsn=None, *, snap_id="00000007-00000012-1", fail=False):
+        self.conn = None if fail else object()
+        self.id = None if fail else snap_id
+        self.error = "snapshot refused" if fail else None
+        self.host = host
+        self.dsn = dsn
+
+    def has_table(self, name):
+        return not (self.conn is None) and name == "cron.job"
+
+    def has_schema(self, name):
+        return not (self.conn is None) and name == "supabase_migrations"
+
+    def cron_sql(self):
+        return "CREATE EXTENSION IF NOT EXISTS pg_cron;\nSELECT cron.schedule('j1', '0 * * * *', 'SELECT 1');\n"
+
+    def default_acl_sql(self):
+        return "DO $$\nBEGIN\n  NULL;\nEND\n$$;\n"
+
+    def fingerprint(self):
+        return {"v": 3, "tables": {"public.students": [5, "1", "c"], "auth.users": [3, "2", "c"]}, "grants": {}}
+
+    def close(self):
+        self.conn = None
+
+
+AUTHSTORAGE_DUMP = (
+    b"--\n-- Name: auth; Type: SCHEMA; Schema: -; Owner: supabase_admin\n--\n\nCREATE SCHEMA \"auth\";\n\n"
+    b"--\n-- Name: objects p1; Type: POLICY; Schema: storage; Owner: supabase_storage_admin\n--\n\n"
+    b"CREATE POLICY \"p1\" ON \"storage\".\"objects\" USING (true);\n\n"
+)
+
+
+class OwnServerDocker:
+    def __init__(self, running=True):
+        self.running = running
+        self.calls = []
+        self.snapshots_seen = []
+
+    def __call__(self, cmd, input=None, stdout=None, stderr=None, timeout=None, capture_output=False, text=False):
+        self.calls.append((cmd, input))
+        if cmd[:2] == ["docker", "inspect"]:
+            return subprocess.CompletedProcess(cmd, 0, "true\n" if self.running else "false\n", "")
+        script = input.decode()
+        m = [l for l in script.splitlines() if l.startswith("export HEC_SNAPSHOT=")]
+        self.snapshots_seen.append(m[0] if m else None)
+        if "pg_dumpall" in script:
+            stdout.write(b"CREATE ROLE custom_r;\nRESET ALL;\n")
+        elif "--schema supabase_migrations" in script:
+            stdout.write(b'CREATE SCHEMA "supabase_migrations";\n')
+        elif "--schema auth --schema storage" in script:
+            stdout.write(AUTHSTORAGE_DUMP)
+        elif "--data-only" in script:
+            stdout.write(GOOD_DATA)
+        else:
+            stdout.write(b'CREATE TABLE IF NOT EXISTS "public"."students" ("id" uuid);\n')
+        return subprocess.CompletedProcess(cmd, 0, None, b"")
+
+
+def test_own_server_mode_dumps_all_parts_in_one_snapshot_and_runs_restore_test(box, tmp_path, monkeypatch):
+    data, hand = box
+    keys_file = tmp_path / "keys.json"
+    keys_file.write_text(json.dumps({"db_password": PASSWORD}))
+    monkeypatch.setenv("HEC_BACKUP_SOURCE", "own-server")
+    monkeypatch.setenv("HEC_OWN_KEYS_FILE", str(keys_file))
+    docker = OwnServerDocker(running=True)
+    monkeypatch.setattr(subprocess, "run", docker)
+    monkeypatch.setattr(db_backup, "Snapshot", FakeSnapshot)
+    monkeypatch.setattr(db_backup, "RESTORE_TEST", True)
+    monkeypatch.setattr(db_backup, "restore_check", lambda work, need_fingerprint=True: {"ok": True, "tables": 2, "rows": 8})
+
+    assert db_backup.main(sleep=lambda s: None) == 0
+    # Every pg_dump / pg_dumpall call ran inside hec-supa-db on container port 5432 with the exact same snapshot ID
+    exec_calls = [c for c in docker.calls if c[0][:2] == ["docker", "exec"]]
+    assert len(exec_calls) == 5  # roles, schema, data, supabase_migrations, authstorage
+    assert all(c[0][3] == "hec-supa-db" for c in exec_calls)
+    assert all(b"export PGPORT=5432\n" in c[1] and b"export PGUSER=supabase_admin\n" in c[1] for c in exec_calls)
+    assert len(set(docker.snapshots_seen)) == 1 and docker.snapshots_seen[0] is not None
+
+    day = db_backup.hanoi_day(datetime.now(timezone.utc))
+    kept = data / "backups" / "daily" / f"{day}.tar.gz"
+    with tarfile.open(kept) as t:
+        assert sorted(t.getnames()) == [
+            "authstorage.sql",
+            "authstorage_changes.sql",
+            "cron.sql",
+            "data.sql",
+            "default_acl.sql",
+            "roles.sql",
+            "schema.sql",
+            "supabase_migrations.sql",
+        ]
+    info = json.loads((hand / f"{day}.json").read_text())
+    assert info["ok"] is True and info["source"] == "own-server" and info["restore"]["ok"] is True
+
+
+def test_own_server_fails_loudly_on_missing_snapshot_stopped_container_missing_hand_user_or_failed_restore(box, tmp_path, monkeypatch):
+    data, hand = box
+    keys_file = tmp_path / "keys.json"
+    keys_file.write_text(json.dumps({"db_password": PASSWORD}))
+    monkeypatch.setenv("HEC_BACKUP_SOURCE", "own-server")
+    monkeypatch.setenv("HEC_OWN_KEYS_FILE", str(keys_file))
+
+    # 1. Stopped hec-supa-db container -> exit 1
+    monkeypatch.setattr(subprocess, "run", OwnServerDocker(running=False))
+    assert db_backup.main(sleep=lambda s: None) == 1
+
+    # 2. Snapshot export failed -> refuses uncoordinated dumps, exits 1
+    monkeypatch.setattr(subprocess, "run", OwnServerDocker(running=True))
+    monkeypatch.setattr(db_backup, "Snapshot", lambda host, dsn=None: FakeSnapshot(host, dsn, fail=True))
+    assert db_backup.main(sleep=lambda s: None) == 1
+
+    # 3. Restore test failed -> hands over report for Fix it AND exits 1 loudly
+    monkeypatch.setattr(db_backup, "Snapshot", FakeSnapshot)
+    monkeypatch.setattr(db_backup, "RESTORE_TEST", True)
+    monkeypatch.setattr(db_backup, "restore_check", lambda work, need_fingerprint=True: {"ok": False, "problems": ["function grants differ"]})
+    assert db_backup.main(sleep=lambda s: None) == 1
+    day = db_backup.hanoi_day(datetime.now(timezone.utc))
+    assert json.loads((hand / f"{day}.json").read_text())["restore"]["ok"] is False
+
+    # 4. Missing hand-over user when running as root -> never fails silently, exits 1
+    monkeypatch.setattr(db_backup, "restore_check", lambda work, need_fingerprint=True: {"ok": True, "tables": 2})
+    monkeypatch.setattr(db_backup, "_is_root", lambda: True)
+    monkeypatch.setattr(db_backup, "_owner", lambda: None)
+    assert db_backup.main(sleep=lambda s: None) == 1
+
+
+def test_hec_supa_backup_delegates_to_standby_db_backup(monkeypatch):
+    own_script = Path(__file__).resolve().parents[2] / "own-server" / "hec_supa_backup.py"
+    ns = {"__file__": str(own_script), "__name__": "hec_supa_backup"}
+    exec(compile(own_script.read_text(encoding="utf-8"), str(own_script), "exec"), ns)
+    seen = []
+    monkeypatch.delenv("HEC_BACKUP_SOURCE", raising=False)
+    monkeypatch.setattr(db_backup, "main", lambda: (seen.append(("main", os.environ.get("HEC_BACKUP_SOURCE"))), 0)[1])
+    monkeypatch.setattr(db_backup, "hourly", lambda: (seen.append(("hourly", os.environ.get("HEC_BACKUP_SOURCE"))), 1)[1])
+    assert ns["main"]([]) == 0
+    assert ns["main"](["--hourly"]) == 1
+    assert seen == [("main", "own-server"), ("hourly", "own-server")]
+
+
+def test_hourly_keeps_48_hours_locally_encrypts_with_age_and_sends_to_r2(box, tmp_path, monkeypatch):
+    data, _hand = box
+    bdir = data / "backups"
+    hdir = bdir / "hourly"
+    hdir.mkdir(parents=True)
+    # Seed 48 older hourly copies (+ fingerprints) to verify 48-hour local pruning
+    for i in range(48):
+        stamp = f"2026-12-{(i // 24) + 1:02d}T{i % 24:02d}"
+        (hdir / f"{stamp}.tar.gz").write_bytes(b"old")
+        (hdir / f"{stamp}.fingerprint.json").write_text("{}")
+
+    keys_file = tmp_path / "keys.json"
+    keys_file.write_text(json.dumps({"db_password": PASSWORD}))
+    monkeypatch.setattr(db_backup, "Snapshot", FakeSnapshot)
+    monkeypatch.setattr(subprocess, "run", OwnServerDocker(running=True))
+
+    env = {
+        "HEC_BACKUP_SOURCE": "own-server",
+        "HEC_OWN_KEYS_FILE": str(keys_file),
+        "BACKUP_AGE_RECIPIENT": "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p",
+        "HEC_FILES_URL": "https://files.example",
+        "HEC_FILES_SERVER_KEY": "s" * 40,
+    }
+
+    def fake_age(cmd, capture_output=True, text=True, timeout=60):
+        assert cmd[0] == "age" and "-r" in cmd
+        out_p = Path(cmd[cmd.index("-o") + 1])
+        src_p = Path(cmd[-1])
+        out_p.write_bytes(b"AGE-HOURLY:" + src_p.read_bytes())
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    uploads = []
+
+    def fake_http(method, url, headers, body, timeout):
+        uploads.append((method, url, headers, body))
+        return 200, b'{"stored":true}'
+
+    fixed_now = datetime(2027, 1, 1, 6, 13, tzinfo=timezone.utc)  # 13:13 Hanoi -> 2027-01-01T13
+    rc = db_backup.hourly(
+        sleep=lambda s: None,
+        env=env,
+        backups_dir=bdir,
+        now_fn=lambda: fixed_now,
+        run_cmd=fake_age,
+        http_fn=fake_http,
+    )
+    assert rc == 0
+    assert len(uploads) == 1
+    method, url, headers, body = uploads[0]
+    assert method == "PUT" and "key=hourly/2027-01-01T13.tar.gz.age" in url
+    assert body.startswith(b"AGE-HOURLY:")
+    assert headers["x-hec-server-key"] == "s" * 40
+
+    kept_tars = sorted(p.name for p in hdir.glob("*.tar.gz"))
+    assert len(kept_tars) == 48 and kept_tars[-1] == "2027-01-01T13.tar.gz"
+    assert "2026-12-01T00.tar.gz" not in kept_tars
+    assert not (hdir / "2026-12-01T00.fingerprint.json").exists()
+    status = json.loads((hdir / "last-run.json").read_text())
+    assert status["ok"] is True and status["r2"]["encrypted"] is True
+
+    # Missing BACKUP_AGE_RECIPIENT fails loudly without sending unencrypted data
+    no_age_env = {k: v for k, v in env.items() if k != "BACKUP_AGE_RECIPIENT"}
+    assert db_backup.hourly(sleep=lambda s: None, env=no_age_env, backups_dir=bdir, now_fn=lambda: fixed_now) == 1
+
