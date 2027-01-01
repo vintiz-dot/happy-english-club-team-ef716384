@@ -29,16 +29,28 @@ export const LEDGER_FILE = "20261208200000_ops_migration_ledger.sql";
 export const BY_HAND = /^\s*--\s*deploy:\s*by hand\b/im;
 const NAME = /^[0-9]{14}_[A-Za-z0-9_.-]+\.sql$/;
 const LOCK_WAIT = "set lock_timeout = '15s'";
-export const RECORDING_BUSY_SQL = `
-SELECT (CASE WHEN to_regclass('public.class_recordings') IS NULL THEN 0
-             ELSE (SELECT count(*) FROM public.class_recordings
-                   WHERE status IN ('recording', 'uploading')
-                     AND coalesce(updated_at, started_at) > now() - interval '2 hours') END)
-     + (CASE WHEN to_regclass('public.lark_raw_uploads') IS NULL THEN 0
-             ELSE (SELECT count(*) FROM public.lark_raw_uploads
-                   WHERE state IN ('uploading', 'processing')
-                     AND updated_at > now() - interval '30 minutes') END)
+export const CLASS_RECORDINGS_BUSY_SQL = `
+SELECT count(*) FROM public.class_recordings
+ WHERE status IN ('recording', 'uploading')
+   AND coalesce(updated_at, started_at) > now() - interval '2 hours'
 `.trim();
+export const LARK_UPLOADS_BUSY_SQL = `
+SELECT count(*) FROM public.lark_raw_uploads
+ WHERE state IN ('uploading', 'processing')
+   AND updated_at > now() - interval '30 minutes'
+`.trim();
+
+/** Counts active lesson recordings and Lark uploads without querying relations that do not exist yet. */
+export function countActiveRecordingJobs(ask) {
+  let total = 0;
+  if (ask("SELECT to_regclass('public.class_recordings') IS NOT NULL")[0] === "t") {
+    total += Number(ask(CLASS_RECORDINGS_BUSY_SQL)[0] || "0");
+  }
+  if (ask("SELECT to_regclass('public.lark_raw_uploads') IS NOT NULL")[0] === "t") {
+    total += Number(ask(LARK_UPLOADS_BUSY_SQL)[0] || "0");
+  }
+  return total;
+}
 
 /** The migration files of a folder, in name order (the order they were written in). */
 export function migrationFiles(dir) {
@@ -183,7 +195,7 @@ if (isMain) {
         const t0 = Date.now();
         let announced = false;
         while (true) {
-          const busy = Number(ask(RECORDING_BUSY_SQL)[0] || "0");
+          const busy = countActiveRecordingJobs(ask);
           if (!busy) return;
           if (Date.now() - t0 >= maxMs) {
             throw new Error("A lesson is still recording or uploading after waiting; stopping so nothing is interrupted");

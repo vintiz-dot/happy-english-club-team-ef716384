@@ -50,15 +50,16 @@ MAX_FUNCTIONS_TAR_BYTES = 64 * 1024 * 1024
 MAX_INFRA_TAR_BYTES = 8 * 1024 * 1024
 ALLOWED_INFRA_FILES = {"manifest.json", "setup_hec_supabase.py", "nginx.conf", "edge_main_index.ts"}
 
-BUSY_SQL = """
-SELECT (CASE WHEN to_regclass('public.class_recordings') IS NULL THEN 0
-             ELSE (SELECT count(*) FROM public.class_recordings
-                   WHERE status IN ('recording', 'uploading')
-                     AND coalesce(updated_at, started_at) > now() - interval '2 hours') END)
-     + (CASE WHEN to_regclass('public.lark_raw_uploads') IS NULL THEN 0
-             ELSE (SELECT count(*) FROM public.lark_raw_uploads
-                   WHERE state IN ('uploading', 'processing')
-                     AND updated_at > now() - interval '30 minutes') END);
+CLASS_RECORDINGS_BUSY_SQL = """
+SELECT count(*) FROM public.class_recordings
+ WHERE status IN ('recording', 'uploading')
+   AND coalesce(updated_at, started_at) > now() - interval '2 hours';
+""".strip()
+
+LARK_UPLOADS_BUSY_SQL = """
+SELECT count(*) FROM public.lark_raw_uploads
+ WHERE state IN ('uploading', 'processing')
+   AND updated_at > now() - interval '30 minutes';
 """.strip()
 
 
@@ -294,12 +295,26 @@ def query_scalar(cfg: RuntimeConfig, sql: str) -> str:
 
 
 def active_recording_count(cfg: RuntimeConfig) -> int:
-    raw = query_scalar(cfg, BUSY_SQL)
-    first = (raw.splitlines() or ["0"])[0].strip()
-    try:
-        return int(first)
-    except ValueError as exc:
-        raise GateError(f"Unexpected recording check answer: {first[:60]}") from exc
+    flags = query_scalar(
+        cfg,
+        "SELECT CASE WHEN to_regclass('public.class_recordings') IS NOT NULL THEN '1' ELSE '0' END"
+        " || ',' || "
+        "CASE WHEN to_regclass('public.lark_raw_uploads') IS NOT NULL THEN '1' ELSE '0' END;",
+    )
+    parts = ((flags.splitlines() or ["0,0"])[0].strip()).split(",")
+    has_cr = len(parts) >= 1 and parts[0] == "1"
+    has_lark = len(parts) >= 2 and parts[1] == "1"
+    total = 0
+    for present, sql in ((has_cr, CLASS_RECORDINGS_BUSY_SQL), (has_lark, LARK_UPLOADS_BUSY_SQL)):
+        if not present:
+            continue
+        raw = query_scalar(cfg, sql)
+        first = (raw.splitlines() or ["0"])[0].strip()
+        try:
+            total += int(first)
+        except ValueError as exc:
+            raise GateError(f"Unexpected recording check answer: {first[:60]}") from exc
+    return total
 
 
 def wait_until_quiet(cfg: RuntimeConfig) -> None:

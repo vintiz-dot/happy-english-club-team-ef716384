@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 // @ts-expect-error plain ESM helper
-import { LEDGER_FILE } from "./ci/apply-migrations.mjs";
+import { LEDGER_FILE, countActiveRecordingJobs } from "./ci/apply-migrations.mjs";
 // @ts-expect-error plain ESM helper
 import { DEFAULT_SUPABASE_URL, resolveDeployTarget } from "./ci/deploy-target.mjs";
 // @ts-expect-error plain ESM helper
@@ -191,9 +191,9 @@ describe("hec-deploy-gate: fixed command allowlist, sudoers rule, and installer"
     expect(r.status).not.toBe(0);
   });
 
-  test("hec-deploy.sudoers grants only fixed hec-deploy-gate actions with env_reset and !pty (and passes visudo when present)", () => {
+  test("hec-deploy.sudoers grants only fixed hec-deploy-gate actions with env_reset, !requiretty, and !use_pty (and passes visudo when present)", () => {
     const text = readFileSync(sudoersFile, "utf8");
-    expect(text).toContain("Defaults:hec-deploy env_reset, !pty");
+    expect(text).toContain("Defaults:hec-deploy env_reset, !requiretty, !use_pty");
     const ruleLines = text
       .split(/\r?\n/)
       .map((l) => l.trim())
@@ -205,12 +205,27 @@ describe("hec-deploy-gate: fixed command allowlist, sudoers rule, and installer"
 
     const visudo = existsSync("/usr/sbin/visudo") ? "/usr/sbin/visudo" : null;
     if (visudo) {
-      const tmpSudo = join(makeTempDir("hec-visudo-"), "hec-deploy");
-      writeFileSync(tmpSudo, text, { mode: 0o440 });
-      chmodSync(tmpSudo, 0o440);
-      const r = spawnSync(visudo, ["-cf", tmpSudo], { encoding: "utf8" });
-      expect(r.status).toBe(0);
+      if (process.getuid?.() === 0) {
+        const tmpSudo = join(makeTempDir("hec-visudo-"), "hec-deploy");
+        writeFileSync(tmpSudo, text, { mode: 0o440 });
+        chmodSync(tmpSudo, 0o440);
+        const r = spawnSync(visudo, ["-cf", tmpSudo], { encoding: "utf8" });
+        expect(r.status).toBe(0);
+      } else {
+        // Non-root CI runners cannot chown tmpSudo to uid 0; validate sudoers grammar via stdin (`visudo -cf -`).
+        const r = spawnSync(visudo, ["-cf", "-"], { input: text, encoding: "utf8" });
+        expect(r.status).toBe(0);
+      }
     }
+
+    // Also verify countActiveRecordingJobs never queries missing relations on a minimal Postgres database.
+    const seenQueries: string[] = [];
+    const zero = countActiveRecordingJobs((sql: string) => {
+      seenQueries.push(sql);
+      return ["f"];
+    });
+    expect(zero).toBe(0);
+    expect(seenQueries.every((q) => !q.includes("FROM public.class_recordings") && !q.includes("FROM public.lark_raw_uploads"))).toBe(true);
   });
 
   test(
@@ -348,7 +363,16 @@ describe("Functions and own-server infra deploys via hec-deploy-gate (atomic swa
     const fakePsqlPy = join(binDir, "fake_psql.py");
     writeFileSync(
       fakePsqlPy,
-      `import pathlib\nprint(pathlib.Path(${JSON.stringify(busyFile)}).read_text().strip())\n`,
+      [
+        "import pathlib, sys",
+        "sql = ' '.join(sys.argv[1:])",
+        "if 'to_regclass' in sql:",
+        "    print('1,1')",
+        "elif 'lark_raw_uploads' in sql:",
+        "    print('0')",
+        "else:",
+        `    print(pathlib.Path(${JSON.stringify(busyFile)}).read_text().strip())`,
+      ].join("\n") + "\n",
       "utf8",
     );
 
@@ -742,7 +766,7 @@ describe("Practice Postgres database (PGlite): apply-migrations.mjs + hec-deploy
         port: 0,
         async fetch(req) {
           const payload = (await req.json()) as { singleTx: boolean; steps: string[] };
-          if (payload.steps.some((s) => s.includes("class_recordings"))) sawBusyCheck = true;
+          if (payload.steps.some((s) => s.includes("FROM public.class_recordings"))) sawBusyCheck = true;
           const runOp = async () => {
             try {
               if (payload.singleTx) await db.exec("BEGIN");

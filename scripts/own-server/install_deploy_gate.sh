@@ -89,7 +89,15 @@ elif [ -x /usr/sbin/visudo ]; then
 fi
 
 if [ -n "$VISUDO_BIN" ]; then
-  if ! "$VISUDO_BIN" -cf "$TMP_SUDO" >/dev/null; then
+  if [ -z "$ROOT_DIR" ]; then
+    VISUDO_OK=0
+    "$VISUDO_BIN" -cf "$TMP_SUDO" >/dev/null || VISUDO_OK=$?
+  else
+    # In non-root staging mode (--root-dir), validate syntax via stdin so visudo does not require uid=0 ownership.
+    VISUDO_OK=0
+    "$VISUDO_BIN" -cf - < "$TMP_SUDO" >/dev/null || VISUDO_OK=$?
+  fi
+  if [ "$VISUDO_OK" -ne 0 ]; then
     rm -f "$TMP_SUDO"
     echo "visudo rejected hec-deploy.sudoers" >&2
     exit 1
