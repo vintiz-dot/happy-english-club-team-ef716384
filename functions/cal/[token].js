@@ -54,11 +54,12 @@ const later = () =>
   new Response("Try again later", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "600", "X-Robots-Tag": "noindex" } });
 
 /** One request to the back end. Always a GET: a HEAD from outside is answered here without its body. */
-function askBackEnd(base, token, { peek = false, held = "", unpacked = false } = {}) {
+function askBackEnd(base, token, { peek = false, held = "", unpacked = false, gate = "" } = {}) {
   const query = [peek ? "peek=1" : "", unpacked ? "plain=1" : ""].filter(Boolean).join("&");
   const headers = { Accept: "text/calendar", "X-Calendar-Token": token };
   if (!unpacked) headers["Accept-Encoding"] = "gzip";
   if (held) headers["If-None-Match"] = held;
+  if (gate) headers["X-Hec-Gate"] = gate; // our own server opens only to this site (functions/sb/[[path]].js)
   return fetch(query ? `${base}?${query}` : base, { method: "GET", headers });
 }
 
@@ -108,12 +109,13 @@ export async function onRequest(context) {
   const token = tokenOf(param);
   if (!token) return notFound();
   const base = feedUrlOf(context.env);
+  const gate = context.env?.SUPABASE_UPSTREAM_URL ? String(context.env?.SUPABASE_UPSTREAM_GATE || "") : "";
   // The page's own look at the file (its name, and whether the link still works) is not counted as a calendar app's.
   const peek = new URL(context.request.url).searchParams.get("peek") === "1";
   const sent = context.request.headers.get("If-None-Match") || "";
   const held = sent.length <= 200 ? sent : "";
   try {
-    let answer = await askBackEnd(base, token, { peek, held });
+    let answer = await askBackEnd(base, token, { peek, held, gate });
     if (gone(answer)) return notFound();
     if (answer.status === 304 && held) {
       // The calendar app's copy is still right: no file is sent.
@@ -125,7 +127,7 @@ export async function onRequest(context) {
     let body = await calendarText(answer);
     if (!body && answer.status === 200) {
       // A 200 that is not a whole calendar: once more, unpacked. Marked as a look, so the read is not counted twice.
-      answer = await askBackEnd(base, token, { peek: true, unpacked: true });
+      answer = await askBackEnd(base, token, { peek: true, unpacked: true, gate });
       if (gone(answer)) return notFound();
       body = await calendarText(answer);
     }
