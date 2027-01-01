@@ -10,6 +10,22 @@
 --   3. On later days (up to 14 days old, s.date >= v_today - 14 AND s.date < v_today):
 --      one consolidated reminder per teacher per Hanoi day listing all of that teacher's open unmarked
 --      lessons in both public.notifications and public.zalo_teacher_alerts.
+--   4. zalo_teacher_alerts_claim leaves register_unmarked rows waiting while Hanoi register hours are closed
+--      (without blocking other alert kinds behind LIMIT), and expires any register_unmarked row whose
+--      reminded_day is before today (Hanoi) once hours open again so nobody gets two messages at 08:00.
+
+CREATE OR REPLACE FUNCTION public.zalo_register_hours_open(p_now timestamptz DEFAULT now())
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = public
+AS $f$
+  SELECT ((COALESCE(p_now, now()) AT TIME ZONE 'Asia/Ho_Chi_Minh')::time >= '08:00:00'::time)
+     AND ((COALESCE(p_now, now()) AT TIME ZONE 'Asia/Ho_Chi_Minh')::time < '22:00:00'::time);
+$f$;
+
+REVOKE ALL ON FUNCTION public.zalo_register_hours_open(timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.zalo_register_hours_open(timestamptz) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.zalo_teacher_alerts_claim(p_limit integer DEFAULT 20)
 RETURNS jsonb
@@ -50,6 +66,7 @@ DECLARE
   v_out_start_time time;
   v_out_end_time time;
   v_out_detail jsonb;
+  v_today_key text := to_char((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, 'YYYY-MM-DD');
 BEGIN
   SELECT * INTO st FROM public.lesson_pack_settings WHERE id = 1;
 
@@ -64,13 +81,25 @@ BEGIN
   FOR k IN
     SELECT q.*
       FROM public.zalo_teacher_alerts q
-     WHERE q.state = 'waiting' AND q.next_try_at <= now()
+     WHERE q.state = 'waiting'
+       AND q.next_try_at <= now()
+       AND (q.kind <> 'register_unmarked' OR public.zalo_register_hours_open(now()))
      ORDER BY q.created_at
      LIMIT GREATEST(LEAST(COALESCE(p_limit, 20), 40), 1)
      FOR UPDATE SKIP LOCKED
   LOOP
     IF NOT COALESCE(st.teacher_zalo, true) THEN
       UPDATE public.zalo_teacher_alerts SET state = 'expired', last_error = 'Teacher Zalo messages are switched off' WHERE id = k.id;
+      CONTINUE;
+    END IF;
+
+    IF k.kind = 'register_unmarked'
+       AND NULLIF(btrim(COALESCE(k.detail ->> 'reminded_day', '')), '') IS NOT NULL
+       AND (k.detail ->> 'reminded_day') < v_today_key THEN
+      UPDATE public.zalo_teacher_alerts
+         SET state = 'expired',
+             last_error = 'Too late for that day'
+       WHERE id = k.id;
       CONTINUE;
     END IF;
 
@@ -473,7 +502,6 @@ DECLARE
   v_now timestamptz := COALESCE(p_now, now());
   v_hanoi_ts timestamp := v_now AT TIME ZONE 'Asia/Ho_Chi_Minh';
   v_today date := v_hanoi_ts::date;
-  v_local_time time := v_hanoi_ts::time;
   v_day_key text := to_char(v_today, 'YYYY-MM-DD');
   v_has_notifs boolean := to_regclass('public.notifications') IS NOT NULL;
   v_has_zalo boolean := to_regclass('public.zalo_teacher_alerts') IS NOT NULL
@@ -492,7 +520,7 @@ DECLARE
   g record;
 BEGIN
   -- Hanoi daytime window [08:00, 22:00): outside these hours write nothing and leave the day's key unused.
-  IF v_local_time < '08:00:00'::time OR v_local_time >= '22:00:00'::time THEN
+  IF NOT public.zalo_register_hours_open(v_now) THEN
     RETURN 0;
   END IF;
 

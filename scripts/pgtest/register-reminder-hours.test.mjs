@@ -238,6 +238,35 @@ if (HOURS) {
   ok("20270102010000_register_reminder_hours migration installs idempotently twice", true);
 }
 
+const realHoursFnDef = (
+  await db.query(`SELECT pg_get_functiondef(to_regprocedure('public.zalo_register_hours_open(timestamptz)')) AS def`)
+).rows[0]?.def ?? null;
+
+const restoreRealHoursFn = async () => {
+  if (realHoursFnDef) {
+    await db.exec(realHoursFnDef);
+    await db.exec(`
+      REVOKE ALL ON FUNCTION public.zalo_register_hours_open(timestamptz) FROM PUBLIC, anon, authenticated;
+      GRANT EXECUTE ON FUNCTION public.zalo_register_hours_open(timestamptz) TO service_role;
+    `);
+  } else {
+    await db.exec(`DROP FUNCTION IF EXISTS public.zalo_register_hours_open(timestamptz);`);
+  }
+};
+
+const setPretendHoursOpen = async (isOpen) => {
+  await db.exec(`
+    CREATE OR REPLACE FUNCTION public.zalo_register_hours_open(p_now timestamptz DEFAULT now())
+    RETURNS boolean
+    LANGUAGE sql
+    STABLE
+    SET search_path = public
+    AS $f$ SELECT ${isOpen ? "true" : "false"} $f$;
+    REVOKE ALL ON FUNCTION public.zalo_register_hours_open(timestamptz) FROM PUBLIC, anon, authenticated;
+    GRANT EXECUTE ON FUNCTION public.zalo_register_hours_open(timestamptz) TO service_role;
+  `);
+};
+
 // Compute Hanoi calendar dates relative to current clock so zalo_teacher_alerts_claim's 48h window
 // and validate_session_status_on_change's Held check hold on any future date in CI.
 const datesRow = (
@@ -300,11 +329,16 @@ const countRows = async () => ({
 
 const claimAndFinish = async () => {
   await db.query(`UPDATE public.zalo_teacher_alerts SET next_try_at = now() - interval '1 second' WHERE state = 'waiting'`);
-  const jobs = (await db.query(`SELECT public.zalo_teacher_alerts_claim(20) AS j`)).rows[0].j;
-  for (const job of jobs) {
-    await db.query(`SELECT public.zalo_teacher_alerts_done($1, 'ok', NULL)`, [job.id]);
+  if (realHoursFnDef) await setPretendHoursOpen(true);
+  try {
+    const jobs = (await db.query(`SELECT public.zalo_teacher_alerts_claim(20) AS j`)).rows[0].j;
+    for (const job of jobs) {
+      await db.query(`SELECT public.zalo_teacher_alerts_done($1, 'ok', NULL)`, [job.id]);
+    }
+    return jobs;
+  } finally {
+    if (realHoursFnDef) await restoreRealHoursFn();
   }
-  return jobs;
 };
 
 const resetAlertsOnly = async () => {
@@ -576,6 +610,184 @@ await db.query(
   [cometId, adaTeacherId, d_14ago],
 );
 eq("14 days old unmarked lesson still returns 1 at 08:00", await remindAt(`${d_today} 08:00:00+07`), 1);
+
+// ---------------------------------------------------------------------------
+// 7. Claim-time Hanoi daytime gate and stale prior-day expiry
+// ---------------------------------------------------------------------------
+console.log("\n7. Claim-time Hanoi daytime gate (zalo_register_hours_open) and stale prior-day expiry");
+const hasHoursFn = Boolean(realHoursFnDef);
+ok("public.zalo_register_hours_open(timestamptz) exists", hasHoursFn);
+
+for (const [clock, want] of [
+  ["07:59:59", false],
+  ["08:00:00", true],
+  ["21:59:59", true],
+  ["22:00:00", false],
+]) {
+  let got = null;
+  if (hasHoursFn) {
+    got = (
+      await db.query(`SELECT public.zalo_register_hours_open($1::timestamptz) AS open`, [`${d_today} ${clock}+07`])
+    ).rows[0].open;
+  }
+  eq(`zalo_register_hours_open at ${clock} Hanoi is ${want}`, got, want);
+}
+
+for (const role of ["anon", "authenticated"]) {
+  let errMsg = null;
+  if (hasHoursFn) {
+    await db.exec("BEGIN");
+    try {
+      await db.exec(`SET LOCAL ROLE ${role}`);
+      await db.query(`SELECT public.zalo_register_hours_open($1::timestamptz)`, [`${d_today} 12:00:00+07`]);
+    } catch (e) {
+      errMsg = e.message;
+    } finally {
+      await db.exec("ROLLBACK");
+    }
+  }
+  ok(`${role} cannot execute zalo_register_hours_open`, errMsg !== null && /permission denied/i.test(errMsg), errMsg ?? "not refused");
+}
+
+// 7b. While closed: 25 waiting register_unmarked rows ahead of 1 waiting report_ready row -> claim(20) returns ONLY report_ready
+await resetAll();
+const liveNowDates = (
+  await db.query(`
+    SELECT to_char((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, 'YYYY-MM-DD') AS today_key,
+           to_char((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 1, 'YYYY-MM-DD') AS yest_key
+  `)
+).rows[0];
+
+const gateSessions = [];
+for (let i = 0; i < 25; i++) {
+  const sid = (
+    await db.query(
+      `INSERT INTO public.sessions (class_id, date, start_time, end_time, teacher_id)
+       VALUES ($1, $2::date, '17:30'::time, '19:00'::time, $3) RETURNING id`,
+      [morningStarId, liveNowDates.yest_key, adaTeacherId],
+    )
+  ).rows[0].id;
+  gateSessions.push(sid);
+  await db.query(
+    `INSERT INTO public.zalo_teacher_alerts (
+       session_id, user_id, kind, dedupe_key, state, detail, next_try_at, created_at
+     ) VALUES (
+       $1, $2, 'register_unmarked', $3, 'waiting', $4::jsonb,
+       now() - interval '10 minutes', now() - interval '10 minutes' + ($5::int * interval '1 second')
+     )`,
+    [sid, ADA_UID, `register:closed-test:${i}`, JSON.stringify({ reminded_day: liveNowDates.today_key }), i],
+  );
+}
+
+const reportSessId = (
+  await db.query(
+    `INSERT INTO public.sessions (class_id, date, start_time, end_time, teacher_id)
+     VALUES ($1, $2::date, '19:15'::time, '20:45'::time, $3) RETURNING id`,
+    [cometId, liveNowDates.today_key, adaTeacherId],
+  )
+).rows[0].id;
+await db.query(
+  `INSERT INTO public.zalo_teacher_alerts (
+     session_id, user_id, kind, dedupe_key, state, detail, next_try_at, created_at
+   ) VALUES (
+     $1, $2, 'report_ready', 'report:closed-test:1', 'waiting', '{"run":1,"rebuild":false,"lesson_title":"Night Report"}'::jsonb,
+     now() - interval '1 minute', now() - interval '1 minute'
+   )`,
+  [reportSessId, ADA_UID],
+);
+
+await setPretendHoursOpen(false);
+try {
+  await db.exec("BEGIN");
+  await db.exec("SET LOCAL ROLE service_role");
+  const closedClaim = (await db.query(`SELECT public.zalo_teacher_alerts_claim(20) AS j`)).rows[0].j;
+  await db.exec("COMMIT");
+
+  eq(
+    "when closed, claim(20) skips 25 older register_unmarked rows and returns only the 1 report_ready row",
+    closedClaim.map((j) => [j.kind, j.session_id]),
+    [["report_ready", reportSessId]],
+  );
+  const stillWaitingReg = (
+    await db.query(
+      `SELECT count(*)::int AS c FROM public.zalo_teacher_alerts WHERE kind = 'register_unmarked' AND state = 'waiting'`,
+    )
+  ).rows[0].c;
+  eq("all 25 register_unmarked rows stay waiting while hours are closed", stillWaitingReg, 25);
+} finally {
+  await restoreRealHoursFn();
+}
+
+// 7c. When open: waiting register_unmarked row from yesterday expires ('Too late for that day'); today's row is claimed & sent
+await resetAll();
+const sYestLeftover = (
+  await db.query(
+    `INSERT INTO public.sessions (class_id, date, start_time, end_time, teacher_id)
+     VALUES ($1, $2::date, '17:30'::time, '19:00'::time, $3) RETURNING id`,
+    [morningStarId, liveNowDates.yest_key, adaTeacherId],
+  )
+).rows[0].id;
+const sTodayFresh = (
+  await db.query(
+    `INSERT INTO public.sessions (class_id, date, start_time, end_time, teacher_id)
+     VALUES ($1, $2::date, '19:15'::time, '20:45'::time, $3) RETURNING id`,
+    [cometId, liveNowDates.yest_key, adaTeacherId],
+  )
+).rows[0].id;
+
+const staleAlertId = (
+  await db.query(
+    `INSERT INTO public.zalo_teacher_alerts (
+       session_id, user_id, kind, dedupe_key, state, detail, next_try_at, created_at
+     ) VALUES (
+       $1, $2, 'register_unmarked', 'register:stale-yest', 'waiting', $3::jsonb,
+       now() - interval '5 minutes', now() - interval '5 minutes'
+     ) RETURNING id`,
+    [sYestLeftover, ADA_UID, JSON.stringify({ reminded_day: liveNowDates.yest_key })],
+  )
+).rows[0].id;
+
+const todayAlertId = (
+  await db.query(
+    `INSERT INTO public.zalo_teacher_alerts (
+       session_id, user_id, kind, dedupe_key, state, detail, next_try_at, created_at
+     ) VALUES (
+       $1, $2, 'register_unmarked', 'register:fresh-today', 'waiting', $3::jsonb,
+       now() - interval '1 minute', now() - interval '1 minute'
+     ) RETURNING id`,
+    [sTodayFresh, ADA_UID, JSON.stringify({ reminded_day: liveNowDates.today_key })],
+  )
+).rows[0].id;
+
+await setPretendHoursOpen(true);
+try {
+  await db.exec("BEGIN");
+  await db.exec("SET LOCAL ROLE service_role");
+  const openClaim = (await db.query(`SELECT public.zalo_teacher_alerts_claim(20) AS j`)).rows[0].j;
+  for (const job of openClaim) {
+    await db.query(`SELECT public.zalo_teacher_alerts_done($1, 'ok', NULL)`, [job.id]);
+  }
+  await db.exec("COMMIT");
+
+  eq(
+    "when open, claim returns only today's register_unmarked row and skips yesterday's leftover row",
+    openClaim.map((j) => j.id),
+    [todayAlertId],
+  );
+  const staleRow = (
+    await db.query(`SELECT state, last_error FROM public.zalo_teacher_alerts WHERE id = $1`, [staleAlertId])
+  ).rows[0];
+  eq("yesterday's leftover register_unmarked row is expired as too late for that day", staleRow, {
+    state: "expired",
+    last_error: "Too late for that day",
+  });
+  const freshRow = (
+    await db.query(`SELECT state FROM public.zalo_teacher_alerts WHERE id = $1`, [todayAlertId])
+  ).rows[0];
+  eq("today's register_unmarked row is sent", freshRow, { state: "sent" });
+} finally {
+  await restoreRealHoursFn();
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
