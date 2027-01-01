@@ -2,6 +2,8 @@
 Made-up ids and vectors only; a FAKE database."""
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 import numpy as np
 import pytest
 
@@ -10,6 +12,9 @@ import voice_admin
 import voiceprints
 from supa import ApiError
 from test_voice import XorCodec
+
+# A few days ago, never a fixed day: voices waiting longer than voiceprints.PENDING_DAYS are deleted.
+LESSON_DAY = (date.today() - timedelta(days=5)).isoformat()
 
 A, B = "aaaaaaaa-0000-4000-8000-00000000000a", "bbbbbbbb-0000-4000-8000-00000000000b"
 
@@ -70,7 +75,7 @@ def answer(student, group="G1", rid="rec1", **kw):
 
 # ------------------------------------------------------------------ D12: learning every batch
 def test_upkeep_learns_new_answers_between_lessons_and_waits_15_minutes(pilot_root):
-    voiceprints.save_pending("rec1", "2026-12-01", {"G1": (axis(1), 9.0)})
+    voiceprints.save_pending("rec1", LESSON_DAY, {"G1": (axis(1), 9.0)})
     ctx = {"allowed": {A, B}, "embedders": None}
     t = [1000.0]
     api = Api(answers=[answer(A)])
@@ -95,10 +100,10 @@ def test_a_withdrawn_consent_scrubs_the_childs_vectors_from_the_lesson_files(pil
     """Review F7: the sealed segment file keeps embeddings beside the child they were named as; a withdrawal takes
     them out (and B's own scores everywhere), while A's segments keep theirs."""
     voiceprints.add(B, [(axis(2), 30.0)], "answer", "r0", "G1")
-    voiceprints.save_pending("rec1", "2026-12-01", {
+    voiceprints.save_pending("rec1", LESSON_DAY, {
         "G1": (axis(2), 9.0, {"guess": {"ecapa": {"best": B, "score": 0.8, "second": 0.2}}}),
         "G2": (axis(1), 9.0, {"guess": {"ecapa": {"best": A, "score": 0.8, "second": 0.1}}})})
-    segs = {"rid": "rec1", "session_date": "2026-12-01", "segs": [
+    segs = {"rid": "rec1", "session_date": LESSON_DAY, "segs": [
         {"g": "G1", "s": 3.0, "named": B, "guess": {"ecapa": {"best": B, "score": 0.8}},
          "scores": {"ecapa": {A: 0.2, B: 0.8}}, "z": {"ecapa": {A: -1.0, B: 3.0}}, "es": {"ecapa": [0.0] * 8}},
         {"g": "G2", "s": 3.0, "named": A, "guess": {"ecapa": {"best": A, "score": 0.8}},
@@ -205,7 +210,7 @@ def test_a_tombstone_keeps_a_newer_answer_learned_clearly_after_it(pilot_root):
 
 def test_an_answer_changed_while_the_vm_learns_is_not_marked_and_is_learned_next_time(pilot_root):
     """Review F6: A -> B on G1 while the VM adds A's samples. Marking G1 learned would hide the tombstone and B."""
-    voiceprints.save_pending("rec1", "2026-12-01", {"G1": (axis(1), 9.0), "G2": (axis(2), 8.0)})
+    voiceprints.save_pending("rec1", LESSON_DAY, {"G1": (axis(1), 9.0), "G2": (axis(2), 8.0)})
 
     def change(api):
         api.answers[0] = answer(B, answered_at="2026-12-01T10:05:00Z")
@@ -219,7 +224,7 @@ def test_an_answer_changed_while_the_vm_learns_is_not_marked_and_is_learned_next
 
 
 def test_an_answer_cleared_while_the_vm_learns_is_not_marked(pilot_root):
-    voiceprints.save_pending("rec1", "2026-12-01", {"G1": (axis(1), 9.0)})
+    voiceprints.save_pending("rec1", LESSON_DAY, {"G1": (axis(1), 9.0)})
 
     def clear(api):
         api.answers = []
@@ -229,7 +234,7 @@ def test_an_answer_cleared_while_the_vm_learns_is_not_marked(pilot_root):
 
 
 def test_nothing_is_marked_when_the_answers_cannot_be_read_again(pilot_root):
-    voiceprints.save_pending("rec1", "2026-12-01", {"G1": (axis(1), 9.0)})
+    voiceprints.save_pending("rec1", LESSON_DAY, {"G1": (axis(1), 9.0)})
 
     class Once(Api):
         n = 0
@@ -246,7 +251,7 @@ def test_nothing_is_marked_when_the_answers_cannot_be_read_again(pilot_root):
 
 
 def test_the_upkeep_untrains_before_it_learns(pilot_root):
-    voiceprints.save_pending("rec1", "2026-12-01", {"G1": (axis(1), 9.0)})
+    voiceprints.save_pending("rec1", LESSON_DAY, {"G1": (axis(1), 9.0)})
     voiceprints.add(A, [(axis(1), 9.0)], "answer", "rec1", "G1")
     api = Api(answers=[answer(B)], untrains=[{"id": 1, "recording_id": "rec1", "group_key": "G1"}])
     nightly.voice_upkeep(api, {"allowed": {A, B}}, force=True)
@@ -280,7 +285,7 @@ def test_group_kind_from_the_database_the_pending_file_or_older_files():
 
 def test_a_roll_call_answer_teaches_but_never_scores(pilot_root):
     v = axis(1)
-    voiceprints.save_pending("rec1", "2026-12-01", {"G1": (v, 20.0, {"vecs": {"ecapa": v}, "kind": "roll_call",
+    voiceprints.save_pending("rec1", LESSON_DAY, {"G1": (v, 20.0, {"vecs": {"ecapa": v}, "kind": "roll_call",
                                                                      "parts": [{"part": "read", "seconds": 20.0,
                                                                                 "vecs": {"ecapa": v}}]})})
     assert nightly.learn_from_answers(Api(answers=[answer(A)]), {"allowed": {A}}) == 1
@@ -289,7 +294,7 @@ def test_a_roll_call_answer_teaches_but_never_scores(pilot_root):
 
 def test_an_auto_answer_learned_late_is_an_auto_sample_and_never_a_row(pilot_root):
     v = axis(1)
-    voiceprints.save_pending("rec1", "2026-12-01", {"G1": (v, 10.0, {"vecs": {"ecapa": v}, "kind": "reading",
+    voiceprints.save_pending("rec1", LESSON_DAY, {"G1": (v, 10.0, {"vecs": {"ecapa": v}, "kind": "reading",
                                                                      "parts": [{"part": "script", "seconds": 10.0,
                                                                                 "vecs": {"ecapa": v}}]})}, ch="lark")
     voiceprints.add(A, [(v, 20.0, "script")], "answer", "rec0", "G1", ch="lark")   # the teacher confirmed one before
@@ -309,7 +314,7 @@ def test_admin_voices_leaves_enrolment_roll_call_and_auto_rows_out():
 
 
 def test_a_daily_reading_counts_as_roll_call_seconds():
-    vp = voiceprints.Voiceprint(A, [{"e": [1.0], "s": 10.0, "c": "script", "rid": "r", "d": "2026-12-01"},
+    vp = voiceprints.Voiceprint(A, [{"e": [1.0], "s": 10.0, "c": "script", "rid": "r", "d": LESSON_DAY},
                                     {"e": [1.0], "s": 20.0, "c": "read", "rid": "q"}, {"e": [1.0], "s": 5.0}])
     assert voice_admin.enrolment_row(A, vp)["roll_call_s"] == 30.0
 
