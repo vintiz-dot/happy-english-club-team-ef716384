@@ -1,20 +1,10 @@
-// Applies the database updates (supabase/migrations) that are not in yet (.github/workflows/deploy.yml; owner, 8 Dec
-// 2026: "Apply them on merge").
+// Applies the database updates (supabase/migrations) that are not in yet on the hosted Supabase target
+// (.github/workflows/deploy.yml when HEC_DEPLOY_TARGET="supabase"; owner, 8 Dec 2026: "Apply them on merge").
 //
-// Which files are in is the table public.ops_migration_ledger, one row per file (it is made, with the catch-up of
-// everything pasted by hand before, by 20261208200000_ops_migration_ledger.sql, which this applies first when the
-// table is not there). Every other file is applied in name order with psql, exactly as written, then recorded:
-//   - a file without its own BEGIN/COMMIT runs in one transaction together with its ledger row, so it is all in and
-//     recorded, or none of it is;
-//   - a file with its own BEGIN/COMMIT runs as it is (as when pasted), then its row is written;
-//   - each waits at most 15 s for a lock, so a busy table makes it fail and retry later rather than block the school;
-//   - the first failure stops the run: nothing after it is applied (a later file may need it).
-// A file whose first lines say "-- deploy: by hand" is left for pasting at a chosen time and named as a warning.
-// Every failure is an ::error:: line saying what to do, which Admin > Fix it shows.
+// On the default own-server target, database updates, hourly pre-migration backups, and functions run together on the
+// server under one lock via /usr/local/sbin/hec-deploy-gate (`scripts/ci/deploy-own-server.mjs`).
 //
 //   SUPABASE_DB_URL=postgresql://... node scripts/ci/apply-migrations.mjs [--already-in "file file"] [--dry-run]
-//     --already-in   record these files as in without running them (pasted by hand already)
-//     --dry-run      say what would be applied; change nothing
 // HEC_PSQL replaces psql and HEC_MIGRATIONS_DIR the folder, in tests.
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -26,6 +16,28 @@ export const LEDGER_FILE = "20261208200000_ops_migration_ledger.sql";
 export const BY_HAND = /^\s*--\s*deploy:\s*by hand\b/im;
 const NAME = /^[0-9]{14}_[A-Za-z0-9_.-]+\.sql$/;
 const LOCK_WAIT = "set lock_timeout = '15s'";
+export const CLASS_RECORDINGS_BUSY_SQL = `
+SELECT count(*) FROM public.class_recordings
+ WHERE status IN ('recording', 'uploading')
+   AND coalesce(updated_at, started_at) > now() - interval '2 hours'
+`.trim();
+export const LARK_UPLOADS_BUSY_SQL = `
+SELECT count(*) FROM public.lark_raw_uploads
+ WHERE state IN ('uploading', 'processing')
+   AND updated_at > now() - interval '30 minutes'
+`.trim();
+
+/** Counts active lesson recordings and Lark uploads without querying relations that do not exist yet. */
+export function countActiveRecordingJobs(ask) {
+  let total = 0;
+  if (ask("SELECT to_regclass('public.class_recordings') IS NOT NULL")[0] === "t") {
+    total += Number(ask(CLASS_RECORDINGS_BUSY_SQL)[0] || "0");
+  }
+  if (ask("SELECT to_regclass('public.lark_raw_uploads') IS NOT NULL")[0] === "t") {
+    total += Number(ask(LARK_UPLOADS_BUSY_SQL)[0] || "0");
+  }
+  return total;
+}
 
 /** The migration files of a folder, in name order (the order they were written in). */
 export function migrationFiles(dir) {
@@ -62,15 +74,109 @@ export function ledgerInsert(file, sha256, how, runUrl) {
   return `INSERT INTO public.ops_migration_ledger (file, sha256, how, run_url) VALUES ('${file}', ${sha256 ? `'${sha256}'` : "NULL"}, '${how}', ${run}) ON CONFLICT (file) DO NOTHING`;
 }
 
-/** The useful part of psql's error output: "ERROR: ..." lines without the file path, at most 400 characters. */
+const PG_OBJECT_KIND_RE =
+  /\b(?:relation|table|column|constraint|index|function|procedure|type|domain|schema|role|user|trigger|policy|sequence|view|database|extension)\s+$/i;
+const PG_SAFE_IDENT_RE = /^"[A-Za-z0-9_.$]+"$/;
+
+function scrubPsqlLine(line) {
+  let out = "";
+  const n = line.length;
+  let i = 0;
+  while (i < n) {
+    const ch = line[i];
+    if (ch === "'") {
+      const isEscape = i > 0 && (line[i - 1] === "E" || line[i - 1] === "e") && (i === 1 || !/[A-Za-z0-9]/.test(line[i - 2]));
+      let j = i + 1;
+      let closed = false;
+      while (j < n) {
+        if (isEscape && line[j] === "\\" && j + 1 < n) {
+          j += 2;
+          continue;
+        }
+        if (line[j] === "'") {
+          if (j + 1 < n && line[j + 1] === "'") {
+            j += 2;
+            continue;
+          }
+          closed = true;
+          break;
+        }
+        j += 1;
+      }
+      if (closed) {
+        out += "'…'";
+        i = j + 1;
+        continue;
+      }
+      out += '"…"';
+      break;
+    }
+    if (ch === '"') {
+      let j = i + 1;
+      let closed = false;
+      while (j < n) {
+        if (line[j] === '"') {
+          if (j + 1 < n && line[j + 1] === '"') {
+            j += 2;
+            continue;
+          }
+          closed = true;
+          break;
+        }
+        j += 1;
+      }
+      if (closed) {
+        const token = line.slice(i, j + 1);
+        const before = line.slice(0, i);
+        out += PG_OBJECT_KIND_RE.test(before) && PG_SAFE_IDENT_RE.test(token) ? token : '"…"';
+        i = j + 1;
+        continue;
+      }
+      out += '"…"';
+      break;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+/** The useful part of psql's error output: only ERROR, FATAL, LINE <n>, and psql: error: lines without file paths or literal values. */
 export function psqlError(stderr) {
-  const lines = String(stderr ?? "").split("\n").map((l) => l.replace(/^psql:[^:]*:\d+:\s*/, "").trim()).filter(Boolean);
-  const keep = lines.filter((l) => /^(ERROR|DETAIL|HINT|CONTEXT|FATAL|LINE \d+):/.test(l) || /could not|connection|timeout/i.test(l));
-  return (keep.length ? keep : lines).join(" ").replace(/\s+/g, " ").slice(0, 400) || "psql failed without saying why";
+  const lines = [];
+  for (const raw of String(stderr ?? "").split(/\r?\n/)) {
+    const s = /^\s*psql:\s*error:/i.test(raw)
+      ? raw.trim()
+      : raw.replace(/^\s*psql:.*?:\d+:\s*/i, "").trim();
+    if (!s) continue;
+    const lineMatch = /^LINE\s+(\d+):/i.exec(s);
+    if (lineMatch) {
+      lines.push(`LINE ${lineMatch[1]}`);
+      continue;
+    }
+    if (!/^(?:ERROR|FATAL|psql:\s*error):/i.test(s)) {
+      continue;
+    }
+    const p0Match = /^(ERROR|FATAL):\s*(P0[0-9A-Z]{3})\s*:/i.exec(s);
+    if (p0Match) {
+      lines.push(`${p0Match[1].toUpperCase()}: ${p0Match[2].toUpperCase()}: the update stopped itself (RAISE)`);
+      continue;
+    }
+    const normalized = s.replace(
+      /\b(ERROR|FATAL):\s*(P0[0-9A-Z]{3})\s*:.*$/i,
+      (_, lvl, code) => `${String(lvl).toUpperCase()}: ${String(code).toUpperCase()}: the update stopped itself (RAISE)`,
+    );
+    lines.push(scrubPsqlLine(normalized));
+  }
+  return lines.join(" ").replace(/\s+/g, " ").slice(0, 400) || "psql failed without saying why";
 }
 
 function annotate(kind, title, msg) {
   console.log(`::${kind} title=${title}::${msg.replace(/\r?\n/g, " ")}`);
+}
+
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(1, Math.trunc(ms)));
 }
 
 const isMain = !!process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
@@ -94,7 +200,8 @@ if (isMain) {
     annotate("error", "No database key", "Database updates were not applied: add the repository secret SUPABASE_DB_URL (Supabase, Connect, Session pooler, with the database password put in), then press Re-run failed jobs. docs/DEPLOYS.md");
     done(1);
   }
-  const psql = (args) => spawnSync(psqlBin, ["-X", "-q", "-w", "-v", "ON_ERROR_STOP=1", "-d", url, ...args], {
+
+  const psql = (args) => spawnSync(psqlBin, ["-X", "-q", "-w", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose", "-d", url, ...args], {
     encoding: "utf8", env: { ...process.env, PGCONNECT_TIMEOUT: "20", PGAPPNAME: "hec-deploy" }, maxBuffer: 16 * 1024 * 1024,
   });
   const ask = (sql) => {
@@ -102,12 +209,31 @@ if (isMain) {
     if (r.status !== 0) throw new Error(psqlError(r.stderr || r.error?.message));
     return r.stdout.split("\n").map((l) => l.trim()).filter(Boolean);
   };
+
+  const waitQuiet = () => {
+    const pollMs = Math.max(50, Math.round(Number(process.env.HEC_BUSY_POLL_S || 15) * 1000));
+    const maxMs = Math.max(pollMs, Math.round(Number(process.env.HEC_BUSY_TIMEOUT_S || 18000) * 1000));
+    const t0 = Date.now();
+    let announced = false;
+    while (true) {
+      const busy = countActiveRecordingJobs(ask);
+      if (!busy) return;
+      if (Date.now() - t0 >= maxMs) {
+        throw new Error("a lesson is on, run again later");
+      }
+      if (!announced) {
+        console.error(`Waiting while ${busy} recording/upload job(s) finish...`);
+        announced = true;
+      }
+      sleepSync(Math.min(pollMs, maxMs - (Date.now() - t0)));
+    }
+  };
+
   const files = migrationFiles(dir);
   const readSql = (f) => readFileSync(join(dir, f), "utf8");
   const sha = (f) => createHash("sha256").update(readFileSync(join(dir, f))).digest("hex");
 
-  /** Applies one file and records it; returns null or the error. */
-  const apply = (f) => {
+  const applyFile = (f) => {
     const own = ownTransaction(readSql(f));
     const insert = ledgerInsert(f, sha(f), "deploy", runUrl);
     const r = own
@@ -128,8 +254,9 @@ if (isMain) {
       if (!files.includes(LEDGER_FILE)) throw new Error(`${LEDGER_FILE} is not in this commit`);
       console.log(`First automatic database update: ${LEDGER_FILE} makes the record of what is in, with the catch-up.`);
       if (dry) { console.log("Then every file not in the catch-up is applied, in name order."); done(0); }
+      waitQuiet();
       {
-        const bad = apply(LEDGER_FILE);
+        const bad = applyFile(LEDGER_FILE);
         if (bad) { annotate("error", "Database update failed", `${LEDGER_FILE}: ${bad.error}. Nothing was applied. Press Re-run failed jobs; if it repeats, the message says what to fix.`); done(1); }
         summary.push(`- ${LEDGER_FILE}: the record of what is in, with the catch-up`);
       }
@@ -161,8 +288,15 @@ if (isMain) {
   console.log(`To apply, in order: ${todo.join(", ")}`);
   if (dry) done(0);
 
+  try {
+    waitQuiet();
+  } catch (e) {
+    annotate("error", "Database busy with lesson recording", e instanceof Error ? e.message : String(e));
+    done(1);
+  }
+
   for (const [i, f] of todo.entries()) {
-    const bad = apply(f);
+    const bad = applyFile(f);
     if (bad) {
       const after = todo.length - i - 1;
       const lock = /lock timeout/i.test(bad.error);

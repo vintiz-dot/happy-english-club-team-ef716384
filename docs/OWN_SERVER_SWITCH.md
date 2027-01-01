@@ -24,9 +24,10 @@ The app reaches its back end through `/sb` and `/cal` on the school's site. Two 
 
 ## The way back
 
-Remove the two settings, deploy the site again, put the workers' address back, `own_server_switch.py jobs off`, `tunnel.sh stop`.
-It only helps while the old project answers, and what was written on our own server since the switch stays there: make a
-copy of it first (`db_backup.py --hourly`).
+Remove the two settings, deploy the site again, put the workers' address back, set repository variable
+`HEC_DEPLOY_TARGET=supabase` in GitHub if automatic deploys should target the old project again,
+`own_server_switch.py jobs off`, `tunnel.sh stop`. It only helps while the old project answers, and what was written on
+our own server since the switch stays there: make a copy of it first (`db_backup.py --hourly`).
 
 ## The rehearsal
 
@@ -35,9 +36,28 @@ copy of it first (`db_backup.py --hourly`).
    never in a log or a commit).
 3. `tunnel.sh start`, `node scripts/own-server/rehearsal-walk.mjs --config <file>`, `tunnel.sh stop`.
 
-## Updates after the switch (1 Jan 2027, 19:07 Hanoi)
+## Updates after the switch (1 Jan 2027)
 
-`deploy.yml` no longer sends database updates or edge functions to the hosted project; a change that has them turns its
-"Database updates" job red. Put main's code in `/opt/hec-supabase/code`, apply the new files of `supabase/migrations` as
-`postgres` (`scripts/ci/apply-migrations.mjs`), and restart the functions. `scripts/own-server/deploy.own-server.yml` is the
-draft that will do this by itself.
+`deploy.yml` defaults to `own-server` (`scripts/ci/deploy-target.mjs`) and never sends database updates or edge
+functions to the old hosted project unless `HEC_DEPLOY_TARGET` is explicitly set to `supabase`.
+
+- **Before automatic server deploys are installed**: merges that only change the website stay green; merges touching
+  `supabase/migrations`, `supabase/functions`, `supabase/config.toml`, or `scripts/own-server` turn the "Database
+  updates" job red ("Not on the server yet") so they are applied on the server by hand.
+- **Installing automatic server deploys (once on the server)**:
+  1. Run `sudo bash /opt/hec-supabase/code/scripts/own-server/install_deploy_gate.sh --pubkey-file <deploy_key.pub>`.
+     It installs `/usr/local/sbin/hec-deploy-gate` and `/etc/sudoers.d/hec-deploy`, locks `~hec-deploy/.ssh/authorized_keys`
+     to `/usr/local/sbin/hec-deploy-gate` (no port forwarding, no PTY), and moves `/opt/hec-supabase/code` once into
+     `/opt/hec-supabase/releases/<commit>` with `/opt/hec-supabase/code` linked to it and `/opt/hec-supabase/live-commit`
+     recorded (`/opt/hec-supabase/nginx.conf` and `/opt/hec-supabase/bin` stay outside `releases/`).
+  2. Add `OWN_SERVER_SSH_HOST`, `OWN_SERVER_SSH_KEY`, and `OWN_SERVER_SSH_KNOWN_HOSTS` (plus Cloudflare Access SSH
+     settings when used) to Bitwarden project `hec-deploy` (`BWS_ACCESS_TOKEN` in GitHub secrets) or GitHub repository
+     secrets (`docs/DEPLOYS.md`).
+- **How each automatic deploy runs**: GitHub sends only `deploy <40-hex commit>` (or `record-migration <file>`), with
+  nothing read from stdin. Under one lock, `hec-deploy-gate` fetches `main` from this repository, extracts
+  `/opt/hec-supabase/releases/<commit>`, waits up to 5 hours if a lesson is being recorded, runs `db_backup.py --hourly`
+  from `/opt/hec-monitor/code` before database updates, applies new migrations one at a time as non-superuser `postgres`,
+  rebuilds and restarts `/opt/hec-supabase/functions` via `install_functions` and `start_functions` from the release's
+  `setup_hec_supabase.py`, validates and reloads `/opt/hec-supabase/nginx.conf` if changed (rolling back functions and
+  `nginx.conf` if checks fail), updates `/opt/hec-supabase/code` and `/opt/hec-supabase/live-commit`, and keeps the last
+  3 releases.

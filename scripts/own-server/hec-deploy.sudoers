@@ -1,0 +1,8 @@
+# Restricted sudo rule for Happy English Club own-server deploys (/etc/sudoers.d/hec-deploy, mode 0440).
+# User hec-deploy may execute ONLY /usr/local/sbin/hec-deploy-gate with its fixed action names.
+Defaults:hec-deploy env_reset, !requiretty, !use_pty, umask=0077, secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+hec-deploy ALL=(root) NOPASSWD: /usr/local/sbin/hec-deploy-gate -- ping
+hec-deploy ALL=(root) NOPASSWD: /usr/local/sbin/hec-deploy-gate -- status
+hec-deploy ALL=(root) NOPASSWD: /usr/local/sbin/hec-deploy-gate -- deploy *
+hec-deploy ALL=(root) NOPASSWD: /usr/local/sbin/hec-deploy-gate -- record-migration *

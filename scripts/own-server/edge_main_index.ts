@@ -449,9 +449,9 @@ export function createEdgeRouter(deps: EdgeRouterDeps): (req: Request) => Promis
 
     const hostEnv = deps.getEnvObj();
     const disableOutbound = (hostEnv.HEC_DISABLE_OUTBOUND ?? "1") !== "0";
+    const outboundBlocked = disableOutbound && OUTBOUND_FUNCTIONS.has(fnName);
 
-    if (disableOutbound && OUTBOUND_FUNCTIONS.has(fnName)) {
-      if (req.method === "OPTIONS") return preflightResp();
+    if (outboundBlocked && req.method !== "OPTIONS") {
       return jsonResp({ code: 503, message: "Outbound messaging is currently disabled" }, 503);
     }
 
@@ -483,6 +483,10 @@ export function createEdgeRouter(deps: EdgeRouterDeps): (req: Request) => Promis
         noModuleCache: false,
         envVars,
       });
+      if (outboundBlocked) {
+        // Worker compiled and booted cleanly for deploy checks; never run handler code while outbound is disabled.
+        return preflightResp();
+      }
       // These answers are read and changed below, so the worker must not pack them (gzip, br).
       const reads = STORAGE_URL_RESPONSE_FUNCTIONS.has(fnName);
       if (reads && req.headers.has("accept-encoding")) {

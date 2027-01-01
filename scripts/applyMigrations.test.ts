@@ -45,8 +45,47 @@ describe("the rules", () => {
     expect(() => ledgerInsert("20261208210000_x.sql", sha, "catch-up", null)).toThrow();
   });
 
-  test("psql's error, without the file path", () => {
+  test("psql's error, without the file path or row values from DETAIL/CONTEXT", () => {
     expect(psqlError('psql:/tmp/x/20261208_a.sql:3: ERROR:  relation "t1" already exists\n')).toBe('ERROR: relation "t1" already exists');
+    expect(
+      psqlError(
+        'psql:/tmp/x/20261208_a.sql:4: ERROR:  duplicate key value violates unique constraint "students_full_name_uq"\nDETAIL:  Key (full_name)=(Made Up Child) already exists.\nCONTEXT:  SQL statement ...\n',
+      ),
+    ).toBe('ERROR: duplicate key value violates unique constraint "students_full_name_uq"');
+    expect(
+      psqlError('psql:/tmp/x/20261208_a.sql:5: ERROR:  invalid input syntax for type integer: "Made Up Child"\nLINE 5: SELECT \'Made Up Child\'::int;\n'),
+    ).not.toContain("Made Up Child");
+
+    // 1. Multiline unclosed quote cuts at the opening quote and puts "…"
+    const multiDq = psqlError('ERROR: 22P02: invalid input syntax for type integer: "Made Up\nChild"\n');
+    expect(multiDq).toBe('ERROR: 22P02: invalid input syntax for type integer: "…"');
+    expect(multiDq).not.toContain("Made Up");
+    expect(multiDq).not.toContain("Child");
+
+    const multiSq = psqlError("ERROR: 22P02: invalid input syntax for type integer: 'Made Up\nChild'\n");
+    expect(multiSq).not.toContain("Made Up");
+    expect(multiSq).not.toContain("Child");
+
+    // 2. SQLSTATE class P0 (RAISE and ASSERT: P0001..P0004) reports fixed text without custom RAISE/HINT sentence
+    expect(
+      psqlError(
+        "psql:/tmp/x/20261208_a.sql:7: ERROR:  P0001: Student Made Up Child has 3 open invoices\nHINT:  connection of Made Up Child\n",
+      ),
+    ).toBe("ERROR: P0001: the update stopped itself (RAISE)");
+    expect(psqlError("ERROR: P0004: assert failed for Made Up Child\n")).toBe("ERROR: P0004: the update stopped itself (RAISE)");
+
+    // 3. NOTICE / WARNING / HINT containing "connection" or "timeout" before the real error are dropped
+    const withNotice = psqlError(
+      'psql:/tmp/x/20261208_a.sql:2: NOTICE:  connection of Made Up Child\nWARNING:  timeout of Made Up Child\npsql:/tmp/x/20261208_a.sql:3: ERROR:  42P07: relation "t1" already exists\nHINT:  check Made Up Child\n',
+    );
+    expect(withNotice).toBe('ERROR: 42P07: relation "t1" already exists');
+    expect(withNotice).not.toContain("Made Up Child");
+
+    // 4. psql: error: connection failure still says that the connection failed
+    const connErr = psqlError('psql: error: connection to server at "127.0.0.1" failed\n');
+    expect(connErr).toBe('psql: error: connection to server at "…" failed');
+    expect(connErr).toMatch(/connection to server .* failed/);
+
     expect(psqlError("")).toBe("psql failed without saying why");
   });
 });
@@ -145,7 +184,7 @@ describe.skipIf(!canRun)("apply-migrations.mjs against a real Postgres", () => {
     // The catch-up kept the old file and the pasted 180000 from running; 160000 was not there, so it ran.
     expect(tables()).toBe("ops_migration_ledger,server_part,t1,t2,user_roles");
     expect(r.out).toContain("::warning title=Database update left for pasting::20261208230000_c_hand.sql");
-    expect(r.out).toContain('::error title=Database update failed::20261208240000_d_bad.sql: ERROR: relation "t1" already exists. None of it is in (it ran in one transaction), and the file after it was not applied.');
+    expect(r.out).toContain('::error title=Database update failed::20261208240000_d_bad.sql: ERROR: 42P07: relation "t1" already exists. None of it is in (it ran in one transaction), and the file after it was not applied.');
     expect(ledger()).toBe([
       "20261208160000_ops_server_checkin.sql:deploy", "20261208180000_ops_schema_check.sql:catch-up", `${LEDGER_FILE}:deploy`,
       "20261208210000_a_plain.sql:deploy", "20261208220000_b_own.sql:deploy",
@@ -175,5 +214,17 @@ describe.skipIf(!canRun)("apply-migrations.mjs against a real Postgres", () => {
     expect([none.code, none.out.includes("add the repository secret SUPABASE_DB_URL")]).toEqual([1, true]);
     const wrong = apply([], { SUPABASE_DB_URL: `postgresql://nobody@/postgres?host=${sock}&port=${port}` });
     expect([wrong.code, wrong.out.includes("::error title=Database not reached::")]).toEqual([1, true]);
+  });
+
+  test("RAISE EXCEPTION (P0001) and NOTICE with -v VERBOSITY=verbose omit custom RAISE text", () => {
+    writeFileSync(
+      join(migs, "20261208260000_f_raise.sql"),
+      "DO $$ BEGIN RAISE NOTICE 'connection of Made Up Child'; RAISE EXCEPTION 'Student Made Up Child has 3 open invoices'; END $$;\n",
+    );
+    const r = apply();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("ERROR: P0001: the update stopped itself (RAISE)");
+    expect(r.out).not.toContain("Made Up");
+    expect(r.out).not.toContain("invoices");
   });
 });

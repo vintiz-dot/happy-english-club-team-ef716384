@@ -1,80 +1,100 @@
-# Automatic deploys (8 Dec 2026)
+# Automatic deploys (8 Dec 2026; own-server switch 1 Jan 2027)
 
-A change merged to main used to reach the school only after someone deployed it by hand: the website did it on its
-own (Cloudflare builds main), but database updates waited to be pasted and the file service and the edge functions
-waited for a command on Victor. Now `.github/workflows/deploy.yml` does it. When the website checks pass on main, it
-deploys that commit:
+When the website checks (`website.yml`) pass on a push to `main`, `.github/workflows/deploy.yml` puts that commit live:
 
-- **Database updates** (`supabase/migrations`; owner, 8 Dec 2026: "Apply them on merge"): every file not in the
-  record `public.ops_migration_ledger`, in name order, each once, with psql (`scripts/ci/apply-migrations.mjs`). A
-  file without its own BEGIN/COMMIT runs in one transaction with its record; one with them runs as written. Each
-  waits at most 15 seconds for a busy table. The first failure stops the run, and nothing after it is applied. The
-  first run makes the record itself (`20261208200000_ops_migration_ledger.sql`), with the catch-up of everything
-  pasted by hand before: every file on main when it was written, except three that count only if what they make is
-  there (`20261208160000`, `180000`, `190000`).
+- **File service** (the Cloudflare Worker `hec-files`, `hec-files/worker`): deployed when the running Worker's code
+  fingerprint differs from `main`'s. A change that did not touch the Worker deploys nothing.
 
-- **File service** (the Cloudflare Worker `hec-files`, `hec-files/worker`): deployed when the running one's code
-  differs from main's. It compares code fingerprints, so a change that did not touch the Worker deploys nothing.
-- **Edge functions** (`supabase/functions`): only those whose code changed since the last deploy that worked. That is
-  the function's folder, any `_lib` file it imports (directly or through another), or its `verify_jwt` in
-  `supabase/config.toml`. Each is deployed on its own and then asked to start; one that does not start is put back
-  to the code of the last deploy that worked. A function whose `index.ts` is empty is never deployed.
+- **Back end (database updates, edge functions, and gateway configuration)**:
+  One repository variable, `HEC_DEPLOY_TARGET` (`scripts/ci/deploy-target.mjs`), chooses where updates go:
+  - **Unset or `own-server` (default since 1 Jan 2027)**: sends only the 40-character commit SHA over pinned-host-key
+    SSH (`scripts/ci/deploy-own-server.mjs`, `scripts/ci/own-server-gate.mjs`) to `/usr/local/sbin/hec-deploy-gate` on
+    the school's own server (`deploy <commit>`, zero stdin). Under a single lock on the server, the gate:
+    1. fetches `main` from this repository into `/opt/hec-supabase/repo.git`, checks that `<commit>` is on `origin/main`
+       and not older than `/opt/hec-supabase/live-commit`, and extracts `/opt/hec-supabase/releases/<commit>`;
+    2. waits up to 5 hours while any lesson recording or Lark upload is active (stopping with
+       `a lesson is on, run again later` if still busy after 5 hours, leaving nothing changed);
+    3. when there are database updates to apply, runs the hourly backup (`db_backup.py --hourly`) first and stops if the
+       backup fails;
+    4. checks again that no lesson has started, verifies the database connection runs as non-superuser `postgres`, and
+       applies every file of `supabase/migrations` not in `public.ops_migration_ledger`, one at a time, each in one
+       transaction with a 15-second lock timeout and its ledger row;
+    5. when functions, `_lib`, `supabase/config.toml`, `edge_main_index.ts` or `setup_hec_supabase.py` changed since the
+       live commit, builds `/opt/hec-supabase/functions` and recreates `hec-supa-functions` through that release's own
+       `setup_hec_supabase.py` (`install_functions` and `start_functions`), then verifies start;
+    6. when `scripts/own-server/nginx.conf` changed, checks it with `nginx -t`, updates `/opt/hec-supabase/nginx.conf`,
+       recreates `hec-supa-gateway`, and checks `/healthz` and the tunnel door on `:8001`;
+    7. moves `/opt/hec-supabase/code` and `/opt/hec-supabase/live-commit` to the new release and keeps the last 3
+       releases in `/opt/hec-supabase/releases/`.
 
-The edge functions wait for the database updates, since a function may need what they add. It does not update the
-lesson server or the classroom laptop's app (the app updates itself; the server's update command is on Fix it).
+    If step 5 or step 6 fails, the previous `/opt/hec-supabase/functions` and `/opt/hec-supabase/nginx.conf` are put
+    back, started, and checked; database updates already applied in step 4 stay in, `/opt/hec-supabase/live-commit`
+    stays on the previous release, and the error text lists which database updates are in. The gate, its sudoers rule,
+    and its installer never update themselves (if they differ in a commit, `deploy` warns and continues).
 
-Do not paste database updates by hand any more: the deploy would then try to apply them again and stop with
-"already exists". A file that must go in at a chosen time (a big data change during the holidays, say) starts with
-`-- deploy: by hand` in its first lines; the deploy leaves it and warns each time until it is recorded (below).
+    Until the own-server SSH credentials are added, website-only merges finish green, while merges touching
+    `supabase/migrations`, `supabase/functions`, `supabase/config.toml`, or `scripts/own-server` turn red with
+    "Not on the server yet" so they are put on the server by hand (`docs/OWN_SERVER_SWITCH.md`).
 
-Admin > Fix it > "Is everything on main's code?" shows the newest deploy. When one fails, that line says why (the
-deploy's own error text) and links to the place to fix it.
+  - **`supabase` (explicit rollback target only)**: applies database updates with `scripts/ci/apply-migrations.mjs`
+    (`SUPABASE_DB_URL`) and deploys changed functions one at a time with `scripts/ci/deploy-functions.sh`
+    (`SUPABASE_ACCESS_TOKEN`).
+
+It does not update the lesson monitor or the classroom laptop's app (the laptop app updates itself; the lesson
+monitor's update command is on Admin > Fix it).
+
+Do not paste database updates by hand once automatic updates are active: the deploy would try to apply them again and
+stop with "already exists". A file that must go in at a chosen time starts with `-- deploy: by hand` in its first 10
+lines; the deploy leaves it and warns each time until it is recorded (below).
+
+Admin > Fix it > "Is everything on main's code?" shows the newest deploy. When one fails, that line says why and links
+to the place to fix it.
 
 ## The three keys it needs (once)
 
-All three go in GitHub: the repository, **Settings**, **Secrets and variables**, **Actions**, **New repository
-secret**. Until a key is there, the part that needs it fails with "add the repository secret ...", and Fix it says so.
+All repository secrets go in GitHub: **Settings**, **Secrets and variables**, **Actions**, **New repository secret**
+(or in Bitwarden Secrets Manager project `hec-deploy`, read via `BWS_ACCESS_TOKEN`).
 
-0. `SUPABASE_DB_URL`, for the database updates.
-   - On supabase.com, the school's project: **Connect** (top of the page), **Connection String**, method
-     **Session pooler**. Copy the URI. It reads `postgresql://postgres.aswgmbefikhsnhogtryv:[YOUR-PASSWORD]@...`.
-   - Replace `[YOUR-PASSWORD]` with the database password (Project Settings, Database; reset it there if nobody knows
-     it, which signs nothing else out).
-   - In GitHub: Name `SUPABASE_DB_URL`, Secret: the whole URI with the password in it.
-   - Use the Session pooler one: GitHub's machines cannot reach the direct address.
-
-1. `SUPABASE_ACCESS_TOKEN`, for the edge functions.
-   - On supabase.com: your avatar, **Account preferences**, **Access Tokens**, **Generate new token**. Name it
-     "GitHub deploys" and copy it (it is shown once).
-   - In GitHub: Name `SUPABASE_ACCESS_TOKEN`, Secret: the token.
-2. `CLOUDFLARE_WORKERS_TOKEN`, for the file service.
+0. `CLOUDFLARE_WORKERS_TOKEN`, for the file service.
    - On dash.cloudflare.com: **My Profile**, **API Tokens**, **Create Token**, template **Edit Cloudflare Workers**,
-     **Use template**. Under Account Resources choose the school's account; Zone Resources can stay "All zones".
-     **Continue to summary**, **Create Token**, copy it.
-   - In GitHub: Name `CLOUDFLARE_WORKERS_TOKEN`, Secret: the token.
-   - The existing `CLOUDFLARE_API_TOKEN` (R2 only, for the laptop app's updates) is used instead if this one is not
-     there, so it works only if that token also has Workers Scripts: Edit.
+     choose the school's account, **Continue to summary**, **Create Token**.
+   - The existing `CLOUDFLARE_API_TOKEN` is used if `CLOUDFLARE_WORKERS_TOKEN` is absent and has Workers Scripts: Edit.
 
-Then open the newest failed deploy (Actions, deploy) and press **Re-run failed jobs**, or wait for the next merge.
+1. Own-server deploy credentials (default `own-server` target), after running
+   `sudo bash scripts/own-server/install_deploy_gate.sh --pubkey-file <deploy_key.pub>` once on the server:
+   - `BWS_ACCESS_TOKEN` in GitHub secrets (machine token reading Bitwarden project `hec-deploy`), or direct GitHub
+     secrets:
+     - `OWN_SERVER_SSH_HOST` (and optional `OWN_SERVER_SSH_USER`, default `hec-deploy`)
+     - `OWN_SERVER_SSH_KEY` (private key restricted in `~hec-deploy/.ssh/authorized_keys` to `/usr/local/sbin/hec-deploy-gate`)
+     - `OWN_SERVER_SSH_KNOWN_HOSTS` (pinned host public key line for `StrictHostKeyChecking=yes`)
+   - When SSH goes through Cloudflare Access: `OWN_SERVER_CF_ACCESS_HOST`, `CF_ACCESS_CLIENT_ID`, and
+     `CF_ACCESS_CLIENT_SECRET`.
 
-## Deploying now, a function that did not change, or a file pasted by hand
+2. Legacy rollback keys (used only if repository variable `HEC_DEPLOY_TARGET` is explicitly set to `supabase`):
+   - `SUPABASE_DB_URL`: Session pooler connection URI from the hosted Supabase project.
+   - `SUPABASE_ACCESS_TOKEN`: personal access token from supabase.com (**Account preferences**, **Access Tokens**).
 
-Actions, **deploy**, **Run workflow**, branch main. It deploys main's newest commit. To deploy a function whose code
-did not change (for example one deployed by hand from an older copy), type its name in the first box, several
-separated by spaces. To record database update files that were pasted by hand, so they are not applied again, type
-their file names in the second box: they are recorded as in without running.
+## Deploying now, or recording a file pasted by hand
+
+Actions, **deploy**, **Run workflow**, branch `main`. It deploys `main`'s newest commit. To record database update files
+that were pasted by hand so they are not applied again, type their file names in `already_in` (separated by spaces): on
+`own-server`, `hec-deploy-gate record-migration <file>` checks that the file exists in the live release or `origin/main`
+and records its SHA-256 as `'by hand'` without running it. The `functions` box applies only when `HEC_DEPLOY_TARGET` is
+set to `supabase` (on `own-server`, `deploy` always compares `main` with the server's live commit and logs a warning if
+names were typed in `functions`). Full diagnostic logs on the server are appended to `/var/log/hec-supabase/deploy.log`
+(`0600`, root only).
 
 ## When it goes red
 
-- "No Cloudflare token" / "No Supabase token": add the key above, then Re-run failed jobs.
-- "Supabase refused the deploy" or "Cloudflare refused the deploy": the step's log says why (usually a code error the
-  checks did not catch). What did not deploy keeps running its older version.
-- "Database update failed": the database's own error. None of that file is in, and nothing after it ran. "already
-  exists" usually means it was pasted by hand: record it (above). "lock timeout" means the school was busy: re-run
-  later. Anything else: fix the file on main (it never ran, so changing it is fine) and merge.
-- "No database key" or "Database not reached": add or correct `SUPABASE_DB_URL` (above).
-- "Edge function put back": main's version did not start, so the older code was deployed again. Main needs a fix.
+- "Not on the server yet": automatic own-server SSH credentials are not configured yet and the commit changed database
+  updates, edge functions, or server files. Update the server by hand (`docs/OWN_SERVER_SWITCH.md`).
+- "No Cloudflare token": add `CLOUDFLARE_WORKERS_TOKEN`, then press **Re-run failed jobs**.
+- "Database busy with lesson recording" (`a lesson is on, run again later`): lessons or Lark uploads ran continuously
+  past the 5-hour wait limit; nothing was changed. Re-run when lessons finish.
+- "Database update failed": either the pre-migration hourly backup failed (nothing applied) or a migration rolled back
+  its transaction. Any earlier migrations applied in the same run are named in the message and stay recorded in
+  `public.ops_migration_ledger`. Fix the failing migration on `main` (it rolled back cleanly, so it may be changed) and
+  merge.
+- "Edge function put back": a changed function or `nginx.conf` failed its start check, so the previous functions and
+  gateway configuration were put back and verified. `main` needs a fix.
 - "Not deployed: ... is no longer main's newest": not an error. A newer merge came in, and its own run deploys.
-
-Re-running a failed run is safe: the Worker deploys only if it still differs, and the functions run compares with
-the last deploy that worked, so everything missed is caught up.

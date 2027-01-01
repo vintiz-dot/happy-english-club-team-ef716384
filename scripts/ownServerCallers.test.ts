@@ -434,14 +434,18 @@ describe("Callers: reception-tv/config.js, index.html, public/_headers, and draf
     expect(policy).toContain("wss://*.happy-class-mate.pages.dev");
   });
 
-  test("draft deploy.yml deploys over pinned-host-key loopback SSH without opening ports and passes SUPABASE_UPSTREAM_URL to hec-files", () => {
+  test("deploy workflow uses pinned-host-key SSH via hec-deploy-gate without port forwarding and preserves wrangler.toml SUPABASE_URL", () => {
     const yml = readFileSync(join(repoRoot, "scripts", "own-server", "deploy.own-server.yml"), "utf8");
-    expect(yml).toContain("StrictHostKeyChecking=yes");
-    expect(yml).not.toContain("StrictHostKeyChecking=no");
-    expect(yml).toContain("-L 127.0.0.1:15432:127.0.0.1:54323");
-    expect(yml).toContain("cloudflared access ssh");
-    expect(yml).toContain('npm run deploy -- --var "SUPABASE_URL:$UPSTREAM"');
-    expect(yml).toContain("::add-mask::");
+    const gateJs = readFileSync(join(repoRoot, "scripts", "ci", "own-server-gate.mjs"), "utf8");
+    expect(yml).toContain("HEC_DEPLOY_TARGET");
+    expect(yml).not.toContain("SUPABASE_URL:");
+    expect(yml).toContain("deploy-own-server.mjs");
+    expect(yml).not.toContain("-L 127.0.0.1:");
+    expect(gateJs).toContain("StrictHostKeyChecking=yes");
+    expect(gateJs).not.toContain("StrictHostKeyChecking=no");
+    expect(gateJs).toContain("ClearAllForwardings=yes");
+    expect(gateJs).toContain("cloudflared access ssh");
+    expect(gateJs).toContain("::add-mask::");
   });
 });
 
