@@ -978,6 +978,15 @@ const SUITES = [
     ],
   },
   {
+    name: "register reminder hours",
+    file: "register-reminder-hours.test.mjs",
+    migrations: [
+      "20261214150000_zalo_teacher_upload_report_alerts.sql",
+      "20261231112000_fix_register_points_and_approval.sql",
+      "20270102010000_register_reminder_hours.sql",
+    ],
+  },
+  {
     name: "step 12 hide photo leaderboards",
     file: "step12-hide-photo-leaderboards.test.mjs",
     migrations: [
