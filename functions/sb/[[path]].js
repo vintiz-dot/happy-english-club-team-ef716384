@@ -42,7 +42,19 @@ export async function onRequest(context) {
     if (!DROP_REQ_HEADERS.has(k.toLowerCase())) headers.set(k, v);
   }
 
-  const target = new URL(`${UPSTREAM}${rest}${url.search}`);
+  const upstreamAnon = String(context.env?.SUPABASE_UPSTREAM_ANON_KEY || "").trim();
+  const retiredAnon = String(context.env?.SUPABASE_RETIRED_ANON_KEY || "").trim();
+  if (upstreamAnon && retiredAnon) {
+    if (headers.get("apikey") === retiredAnon) {
+      headers.set("apikey", upstreamAnon);
+    }
+    if (headers.get("authorization") === `Bearer ${retiredAnon}`) {
+      headers.set("authorization", `Bearer ${upstreamAnon}`);
+    }
+  }
+
+  const upstreamBase = String(context.env?.SUPABASE_UPSTREAM_URL || UPSTREAM).replace(/\/+$/, "");
+  const target = new URL(`${upstreamBase}${rest}${url.search}`);
   if (rest.startsWith("/functions/v1/")) {
     if (!headers.has("x-region")) {
       headers.set("x-region", CLOSEST_FUNCTION_REGION);
