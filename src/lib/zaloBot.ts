@@ -42,6 +42,53 @@ export function codeShown(code: string): string {
   return /^[0-9]{8}$/.test(code) ? `${code.slice(0, 4)} ${code.slice(4)}` : code;
 }
 
+// ------------------------------------------------------------------ connecting with no code (owner, 1 Jan 2027)
+//
+// The child's page registers a random one-time "ask" for that child; the tap keeps it in this browser and opens the
+// bot; the bot answers that Zalo with /z/<key>; the page there joins the two (20270101020000_zalo_one_tap_connect.sql).
+// The ask stays in the browser and the key in the chat, so neither half alone connects anything.
+
+const ASK_KEY = "hec.zaloAsk";
+const HEX32 = /^[0-9a-f]{32}$/;
+type AskStore = Pick<Storage, "getItem" | "setItem">;
+
+export function newAsk(random: (n: number) => Uint8Array): string {
+  return Array.from(random(16)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+/** True when the browser really kept it. */
+export function keepAsk(store: AskStore | null, ask: string): boolean {
+  if (!HEX32.test(ask)) return false;
+  try { store?.setItem(ASK_KEY, ask); return store?.getItem(ASK_KEY) === ask; } catch { return false; }
+}
+export function keptAsk(store: AskStore | null): string | null {
+  try { const a = store?.getItem(ASK_KEY) ?? ""; return HEX32.test(a) ? a : null; } catch { return null; }
+}
+export const isConnectKey = (v: string): boolean => HEX32.test(v);
+
+/** Zalo's own browser: the bot's link opens in it again, so what the tap kept is there. Any other browser: not. */
+export function inZalo(userAgent: string): boolean {
+  return /\bZalo/i.test(userAgent);
+}
+
+/** What the tap copies in another browser; the bot reads the eight digits out of it. */
+export function pasteText(code: string): string {
+  return `Nhận báo cáo HEC ${code}`;
+}
+
+const SITES = ["https://user.hanoienglish.com", "https://happy-class-mate.pages.dev"];
+/** The school's other address, where the tap may have been made (a browser keeps each address apart), or null. */
+export function otherSite(origin: string): string | null {
+  return SITES.includes(origin) ? SITES.find((s) => s !== origin) ?? null : null;
+}
+
+export interface ConnectResult { ok: boolean; names: string[]; who: string | null; why: "expired" | "full" | null }
+export function toConnectResult(v: unknown): ConnectResult {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const names = Array.isArray(o.names) ? o.names.filter((n): n is string => typeof n === "string" && !!n.trim()) : [];
+  if (o.ok === true && names.length) return { ok: true, names, who: typeof o.who === "string" && o.who.trim() ? o.who.trim() : null, why: null };
+  return { ok: false, names: [], who: null, why: o.why === "full" ? "full" : "expired" };
+}
+
 // ------------------------------------------------------------------ Fix it
 
 export interface BotRow {

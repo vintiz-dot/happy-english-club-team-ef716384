@@ -60,6 +60,7 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 const ParentVideos = lazy(() => import("./pages/ParentVideos"));
 const ParentReports = lazy(() => import("./pages/ParentReports"));
 const CalendarLink = lazy(() => import("./pages/CalendarLink"));
+const ZaloConnect = lazy(() => import("./pages/ZaloConnect"));
 const PublicDiagnosticTest = lazy(() => import("./pages/PublicDiagnosticTest"));
 const ReceptionFeedback = lazy(() => import("./pages/ReceptionFeedback"));
 const TeacherVideoDashboard = lazy(() => import("./pages/TeacherVideoDashboard"));
@@ -224,6 +225,7 @@ function AppContent() {
                   <Route path="/r/:token" element={<ParentReports />} />
                   {/* Public: a calendar link's page, from the class's Zalo group or the app: one tap adds it to the phone's calendar. */}
                   <Route path="/cal/:token" element={<CalendarLink />} />
+                  <Route path="/z/:key" element={<ZaloConnect />} />
                   {/* Public: a prospective or walk-in student's 1-time adaptive diagnostic placement test link. */}
                   <Route path="/diagnostic/:token" element={<PublicDiagnosticTest />} />
                   <Route path="/feedback" element={<ReceptionFeedback />} />

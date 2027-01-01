@@ -38,6 +38,10 @@ function world(): DbPart {
         bots: [bot(1, true), bot(2, false), bot(3, false)], waiting: 0, sent_7d: 2, failed_7d: P ? 2 : 0, children: 59, children_connected: 0,
         chats: [{ id: "chat-1", bot: 1, name: "Victor", last_in_at: iso(-1), blocked: false, locked: false, children: [] }],
       }),
+      zalo_bot_pilot: () => ({
+        only: true, children: 14, connected: 3,
+        classes: [{ id: COMETS.id, name: COMETS.name, children: 14, connected: 3 }],
+      }),
       zalo_reports_status: () => ({
         app_id: "1", has_secret: true, connected: false, oa_id: null, connected_at: null, refresh_expires_at: null, template_id: null, mode: "off",
         test_phone: null, link_base: "https://user.hanoienglish.com", last_error: null, last_error_at: null, last_run_at: null,
