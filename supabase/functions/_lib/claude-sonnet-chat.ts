@@ -10,7 +10,6 @@
  * Imports nothing, so a node test can load it. Needs ANTHROPIC_API_KEY; ANALYSIS_CLAUDE_MODEL
  * overrides the model. No temperature is sent: the newest Claude models refuse it.
  */
-import { enforceStandinDailyLimit, isGeminiStandinEnabled, recordLlmUsage } from "./llm-router.ts";
 export const ANALYSIS_CLAUDE_MODEL_DEFAULT = "claude-sonnet-5-5";
 
 export class SonnetUnavailable extends Error {}
@@ -52,8 +51,10 @@ export async function sonnetJsonFromChat(
   opts: { apiKey?: string; model?: string; fetchImpl?: typeof fetch } = {},
 ): Promise<any> {
   const env = (globalThis as any).Deno?.env;
-  const standinOn = !opts.apiKey && isGeminiStandinEnabled();
+  const standinOn = !opts.apiKey && String(env?.get("AI_STANDIN") ?? "").trim().toLowerCase() === "gemini";
   if (standinOn) {
+    // Loaded only here: see "Imports nothing" above.
+    const { enforceStandinDailyLimit, recordLlmUsage } = await import("./llm-router.ts");
     const gemKey = String(env?.get("GEMINI_API_KEY") ?? "").trim();
     if (!gemKey) throw new SonnetUnavailable("GEMINI_API_KEY is not set");
     const isReport = label === "analysis" || label === "lesson-report";
