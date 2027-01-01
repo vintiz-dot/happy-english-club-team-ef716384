@@ -395,8 +395,9 @@ export class Recorder {
       throw new RecorderError("storage_low", `Not armed: only ${Math.round(st.free / 1e6)} MB of browser storage is free (a lesson needs up to about 700 MB)`, { detail: st });
     const local = (await this.mine()).find((r) => r.sessionId === entry.sessionId && r.phase === "armed");
     let row: ServerRecording | null = null;
+    let unread = false;
     if (local && !local.serverPending) {
-      row = await withTimeout(this.o.backend.getRecording(local.id), this.o.armTimeoutMs).catch(() => null);
+      try { row = await withTimeout(this.o.backend.getRecording(local.id), this.o.armTimeoutMs); } catch { unread = true; }
       if (row && row.status !== "armed") row = null;
     }
     const phone = this.o.profile?.teacherOnPhone === true;
@@ -414,6 +415,12 @@ export class Recorder {
       row = provisionalRow(local);
       pending = true;
     }
+    // 12 Dec 2026 (audit of the recorder): the server armed this lesson earlier and does not show its row now (no
+    // answer, or none in time). It is the same recording, so it is taken up again from the laptop's copy, with
+    // its id. Otherwise a second recording is made beside it on this laptop: the server refuses that one as
+    // "already live", so the lesson can only be sent late, and the first one stays "armed and never started"
+    // here (armedSessions), so the arming rule would arm the lesson again after it was recorded and stopped.
+    if (!row && local && unread) row = provisionalRow(local);
     if (!row) {
       // 8 Dec 2026 (Jupiter): the laptop chooses the id and asks the server once, briefly. If the server does
       // not answer (a frozen database, no internet), the lesson is armed ON THIS LAPTOP anyway and recorded at
@@ -668,14 +675,23 @@ export class Recorder {
         await this.saveRec(rec);
       }
       if (rec.phase === "armed") {
-        const row = await this.o.backend.getRecording(rec.id).catch(() => null);
-        if (row && row.status === "armed" && this.serverNow() < ms(row.capture_closes_at)) { ids.push(rec.id); continue; } // arm() picks it up again
+        // 12 Dec 2026 (audit of the recorder): "the row could not be read" is not "the server gave it up".
+        // A lesson armed on this laptop while the server did not answer has no row yet (serverPending), so a
+        // reload before its recording began read "no row", marked it given up here, and the arming rule then
+        // skipped it as armed today: the lesson was never recorded and nothing said so. A row the server did
+        // not show (no answer, or none in time: a frozen database hangs) ended the same way. Such a lesson
+        // stays armed while its recording time is open, on the laptop's own copy, and arm() takes it up again.
+        // Only what the server SAYS (the row is in another state, or gone) or the end of that time gives it up.
+        let row: ServerRecording | null | undefined;
+        try { row = await withTimeout(this.o.backend.getRecording(rec.id), this.o.armTimeoutMs); } catch { row = undefined; }   // undefined: not read
+        const open = this.serverNow() < ms(row ? row.capture_closes_at : rec.captureClosesAt);
+        if (open && (row === undefined || (row === null && !!rec.serverPending) || row?.status === "armed")) { ids.push(rec.id); continue; } // arm() picks it up again
         // Armed and the window is over, or the tab died between the start
         // request and saving its answer (the row is `recording` with nothing
         // stored here): give the row up rather than leave it open for 14 days.
         let abandoned = false;
         if (row && (row.status === "armed" || row.status === "recording")) {
-          abandoned = !!(await this.o.backend.abandon(rec.id, row.status === "armed" ? "never started" : "the tab closed before any audio was saved").catch(() => null));
+          abandoned = !!(await withTimeout(this.o.backend.abandon(rec.id, row.status === "armed" ? "never started" : "the tab closed before any audio was saved"), this.o.armTimeoutMs).catch(() => null));
         }
         rec.phase = "abandoned"; rec.serverStatus = abandoned ? "abandoned" : (row?.status ?? rec.serverStatus);
         await this.saveRec(rec);

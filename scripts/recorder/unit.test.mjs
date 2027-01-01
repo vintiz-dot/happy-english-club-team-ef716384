@@ -1684,6 +1684,105 @@ console.log("=== 8 Dec 2026: a reload while the lesson is armed only on the lapt
   await b.r.dispose?.();
 }
 
+console.log("=== 12 Dec 2026 (audit): a reload before the lesson starts does not give up a lesson that is armed ===");
+{
+  // Every page load runs recover() before the day's arming (session.boot). An armed lesson whose row the server
+  // did not show was marked given up there; the arming rule then skipped it as "armed today", so the lesson was
+  // never recorded and nothing said so.
+  const sessionRows = (w) => [...w.server.recordings.values()].filter((x) => x.armed_session_id === w.sid).map((x) => [x.id, x.status]);
+  const within = (p, limitMs, late) => { let t; return Promise.race([p, new Promise((res) => { t = setTimeout(() => res(late), limitMs); })]).finally(() => clearTimeout(t)); };
+  // A lesson at 17:05: armed at 16:55 (T0), recorded from 17:00. The page reloads in those five minutes.
+  const LESSON = (w) => ({ ...E(w, "18:35"), startTime: "17:05" });
+  const OPENS = T0 + 5 * 60000;
+  const armedThenReloaded = async ({ serverAnswers }) => {
+    clock = T0;
+    const w = world({ start: T0 + 10 * 60000 });
+    const store = new R.MemoryStore();
+    const a = recorder(w, store, new FakeSource());
+    await a.r.prepare();
+    w.server.offline = !serverAnswers;
+    const row = await a.r.arm(LESSON(w));
+    a.r.kill();
+    w.server.offline = false;
+    return { w, store, row };
+  };
+  {
+    // Armed on this laptop while the server did not answer: the server has no row yet. Then the page reloads.
+    const { w, store, row } = await armedThenReloaded({ serverAnswers: false });
+    ok("armed on the laptop only: the server has never heard of this recording", !w.server.recordings.has(row.id) && (await store.getRecording(row.id))?.serverPending === true);
+    const src = new FakeSource();
+    const b = recorder(w, store, src);
+    await b.r.prepare();
+    const ids = await b.r.recover({ resume: true });
+    eq("armed on the laptop only: recover() keeps it armed (no row on the server is not 'given up')", [(await store.getRecording(row.id))?.phase, await b.r.armedSessions(), ids], ["armed", [w.sid], [row.id]]);
+    const row2 = await b.r.arm(LESSON(w));
+    eq("armed on the laptop only: the arming rule takes the same recording up again", [row2.id, (await store.listRecordings()).length], [row.id, 1]);
+    clock = OPENS + 1000; b.r.tick(); await b.r.settle();
+    await src.play(6 * 60, b.r, 200);
+    eq("armed on the laptop only: the lesson is recorded, in that recording", [b.r.state, sessionRows(w)], ["recording", [[row.id, "recording"]]]);
+    await b.r.stop(); await b.r.settle(); await ticks(b.r, 4);
+    eq("armed on the laptop only: it completes", sessionRows(w), [[row.id, "complete"]]);
+    ok("armed on the laptop only: the server holds the 6 minutes", teacherSeconds(w, row.id) >= 6 * 60 - 2, `${teacherSeconds(w, row.id)} s`);
+  }
+  {
+    // Armed with the server's answer; the page reloads while the server does not answer (8 Dec: 21 minutes).
+    const { w, store, row } = await armedThenReloaded({ serverAnswers: true });
+    eq("row unreadable: it was armed on the server", sessionRows(w), [[row.id, "armed"]]);
+    w.server.offline = true;
+    const src = new FakeSource();
+    const b = recorder(w, store, src);
+    await b.r.prepare();
+    const ids = await b.r.recover({ resume: true });
+    eq("row unreadable: recover() keeps it armed (no answer is not 'given up')", [(await store.getRecording(row.id))?.phase, await b.r.armedSessions(), ids], ["armed", [w.sid], [row.id]]);
+    const row2 = await b.r.arm(LESSON(w));
+    eq("row unreadable: the same recording is taken up from the laptop's copy (no second one)", [row2.id, (await store.listRecordings()).length, row2.capture_closes_at], [row.id, 1, row.capture_closes_at]);
+    clock = OPENS + 1000; b.r.tick(); await b.r.settle();
+    await src.play(6 * 60, b.r, 200);
+    ok("row unreadable: recording on the laptop while the server is silent", src.open && ["starting", "recording"].includes(b.r.state) && (await store.listChunks(row.id)).length > 20, b.r.state);
+    w.server.offline = false;
+    await src.play(60, b.r, 200);
+    eq("row unreadable: once the server answers it is that same recording, live", [b.r.state, sessionRows(w)], ["recording", [[row.id, "recording"]]]);
+    await b.r.stop(); await b.r.settle(); await ticks(b.r, 4);
+    eq("row unreadable: it completes", sessionRows(w), [[row.id, "complete"]]);
+    ok("row unreadable: the server holds all 7 minutes", teacherSeconds(w, row.id) >= 7 * 60 - 2, `${teacherSeconds(w, row.id)} s`);
+    eq("row unreadable: a lesson recorded and stopped is not 'still armed'", await b.r.armedSessions(), []);
+  }
+  {
+    // A frozen database does not refuse: the request hangs. The read has a time limit, and no answer in time
+    // is "could not be read", the same as above.
+    const { w, store, row } = await armedThenReloaded({ serverAnswers: true });
+    const hung = { ...w.backend, getRecording: () => new Promise(() => {}) };
+    const b = recorder(w, store, new FakeSource(), { backend: hung, armTimeoutMs: 60 });
+    await b.r.prepare();
+    const ids = await within(b.r.recover({ resume: true }), 3000, "recover() never came back");
+    eq("row read hangs: recover() comes back and the lesson is still armed", [ids, (await store.getRecording(row.id))?.phase], [[row.id], "armed"]);
+    const row2 = await within(b.r.arm(LESSON(w)).catch((e) => ({ id: `arm() refused: ${e?.message ?? e}` })), 3000, { id: "arm() never came back" });
+    eq("row read hangs: arm() takes the same recording up", [row2.id, b.r.state, (await store.listRecordings()).length], [row.id, "armed", 1]);
+    b.r.kill();
+  }
+  {
+    // What the server SAYS still decides: a row it shows in another state is given up here, as before.
+    const { w, store, row } = await armedThenReloaded({ serverAnswers: true });
+    Object.assign(w.server.recordings.get(row.id), { status: "abandoned", abandoned_at: new Date(clock).toISOString() });
+    const b = recorder(w, store, new FakeSource());
+    await b.r.prepare();
+    eq("the server says the row was given up: it is given up here too", [await b.r.recover({ resume: true }), (await store.getRecording(row.id))?.phase, await b.r.armedSessions()], [[], "abandoned", []]);
+    b.r.kill();
+  }
+  // And the end of the lesson's recording time ends it, with or without an answer.
+  for (const [label, serverAnswers, offlineAfter] of [["server row, readable", true, false], ["server row, no answer", true, true], ["armed on the laptop only", false, false]]) {
+    const { w, store, row } = await armedThenReloaded({ serverAnswers });
+    clock = Date.parse(row.capture_closes_at) + 60000;   // a minute after the recording time closed
+    w.server.offline = offlineAfter;
+    const b = recorder(w, store, new FakeSource());
+    await b.r.prepare();
+    eq(`recording time over (${label}): not kept armed`, [await b.r.recover({ resume: true }), (await store.getRecording(row.id))?.phase], [[], "abandoned"]);
+    if (serverAnswers && !offlineAfter) eq(`recording time over (${label}): the server's row is given up, not left open`, sessionRows(w), [[row.id, "abandoned"]]);
+    b.r.kill(); w.server.offline = false;
+  }
+  clock = T0;
+}
+
 console.log("=== N-B2 (P3): an unclassified answer to Start is retried, capture goes on ===");
 for (const [label, e] of [["429 Too Many Requests", { message: "Too Many Requests", code: "429" }], ["PGRST116 no rows", { message: "JSON object requested, multiple (or no) rows returned", code: "PGRST116" }], ["409 conflict", { message: "Conflict", code: "409" }]]) {
   const { w, src, r, errors, states, row } = await started();
