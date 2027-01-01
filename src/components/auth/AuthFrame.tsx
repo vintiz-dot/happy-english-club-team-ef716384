@@ -1,9 +1,9 @@
 /**
  * The front door's frame, shared by sign-in, password reset and the access-card claim.
  *
- * From `lg`: a composed two-part page. The brand side (paper sunk one step, a hairline to the right)
+ * From `lg`: a composed two-part page. The brand side (the deep-blue hero, .hec-hero, DESIGN_SYSTEM s.0)
  * carries the school mark, the name, ONE editorial line in the display serif and what the app is for;
- * the form side carries the form. No photo, no video, no gradient, nothing that loops; the abstract
+ * the form side carries the form. No photo, no video, nothing that loops; the abstract
  * mark fades in once (AuthMark).
  *
  * Below `lg`: one calm column. Only a compact brand row (40 px) sits above the form, so the first field
@@ -49,9 +49,9 @@ export function AuthFrame({
           an Antigravity-style localized weather band that slowly accumulates on top of the footer bar. */}
       <aside
         aria-label="Happy English Club"
-        className="relative z-10 hidden overflow-hidden border-r border-hec-line bg-hec-sunken p-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:sticky lg:top-0 lg:col-span-5 lg:flex lg:h-svh lg:flex-col lg:self-start lg:overflow-y-auto lg:px-10 lg:py-8 xl:col-span-6 xl:p-14"
+        className="hec-hero relative z-10 hidden overflow-hidden bg-hec-sunken p-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:sticky lg:top-0 lg:col-span-5 lg:flex lg:h-svh lg:flex-col lg:self-start lg:overflow-y-auto lg:px-10 lg:py-8 xl:col-span-6 xl:p-14"
       >
-        <WeatherBackdrop surface="light" placement="bottom" className="z-20" />
+        <WeatherBackdrop surface="dark" placement="bottom" className="z-20" />
         <div className="relative z-30 flex items-center justify-between gap-3">
           <SchoolName />
           <WeatherPill allowOverride />
@@ -69,8 +69,8 @@ export function AuthFrame({
           </p>
         </div>
 
-        <div className="relative z-30 mt-6 rounded-2xl border border-hec-line bg-hec-raised/90 px-5 py-3 shadow-sm xl:mt-10 xl:py-3.5">
-          <WeatherCardAccent variant="composer" surface="light" />
+        <div className="relative z-30 mt-6 rounded-2xl border border-hec-line bg-hec-raised/60 px-5 py-3 xl:mt-10 xl:py-3.5">
+          <WeatherCardAccent variant="composer" surface="dark" />
           <p className="relative z-10 text-hec-caption text-hec-ink-soft">
             © {year} Happy English Club
           </p>

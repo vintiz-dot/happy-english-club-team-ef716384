@@ -122,7 +122,7 @@ export function ClassMonitorCard({ classId }: ClassMonitorCardProps) {
                 >
                   <div className="relative shrink-0">
                     <div className="flex h-11 w-11 items-center justify-center rounded-full bg-hec-surface">
-                      <Crown className="h-5 w-5 text-hec-brass" />
+                      <Crown className="h-5 w-5 text-hec-gold" />
                     </div>
                     <Sparkles className="absolute -right-1 -top-1 h-4 w-4 text-hec-brass" aria-hidden="true" />
                   </div>

@@ -3,7 +3,7 @@
  *
  * Built strictly against docs/project-aurelia/DESIGN_CONTRACT.md, DESIGN_SYSTEM.md and MOTION_SYSTEM.md:
  *   - Ivory / Aurelia tokens only (no raw palette classes, no hex, no dark:, no dark glass, no neon glows);
- *   - Newsreader serif for class/section titles only; SANS tabular-nums for every rank and point figure;
+ *   - the display face for class/section titles only; SANS tabular-nums for every rank and point figure;
  *   - Names never truncated (NAME: wraps cleanly, preserves Vietnamese stacked diacritics);
  *   - Nothing smaller than text-hec-caption (13 px), 44 px minimum touch targets, visible FOCUS rings;
  *   - UnderlineTabs (200 ms brass underline, instant at reduced motion / Off), StatusBadge (icon + word);
@@ -196,7 +196,7 @@ export function AureliaReportLeaderboardView({
 
   return (
     <Surface tone="plain" padding="none" className="overflow-hidden">
-      {/* Header: class name in Newsreader display serif, period picker beside it */}
+      {/* Header: class name in the display face, period picker beside it */}
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-hec-line px-4 py-4 sm:px-6 sm:py-5">
         <div className="flex min-w-0 items-start gap-3">
           <span

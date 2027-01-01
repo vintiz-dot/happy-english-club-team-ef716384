@@ -1232,8 +1232,8 @@ try {
   {
     const navSrc = read("src/components/student/StudentNavBar.tsx");
     ok("bar items start at the top (justify-start), so a two-line label cannot lift an icon above its neighbours",
-      /"relative flex min-w-0 flex-col items-center gap-1 px-1 pb-2 pt-3 [^"]*max-\[369px\]:px-0"/.test(navSrc) && /"flex-1 justify-start"/.test(navSrc)
-        && /flex min-w-0 flex-1 flex-col items-center justify-start gap-1/.test(navSrc) && !/flex-col items-center justify-center gap-1 px-1 pb-2 pt-3/.test(navSrc));
+      /"relative flex min-w-0 flex-col items-center gap-1 px-1 pb-2 pt-2 [^"]*max-\[369px\]:px-0"/.test(navSrc) && /"flex-1 justify-start"/.test(navSrc)
+        && /flex min-w-0 flex-1 flex-col items-center justify-start gap-1/.test(navSrc) && !/flex-col items-center justify-center gap-1 px-1 pb-2 pt-2/.test(navSrc));
     ok("each label line is kept whole (no \"Trang / chủ\", \"Quay / video\", \"Grown- / ups\")",
       /const BAR_LABEL = "whitespace-nowrap text-center leading-tight";/.test(navSrc) && /const BAR_VI = "whitespace-nowrap text-hec-caption max-\[369px\]:text-\[0\.75rem\]";/.test(navSrc)
         && (navSrc.match(/<span className=\{BAR_LABEL\}><Bi k=(\{[^}]+\}|"[^"]+") viClassName=\{BAR_VI\} \/><\/span>/g) ?? []).length === 2);

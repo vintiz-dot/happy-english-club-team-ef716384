@@ -282,7 +282,7 @@ export function ClassLeaderboardShared({
       <div className={ivory ? "relative z-20 flex flex-wrap items-center justify-between gap-3 px-4 pb-3 pt-4 sm:px-6" : "relative z-20 flex items-center justify-between gap-2 px-3 pb-2 pt-4 sm:px-6"}>
         <div className="flex min-w-0 items-center gap-2">
           <Trophy
-            className={ivory ? "h-5 w-5 shrink-0 text-hec-brass" : "h-5 w-5 shrink-0 text-[hsl(var(--studio-butter-ink))]"}
+            className={ivory ? "h-5 w-5 shrink-0 text-hec-gold" : "h-5 w-5 shrink-0 text-[hsl(var(--studio-butter-ink))]"}
             aria-hidden
           />
           <Heading

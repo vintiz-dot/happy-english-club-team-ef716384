@@ -6,7 +6,7 @@ import { IvoryContext } from "@/hooks/useIvory";
 import { BOOT_KEY, DEFAULT_THEME, IVORY_ROUTES, ROLLOUT_COMPLETE, isIvoryRoute, readThemeChoice, themeKey, type ThemeChoice } from "@/lib/ivoryScope";
 
 /** Browser bar colour: the old navy outside the system, paper / deep ink inside it. */
-const THEME_COLOR = { legacy: "#1e3a8a", light: "#F7F2E9", dark: "#0A111E" } as const;
+const THEME_COLOR = { legacy: "#1e3a8a", light: "#F4F6FA", dark: "#0C0E18" } as const;
 
 /**
  * Puts data-hec-theme="ivory" on <html> while the current route is migrated

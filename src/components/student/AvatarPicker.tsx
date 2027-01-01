@@ -205,7 +205,7 @@ export const AvatarPicker = ({ studentId, currentAvatarUrl, onSelect }: AvatarPi
       {/* Premium Avatars */}
       <div>
         <div className="flex items-center gap-2 mb-3">
-          <Crown className="h-4 w-4 text-hec-brass" />
+          <Crown className="h-4 w-4 text-hec-gold" />
           <h3 className="text-hec-small font-semibold text-hec-ink">
             Premium Avatars
           </h3>

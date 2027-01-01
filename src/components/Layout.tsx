@@ -34,6 +34,7 @@ import { dur, ease, snappy, useMotionLevel, useSyncMotionLevel } from "@/compone
 import { AgeBandProvider } from "@/hooks/useAgeBand";
 import { navGroupsFor, sectionIsActive, groupOfPath, sectionOfPath, memberActive, sectionEntry, type NavSection } from "@/lib/navSections";
 import { navIcon } from "@/components/navIcons";
+import { NavTile } from "@/components/NavTile";
 import { SectionTabs } from "@/components/SectionTabs";
 import { CheckBadge } from "@/components/admin/CheckBadge";
 import { useCheckProblems } from "@/hooks/useCheckProblems";
@@ -302,28 +303,29 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
       <MotionConfig reducedMotion="user">
         {/* The age band of the selected child (brief F2): data-hec-band / data-hec-scale on a wrapper, on the child's own pages only. */}
         <AgeBandProvider>
-        <div className="min-h-svh w-full overflow-x-clip bg-hec-paper text-hec-ink">
+        <div className="hec-sky min-h-svh w-full overflow-x-clip bg-hec-paper text-hec-ink">
           {skipNavigation}
           {/* The header and the desktop navigation row stick together as ONE block, so the row can never slide
               under a header that grew (a wrapped name, a 44 px control): no measured offsets, no shift on mount. */}
           {/* R7-STUDENT S5: on the student and family shells the header and the menu row start on the same left edge as
               the page column (aurelia/Page "workspace", 72rem centred). Their inner `container` rows are held to that
               width plus their own padding; the borders and the paper stay full width. */}
-          <div data-hec-sticky-top="" className={cn("sticky top-0 z-50 bg-hec-paper", (role === "student" || role === "family") && "[&_.container]:max-w-[calc(72rem+2rem)]")}>
-          <header className="border-b border-hec-line bg-hec-paper">
+          <div data-hec-sticky-top="" className={cn("hec-glass sticky top-0 z-50", (role === "student" || role === "family") && "[&_.container]:max-w-[calc(72rem+2rem)]")}>
+          <header>
             <div className="container mx-auto flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 sm:py-3">
               <div className="flex min-w-0 shrink-0 items-center gap-3">
-                <img src="/favicon.jpg" alt="Happy English Club" className="h-10 w-10 shrink-0 rounded-full border border-hec-line object-cover" />
+                <img src="/favicon.jpg" alt="Happy English Club" className="h-11 w-11 shrink-0 rounded-full object-cover shadow-hec-2 ring-2 ring-hec-raised sm:h-12 sm:w-12" />
                 <div className="hidden min-w-0 sm:block">
                   {/* Not the page's h1 (each page has its own): the shell's name for where you are. */}
                   {/* C4 FAM (R7): a family's header says the page's name in both languages, as its menu does. */}
-                  <p className="font-display text-hec-h3 font-medium text-hec-ink">
+                  {/* January 2027: the school's name leads, bold; the page's name is beneath it in the accent. */}
+                  {familyTitle ? null : <p className="hidden font-display text-hec-h3 leading-tight text-hec-ink md:block">Happy English Club</p>}
+                  <p className={familyTitle ? "font-display text-hec-h3 leading-tight text-hec-ink" : "font-display text-hec-h3 leading-tight text-hec-ink md:font-sans md:text-hec-small md:font-semibold md:text-hec-brass"}>
                     {familyTitle ? <span lang="vi">{familyTitle.vi}</span> : shownTitle}
                     {familyTitle ? <span className="block font-sans text-hec-caption font-normal text-hec-ink-soft">{familyTitle.en}</span> : null}
                   </p>
                   {/* C9 (R12-FAMILY, carried): a family's header is two lines (the page, in both languages); the school's
                       name is the logo beside it and the tab's title. */}
-                  {familyTitle ? null : <p className="hidden text-hec-caption text-hec-ink-soft md:block">Happy English Club</p>}
                 </div>
               </div>
               {/* On a phone the switcher takes its own full-width row under the bar,
@@ -371,7 +373,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
     "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
   return (
     <MotionConfig reducedMotion="user">
-    <div className={ivory ? "min-h-svh w-full overflow-x-clip flex bg-hec-paper text-hec-ink" : "min-h-svh w-full overflow-x-clip bg-background flex"}>
+    <div className={ivory ? "hec-sky min-h-svh w-full overflow-x-clip flex bg-hec-paper text-hec-ink" : "min-h-svh w-full overflow-x-clip bg-background flex"}>
       {skipNavigation}
       {!ivory && <AmbientBackground intensity="subtle" />}
       {/* Global Cmd+K / Ctrl+K command bar */}
@@ -388,19 +390,19 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
       <aside
         className={cn(
           ivory
-            ? "hidden md:flex flex-col border-r border-hec-line bg-hec-surface sticky top-0 h-svh"
+            ? "hidden md:flex flex-col border-r border-hec-line bg-hec-surface/80 sticky top-0 h-svh"
             : "hidden md:flex flex-col border-r border-border/60 bg-card/70 backdrop-blur-xl supports-[backdrop-filter]:bg-card/55 transition-[width,background-color] duration-200 sticky top-0 h-svh",
           // Same widths in both looks: the page (and a display board scaled to it) keeps its size.
           sidebarOpen ? "w-56" : "w-16"
         )}
       >
         {/* Sidebar Header */}
-        <div className={ivory ? "flex items-center justify-between gap-2 border-b border-hec-line p-3" : "p-4 border-b border-border/60 flex items-center justify-between"}>
+        <div className={ivory ? "flex items-center justify-between gap-2 p-3" : "p-4 border-b border-border/60 flex items-center justify-between"}>
           {sidebarOpen && (
             ivory ? (
-              <div className="flex min-w-0 items-center gap-3">
-                <img src="/favicon.jpg" alt="Happy English Club" className="h-9 w-9 shrink-0 rounded-full border border-hec-line object-cover" />
-                <span className="font-display text-hec-h3 font-medium text-hec-ink">Happy English</span>
+              <div className="flex min-w-0 items-center gap-2.5">
+                <img src="/favicon.jpg" alt="Happy English Club" className="h-9 w-9 shrink-0 rounded-full object-cover shadow-hec-2 ring-2 ring-hec-raised" />
+                <span className="whitespace-nowrap font-display text-hec-body text-hec-ink">Happy English</span>
               </div>
             ) : (
             <div className="flex items-center gap-2">
@@ -470,8 +472,8 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
               const isActive = sectionIsActive(item.section, location.pathname, location.search);
 
               const buttonContent = ivory ? (
-                // Ivory nav item (DESIGN_SYSTEM s.15): 44 px, sunken wash and a brass mark at the left edge
-                // when current. The wash and the mark are ONE shared element (layoutId) that glides between
+                // Ivory nav item (DESIGN_SYSTEM s.15): 44 px, the place's coloured tile, an accent
+                // wash when current. The wash is ONE shared element (layoutId) that glides between
                 // items (Signature tier, brief C1); hovered items take the sunken wash in 140 ms. No icon motion.
                 <button
                   type="button"
@@ -481,7 +483,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
                     "relative flex min-h-hec-target w-full items-center gap-3 rounded-hec-md px-3 text-left text-hec-small transition-colors duration-hec-1 ease-hec",
                     IV_FOCUS,
                     !sidebarOpen && "justify-center px-0",
-                    isActive ? "font-medium text-hec-ink" : "text-hec-ink-soft hover:bg-hec-sunken hover:text-hec-ink",
+                    isActive ? "font-semibold text-hec-ink" : "font-medium text-hec-ink-soft hover:bg-hec-sunken hover:text-hec-ink",
                   )}
                   onClick={() => { if (item.path !== location.pathname) navProgress.start(); navigate(item.path); }}
                 >
@@ -490,12 +492,10 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
                       layoutId="hec-nav-marker"
                       aria-hidden
                       transition={motionLevel === "off" ? { duration: 0 } : snappy}
-                      className="absolute inset-0 rounded-hec-md bg-hec-sunken shadow-hec-1"
-                    >
-                      <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-hec-brass" />
-                    </motion.span>
+                      className="absolute inset-0 rounded-hec-md bg-hec-brass/[0.13]"
+                    />
                   )}
-                  <item.icon className="relative h-5 w-5 shrink-0" aria-hidden />
+                  <NavTile icon={item.icon} tone={item.section.icon} size="sm" className="relative" />
                   {sidebarOpen && <span className="relative min-w-0">{item.label}</span>}
                   <CheckBadge total={item.badge} lines={badgeLines} dot={!sidebarOpen} />
                 </button>
@@ -608,7 +608,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
         {/* Mobile Header */}
         <header
           data-hec-sticky-top=""
-          className={ivory ? "md:hidden sticky top-0 z-50 border-b border-hec-line bg-hec-paper" : "md:hidden sticky top-0 z-50 border-b bg-card/95 backdrop-blur shadow-sm"}
+          className={ivory ? "hec-glass md:hidden sticky top-0 z-50" : "md:hidden sticky top-0 z-50 border-b bg-card/95 backdrop-blur shadow-sm"}
           onKeyDown={(event) => {
             if (!mobileMenuOpen || event.key !== "Escape" || event.defaultPrevented) return;
             event.preventDefault();
@@ -676,7 +676,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
                     aria-current={isActive ? "page" : undefined}
                     className={cn(
                       "relative h-auto min-h-hec-target w-full justify-start gap-3 whitespace-normal py-2 text-left group",
-                      isActive && (ivory ? "font-medium" : "bg-blue-600/15 text-blue-700 dark:bg-blue-500/20 dark:text-blue-400")
+                      isActive && (ivory ? "border-transparent bg-hec-brass/10 font-semibold shadow-none" : "bg-blue-600/15 text-blue-700 dark:bg-blue-500/20 dark:text-blue-400")
                     )}
                     onClick={() => {
                       if (item.path !== location.pathname) navProgress.start();
@@ -684,12 +684,10 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
                       setMobileMenuOpen(false);
                     }}
                   >
-                    {/* The same brass mark as the desktop sidebar (one mark, the current entry). */}
-                    {ivory && isActive && <span aria-hidden className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-hec-brass" />}
-                    <item.icon className={cn(
+                    {ivory ? <NavTile icon={item.icon} tone={item.section.icon} /> : <item.icon className={cn(
                       "h-4 w-4 shrink-0 transition-colors",
                       !isActive && "group-hover:text-royalGreen dark:group-hover:text-royalGreen-light"
-                    )} />
+                    )} />}
                     <span className="min-w-0">{item.label}</span>
                     <CheckBadge total={item.badge} lines={badgeLines} />
                   </Button>

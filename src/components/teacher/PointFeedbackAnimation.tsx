@@ -89,7 +89,7 @@ function Token({ feedback, onComplete }: { feedback: FeedbackItem; onComplete: (
       {/* the brass pulse of light on the avatar: one soft 2 px edge, only when a positive token lands (full) */}
       {full && positive && (
         <motion.span
-          className="absolute rounded-full border-2 border-hec-brass"
+          className="absolute rounded-full border-2 border-hec-gold"
           style={{ left: plan.to.x - plan.ring / 2, top: plan.to.y - plan.ring / 2, width: plan.ring, height: plan.ring }}
           initial={{ scale: 1, opacity: 0 }}
           animate={{ scale: [1, 1.25], opacity: [0.7, 0] }}

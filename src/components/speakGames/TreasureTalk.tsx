@@ -33,7 +33,7 @@ import type { GameProps } from "./types";
 
 function CompassRoseSvg() {
   return (
-    <svg viewBox="0 0 40 40" className="h-9 w-9 shrink-0 text-hec-brass" fill="none" aria-hidden="true">
+    <svg viewBox="0 0 40 40" className="h-9 w-9 shrink-0 text-hec-gold" fill="none" aria-hidden="true">
       <circle cx="20" cy="20" r="17" className="fill-hec-paper" stroke="currentColor" strokeWidth="1.6" strokeDasharray="3 2.5" />
       <circle cx="20" cy="20" r="12" stroke="currentColor" strokeWidth="1.2" strokeOpacity="0.55" />
       <polygon points="20,4 23.2,16.8 36,20 23.2,23.2 20,36 16.8,23.2 4,20 16.8,16.8" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
@@ -47,12 +47,12 @@ function TrailChestGoalSvg({ goldenReady }: { goldenReady: boolean }) {
   return (
     <svg
       viewBox="0 0 44 38"
-      className={cn("h-9 w-10 shrink-0 transition-colors duration-hec-2 ease-hec", goldenReady ? "text-hec-brass" : "text-hec-ink-soft")}
+      className={cn("h-9 w-10 shrink-0 transition-colors duration-hec-2 ease-hec", goldenReady ? "text-hec-gold" : "text-hec-ink-soft")}
       fill="none"
       aria-hidden="true"
     >
       <rect x="5" y="17" width="34" height="16" rx="3" className={goldenReady ? "fill-hec-brass-fill/30" : "fill-hec-raised"} stroke="currentColor" strokeWidth="2" />
-      <path d="M5 17 V12 a7 7 0 0 1 7 -7 h20 a7 7 0 0 1 7 7 V17 Z" className={goldenReady ? "fill-hec-brass/25" : "fill-hec-paper"} stroke="currentColor" strokeWidth="2" />
+      <path d="M5 17 V12 a7 7 0 0 1 7 -7 h20 a7 7 0 0 1 7 7 V17 Z" className={goldenReady ? "fill-hec-gold/25" : "fill-hec-paper"} stroke="currentColor" strokeWidth="2" />
       <line x1="13" y1="6" x2="13" y2="33" stroke="currentColor" strokeWidth="1.8" />
       <line x1="31" y1="6" x2="31" y2="33" stroke="currentColor" strokeWidth="1.8" />
       <rect x="19" y="16" width="6" height="7" rx="1.5" fill="currentColor" />
@@ -189,7 +189,7 @@ export function TreasureTalk({
                         aria-hidden="true"
                         className={cn(
                           "w-2.5 border-t-2 border-dashed sm:w-4",
-                          i <= cleared ? "border-hec-brass" : "border-hec-line-strong",
+                          i <= cleared ? "border-hec-gold" : "border-hec-line-strong",
                         )}
                       />
                     )}
@@ -197,10 +197,10 @@ export function TreasureTalk({
                       className={cn(
                         "inline-flex h-7 w-7 items-center justify-center rounded-full border text-hec-caption font-semibold tabular-nums transition-all duration-hec-2 ease-hec",
                         won
-                          ? "border-hec-brass bg-hec-brass-fill text-hec-on-brass shadow-hec-1"
+                          ? "border-hec-gold bg-hec-brass-fill text-hec-on-brass shadow-hec-1"
                           : here
                             ? cn(
-                                "border-2 border-hec-brass bg-hec-brass/20 text-hec-brass ring-2 ring-hec-brass/35",
+                                "border-2 border-hec-gold bg-hec-gold/20 text-hec-gold ring-2 ring-hec-gold/35",
                                 !still && "scale-110",
                               )
                             : "border-hec-line-strong bg-hec-sunken text-hec-ink-faint",
@@ -221,7 +221,7 @@ export function TreasureTalk({
             </p>
           )}
           {goldenReady && !last && (
-            <p className="border-t border-dashed border-hec-brass/40 pt-2 text-center text-hec-small font-medium text-hec-brass">
+            <p className="border-t border-dashed border-hec-gold/40 pt-2 text-center text-hec-small font-medium text-hec-gold">
               <T k="golden.ready" noVi />
             </p>
           )}
@@ -230,10 +230,10 @@ export function TreasureTalk({
         {/* Cartographic Field-Chart Task Frame */}
         {item && (
           <div className="relative w-full rounded-hec-lg border-2 border-hec-line-strong bg-hec-raised/35 p-4 shadow-hec-1 sm:p-6">
-            <span aria-hidden="true" className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 border-l-2 border-t-2 border-hec-brass/60" />
-            <span aria-hidden="true" className="pointer-events-none absolute right-2.5 top-2.5 h-3.5 w-3.5 border-r-2 border-t-2 border-hec-brass/60" />
-            <span aria-hidden="true" className="pointer-events-none absolute bottom-2.5 left-2.5 h-3.5 w-3.5 border-b-2 border-l-2 border-hec-brass/60" />
-            <span aria-hidden="true" className="pointer-events-none absolute bottom-2.5 right-2.5 h-3.5 w-3.5 border-b-2 border-r-2 border-hec-brass/60" />
+            <span aria-hidden="true" className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 border-l-2 border-t-2 border-hec-gold/60" />
+            <span aria-hidden="true" className="pointer-events-none absolute right-2.5 top-2.5 h-3.5 w-3.5 border-r-2 border-t-2 border-hec-gold/60" />
+            <span aria-hidden="true" className="pointer-events-none absolute bottom-2.5 left-2.5 h-3.5 w-3.5 border-b-2 border-l-2 border-hec-gold/60" />
+            <span aria-hidden="true" className="pointer-events-none absolute bottom-2.5 right-2.5 h-3.5 w-3.5 border-b-2 border-r-2 border-hec-gold/60" />
 
             <TaskTurn key={`${item.id}:${go}:${live.current.returns[item.id] ?? 0}`} item={item} ear={ear} readAloud={readAloud} onVerdict={onVerdict}>
               {last?.verdict.ok && hand && <Chests hand={hand.hand} golden={hand.golden} onPicked={onChest} />}
