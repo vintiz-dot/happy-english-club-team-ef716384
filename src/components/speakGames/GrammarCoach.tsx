@@ -36,7 +36,7 @@ export const COACH_COINS = 10;
 export const COACH_COINS_CLEAR = 15;
 
 const BLOCK_TONES = [
-  "border-2 border-hec-brass/65 bg-hec-brass/15 shadow-hec-1",
+  "border-2 border-hec-gold/65 bg-hec-gold/15 shadow-hec-1",
   "border-2 border-hec-leaf/65 bg-hec-leaf-tint shadow-hec-1",
   "border-2 border-hec-line-strong bg-hec-raised shadow-hec-1",
 ];
@@ -47,7 +47,7 @@ function SpiralBinderSpine() {
   return (
     <div
       aria-hidden="true"
-      className="hidden w-9 shrink-0 flex-col items-center justify-around border-r-2 border-hec-brass/35 bg-hec-sunken/75 py-6 sm:flex"
+      className="hidden w-9 shrink-0 flex-col items-center justify-around border-r-2 border-hec-gold/35 bg-hec-sunken/75 py-6 sm:flex"
     >
       {[0, 1, 2, 3, 4, 5, 6].map((ring) => (
         <span key={ring} className="relative flex items-center">
@@ -70,7 +70,7 @@ export function PatternBlocks({ form, compact = false }: { form: CoachLesson["fo
           <p className="flex flex-wrap items-center gap-2">
             {row.parts.map((part, i) => (
               <span key={i} className="inline-flex items-center gap-2">
-                {i > 0 && <span aria-hidden="true" className="font-display text-hec-h3 text-hec-brass">+</span>}
+                {i > 0 && <span aria-hidden="true" className="font-display text-hec-h3 text-hec-gold">+</span>}
                 <motion.span
                   initial={still ? false : { opacity: 0, y: 10, scale: 0.94 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -108,7 +108,7 @@ function ExampleCard({ text, note, marks }: CoachLesson["examples"][number]) {
         {text.trim().split(/\s+/).map((w, i) => (
           // "a → b" in a slide is a sentence and what it becomes: drawn as two lines with the arrow between them
           ARROW.test(w) ? (
-            <span key={i} className="my-1 flex justify-center" aria-label="becomes"><ArrowDown className="h-6 w-6 text-hec-brass" aria-hidden="true" /></span>
+            <span key={i} className="my-1 flex justify-center" aria-label="becomes"><ArrowDown className="h-6 w-6 text-hec-gold" aria-hidden="true" /></span>
           ) : (
             <span key={i}>
               {marks[i] ? (
@@ -116,7 +116,7 @@ function ExampleCard({ text, note, marks }: CoachLesson["examples"][number]) {
                   initial={still ? false : { scale: 0.88, opacity: 0.6 }}
                   animate={{ scale: 1, opacity: 1 }}
                   transition={{ ...reward, delay: still ? 0 : stagger(i % 6) }}
-                  className="inline-block rounded-hec-sm bg-hec-brass/20 px-1.5 text-hec-brass ring-1 ring-hec-brass/40"
+                  className="inline-block rounded-hec-sm bg-hec-gold/20 px-1.5 text-hec-gold ring-1 ring-hec-gold/40"
                 >
                   {w}
                 </motion.span>
@@ -129,7 +129,7 @@ function ExampleCard({ text, note, marks }: CoachLesson["examples"][number]) {
       </p>
       {note && (
         <p className="mt-4 flex flex-wrap items-center justify-center gap-2 border-t border-dashed border-hec-line pt-3 text-hec-body text-hec-ink-soft">
-          {sides ? (<><span>{sides.from}</span><ArrowRight className="h-5 w-5 text-hec-brass" aria-label="becomes" /><span className="font-medium text-hec-ink">{sides.to}</span></>) : note}
+          {sides ? (<><span>{sides.from}</span><ArrowRight className="h-5 w-5 text-hec-gold" aria-label="becomes" /><span className="font-medium text-hec-ink">{sides.to}</span></>) : note}
         </p>
       )}
     </motion.div>
@@ -182,18 +182,18 @@ export function WhyPanel({ item, part, form }: { item: SpeakItem; part: Feedback
         </dl>
       )}
       {part === "reason" && item.why && (
-        <div className="flex items-start gap-3 rounded-hec-md border border-hec-brass/45 bg-hec-brass/10 p-3.5">
+        <div className="flex items-start gap-3 rounded-hec-md border border-hec-gold/45 bg-hec-gold/10 p-3.5">
           <span aria-hidden="true" className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-hec-brass-fill text-hec-on-brass">
             <Lightbulb className="h-4 w-4" />
           </span>
           <p className="text-hec-h3 text-hec-ink">
-            <span className="font-medium text-hec-brass"><T k="grammar.why" noVi /></span> {item.why}
+            <span className="font-medium text-hec-gold"><T k="grammar.why" noVi /></span> {item.why}
           </p>
         </div>
       )}
       {part === "rule" && (
         <div data-coach-rule-again>
-          <p className="mb-2 text-hec-caption font-medium uppercase tracking-wider text-hec-brass"><T k="grammar.rule.again" noVi /></p>
+          <p className="mb-2 text-hec-caption font-medium uppercase tracking-wider text-hec-gold"><T k="grammar.rule.again" noVi /></p>
           <PatternBlocks form={form} compact />
         </div>
       )}
@@ -228,7 +228,7 @@ function SeeOne({ s, still }: { s: SeeScreen; still: boolean }) {
           initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={soft}
           className={cn(
             "w-full rounded-hec-lg border-2 p-6 text-left text-hec-h3 text-hec-ink sm:p-8",
-            s.kind === "tip" ? "border-hec-brass/55 bg-hec-brass/10" : "border-hec-line-strong bg-hec-raised/60",
+            s.kind === "tip" ? "border-hec-gold/55 bg-hec-gold/10" : "border-hec-line-strong bg-hec-raised/60",
           )}
         >
           {s.text}
@@ -357,7 +357,7 @@ export function GrammarCoach({
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-t-hec-md border-2 border-b-0 px-3.5 py-1.5 transition-colors",
                   active
-                    ? "border-hec-brass bg-hec-surface text-hec-brass"
+                    ? "border-hec-gold bg-hec-surface text-hec-gold"
                     : done
                       ? "border-hec-line bg-hec-sunken/70 text-hec-leaf"
                       : "border-hec-line bg-hec-sunken/50 text-hec-ink-faint",
@@ -382,7 +382,7 @@ export function GrammarCoach({
                 className="mx-auto flex min-h-[54vh] w-full flex-col items-center gap-6 text-center"
               >
                 <div className="flex w-full flex-wrap items-center justify-between gap-2 border-b border-dashed border-hec-line pb-2.5 text-left">
-                  <p className="text-hec-small font-medium uppercase tracking-wider text-hec-brass">
+                  <p className="text-hec-small font-medium uppercase tracking-wider text-hec-gold">
                     {rule.title} · <T k={SEE_TITLE[screen.kind]} noVi />
                   </p>
                   <span className="rounded-full border border-hec-line-strong bg-hec-raised px-2.5 py-0.5 text-hec-caption tabular-nums text-hec-ink-soft">
@@ -419,7 +419,7 @@ export function GrammarCoach({
                     <button type="button" className={BUTTON_QUIET} onClick={begin} data-coach-skip><T k="grammar.see.skip" /></button>
                   )}
                   <ol className="flex flex-wrap items-center justify-center gap-1.5" aria-label={`${see + 1} / ${screens.length}`}>
-                    {screens.map((_, i) => <li key={i} className={cn("h-2 rounded-full transition-all duration-hec-1 ease-hec", i === see ? "w-6 bg-hec-brass" : i < see ? "w-2 bg-hec-brass/50" : "w-2 bg-hec-line-strong")} />)}
+                    {screens.map((_, i) => <li key={i} className={cn("h-2 rounded-full transition-all duration-hec-1 ease-hec", i === see ? "w-6 bg-hec-gold" : i < see ? "w-2 bg-hec-gold/50" : "w-2 bg-hec-line-strong")} />)}
                   </ol>
                 </div>
               </motion.section>
@@ -429,7 +429,7 @@ export function GrammarCoach({
               <div className="flex w-full flex-col items-center gap-4">
                 <div className="flex w-full flex-wrap items-center justify-between gap-2 border-b border-dashed border-hec-line pb-2.5">
                   <p className="font-display text-hec-body font-medium text-hec-ink-soft">{rule.title}</p>
-                  <span className="rounded-full border border-hec-brass/45 bg-hec-brass/15 px-3 py-0.5 text-hec-caption font-medium uppercase tracking-wider text-hec-brass">
+                  <span className="rounded-full border border-hec-gold/45 bg-hec-gold/15 px-3 py-0.5 text-hec-caption font-medium uppercase tracking-wider text-hec-gold">
                     <T k={`grammar.step.${step}` as const} noVi />
                   </span>
                 </div>

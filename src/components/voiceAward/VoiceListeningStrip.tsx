@@ -34,7 +34,7 @@ function LiveVoiceBars({ still }: { still: boolean }) {
         return (
           <span
             key={idx}
-            className="h-full w-1 origin-bottom rounded-full bg-hec-brass"
+            className="h-full w-1 origin-bottom rounded-full bg-hec-gold"
             style={{
               transform: `scaleY(${scale})`,
               transition: still ? "none" : "transform var(--hec-motion-press) var(--hec-ease)",
@@ -114,7 +114,7 @@ export function VoiceListeningStrip() {
 
             <div className="min-w-0 flex-1 pr-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span className="text-hec-caption font-medium text-hec-brass">
+                <span className="text-hec-caption font-medium text-hec-gold">
                   {BRAND_DISPLAY_NAME}
                 </span>
                 {className && (

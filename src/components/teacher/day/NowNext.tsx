@@ -111,7 +111,7 @@ export function NowNext<T extends DayTimelineLesson>({
   const links = state.kind === "cancelled" ? null : linksFor?.(lesson, state) ?? null;
 
   return (
-    <Surface as="section" tone="raised" padding="md" className="relative overflow-hidden" aria-labelledby={headingId}>
+    <Surface as="section" tone="raised" padding="lg" className="hec-hero relative overflow-hidden" aria-labelledby={headingId}>
       {/* Said once when the state changes while the page is open (never on arrival). */}
       <span aria-live="polite" aria-atomic="true" className="sr-only">
         {changed ? `${lesson.class_name}: ${onlyRegisterOpened ? "register open" : state.word}` : ""}

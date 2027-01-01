@@ -42,7 +42,7 @@ const SKILL_COLORS: Record<string, string> = {
 };
 
 const RANK_ICONS = [Crown, Medal, Award];
-const RANK_COLORS = ["text-hec-brass", "text-hec-ink-soft", "text-hec-ink-soft"];
+const RANK_COLORS = ["text-hec-gold", "text-hec-ink-soft", "text-hec-ink-soft"];
 
 export function PerformanceHeatmapTab({
   studentId,
@@ -304,9 +304,9 @@ export function PerformanceHeatmapTab({
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
         >
-          <Trophy className={"h-5 w-5 text-hec-brass"} />
+          <Trophy className={"h-5 w-5 text-hec-gold"} />
           Skills vs Class Best
-          <Trophy className={"h-5 w-5 text-hec-brass"} />
+          <Trophy className={"h-5 w-5 text-hec-gold"} />
         </motion.h3>
         <p className={"text-hec-small text-hec-ink-soft"}>Tap a skill to see details</p>
       </div>
@@ -363,7 +363,7 @@ export function PerformanceHeatmapTab({
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className={"font-semibold text-hec-ink"}>{skill.label}</span>
                         {skill.isLeader && (
-                          <Badge className={"border-hec-brass/40 bg-hec-sunken text-hec-brass text-hec-caption px-1.5 py-0"}>
+                          <Badge className={"border-hec-gold/40 bg-hec-sunken text-hec-gold text-hec-caption px-1.5 py-0"}>
                             <Trophy className="h-3 w-3 mr-0.5" /> Leader
                           </Badge>
                         )}
@@ -413,7 +413,7 @@ export function PerformanceHeatmapTab({
                           <span className="opacity-70">{compareStudentName.split(" ")[0]}: <span className="font-medium">{skill.compareTotal}pts</span></span>
                         )}
                         <span className="flex items-center gap-1">
-                          <Trophy className={"h-3 w-3 text-hec-brass"} />
+                          <Trophy className={"h-3 w-3 text-hec-gold"} />
                           Best: {skill.hasClassFigures ? `${skill.classBest}pts` : "–"}
                         </span>
                         <span className="flex items-center gap-1">
@@ -434,7 +434,7 @@ export function PerformanceHeatmapTab({
                     {/* Top 3 Leaderboard */}
                     <div>
                       <h4 className={"text-hec-small font-medium text-hec-ink-soft mb-2 flex items-center gap-1"}>
-                        <Crown className={"h-4 w-4 text-hec-brass"} /> Top 3 in {skill.label}
+                        <Crown className={"h-4 w-4 text-hec-gold"} /> Top 3 in {skill.label}
                       </h4>
                       <div className="flex gap-2">
                         {skill.top3.map((s, i) => {
@@ -446,7 +446,7 @@ export function PerformanceHeatmapTab({
                               initial={{ opacity: 0, y: 10 }}
                               animate={{ opacity: 1, y: 0 }}
                               transition={{ delay: i * 0.1 }}
-                              className={`flex-1 min-w-0 p-2 rounded-hec-md text-center ${isMe ? "bg-hec-sunken border border-hec-brass/40" : "bg-hec-sunken"}`}
+                              className={`flex-1 min-w-0 p-2 rounded-hec-md text-center ${isMe ? "bg-hec-sunken border border-hec-gold/40" : "bg-hec-sunken"}`}
                             >
                               <RankIcon className={`h-5 w-5 mx-auto ${RANK_COLORS[i]}`} />
                               <p className="text-hec-caption font-medium text-hec-ink whitespace-normal break-words hyphens-none mt-1">{s.label}</p>

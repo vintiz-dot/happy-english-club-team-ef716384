@@ -689,7 +689,7 @@ function WrittenHomeworkSubmission({
   /** The early bonus this visit's hand-in wrote, as one quiet line in the saved result (R7 S2). */
   const bonusLine = bonus ? (
     <p className="flex items-start gap-2 text-hec-small text-hec-ink">
-      <Star className="mt-0.5 h-4 w-4 shrink-0 text-hec-brass" aria-hidden />
+      <Star className="mt-0.5 h-4 w-4 shrink-0 text-hec-gold" aria-hidden />
       <Bi k={bonus.early ? "hwd.bonusEarly" : "hwd.bonusOnTime"} vars={{ n: bonus.points }} viClassName="text-hec-caption" />
     </p>
   ) : null;

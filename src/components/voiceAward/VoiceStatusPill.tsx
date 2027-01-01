@@ -24,7 +24,7 @@ const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outli
 
 const DOT: Record<"on" | "hot" | "quiet" | "bad", string> = {
   on: "bg-hec-leaf",
-  hot: "bg-hec-brass",
+  hot: "bg-hec-gold",
   quiet: "bg-hec-ink-faint ring-1 ring-hec-line-strong",
   bad: "bg-hec-danger",
 };

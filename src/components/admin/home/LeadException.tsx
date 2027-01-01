@@ -11,10 +11,7 @@
  * It names the record in full (a family, a child, a queue), gives the reason in the row's own words and figures (a
  * balance's amount through `Money`, as the server gave it), and its action opens the exact record at once.
  *
- * Motion ("Executive Pulse", MOTION_SYSTEM s.6): on the day's first arrival a brass rule draws down its left edge
- * once (`data` duration), a quiet shift of emphasis to this row; "calm" fades the rule in, "off" shows it at once,
- * and every other visit it is simply there. Only the rule moves (transform / opacity); the words, the amount and the
- * action are on screen and usable from the first frame, and a new lead (another row) does not replay it the same day.
+ * The look of January 2027: the hero card (.hec-hero), the one deep-blue card of the home; no motion of its own.
  *
  * C2 ADM (R5): a balance's lead says the amount, the period and who owes it, never "unpaid since" (H1); it says when
  * its answer was read and "Checking again…" while the home reads it afresh on return (H3); its link carries the way
@@ -22,13 +19,9 @@
  */
 import { useId } from "react";
 import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EYEBROW, NAME } from "@/components/aurelia";
-import { useFirstArrival } from "@/components/fx/Arrive";
-import { ease, motionDur, useMotionLevel } from "@/components/fx/motion";
-import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import {
   BalancesDefinition,
@@ -43,13 +36,12 @@ import {
 import { joinNames } from "./leadChoice";
 
 /** The same frame in every state, so nothing jumps when the lead arrives. */
-const FRAME = "relative min-w-0 border-y border-hec-line py-5 pl-5 sm:pl-6";
+const FRAME = "relative min-w-0 overflow-hidden rounded-hec-lg border border-hec-line bg-hec-surface p-5 shadow-hec-1 sm:p-7";
 
 function LeadSkeleton() {
   return (
     <div role="status" aria-live="polite" className={FRAME}>
       <span className="sr-only">Finding what needs a decision first</span>
-      <span aria-hidden="true" className="absolute bottom-0 left-0 top-0 w-1 rounded-full bg-hec-line" />
       <div aria-hidden="true" className="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-end lg:justify-between lg:gap-8">
         <div className="min-w-0 flex-1 space-y-3">
           <span className="hec-skeleton block h-3 w-28 rounded-hec-sm bg-hec-sunken" />
@@ -75,26 +67,12 @@ function LeadBlock({
   /** When the lead's own read was answered; null when the list below already says it for the same read. */
   readAt: { at: number; refreshing: boolean } | null;
 }) {
-  const { user } = useAuth();
   const titleId = useId();
-  // Its own once-a-day record (the greeting's Welcome keeps "admin-home"), so the emphasis plays on the first day's
-  // arrival of the lead itself, which may come a moment after the header.
-  const first = useFirstArrival("admin-home-lead", user?.id);
-  const level = useMotionLevel();
-  const play = first && level !== "off";
-  const calm = level === "calm";
   const showFigure = !row.single && row.figure !== undefined;
   const others = skipped.length === 1 ? "it" : "they";
 
   return (
-    <section aria-labelledby={titleId} className={FRAME}>
-      <motion.span
-        aria-hidden="true"
-        className="absolute bottom-0 left-0 top-0 w-1 origin-top rounded-full bg-hec-brass"
-        initial={play ? (calm ? { opacity: 0 } : { scaleY: 0 }) : false}
-        animate={{ opacity: 1, scaleY: 1 }}
-        transition={play ? { duration: motionDur.data, ease } : { duration: 0 }}
-      />
+    <section aria-labelledby={titleId} className={cn(FRAME, "hec-hero")}>
       <div className="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-end lg:justify-between lg:gap-8">
         <div className="min-w-0 space-y-2">
           <p className={EYEBROW}>Start here · {groupTitle(row.group)}</p>

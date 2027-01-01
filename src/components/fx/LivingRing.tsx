@@ -122,7 +122,7 @@ export function LivingRing({
             r={r}
             strokeWidth={sw}
             strokeLinecap="round"
-            className={complete ? "stroke-hec-brass" : "stroke-hec-leaf"}
+            className={complete ? "stroke-hec-gold" : "hec-ring-live"}
             initial={initial}
             // a round cap would leave a dot at 0: the arc is hidden instead
             animate={{ pathLength: to, opacity: to === 0 ? 0 : 1 }}

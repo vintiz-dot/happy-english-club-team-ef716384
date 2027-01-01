@@ -43,7 +43,7 @@ export function ScorePop({ pop, ms = 900 }: { pop: Pop | null; ms?: number }) {
             transition={still ? { duration: 0.12 } : reward}
             className="flex flex-col items-center"
           >
-            <span className="font-display text-5xl font-semibold tabular-nums text-hec-brass drop-shadow sm:text-6xl">{shown.text}</span>
+            <span className="font-display text-5xl font-semibold tabular-nums text-hec-gold drop-shadow sm:text-6xl">{shown.text}</span>
             {shown.sub && <span className="mt-1 rounded-full bg-hec-brass-fill px-3 py-0.5 text-hec-small font-semibold tabular-nums text-hec-on-brass">{shown.sub}</span>}
           </motion.div>
         )}

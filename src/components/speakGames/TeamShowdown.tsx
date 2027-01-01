@@ -37,7 +37,7 @@ import { T, en } from "./text";
 const WinPlayer = lazy(() => import("./remotion/WinPlayer"));
 
 const TEAM: Record<TeamIndex, { name: SpeakCopyKey; fill: string; text: string; ring: string }> = {
-  0: { name: "team.0", fill: "bg-hec-brass-fill text-hec-on-brass", text: "text-hec-brass", ring: "border-hec-brass" },
+  0: { name: "team.0", fill: "bg-hec-brass-fill text-hec-on-brass", text: "text-hec-gold", ring: "border-hec-gold" },
   1: { name: "team.1", fill: "bg-hec-leaf text-hec-paper", text: "text-hec-leaf", ring: "border-hec-leaf" },
 };
 

@@ -126,21 +126,21 @@ const TIERS_IVORY: typeof TIERS = {
   1: {
     tone: "hsl(var(--hec-brass-fill))",
     ink: "hsl(var(--hec-on-brass))",
-    inkSoft: "hsl(var(--hec-brass))",
+    inkSoft: "hsl(var(--hec-gold))",
     plinth: "h-14 sm:h-20",
     order: "order-2",
   },
   2: {
     tone: "hsl(var(--hec-sunken))",
     ink: "hsl(var(--hec-ink))",
-    inkSoft: "hsl(var(--hec-brass))",
+    inkSoft: "hsl(var(--hec-gold))",
     plinth: "h-9 sm:h-14",
     order: "order-1",
   },
   3: {
     tone: "hsl(var(--hec-line))",
     ink: "hsl(var(--hec-ink))",
-    inkSoft: "hsl(var(--hec-brass))",
+    inkSoft: "hsl(var(--hec-gold))",
     plinth: "h-6 sm:h-10",
     order: "order-3",
   },
@@ -296,7 +296,7 @@ function PodiumPlace({
       >
         {first && (
           <Sparkles
-            className={ivory ? "absolute left-1/2 top-2 h-4 w-4 -translate-x-1/2 text-hec-brass" : "absolute left-1/2 top-2 h-4 w-4 -translate-x-1/2 text-[hsl(var(--studio-butter-ink))]"}
+            className={ivory ? "absolute left-1/2 top-2 h-4 w-4 -translate-x-1/2 text-hec-gold" : "absolute left-1/2 top-2 h-4 w-4 -translate-x-1/2 text-[hsl(var(--studio-butter-ink))]"}
             aria-hidden
           />
         )}
@@ -528,7 +528,7 @@ function BoardRow({
       {/* Level, in a fixed column. Letting the bar fill the row turned a
           small progress indicator into the widest thing on the board. */}
       <div className={ivory ? "hidden w-24 shrink-0 self-center sm:block" : "hidden w-24 shrink-0 sm:block"}>
-        <ProgressBead pct={pct} color={ivory ? "hsl(var(--hec-brass))" : "hsl(var(--studio-ink) / 0.26)"} />
+        <ProgressBead pct={pct} color={ivory ? "hsl(var(--hec-gold))" : "hsl(var(--studio-ink) / 0.26)"} />
         <p className={ivory ? "mt-1 text-right text-hec-caption tabular-nums text-hec-ink-soft" : "mt-1 text-right text-[0.625rem] text-ink-faint"}>{known ? `Level ${level}` : ""}</p>
       </div>
 
@@ -698,13 +698,13 @@ function SelfCard({ entry, onClick }: { entry: BoardEntry; onClick: () => void }
       transition={ivory ? { duration: 0.24, ease: [0.22, 1, 0.36, 1], delay: 0.2 } : { type: "spring", stiffness: 210, damping: 24, delay: 0.35 }}
       className={
         ivory
-          ? cn("sticky bottom-3 z-20 mt-4 flex min-h-hec-target w-full items-center gap-3 rounded-hec-lg border border-hec-brass/40 bg-hec-raised px-4 py-3 text-left shadow-hec-2", FOCUS)
+          ? cn("sticky bottom-3 z-20 mt-4 flex min-h-hec-target w-full items-center gap-3 rounded-hec-lg border border-hec-gold/40 bg-hec-raised px-4 py-3 text-left shadow-hec-2", FOCUS)
           : "studio-focus sticky bottom-3 z-20 mt-4 flex w-full items-center gap-3 rounded-2xl bg-[hsl(var(--studio-ink))] px-3 py-2.5 text-left shadow-studio-lg"
       }
     >
-      <Avatar48 entry={entry} ring={ivory ? "hsl(var(--hec-brass))" : "hsl(var(--studio-butter))"} className="h-10 w-10 shrink-0" />
+      <Avatar48 entry={entry} ring={ivory ? "hsl(var(--hec-gold))" : "hsl(var(--studio-butter))"} className="h-10 w-10 shrink-0" />
       <div className="min-w-0 flex-1">
-        <p className={ivory ? "text-hec-caption font-semibold uppercase tracking-wider text-hec-brass" : "text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-[hsl(var(--studio-butter))]"}>
+        <p className={ivory ? "text-hec-caption font-semibold uppercase tracking-wider text-hec-gold" : "text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-[hsl(var(--studio-butter))]"}>
           {entry.rank
             ? `You · ${entry.rank}${entry.rank === 1 ? "st" : entry.rank === 2 ? "nd" : entry.rank === 3 ? "rd" : "th"}`
             : "You · no points yet"}
@@ -714,7 +714,7 @@ function SelfCard({ entry, onClick }: { entry: BoardEntry; onClick: () => void }
         </p>
         <div className={ivory ? "mt-1 h-2 w-full overflow-hidden rounded-full bg-hec-sunken" : "mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[hsl(var(--studio-card)/0.18)]"}>
           <div
-            className={ivory ? "h-full rounded-full bg-hec-brass" : "h-full rounded-full bg-[hsl(var(--studio-butter))]"}
+            className={ivory ? "h-full rounded-full bg-hec-gold" : "h-full rounded-full bg-[hsl(var(--studio-butter))]"}
             style={{ width: `${pct}%` }}
           />
         </div>
