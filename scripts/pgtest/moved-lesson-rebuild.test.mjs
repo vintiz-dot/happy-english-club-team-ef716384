@@ -26,9 +26,11 @@ const M_ATT_GUARD = findMig("20261027090000_cancelled_lesson_attendance_guard");
 const M_EVID = findMig("20261112090000_session_held_evidence");
 const M_GUARD = findMig("20261112091000_session_cancel_guard");
 const M_PRESERVE = findMig("20261231110000_preserve_moved_lessons");
+const M_FEEDS = findMig("20261212030000_calendar_feeds");
+const M_CLOSED = findMig("20270102060000_closed_days");
 
-if (!M_AUDIT || !M_ATT_GUARD || !M_EVID || !M_GUARD || !M_PRESERVE) {
-  console.error("usage: moved-lesson-rebuild.test.mjs <audit> <att_guard> <evidence> <cancel_guard> <preserve_moved>");
+if (!M_AUDIT || !M_ATT_GUARD || !M_EVID || !M_GUARD || !M_PRESERVE || !M_FEEDS || !M_CLOSED) {
+  console.error("usage: moved-lesson-rebuild.test.mjs <audit> <att_guard> <evidence> <cancel_guard> <preserve_moved> <calendar_feeds> <closed_days>");
   process.exit(2);
 }
 
@@ -247,7 +249,7 @@ const PRELUDE = `
 
 const db = new PGlite();
 await db.exec(PRELUDE);
-for (const f of [M_AUDIT, M_ATT_GUARD, M_EVID, M_GUARD]) {
+for (const f of [M_AUDIT, M_ATT_GUARD, M_EVID, M_GUARD, M_FEEDS, M_CLOSED]) {
   await db.exec(readFileSync(f, "utf8"));
 }
 
@@ -553,6 +555,47 @@ ok("after two morning rebuilds: total lessons in the month is unchanged and EXAC
   countAfter === countBefore && weekLessons.length === 1 && weekLessons[0].id === targetRow.id
     && weekLessons[0].date === movedWed && weekLessons[0].start_time === "18:00:00" && weekLessons[0].is_manual === true,
   { countBefore, countAfter, weekLessons });
+
+// ------------------------------------------------------------------------------------------------ closed days
+// (20270102060000_closed_days.sql) A closed day gets no lesson; lessons already there stay until the admin cancels them;
+// opening a day again brings nothing back by itself.
+{
+  const tue2 = `${ym}-${String(Number(firstTue.slice(-2)) + 7).padStart(2, "0")}`;
+  const tue3 = `${ym}-${String(Number(firstTue.slice(-2)) + 14).padStart(2, "0")}`;
+  const on = async (d) => (await db.query(`SELECT id, status::text AS status, start_time::text AS start FROM public.sessions WHERE class_id = $1 AND date = $2 ORDER BY created_at`, [CLASS_ID, d])).rows;
+  const close = (d) => asAdmin(`SELECT public.closed_days_set($1, $1, 'Tết', 'Lunar New Year')`, [d]);
+  const open = (d, again) => asAdmin(`SELECT public.closed_days_open($1, $1, $2)`, [d, again]);
+
+  await db.query(`DELETE FROM public.sessions WHERE class_id = $1 AND date = $2`, [CLASS_ID, tue3]);
+  await close(tue2); await close(tue3);
+  const run = await runMorningRebuild();
+  ok("no lesson is made on a closed day", run.status === 200 && run.body.created === 0 && (await on(tue3)).length === 0, run.body);
+  ok("and the run says which it left out", run.body.closedSkipped?.length === 1 && run.body.closedSkipped[0].date === tue3, run.body.closedSkipped);
+  const kept = await on(tue2);
+  ok("a lesson already on a closed day is not removed", run.body.removed === 0 && kept.length === 1 && kept[0].status === "Scheduled", kept);
+
+  const reason = `The school is closed: Lunar New Year (${tue2})`;
+  const pv = (await asAdmin(`SELECT public.session_change_preview($1, 'cancel', NULL) p`, [kept[0].id])).rows[0].p;
+  const done = (await asAdmin(`SELECT public.cancel_sessions_checked_bulk($1::jsonb, $2, $3, '{}'::jsonb) r`,
+    [JSON.stringify([{ id: kept[0].id, token: pv.token }]), reason, randomUUID()])).rows[0].r;
+  ok("the checked cancel takes the card's reason", (await on(tue2))[0].status === "Canceled", done);
+
+  // The timetable moves to 18:00: without the closed day it would make a second lesson beside the cancelled one.
+  await db.query(`UPDATE public.classes SET schedule_template = jsonb_set(schedule_template, '{weeklySlots,0,startTime}', '"18:00"') WHERE id = $1`, [CLASS_ID]);
+  await runMorningRebuild();
+  ok("a new class time makes no lesson on the closed day either", (await on(tue2)).length === 1 && (await on(tue3)).length === 0, await on(tue2));
+
+  await open(tue2, false); await open(tue3, false);
+  const quiet = await runMorningRebuild();
+  ok("opening a day again brings no lesson back by itself", quiet.status === 200 && (await on(tue3)).length === 0 && (await on(tue2))[0].status === "Canceled", quiet.body);
+  await close(tue3); await open(tue3, true);
+  const again = await runMorningRebuild();
+  ok("only when the admin says so are the left-out lessons made", again.body.created === 1 && (await on(tue3)).length === 1, again.body);
+
+  await db.exec(`ALTER TABLE public.closed_days RENAME TO closed_days_gone`);
+  const broken = await runMorningRebuild();
+  ok("when the closed days cannot be read the run stops instead of guessing", broken.status >= 400 && !broken.body.success, broken);
+}
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

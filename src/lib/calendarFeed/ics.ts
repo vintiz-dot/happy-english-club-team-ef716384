@@ -7,7 +7,7 @@
 // Rules (docs/agents/calendar-sync.md):
 //   - Lesson times are Hanoi time in the database. Hanoi is UTC+7 all year, so each time is written in UTC ("...Z"):
 //     every calendar app then shows the right hour wherever the phone is, with no time zone table in the file.
-//   - Each entry's UID is the lesson's or the homework's own id, so a moved lesson MOVES in the person's calendar
+//   - Each entry's UID is the lesson's, the homework's or the closed day's own id, so a moved lesson MOVES in the person's calendar
 //     instead of appearing twice.
 //   - A cancelled lesson stays in the file with "Cancelled" in its title and is marked free time. It is NOT sent as
 //     STATUS:CANCELLED: some apps then silently drop the entry and the parent cannot tell it was cancelled.
@@ -44,7 +44,17 @@ export interface FeedHomework {
   changed?: number | null;
 }
 
-export type FeedEvent = FeedLesson | FeedHomework;
+/** A day the school is shut (20270102060000_closed_days.sql). It carries no class and no child. */
+export interface FeedClosed {
+  k: "closed";
+  id: string;
+  date: string;
+  name_vi?: string | null;
+  name_en?: string | null;
+  changed?: number | null;
+}
+
+export type FeedEvent = FeedLesson | FeedHomework | FeedClosed;
 
 export interface Feed {
   kind?: "user" | "class";
@@ -61,15 +71,17 @@ const HANOI_MINUTES = 7 * 60;
 
 const WORDS: Record<FeedLang, {
   cancelled: string; cancelledLine: string; teacher: string; homework: string; homeworkLine: string; forKids: string;
-  open: string; calendar: string;
+  open: string; calendar: string; closed: string; closedLine: string;
 }> = {
   en: {
     cancelled: "Cancelled", cancelledLine: "This lesson is cancelled.", teacher: "Teacher", homework: "Homework due",
     homeworkLine: "Homework for", forKids: "For", open: "Open the app", calendar: "class calendar",
+    closed: "School closed", closedLine: "The school is closed on this day.",
   },
   vi: {
     cancelled: "Nghỉ học", cancelledLine: "Buổi học này được nghỉ.", teacher: "Giáo viên", homework: "Hạn nộp bài tập",
     homeworkLine: "Bài tập của lớp", forKids: "Dành cho", open: "Mở ứng dụng", calendar: "lịch học",
+    closed: "Trung tâm nghỉ", closedLine: "Trung tâm nghỉ vào ngày này.",
   },
 };
 
@@ -151,7 +163,7 @@ const minutesOf = (hhmm: string) => {
   return t ? Number(t[1]) * 60 + Number(t[2]) : NaN;
 };
 
-const kidsOf = (e: FeedEvent) => (Array.isArray(e.kids) ? e.kids.map((k) => String(k ?? "").trim()).filter(Boolean) : []);
+const kidsOf = (e: FeedEvent) => (e.k !== "closed" && Array.isArray(e.kids) ? e.kids.map((k) => String(k ?? "").trim()).filter(Boolean) : []);
 
 /** What the calendar is called in the person's app. */
 export function calendarName(feed: Pick<Feed, "kind" | "name" | "lang">): string {
@@ -163,6 +175,10 @@ export function calendarName(feed: Pick<Feed, "kind" | "name" | "lang">): string
 /** The title of one entry. A person's own children are named only when the database sent their names. */
 export function eventTitle(e: FeedEvent, lang: FeedLang): string {
   const w = WORDS[lang];
+  if (e.k === "closed") {
+    const name = String((lang === "vi" ? e.name_vi : e.name_en) ?? "").trim();
+    return name ? `${w.closed}: ${name}` : w.closed;
+  }
   const kids = kidsOf(e);
   const who = kids.length ? ` (${kids.join(", ")})` : "";
   if (e.k === "homework") return `${w.homework}: ${String(e.title ?? "").trim() || e.class}${who}`;
@@ -195,8 +211,12 @@ function eventLines(e: FeedEvent, lang: FeedLang, nowMs: number): string[] {
     const day = dayValue(e.date);
     if (!day) return [];
     lines.push(`DTSTART;VALUE=DATE:${day}`, `DTEND;VALUE=DATE:${dayValue(e.date, 1)}`, "TRANSP:TRANSPARENT");
-    notes.push(`${w.homeworkLine} ${String(e.class ?? "").trim()}`);
-    notes.push(`${w.open}: ${SITE}`);
+    if (e.k === "closed") {
+      notes.push(w.closedLine);
+    } else {
+      notes.push(`${w.homeworkLine} ${String(e.class ?? "").trim()}`);
+      notes.push(`${w.open}: ${SITE}`);
+    }
   }
   const kids = kidsOf(e);
   if (kids.length) notes.push(`${w.forKids}: ${kids.join(", ")}`);
@@ -225,7 +245,7 @@ export function buildCalendar(feed: Feed, nowMs: number): string {
   ];
   const seen = new Set<string>();
   for (const e of Array.isArray(feed.events) ? feed.events : []) {
-    if (!e || (e.k !== "lesson" && e.k !== "homework") || !e.id) continue;
+    if (!e || (e.k !== "lesson" && e.k !== "homework" && e.k !== "closed") || !e.id) continue;
     const key = `${e.k}-${e.id}`;
     if (seen.has(key)) continue;
     const one = eventLines(e, lang, nowMs);

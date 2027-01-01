@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Users, UserRound } from "lucide-react";
+import { DoorClosed, Users, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { closedName, closedWord, type ClosedDay } from "@/lib/closedDays";
 import { dayjs, nowBangkok } from "@/lib/date";
 import type { SessionStatus } from "@/lib/sessionStatus";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,9 @@ interface AgendaViewProps {
   /** The month has lessons, but none passes the filters: say so, and offer to clear them. */
   filtered?: boolean;
   onClearFilters?: () => void;
+  /** The days the school is shut. */
+  closedDays?: ClosedDay[];
+  family?: boolean;
 }
 
 /**
@@ -154,6 +158,8 @@ export default function AgendaView({
   className,
   filtered = false,
   onClearFilters,
+  closedDays,
+  family = false,
 }: AgendaViewProps) {
   const entrance = useEntrance();
   // Group events by date
@@ -168,7 +174,7 @@ export default function AgendaView({
         return a.start_time.localeCompare(b.start_time);
       });
 
-    const groups: { date: string; events: AgendaEvent[] }[] = [];
+    const groups: { date: string; events: AgendaEvent[]; closed?: ClosedDay }[] = [];
     for (const event of inMonth) {
       const last = groups[groups.length - 1];
       if (last && last.date === event.date) {
@@ -178,10 +184,18 @@ export default function AgendaView({
       }
     }
 
-    return groups;
-  }, [events, currentMonth]);
+    // A closed day is an entry of its own, with or without lessons.
+    for (const day of closedDays ?? []) {
+      if (day.date < monthStart || day.date > monthEnd) continue;
+      const group = groups.find((g) => g.date === day.date);
+      if (group) group.closed = day;
+      else groups.push({ date: day.date, events: [], closed: day });
+    }
 
-  if (groupedEvents.length === 0) {
+    return groups.sort((a, b) => a.date.localeCompare(b.date));
+  }, [events, currentMonth, closedDays]);
+
+  if (groupedEvents.length === 0 || (filtered && events.length === 0)) {
     return filtered ? (
       <EmptyState
         kind="filtered"
@@ -252,13 +266,19 @@ export default function AgendaView({
                     )}
                   </h3>
                   <p className="text-hec-small tabular-nums text-hec-ink-soft">
-                    {date.format("MMMM YYYY")} · {group.events.length === 1 ? "1 lesson" : `${group.events.length} lessons`}
+                    {date.format("MMMM YYYY")} · {group.events.length === 0 ? "No lessons" : group.events.length === 1 ? "1 lesson" : `${group.events.length} lessons`}
                   </p>
                 </div>
               </div>
 
               {/* Events */}
               <div className="space-y-2 sm:pl-4">
+                {group.closed ? (
+                  <p className="flex items-start gap-2 rounded-hec-md border border-hec-line bg-hec-sunken p-4 text-hec-body font-semibold text-hec-ink">
+                    <DoorClosed aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-hec-ink-soft" />
+                    <span className="min-w-0 break-words">{closedWord(family)}: {closedName(group.closed, family)}</span>
+                  </p>
+                ) : null}
                 {group.events.map((event, idx) => (
                   <AgendaEventCard
                     key={event.id}

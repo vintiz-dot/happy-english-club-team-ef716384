@@ -43,6 +43,7 @@ import { C9LI_SCREENS } from "./c9li";
 import { C10LI_SCREENS } from "./c10li";
 import { C11LI_SCREENS } from "./c11li";
 import { CHILD_PART_SCREENS } from "./childPart";
+import { CLOSED_DAYS_SCREENS } from "./closedDays";
 import { CLASS_HIGHLIGHT_SCREENS } from "./classHighlights";
 import { UXAUDIT_SCREENS } from "./uxaudit";
 import { ZALOFOLD_SCREENS } from "./zalofold";
@@ -93,6 +94,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...C8LI_SCREENS, // C8 LI: R11's states, and the stale approval (approved elsewhere while the page was open)
   ...C9LI_SCREENS, // C9 LI: R12's states; folds that hold (no wait for a dialog to leave), the 375 x 667 and 768 x 1024 bars
   ...C10LI_SCREENS, // C10 LI: a failed check over an approval on record; the loader, offline and error screens (R13)
+  ...CLOSED_DAYS_SCREENS, // closed days on the staff and family calendars, and the admin card that sets them
   ...CHILD_PART_SCREENS, // each child's part of the lesson report: a line used, little heard, nothing heard, absent, taps
   ...C11LI_SCREENS, // C11 LI: What was recorded opened; the database's own refusal with its Details (R14)
   ...CLASS_HIGHLIGHT_SCREENS, // class highlights (1 Dec 2026): clips upload in the background

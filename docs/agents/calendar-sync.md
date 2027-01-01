@@ -27,6 +27,14 @@ Read this before changing `supabase/migrations/20261212030000_calendar_feeds.sql
 - **How often it updates is the calendar app's decision**, not ours (`REFRESH-INTERVAL` is a hint). Say "a few hours, with Google Calendar sometimes up to a day"; never promise "at once".
 - Words for parents are Vietnamese first with the English beneath (`ParentBi`). The Vietnamese is a draft until a Vietnamese reader has checked it.
 
+## Closed days (2 Jan 2027)
+- `public.closed_days` (20270102060000) holds one row per day: a Vietnamese and an English name. Signed-in people read the days closed now; only an admin changes them, only through `closed_days_set` / `closed_days_open`, never by writing the table. `src/lib/receptionHolidays` decorates the TV and is not this list.
+- They show as all-day entries on the Schedule in every view (`useClosedDays`, a family reads the Vietnamese name first), and in EVERY calendar link (`calendar_feed_read`, kind `closed`, its own UID, no class and no child).
+- The card is Admin > Automation > Schedule > "Closed days" (`ClosedDaysCard`). Closing a day touches no lesson: the card looks the lessons up first and cancels them only by its own button, through `bulk-cancel-sessions`, so bills and pay stay right. `splitForClosing` decides what that button may send: a scheduled lesson with nothing recorded on it. Held, marked, billed or paid lessons are listed and left alone.
+- `schedule-sessions` makes no lesson on a day whose row has `lessons_again = false`, never removes one that is there, and stops the whole run if the list cannot be read.
+- **Opening a day again keeps its row** (`opened_at`), so the nightly run does not quietly put the lessons back. They are made only if the admin chose "Open and add those lessons"; a cancelled lesson stays cancelled either way.
+- Tests: suites "calendar feeds" (section 8) and "moved lesson preserved across rebuilds" (the real `schedule-sessions`), `scripts/closedDays.test.ts`, `scripts/calendarFeed.test.ts`. Pictures: preview screens `closed-days-schedule`, `closed-days-family`, `closed-days-card`.
+
 ## How it flows
 1. A signed-in person presses "Make my calendar link" (`CalendarSync` on Schedule and on the family's My classes) -> `calendar_feed_get(NULL, 'make', lang)`. A teacher or admin picks a class -> `calendar_feed_get(class, 'make')`, then "Copy the message for Zalo" (`classMessage`).
 2. The person taps a button (`CalendarAddButtons`): Apple gets `webcal://.../cal/<token>.ics`, Google its "add by address" page, Outlook its "subscribe from web" page. Inside Zalo's browser the page first offers to open itself in the phone's real browser (`browserHandover`).
@@ -47,6 +55,5 @@ Read this before changing `supabase/migrations/20261212030000_calendar_feeds.sql
 - The edge function itself runs on no test here (there is no Deno in CI). To run it for real: in a scratch folder outside the repo `npm install deno`, write a stand-in for supabase-js (`createClient` returning `{ rpc }`), map `https://esm.sh/@supabase/supabase-js@2.75.0` to it in an import map, `deno run --allow-net --allow-env --allow-read --import-map=... supabase/functions/calendar-feed/index.ts`, then `curl` it with `X-Calendar-Token` and call `functions/cal/[token].js` from node with `env.CALENDAR_FEED_URL` set to it. Done 11 Dec 2026: packed and plain give the same file, 304, HEAD, 404 marked, 503, and two independent parsers (`ical.js`, `node-ical`) read all 90 entries.
 
 ## Still to build
-- Closed days (piece 3): there is no table of closed days yet, so the calendars cannot show them; add them to `calendar_feed_read` when it exists.
 - The 19:30 reminder and the cancelled or moved lesson alerts to parents (phone alert, Zalo): nothing is sent to parents for real without the owner's OK.
 - A button for the calendar on the parents' report page (`/r/<token>`), for families with no account.

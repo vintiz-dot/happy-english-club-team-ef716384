@@ -98,7 +98,9 @@ const db = new PGlite();
 await db.exec(PRELUDE);
 await db.exec(`INSERT INTO public.user_roles VALUES ('${ADMIN}', 'admin'), ('${U_VIC}', 'teacher'), ('${U_CLAY}', 'teacher'), ('${U_TA}', 'teacher'),
   ('${U_MOM}', 'student'), ('${U_ONE}', 'student'), ('${U_NOBODY}', 'student')`);
-const MINE = readFileSync(MINE_FILE, "utf8");
+const CLOSED_FILE = process.argv.slice(2).find((f) => f.includes("closed_days"));
+if (!CLOSED_FILE) { console.log("usage: calendar-feeds.test.mjs <calendar_feeds.sql> <closed_days.sql>\n0 passed, 1 failed"); process.exit(1); }
+const MINE = readFileSync(MINE_FILE, "utf8") + "\n" + readFileSync(CLOSED_FILE, "utf8");
 {
   let a = null, b = null;
   try { await db.exec(MINE); } catch (e) { a = e.message; }
@@ -344,6 +346,49 @@ console.log("\n7. what the card lists");
   await q(`DELETE FROM public.enrollments WHERE class_id = $1`, [STARS]);
   await q(`DELETE FROM public.classes WHERE id = $1`, [STARS]);
   eq("a deleted class takes its link with it", (await q(`SELECT count(*)::int n FROM public.calendar_feeds WHERE kind = 'class'`))[0].n, 1);
+}
+
+// ---------------------------------------------------------------- 8
+console.log("\n8. closed days (20270102060000_closed_days.sql)");
+{
+  const set = `SELECT public.closed_days_set($1, $2, $3, $4) j`;
+  const open = `SELECT public.closed_days_open($1, $2, $3) j`;
+  const tet = [tomorrow, in2, " Tết   Nguyên đán ", "Lunar New Year"];
+  for (const [who, uid] of [["a teacher", U_VIC], ["an assistant", U_TA], ["a family", U_MOM], ["nobody", null]]) {
+    refused(`${who} cannot close a day`, await tryAs(uid, set, tet), /Only an admin/);
+    refused(`${who} cannot open one`, await tryAs(uid, open, [tomorrow, in2, false]), /Only an admin/);
+  }
+  refused("anon cannot call it", await tryAs(null, set, tet, "anon"), /permission denied/);
+  refused("anon cannot read the days", await tryAs(null, `SELECT * FROM public.closed_days`, [], "anon"), /permission denied/);
+  for (const uid of [ADMIN, U_MOM]) {
+    refused("nobody writes the table by hand", await tryAs(uid, `INSERT INTO public.closed_days (date, name_vi, name_en) VALUES ($1, 'aa', 'bb')`, [tomorrow]), /permission denied/);
+    refused("nor deletes from it", await tryAs(uid, `DELETE FROM public.closed_days`), /permission denied/);
+  }
+  refused("a day that is over cannot be closed (Hanoi's today)", await tryAs(ADMIN, set, [await D(-1), today, "aa", "bb"]), /over/);
+  refused("32 days at once cannot", await tryAs(ADMIN, set, [tomorrow, await D(32), "aa", "bb"]), /31 days/);
+  refused("nor without an English name", await tryAs(ADMIN, set, [tomorrow, tomorrow, "aa", " "]), /Vietnamese and in English/);
+  refused("nor backwards", await tryAs(ADMIN, set, [in2, tomorrow, "aa", "bb"]), /before the first/);
+
+  const lessonsBefore = JSON.stringify(await q(`SELECT * FROM public.sessions ORDER BY id`));
+  eq("an admin closes two days", (await callAs(ADMIN, set, tet)).j, { ok: true, changed: 2 });
+  eq("doing it again changes nothing", (await callAs(ADMIN, set, tet)).j, { ok: true, changed: 0 });
+  eq("closing a day touches no lesson", JSON.stringify(await q(`SELECT * FROM public.sessions ORDER BY id`)), lessonsBefore);
+  eq("a family reads the days", (await as(U_MOM, () => db.query(`SELECT date::text d, name_vi, name_en FROM public.closed_days ORDER BY date`))).rows,
+    [tomorrow, in2].map((d) => ({ d, name_vi: "Tết Nguyên đán", name_en: "Lunar New Year" })));
+
+  const closedOf = (feed) => feed.events.filter((e) => e.k === "closed").map((e) => [e.date, e.name_vi, e.name_en]);
+  const want = [[tomorrow, "Tết Nguyên đán", "Lunar New Year"], [in2, "Tết Nguyên đán", "Lunar New Year"]];
+  eq("a family's calendar shows them", closedOf(await read(momToken)), want);
+  eq("a class's calendar too", closedOf(await read(venusToken)), want);
+  eq("a teacher's too", closedOf(await read((await get(U_VIC)).token)), want);
+  ok("with when it last changed, and no class or child", (await read(momToken)).events.filter((e) => e.k === "closed").every((e) => e.changed > 1_700_000_000 && !("kids" in e) && !("class" in e)));
+
+  eq("opening one again", (await callAs(ADMIN, open, [in2, in2, false])).j, { ok: true, changed: 1 });
+  eq("takes it out of the calendars", closedOf(await read(momToken)), [want[0]]);
+  eq("and out of what people read", (await as(U_MOM, () => db.query(`SELECT count(*)::int n FROM public.closed_days`))).rows[0].n, 1);
+  eq("its row stays, so the timetable adds no lesson by itself", (await q(`SELECT lessons_again FROM public.closed_days WHERE date = $1`, [in2])), [{ lessons_again: false }]);
+  eq("opening it twice changes nothing", (await callAs(ADMIN, open, [in2, in2, true])).j, { ok: false, changed: 0 });
+  eq("closing it once more works", (await callAs(ADMIN, set, tet)).j, { ok: true, changed: 1 });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
