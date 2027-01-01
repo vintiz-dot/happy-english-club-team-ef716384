@@ -631,12 +631,12 @@ def new_table_rules(keys: dict) -> None:
         DROP EVENT TRIGGER IF EXISTS ensure_rls;
         CREATE EVENT TRIGGER ensure_rls ON ddl_command_end
           WHEN TAG IN ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
-          EXECUTE FUNCTION public.rls_auto_enable();""", user="postgres")  # its function belongs to postgres, and a superuser may not use it here
+          EXECUTE FUNCTION public.rls_auto_enable();""", user="postgres")  # who owns its function
     got = psql(pw, """
         BEGIN;
         CREATE TABLE public.hec_rls_probe (x int);
         SELECT relrowsecurity FROM pg_class WHERE oid = 'public.hec_rls_probe'::regclass;
-        ROLLBACK;""")
+        ROLLBACK;""", user="postgres")  # as migrations run; the image skips such a trigger for a superuser
     if "t" not in got.split():
         raise RuntimeError("a new table does not get row rules by itself")
 
