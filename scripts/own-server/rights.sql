@@ -6,7 +6,7 @@ WITH who AS (
 ), o AS (
   SELECT 'function' k, w.rolname || ' ' || p.oid::regprocedure::text || ' definer=' || p.prosecdef v
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace CROSS JOIN who w
-   WHERE n.nspname = 'public' AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
+   WHERE n.nspname = 'public' AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
      AND has_function_privilege(w.oid, p.oid, 'EXECUTE')
   UNION ALL
   SELECT CASE n.nspname WHEN 'public' THEN 'table' ELSE 'table (files)' END, w.rolname || ' ' || c.oid::regclass::text || ' ' || x

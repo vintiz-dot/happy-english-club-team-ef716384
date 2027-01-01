@@ -631,7 +631,7 @@ def new_table_rules(keys: dict) -> None:
         DROP EVENT TRIGGER IF EXISTS ensure_rls;
         CREATE EVENT TRIGGER ensure_rls ON ddl_command_end
           WHEN TAG IN ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
-          EXECUTE FUNCTION public.rls_auto_enable();""")
+          EXECUTE FUNCTION public.rls_auto_enable();""", user="postgres")  # its function belongs to postgres, and a superuser may not use it here
     got = psql(pw, """
         BEGIN;
         CREATE TABLE public.hec_rls_probe (x int);
