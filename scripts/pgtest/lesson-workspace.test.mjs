@@ -1913,6 +1913,20 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
       export const useLessonInfo = () => ({ data: null, isLoading: false, isError: false, isSuccess: true });
       export const useLessonRecords = () => ({ data: { names: { "kid-1": "An" }, enrolled: ["kid-1"], workOwner: {} }, isFetching: false });
     `,
+    // The teacher's taps (1 Jan 2027): saved here as the database would, or refused (window.__tapRefused).
+    "@/hooks/useLessonChildTaps": `
+      import { useSyncExternalStore } from "react";
+      let data = window.__savedTaps ?? {};
+      const subs = new Set();
+      const subscribe = (f) => { subs.add(f); return () => subs.delete(f); };
+      const save = { isPending: false, mutate: (a, o) => {
+        (window.__tapped ??= []).push(a);
+        if (window.__tapRefused) { o?.onError?.(new Error("refused")); return; }
+        data = { ...data, [a.studentId]: a.taps };
+        subs.forEach((f) => f());
+      } };
+      export const useLessonChildTaps = () => ({ taps: { data: useSyncExternalStore(subscribe, () => data), isSuccess: true }, save });
+    `,
     "@/hooks/useAuth": "export const useAuth = () => ({ user: { id: 'teacher-1' } });",
     "@/components/Layout": "export default ({ children }) => children;",
     "@/components/lessonReports/ClassReportDownload": "export const useClassReportDownload = () => ({ busy: false, run: async () => {}, progress: null, stageRef: null, failure: null }); export const ReportStage = () => null; export const DownloadFailed = () => null; export const downloadBusyLabel = () => 'Downloading…';",
@@ -2003,6 +2017,39 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
   const results = [];
   const note = (n, c, x = "") => results.push([n, c, x]);
   try {
+    // Taps (owner, 1 Jan 2027): one tap writes the child's highlight in both languages; approving with nothing is asked about, never blocked.
+    {
+      const box = (p, label) => p.doc.querySelector(`textarea[aria-label="${label}, An"]`)?.value;
+      const pressed = (p) => [...(p.doc.querySelector('[role="group"][aria-label="What An did"]')?.querySelectorAll('[aria-pressed="true"]') ?? [])].map((b) => b.textContent.trim());
+      const p = await open();
+      note("taps: a child with nothing of their own is said so, and still does not stop the approval", p.text().includes("Nothing here says what An did.") && p.text().includes("Ready to approve"));
+      await p.press("Approve and share with families");
+      const asked = await until(() => p.dialog());
+      note("taps: the approval names the child with nothing and can go on", !!asked && /1 child has nothing of their own yet: An\./.test(asked.textContent) && p.buttons("Approve and share").some((b) => !b.disabled), asked?.textContent.slice(0, 300));
+      await p.press("Not yet");
+      await until(() => !p.dialog());
+      await p.press("Read aloud clearly", '[aria-label="What An did"]');
+      note("taps: one tap is saved for the child", JSON.stringify(p.w.__tapped) === JSON.stringify([{ studentId: "kid-1", taps: [{ chip: "read_aloud", target: "" }] }]), JSON.stringify(p.w.__tapped));
+      note("taps: ... and writes the lines, in both languages", box(p, "Highlight") === "An read aloud clearly today." && box(p, "Highlight in Vietnamese") === "Hôm nay An đọc to và rõ ràng."
+        && box(p, "At home") === "Two minutes at home: listen to An read one page aloud." && !p.text().includes("Nothing here says what An did."), JSON.stringify([box(p, "Highlight"), box(p, "At home")]));
+      const area = p.doc.querySelector('textarea[aria-label="Highlight, An"]');
+      Object.getOwnPropertyDescriptor(p.w.HTMLTextAreaElement.prototype, "value").set.call(area, "An read the whole poem to the class.");
+      area.dispatchEvent(new p.w.Event("input", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 30));
+      await p.press("Read aloud clearly", '[aria-label="What An did"]');
+      note("taps: taken off again, what the teacher typed stays and the app's own lines go", box(p, "Highlight") === "An read the whole poem to the class." && box(p, "At home") === "" && pressed(p).length === 0, JSON.stringify([box(p, "Highlight"), box(p, "At home")]));
+      p.w.__next = ELSEWHERE;
+      await p.press("Approve and share with families");
+      note("taps: a tap is an edit: a report approved elsewhere meanwhile is not replaced without asking", /Replace/.test((await until(() => p.dialog()))?.textContent ?? ""));
+      p.w.close();
+      const q = await open((w) => { w.__savedTaps = { "kid-1": [{ chip: "asked_question", target: "" }] }; });
+      await until(() => box(q, "Highlight"));
+      note("taps: made before the draft or on a phone, they are in the draft when it opens", box(q, "Highlight") === "An asked a question in English today." && pressed(q).join() === "Asked a question in English", JSON.stringify(box(q, "Highlight")));
+      q.w.__tapRefused = true;
+      await q.press("Read aloud clearly", '[aria-label="What An did"]');
+      note("taps: one that could not be saved changes nothing", box(q, "Highlight") === "An asked a question in English today." && pressed(q).join() === "Asked a question in English");
+      q.w.close();
+    }
     // A. Nothing edited here; approved elsewhere meanwhile: no dialog, the page says it is approved and who approved it.
     {
       const p = await open((w) => { w.__names = { "admin-9": "Cô Lan" }; });
@@ -2267,7 +2314,7 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
   }
   for (const [n, c, x] of results) ok(`rendered: ${n}`, c, c ? "" : x);
   // C10: 27 before, and A's time said once (1), G (2), H (1). C11: A's sources line (1), I (2), E's and H's Details (2).
-  ok("rendered: every case ran", results.length === 36, String(results.length));
+  ok("rendered: every case ran", results.length === 44, String(results.length));
   ok("rendered: no page threw (no React error logged in any case)", !renderErrors.length, renderErrors.slice(0, 2).join(" | "));
 }
 
