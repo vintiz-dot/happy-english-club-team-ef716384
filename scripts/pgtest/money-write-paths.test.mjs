@@ -282,6 +282,7 @@ console.log('\n2. every RPC called is pinned');
     ops_server_update_request: 'no (admin only: one ask in ops_server_updates for the lesson server to update itself between lessons; 20261208220000)',
     lesson_monitor_record_child_consent: 'no (admin only: a child\'s lesson monitor consent; Fix it sends granted only)',
     // The guarded lesson report approval (20261202130000): approve_lesson_report only if the approval is the one the page read; no money.
+    set_lesson_child_taps: 'no (the teacher taps what a child did in the lesson, staff of the lesson only; 20270103000000)',
     approve_lesson_report_if_unchanged: 'no (approves a lesson report only if its approval is unchanged; 20261202130000)',
     // Pinned 5 Dec 2026 (read before pinning: STABLE, a child's own published reports, no money; 20261117152000).
     // Called by the assistant's get_progress_reports for a student or a family (chat/school-tools.ts READ_RPCS).
