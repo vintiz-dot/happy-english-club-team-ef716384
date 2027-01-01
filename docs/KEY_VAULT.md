@@ -16,6 +16,7 @@ The free plan allows 3 projects and 3 machine accounts. `hec-mover` can write, a
 `scripts/own-server/vault_sync.py` fetches `hec-app` with the read-only account `hec-server` and writes
 `/etc/hec-supabase/vault.env` (root only). The owner gives the server its access token once, on the laptop: double-click
 `Give the server its key.cmd` (kept with `server-key.ps1` and `server-address.txt` in the laptop's `keys.local` folder).
+`Connect Cloudflare.cmd` (same folder, with `tunnel-name.txt`) makes the server's tunnel once; the sign-in is deleted after.
 A new or changed key in Bitwarden reaches the server with `vault_sync.py`, then `setup_hec_supabase.py`.
 
 ## How keys get there
