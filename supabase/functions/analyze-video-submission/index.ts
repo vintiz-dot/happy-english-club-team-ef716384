@@ -44,7 +44,14 @@
  */
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
 import { askClaudeJson, CLAUDE_MODEL } from "../_lib/claude-json.ts";
-import { recordLlmUsage, resolveTaskConfig } from "../_lib/llm-router.ts";
+import {
+  enforceStandinDailyLimit,
+  getProviderApiKey,
+  isGeminiStandinEnabled,
+  recordLlmUsage,
+  resolveTaskConfig,
+  transcribeAudioWithGeminiStandin,
+} from "../_lib/llm-router.ts";
 import { geminiVideoMime, speechFileFor } from "../_lib/speech-file.ts";
 import {
   GEMINI_TRANSCRIPT_PROMPT,
@@ -82,6 +89,26 @@ const strip = (html: string | null) =>
 // ------------------------------------------------------------------ steps
 
 async function transcribe(sb: SupabaseClient, path: string, mime: string | null) {
+  if (isGeminiStandinEnabled()) {
+    if (!getProviderApiKey("google")) throw new Error("GEMINI_API_KEY is not set");
+    const { data: blob, error } = await sb.storage.from(BUCKET).download(path);
+    if (error || !blob) throw new Error(`Could not read the recording: ${error?.message ?? "missing"}`);
+    if (blob.size > WHISPER_LIMIT) return null;
+    const file = speechFileFor(mime, blob.type, path);
+    const audioBytes = new Uint8Array(await blob.arrayBuffer());
+    const gem = await transcribeAudioWithGeminiStandin({
+      taskKey: "analyze-video-submission:stt",
+      functionName: "analyze-video-submission",
+      audioBytes,
+      mimeType: file?.type || mime || blob.type || "audio/webm",
+      prompt: "A child learning English talks about their homework. Keep grammar mistakes exactly as spoken.",
+    });
+    return {
+      text: gem.text,
+      segments: gem.segments.map((s) => ({ start: s.start, end: s.end, text: s.text })),
+      source: "gemini" as TranscriptSource,
+    };
+  }
   const key = Deno.env.get("OPENAI_API_KEY");
   if (!key) throw new Error("OPENAI_API_KEY is not set");
   const { data: blob, error } = await sb.storage.from(BUCKET).download(path);
@@ -198,6 +225,7 @@ async function openGeminiVideo(sb: SupabaseClient, v: any) {
 
   /** One question about the video; the answer's text. */
   const ask = async (text: string): Promise<string> => {
+    await enforceStandinDailyLimit();
     const t0 = Date.now();
     const gen = await fetch(`${base}/v1beta/models/${activeGeminiModel}:generateContent`, {
       method: "POST",
@@ -451,7 +479,9 @@ async function run(sb: SupabaseClient, id: string) {
     // transcribe() throws on every failure but size, so a null here means
     // the file was too big for OpenAI (an uploaded phone video of a few
     // minutes, with no separate audio track).
-    let transcriptSource: TranscriptSource | null = transcript ? "openai" : null;
+    let transcriptSource: TranscriptSource | null = transcript
+      ? ((transcript as { source?: TranscriptSource }).source ?? "openai")
+      : null;
     const tooBigForOpenAI = !transcript;
 
     await stage("watching");

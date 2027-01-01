@@ -275,15 +275,21 @@ export function WordExplorer({ onWordSaved }: Props = {}) {
   }, [activeWord, sentence, targetCefr, toast]);
 
   // ── Natural-pronunciation playback ──
+  const [pronounceUnavailable, setPronounceUnavailable] = useState(false);
   const playPronunciation = useCallback(async () => {
     if (!enrichment) return;
     setPronouncing(true);
+    setPronounceUnavailable(false);
     try {
       let payload = pronunciation;
       if (!payload || payload.word.toLowerCase() !== enrichment.root_word.toLowerCase()) {
         const { data, error } = await supabase.functions.invoke("pronounce-syllables", {
           body: { word: enrichment.root_word },
         });
+        if (data?.unavailable) {
+          setPronounceUnavailable(true);
+          return;
+        }
         if (error) throw error;
         if (!data?.audioBase64) throw new Error("No audio returned");
         payload = data as PronunciationPayload;
@@ -296,10 +302,10 @@ export function WordExplorer({ onWordSaved }: Props = {}) {
       await audio.play();
     } catch (err: any) {
       console.error("pronounce error:", err);
-      speak(enrichment.root_word, 0.7);
+      setPronounceUnavailable(true);
       toast({
-        title: "Using basic TTS",
-        description: err?.message || "Server pronunciation unavailable.",
+        title: "Speech playback is not available for now",
+        description: "Audio pronunciation is not available for now.",
       });
     } finally {
       setPronouncing(false);
@@ -640,6 +646,11 @@ export function WordExplorer({ onWordSaved }: Props = {}) {
                 )}
                 {playingAudio ? "Playing…" : "Hear pronunciation"}
               </Button>
+              {pronounceUnavailable && (
+                <p className="text-hec-caption text-hec-ink-soft">
+                  Speech playback is not available for now.
+                </p>
+              )}
               {pronunciation?.syllables?.length ? (
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   {pronunciation.syllables.map((syl, i) => (

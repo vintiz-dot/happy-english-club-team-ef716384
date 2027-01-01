@@ -32,6 +32,7 @@ export async function askClaudeCheap<T>(opts: {
   schema: Record<string, unknown>;
   maxTokens: number;
   task?: string;
+  fetchImpl?: typeof fetch;
 }): Promise<CheapResult<T>> {
   const taskKey = opts.task || "claude-cheap";
   const cfg = await resolveTaskConfig(taskKey, {
@@ -56,6 +57,7 @@ export async function askClaudeCheap<T>(opts: {
         jsonSchema: opts.schema,
         maxTokens: opts.maxTokens,
         timeoutMs: 35_000,
+        fetchImpl: opts.fetchImpl,
       });
       return {
         data: routed.data,

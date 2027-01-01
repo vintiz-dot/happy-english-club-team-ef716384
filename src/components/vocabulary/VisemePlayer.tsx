@@ -244,13 +244,20 @@ export function VisemePlayer({ word, compact, className }: Props) {
   }, []);
 
   // ── Fetch from edge function and play ──
+  const [speechUnavailable, setSpeechUnavailable] = useState(false);
   const play = useCallback(async () => {
     if (loading || playing || !word.trim()) return;
     setLoading(true);
+    setSpeechUnavailable(false);
     try {
       const { data, error } = await supabase.functions.invoke("pronounce-viseme", {
         body: { word: word.trim() },
       });
+      if (data?.unavailable) {
+        setLoading(false);
+        setSpeechUnavailable(true);
+        return;
+      }
       if (error) throw error;
       if (!data?.audioBase64) throw new Error("No audio in response");
 
@@ -276,7 +283,7 @@ export function VisemePlayer({ word, compact, className }: Props) {
     } catch (err) {
       console.error("Viseme fetch/play error:", err);
       setLoading(false);
-      fallbackBrowserTTS();
+      setSpeechUnavailable(true);
     }
   }, [word, loading, playing, startAnimationLoop]);
 
@@ -351,8 +358,17 @@ export function VisemePlayer({ word, compact, className }: Props) {
       {!compact && (
         <div className="flex items-center gap-1 text-hec-caption text-hec-ink-soft">
           <Volume2 className="h-4 w-4" />
-          <span>{playing ? "Speaking..." : "Tap to pronounce"}</span>
+          <span>
+            {speechUnavailable
+              ? "Speech playback is not available for now."
+              : playing
+                ? "Speaking..."
+                : "Tap to pronounce"}
+          </span>
         </div>
+      )}
+      {compact && speechUnavailable && (
+        <span className="text-hec-caption text-hec-ink-soft">Not available for now</span>
       )}
       {compact && (
         <Volume2 className="h-4 w-4 text-hec-ink-soft" />

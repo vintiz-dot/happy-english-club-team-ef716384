@@ -1,4 +1,5 @@
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
+import { isGeminiStandinEnabled } from "../_lib/llm-router.ts";
 
 // A signed-in account holding a role, and no more than 30 calls per
 // account in each window: a 10-minute Azure Speech token; the recorder asks once per take.
@@ -21,6 +22,13 @@ Deno.serve(async (req) => {
   try {
     const speechKey = Deno.env.get("azure_key");
     const speechRegion = Deno.env.get("AZURE_SPEECH_REGION") || "southeastasia";
+
+    if (isGeminiStandinEnabled() && !speechKey) {
+      return new Response(
+        JSON.stringify({ error: "Pronunciation scoring is not available for now.", unavailable: true }),
+        { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     if (!speechKey) {
       return new Response(
