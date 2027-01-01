@@ -529,7 +529,7 @@ console.log("the provider gives every lesson decision the pick's time");
 {
   const src = readFileSync(resolve(repo, "src/contexts/VoiceAwardContext.tsx"), "utf8");
   const calls = src.match(/pickLesson\([^;]*;/g) ?? [];
-  eq("three decisions: the card, a command heard, an answer coming back", calls.length, 3);
+  eq("four decisions: the card, a command heard, an answer coming back, a press of Talk", calls.length, 4);
   ok("each one passes when the class was picked", calls.every((c) => /chosenAt(Ref\.current)?\)/.test(c)), calls.join(" | "));
   ok("picking a class notes the time and takes that class's lesson by the rule", /lessonOfClass\(mineNow\([^;]+;\s*setChosenSession\(hit \? hit\.id : null\);\s*setChosenAt\(Date\.now\(\)\);/.test(src));
   ok("a pick the day has moved on from is taken off the card", /pickIsStale\(lessonsOpenForPoints\(mineNow\(lessonsQ\.data\), now\), now, c, hanoiNow\(chosenAt\)\)\) setChosenSession\(null\)/.test(src));

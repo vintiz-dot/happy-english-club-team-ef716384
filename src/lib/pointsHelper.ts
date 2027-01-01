@@ -23,6 +23,12 @@ export interface AwardPointsParams {
   allowOffline?: boolean;
   /** The person giving the points, when the page knows it (no sign-in check over the network then). */
   userId?: string;
+  /**
+   * Row ids made by the caller, one pair for each child in `studentIds` order (12 Dec 2026, voice points
+   * that waited for the register): an award that is tried again after a failed save keeps its ids, so
+   * with `allowOffline` the rows are stored once however often they are sent. Left out: new ids here.
+   */
+  rowIds?: Array<{ point: string; skill: string } | undefined>;
 }
 
 export interface AwardPointsResult {
@@ -96,8 +102,8 @@ export async function awardPoints(params: AwardPointsParams): Promise<AwardPoint
   const displayNotes = notes || formatSkillLabel(skill, subTag);
 
   // Prepare skill_assessments records (for skills AND behaviors like focus/teamwork)
-  const skillAssessments = shouldTrackSkill ? studentIds.map(studentId => ({
-    id: newRowId(),
+  const skillAssessments = shouldTrackSkill ? studentIds.map((studentId, i) => ({
+    id: params.rowIds?.[i]?.skill || newRowId(),
     student_id: studentId,
     class_id: classId,
     session_id: resolvedSessionId || null,
@@ -111,8 +117,8 @@ export async function awardPoints(params: AwardPointsParams): Promise<AwardPoint
 
   // Prepare point_transactions records (always)
   // Use effectiveDate/Month for homework, today/currentMonth for others
-  const pointTransactions = studentIds.map(studentId => ({
-    id: newRowId(),
+  const pointTransactions = studentIds.map((studentId, i) => ({
+    id: params.rowIds?.[i]?.point || newRowId(),
     student_id: studentId,
     class_id: classId,
     session_id: resolvedSessionId || null,

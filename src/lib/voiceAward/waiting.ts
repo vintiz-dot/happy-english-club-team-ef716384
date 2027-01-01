@@ -41,6 +41,28 @@ export interface WaitingAward {
   heard: string;
   /** The child's mark when it was said. */
   mark: AwayMark;
+  /**
+   * The ids its rows are saved under (12 Dec 2026), made with the entry and kept with it: a save that
+   * half-failed, or whose answer was lost, is sent again with the SAME ids and the server stores each
+   * row once. It used to get new ids at every look, so such a save was given twice. An entry kept
+   * before this has none: `withRowIds` makes them at its first give.
+   */
+  rowIds?: WaitingRowIds;
+}
+
+/** The point row's id and the skill row's id (used only for a skill that writes one). */
+export interface WaitingRowIds {
+  point: string;
+  skill: string;
+}
+
+const hasRowIds = (v: unknown): v is WaitingRowIds =>
+  !!v && typeof v === "object" && typeof (v as WaitingRowIds).point === "string" && !!(v as WaitingRowIds).point &&
+  typeof (v as WaitingRowIds).skill === "string" && !!(v as WaitingRowIds).skill;
+
+/** The entry with ids for its rows: its own when it has them, new ones (from `newId`) when it has none. */
+export function withRowIds(w: WaitingAward, newId: () => string): WaitingAward & { rowIds: WaitingRowIds } {
+  return hasRowIds(w.rowIds) ? (w as WaitingAward & { rowIds: WaitingRowIds }) : { ...w, rowIds: { point: newId(), skill: newId() } };
 }
 
 /** The child's row on the register, as read now. */
@@ -55,6 +77,8 @@ export interface RegisterMark {
 export const WAITING_STORE = (userId: string) => `hec-voice-waiting:${userId}`;
 /** A register can be marked until 24 hours after its lesson ends; past this nothing is still waiting. */
 export const WAITING_MAX_AGE_MS = 36 * 60 * 60 * 1000;
+/** `at` is this device's clock and the register's time is the server's: nearer than this, which came first is not known. */
+export const CLOCK_SLACK_MS = 2 * 60 * 1000;
 export const WAITING_MAX = 30;
 /** How often the register is read while something waits. */
 export const WAITING_LOOK_MS = 20_000;
@@ -62,17 +86,18 @@ export const WAITING_LOOK_MS = 20_000;
 export type WaitingVerdict = { kind: "give" } | { kind: "wait" } | { kind: "drop"; why: "absent" | "too_old" };
 
 /**
- * What to do with waiting points now. `mark` null: the child's row could not be read (or is gone);
+ * What to do with waiting points now. `mark` null: the child has no row on the register (any more);
  * keep waiting until it is too old.
  */
 export function waitingVerdict(w: Pick<WaitingAward, "at">, mark: RegisterMark | null, now: number): WaitingVerdict {
+  // The mark comes first (2 Jan 2027): a child now marked Present gets the points however long they waited.
+  if (mark && (mark.status === "Present" || mark.status === "Late")) return { kind: "give" };
   if (now - w.at > WAITING_MAX_AGE_MS) return { kind: "drop", why: "too_old" };
   if (!mark) return { kind: "wait" };
-  if (mark.status === "Present" || mark.status === "Late") return { kind: "give" };
   // Still away. Dropped only when somebody saved the register after the command was said: until
   // then the teacher has not yet said, knowing about these points, that the child was not there.
   const savedAt = mark.markedBy && mark.markedAt ? Date.parse(mark.markedAt) : NaN;
-  if (Number.isFinite(savedAt) && savedAt > w.at) return { kind: "drop", why: "absent" };
+  if (Number.isFinite(savedAt) && savedAt > w.at + CLOCK_SLACK_MS) return { kind: "drop", why: "absent" };
   return { kind: "wait" };
 }
 
@@ -90,8 +115,8 @@ export interface SettleDeps {
 }
 
 /**
- * One look at the register for everything that waits, oldest first. With the register unreadable only
- * "too old" is settled. A give that throws does not stop the others.
+ * One look at the register for everything that waits, oldest first. With the register unreadable nothing
+ * is settled, not even "too old": the child may be marked Present by now. A give that throws does not stop the others.
  */
 export async function settleWaiting(d: SettleDeps): Promise<{ given: number; dropped: number; waiting: number }> {
   const out = { given: 0, dropped: 0, waiting: 0 };
@@ -103,6 +128,7 @@ export async function settleWaiting(d: SettleDeps): Promise<{ given: number; dro
   } catch {
     marks = null;
   }
+  if (!marks) return { ...out, waiting: list.length };
   for (const w of list) {
     const v = waitingVerdict(w, marks ? marks.get(markKey(w.sessionId, w.studentId)) ?? null : null, d.now());
     if (v.kind === "give") {
@@ -141,7 +167,9 @@ export function readWaiting(userId: string | null, store?: Store | null): Waitin
     const raw = s.getItem(WAITING_STORE(userId));
     if (!raw) return [];
     const list = JSON.parse(raw);
-    return Array.isArray(list) ? list.filter(isWaiting).sort((a, b) => a.at - b.at) : [];
+    if (!Array.isArray(list)) return [];
+    // Ids that cannot be read are no ids (new ones are made at the give), never a reason to lose the points.
+    return list.filter(isWaiting).map((w) => (w.rowIds === undefined || hasRowIds(w.rowIds) ? w : { ...w, rowIds: undefined })).sort((a, b) => a.at - b.at);
   } catch {
     return [];
   }

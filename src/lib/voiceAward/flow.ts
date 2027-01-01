@@ -98,6 +98,8 @@ export interface SavedAward {
   undone: boolean;
   /** created_at of the point_transactions row, to match the skill row made with it. */
   txCreatedAt?: string | null;
+  /** The ids of its opposite, when undo had to write one: the same at every try, so it is stored once. */
+  undoRowIds?: { point: string; skill: string };
 }
 
 export interface UndoContext {
@@ -123,6 +125,14 @@ export function undoSentence(found: SavedAward | null): string {
     : "Nothing to undo: I can only undo a voice award you saved in this lesson.";
 }
 
+/** How long a command waits for an answer (2 Jan 2027). A later answer gives no points: the class has moved on. */
+export const ANSWER_WAIT_MS = 15_000;
+export const TOO_SLOW_SENTENCE = "The listening service was too slow just now, so nothing was done. Please say it again.";
+/** What is left of that wait for a second ask of the same command; never less than five seconds. */
+export function answerWaitLeft(sentAt: number, now: number): number {
+  return Math.max(5_000, Math.min(ANSWER_WAIT_MS, ANSWER_WAIT_MS - (now - sentAt)));
+}
+
 /** A plain sentence for every failure the function can answer. */
 export function failureSentence(res: Extract<VoiceAwardResponse, { ok: false }>): string {
   switch (res.code) {
@@ -136,7 +146,7 @@ export function failureSentence(res: Extract<VoiceAwardResponse, { ok: false }>)
       return "I could not use that recording. Please say it again.";
     case "model_failed":
       // Slow is not the same as broken, and neither is the teacher's fault (11 Dec 2026).
-      if (res.why === "timeout") return "The listening service was too slow just now, so nothing was done. Please say it again.";
+      if (res.why === "timeout") return TOO_SLOW_SENTENCE;
       if (res.why === "no_key") return "The listening service is not set up, so voice commands cannot work yet.";
       return "The listening service did not answer just now, so nothing was done. Please say it again.";
     case "rate_limited":

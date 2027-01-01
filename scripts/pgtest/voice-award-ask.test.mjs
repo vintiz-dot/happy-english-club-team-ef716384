@@ -212,7 +212,7 @@ console.log("the function");
   const types = read("src", "lib", "voiceAward", "types.ts");
   ok("the contract carries svc and why", /svc\?: VoiceAwardService/.test(types) && /why\?: string;/.test(types) && /askMs: number;/.test(types));
   const flow = read("src", "lib", "voiceAward", "flow.ts");
-  ok("the teacher is told 'too slow', not 'I could not understand that'", /res\.why === "timeout"\) return "The listening service was too slow just now/.test(flow) && !flow.includes("I could not understand that just now"));
+  ok("the teacher is told 'too slow', not 'I could not understand that'", /res\.why === "timeout"\) return TOO_SLOW_SENTENCE/.test(flow) && /TOO_SLOW_SENTENCE = "The listening service was too slow just now/.test(flow) && !flow.includes("I could not understand that just now"));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

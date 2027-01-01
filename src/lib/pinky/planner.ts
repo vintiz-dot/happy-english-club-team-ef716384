@@ -4,6 +4,8 @@
  * context enrichment) to `pinky-assist` (`mode: "helper"`).
  */
 import { supabase } from "@/integrations/supabase/client";
+import { timeoutSignal } from "@/lib/classroomOutboxLive";
+import { ANSWER_WAIT_MS, TOO_SLOW_SENTENCE } from "@/lib/voiceAward/flow";
 import { hanoiNow } from "@/lib/voiceAward/lessonNow";
 import { PINKY_CONFIG, stripWakePrefix } from "./brand";
 import {
@@ -360,9 +362,12 @@ async function executePlanPinkyInstruction(
     left: hasFusedAudio && !upfrontLedger ? ["ledger"] : [],
   };
 
+  // A limit on every ask (2 Jan 2027): one that never answered kept "thinking" for ever, and a very late one still acted.
   let { data, error } = await supabase.functions.invoke("pinky-assist", {
     body: baseBody,
+    signal: timeoutSignal(ANSWER_WAIT_MS),
   });
+  const tooSlow = () => performance.now() - t0 >= ANSWER_WAIT_MS;
 
   const resolvedCleanedText =
     typeof data?.heard === "string" && data.heard.trim()
@@ -382,6 +387,7 @@ async function executePlanPinkyInstruction(
         ...(snap.homework.length ? { homework: snap.homework } : {}),
         left: [],
       },
+      signal: timeoutSignal(ANSWER_WAIT_MS),
     });
     data = second.data;
     error = second.error;
@@ -391,8 +397,11 @@ async function executePlanPinkyInstruction(
   recordPinkyServerMs(ms);
 
   if (error || !data || data.error) {
-    const msg =
-      input.lang === "vi"
+    const msg = tooSlow()
+      ? input.lang === "vi"
+        ? `${PINKY_CONFIG.assistantName} trả lời quá chậm nên chưa làm gì cả. Thầy cô nói lại nhé.`
+        : TOO_SLOW_SENTENCE
+      : input.lang === "vi"
         ? `${PINKY_CONFIG.assistantName} chưa kết nối được dịch vụ trợ lý lúc này. Thầy cô thử lại nhé.`
         : `${PINKY_CONFIG.assistantName} could not reach the assistant service right now. Please try again.`;
     return {
