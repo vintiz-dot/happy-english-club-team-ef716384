@@ -6,16 +6,19 @@ Each night, right after db_backup.py has made the night's files (and packed them
      ("hec-drill": containers on it reach each other and nothing else; never published on a port), and switches
      its job launcher off (quiet_cron), so none of main's scheduled jobs ever runs in the copy;
   2. restores the files exactly as docs/BACKUPS.md tells a person to rebuild OUTSIDE Supabase, in one transaction that
-     stops at the first error: roles.sql, then main's own sign-in and file tables (authstorage.sql, in place of the
-     image's), schema.sql, data.sql, the app's rules on those tables (authstorage_changes.sql), the scheduled jobs
-     (cron.sql, as postgres). If that stops, it records the first error and restores again without stopping, so the
-     counts below still say whether any data would be lost;
+     stops at the first error: roles.sql, clearing pre-existing target default privileges, main's own sign-in and file
+     tables (authstorage.sql, in place of the image's), schema.sql, data.sql, the app's rules on those tables
+     (authstorage_changes.sql), the source default privileges (default_acl.sql when present, else main's recorded
+     defaults), and the scheduled jobs (cron.sql, as postgres). If that stops, it records the first error and restores
+     again without stopping, so the counts below still say whether any data would be lost;
   3. compares a fingerprint of the restored copy with main's, taken by db_backup.py inside the very snapshot the dump
      read (pg_export_snapshot + pg_dump --snapshot), so nothing that happened during the night can make them differ:
        - every table of public, auth and storage: row count, a hash of every row's contents, its columns;
        - public functions (count + their whole text), access rules of public, storage and auth (count + text),
          triggers, the triggers on the sign-in and file tables (count + text), views, indexes, constraints by kind,
          enum types, scheduled jobs (name, schedule, command, on/off, owner), live-update tables, the app's roles;
+       - grants, owners and default privileges across schemas, functions, tables, views, sequences, columns and types
+         for PUBLIC, anon, authenticated and service_role (older fingerprints without grants remain readable);
        - sequences are listed but only warned about: a sequence moves outside any snapshot;
   4. hands the restored copy to the rebuild drill (rebuild_drill.py: can the school run from it with no Supabase?),
      then removes the container. The result goes with the night's backup to Admin > Fix it (ops_backups.restore).
@@ -42,6 +45,99 @@ RESTORE_TIMEOUT_S = 45 * 60
 # Run before the fingerprint on both sides, so names are written out in full the same way everywhere.
 FINGERPRINT_PATH = "SET search_path TO pg_catalog"
 
+# Clear pre-existing default privileges on the target database before loading schema definitions, so restored objects
+# receive only the privileges recorded in the dump.
+PRE_RESTORE_CLEAR_DEFAULT_ACL_SQL = r"""
+DO $$
+DECLARE
+  r record;
+  obj_kw text;
+  in_clause text;
+BEGIN
+  FOR r IN
+    SELECT
+      pg_get_userbyid(d.defaclrole) AS role_name,
+      n.nspname AS schema_name,
+      d.defaclobjtype::text AS obj_type,
+      CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(a.grantee)) END AS grantee_sql
+    FROM pg_default_acl d
+    LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
+    CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+    GROUP BY d.defaclrole, n.nspname, d.defaclobjtype, a.grantee
+  LOOP
+    obj_kw := CASE r.obj_type
+      WHEN 'r' THEN 'TABLES'
+      WHEN 'S' THEN 'SEQUENCES'
+      WHEN 'f' THEN 'FUNCTIONS'
+      WHEN 'T' THEN 'TYPES'
+      WHEN 'n' THEN 'SCHEMAS'
+    END;
+    IF obj_kw IS NOT NULL THEN
+      in_clause := CASE WHEN r.schema_name IS NULL THEN '' ELSE format(' IN SCHEMA %I', r.schema_name) END;
+      EXECUTE format(
+        'ALTER DEFAULT PRIVILEGES FOR ROLE %I%s REVOKE ALL ON %s FROM %s',
+        r.role_name, in_clause, obj_kw, r.grantee_sql
+      );
+      EXECUTE format(
+        'ALTER DEFAULT PRIVILEGES FOR ROLE %I%s REVOKE GRANT OPTION FOR ALL ON %s FROM %s',
+        r.role_name, in_clause, obj_kw, r.grantee_sql
+      );
+    END IF;
+  END LOOP;
+END
+$$;
+"""
+
+# Reapply the source project's default privileges after schema and data restore (used when the archive does not carry
+# its own default_acl.sql dump).
+POST_RESTORE_DEFAULT_ACL_SQL = r"""
+DO $$
+DECLARE
+  s text;
+BEGIN
+  FOREACH s IN ARRAY ARRAY['public', 'storage'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = s) THEN
+      EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA %I GRANT ALL ON TABLES TO postgres, anon, authenticated, service_role', s);
+      EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA %I GRANT ALL ON SEQUENCES TO postgres, anon, authenticated, service_role', s);
+      EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA %I GRANT ALL ON FUNCTIONS TO postgres, anon, authenticated, service_role', s);
+    END IF;
+  END LOOP;
+
+  FOREACH s IN ARRAY ARRAY['public', 'graphql', 'graphql_public'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = s) THEN
+      EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA %I GRANT ALL ON TABLES TO postgres, anon, authenticated, service_role', s);
+      EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA %I GRANT ALL ON SEQUENCES TO postgres, anon, authenticated, service_role', s);
+      EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA %I GRANT ALL ON FUNCTIONS TO postgres, anon, authenticated, service_role', s);
+    END IF;
+  END LOOP;
+
+  FOREACH s IN ARRAY ARRAY['cron', 'extensions'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = s) THEN
+      EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA %I GRANT ALL ON TABLES TO postgres WITH GRANT OPTION', s);
+      EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA %I GRANT ALL ON SEQUENCES TO postgres WITH GRANT OPTION', s);
+      EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA %I GRANT ALL ON FUNCTIONS TO postgres WITH GRANT OPTION', s);
+    END IF;
+  END LOOP;
+
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'realtime') THEN
+    GRANT USAGE ON SCHEMA realtime TO anon, authenticated, service_role;
+    ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA realtime GRANT ALL ON TABLES TO postgres, dashboard_user;
+    ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA realtime GRANT INSERT, SELECT ON TABLES TO postgres WITH GRANT OPTION;
+    ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA realtime GRANT ALL ON SEQUENCES TO postgres, dashboard_user;
+    ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA realtime GRANT ALL ON FUNCTIONS TO postgres, dashboard_user;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'auth') THEN
+    SET LOCAL ROLE supabase_auth_admin;
+    ALTER DEFAULT PRIVILEGES FOR ROLE supabase_auth_admin IN SCHEMA auth GRANT ALL ON TABLES TO postgres, dashboard_user;
+    ALTER DEFAULT PRIVILEGES FOR ROLE supabase_auth_admin IN SCHEMA auth GRANT ALL ON SEQUENCES TO postgres, dashboard_user;
+    ALTER DEFAULT PRIVILEGES FOR ROLE supabase_auth_admin IN SCHEMA auth GRANT ALL ON FUNCTIONS TO postgres, dashboard_user;
+    RESET ROLE;
+  END IF;
+END
+$$;
+"""
+
 # One query, the same on main (as hec_standby, inside the backup's snapshot) and on the restored copy.
 FINGERPRINT_SQL = r"""
 WITH t AS (
@@ -53,9 +149,250 @@ WITH t AS (
          query_to_xml(format('SELECT count(*) AS c, coalesce(sum(hashtextextended(x::text, 0)::numeric), 0) AS h '
                              'FROM %I.%I x', s, r), false, true, '') AS x
   FROM t
+),
+target_schemas AS (
+  SELECT oid, nspname, nspowner, nspacl
+  FROM pg_namespace
+  WHERE nspname IN ('public', 'storage', 'auth', 'graphql_public', 'realtime')
+),
+schemas_priv AS (
+  SELECT
+    s.nspname AS key,
+    json_build_object(
+      'owner', pg_get_userbyid(s.nspowner),
+      'raw_acl', coalesce((
+        SELECT json_agg(
+          (CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END)
+          || ':' || a.privilege_type || (CASE WHEN a.is_grantable THEN '*' ELSE '' END)
+          ORDER BY 1
+        )
+        FROM aclexplode(coalesce(s.nspacl, acldefault('n', s.nspowner))) a
+        WHERE a.grantee = 0 OR pg_get_userbyid(a.grantee) IN ('anon', 'authenticated', 'service_role')
+      ), '[]'::json),
+      'anon_usage', has_schema_privilege('anon', s.oid, 'USAGE'),
+      'anon_create', has_schema_privilege('anon', s.oid, 'CREATE'),
+      'auth_usage', has_schema_privilege('authenticated', s.oid, 'USAGE'),
+      'auth_create', has_schema_privilege('authenticated', s.oid, 'CREATE'),
+      'svc_usage', has_schema_privilege('service_role', s.oid, 'USAGE'),
+      'svc_create', has_schema_privilege('service_role', s.oid, 'CREATE')
+    ) AS val
+  FROM target_schemas s
+),
+funcs_priv AS (
+  SELECT
+    n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS key,
+    json_build_object(
+      'prokind', p.prokind::text,
+      'owner', pg_get_userbyid(p.proowner),
+      'secdef', p.prosecdef,
+      'proconfig', coalesce(to_json(p.proconfig), '[]'::json),
+      'public_exec', EXISTS (
+        SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+        WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'
+      ),
+      'anon_exec', has_function_privilege('anon', p.oid, 'EXECUTE'),
+      'auth_exec', has_function_privilege('authenticated', p.oid, 'EXECUTE'),
+      'svc_exec', has_function_privilege('service_role', p.oid, 'EXECUTE'),
+      'raw_acl', coalesce((
+        SELECT json_agg(
+          (CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END)
+          || ':' || a.privilege_type || (CASE WHEN a.is_grantable THEN '*' ELSE '' END)
+          ORDER BY 1
+        )
+        FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+        WHERE a.grantee = 0 OR pg_get_userbyid(a.grantee) IN ('anon', 'authenticated', 'service_role')
+      ), '[]'::json)
+    ) AS val
+  FROM pg_proc p
+  JOIN target_schemas n ON n.oid = p.pronamespace
+  WHERE p.prokind IN ('f', 'p')
+    AND NOT EXISTS (
+      SELECT 1 FROM pg_depend d
+      WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'
+    )
+),
+rels_priv AS (
+  SELECT
+    n.nspname || '.' || c.relname AS key,
+    json_build_object(
+      'relkind', c.relkind::text,
+      'owner', pg_get_userbyid(c.relowner),
+      'rls', c.relrowsecurity,
+      'force_rls', c.relforcerowsecurity,
+      'reloptions', coalesce((
+        SELECT json_agg(opt ORDER BY opt)
+        FROM unnest(coalesce(c.reloptions, ARRAY[]::text[])) opt
+        WHERE opt NOT LIKE 'pg_attver=%'
+      ), '[]'::json),
+      'anon', ARRAY[
+        CASE WHEN has_table_privilege('anon', c.oid, 'SELECT') THEN 'S' ELSE '' END,
+        CASE WHEN has_table_privilege('anon', c.oid, 'INSERT') THEN 'I' ELSE '' END,
+        CASE WHEN has_table_privilege('anon', c.oid, 'UPDATE') THEN 'U' ELSE '' END,
+        CASE WHEN has_table_privilege('anon', c.oid, 'DELETE') THEN 'D' ELSE '' END,
+        CASE WHEN has_table_privilege('anon', c.oid, 'TRUNCATE') THEN 'T' ELSE '' END,
+        CASE WHEN has_table_privilege('anon', c.oid, 'REFERENCES') THEN 'R' ELSE '' END,
+        CASE WHEN has_table_privilege('anon', c.oid, 'TRIGGER') THEN 'G' ELSE '' END
+      ],
+      'authenticated', ARRAY[
+        CASE WHEN has_table_privilege('authenticated', c.oid, 'SELECT') THEN 'S' ELSE '' END,
+        CASE WHEN has_table_privilege('authenticated', c.oid, 'INSERT') THEN 'I' ELSE '' END,
+        CASE WHEN has_table_privilege('authenticated', c.oid, 'UPDATE') THEN 'U' ELSE '' END,
+        CASE WHEN has_table_privilege('authenticated', c.oid, 'DELETE') THEN 'D' ELSE '' END,
+        CASE WHEN has_table_privilege('authenticated', c.oid, 'TRUNCATE') THEN 'T' ELSE '' END,
+        CASE WHEN has_table_privilege('authenticated', c.oid, 'REFERENCES') THEN 'R' ELSE '' END,
+        CASE WHEN has_table_privilege('authenticated', c.oid, 'TRIGGER') THEN 'G' ELSE '' END
+      ],
+      'service_role', ARRAY[
+        CASE WHEN has_table_privilege('service_role', c.oid, 'SELECT') THEN 'S' ELSE '' END,
+        CASE WHEN has_table_privilege('service_role', c.oid, 'INSERT') THEN 'I' ELSE '' END,
+        CASE WHEN has_table_privilege('service_role', c.oid, 'UPDATE') THEN 'U' ELSE '' END,
+        CASE WHEN has_table_privilege('service_role', c.oid, 'DELETE') THEN 'D' ELSE '' END,
+        CASE WHEN has_table_privilege('service_role', c.oid, 'TRUNCATE') THEN 'T' ELSE '' END,
+        CASE WHEN has_table_privilege('service_role', c.oid, 'REFERENCES') THEN 'R' ELSE '' END,
+        CASE WHEN has_table_privilege('service_role', c.oid, 'TRIGGER') THEN 'G' ELSE '' END
+      ],
+      'raw_acl', coalesce((
+        SELECT json_agg(
+          (CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END)
+          || ':' || a.privilege_type || (CASE WHEN a.is_grantable THEN '*' ELSE '' END)
+          ORDER BY 1
+        )
+        FROM aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
+        WHERE a.grantee = 0 OR pg_get_userbyid(a.grantee) IN ('anon', 'authenticated', 'service_role')
+      ), '[]'::json)
+    ) AS val
+  FROM pg_class c
+  JOIN target_schemas n ON n.oid = c.relnamespace
+  WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
+    AND NOT EXISTS (
+      SELECT 1 FROM pg_depend d
+      WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e'
+    )
+),
+seqs_priv AS (
+  SELECT
+    n.nspname || '.' || c.relname AS key,
+    json_build_object(
+      'owner', pg_get_userbyid(c.relowner),
+      'anon', ARRAY[
+        CASE WHEN has_sequence_privilege('anon', c.oid, 'USAGE') THEN 'U' ELSE '' END,
+        CASE WHEN has_sequence_privilege('anon', c.oid, 'SELECT') THEN 'S' ELSE '' END,
+        CASE WHEN has_sequence_privilege('anon', c.oid, 'UPDATE') THEN 'W' ELSE '' END
+      ],
+      'authenticated', ARRAY[
+        CASE WHEN has_sequence_privilege('authenticated', c.oid, 'USAGE') THEN 'U' ELSE '' END,
+        CASE WHEN has_sequence_privilege('authenticated', c.oid, 'SELECT') THEN 'S' ELSE '' END,
+        CASE WHEN has_sequence_privilege('authenticated', c.oid, 'UPDATE') THEN 'W' ELSE '' END
+      ],
+      'service_role', ARRAY[
+        CASE WHEN has_sequence_privilege('service_role', c.oid, 'USAGE') THEN 'U' ELSE '' END,
+        CASE WHEN has_sequence_privilege('service_role', c.oid, 'SELECT') THEN 'S' ELSE '' END,
+        CASE WHEN has_sequence_privilege('service_role', c.oid, 'UPDATE') THEN 'W' ELSE '' END
+      ],
+      'raw_acl', coalesce((
+        SELECT json_agg(
+          (CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END)
+          || ':' || a.privilege_type || (CASE WHEN a.is_grantable THEN '*' ELSE '' END)
+          ORDER BY 1
+        )
+        FROM aclexplode(coalesce(c.relacl, acldefault('s', c.relowner))) a
+        WHERE a.grantee = 0 OR pg_get_userbyid(a.grantee) IN ('anon', 'authenticated', 'service_role')
+      ), '[]'::json)
+    ) AS val
+  FROM pg_class c
+  JOIN target_schemas n ON n.oid = c.relnamespace
+  WHERE c.relkind = 'S'
+    AND NOT EXISTS (
+      SELECT 1 FROM pg_depend d
+      WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e'
+    )
+),
+cols_priv AS (
+  SELECT
+    n.nspname || '.' || c.relname || '.' || a.attname AS key,
+    json_build_object(
+      'raw_acl', coalesce((
+        SELECT json_agg(
+          (CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(x.grantee) END)
+          || ':' || x.privilege_type || (CASE WHEN x.is_grantable THEN '*' ELSE '' END)
+          ORDER BY 1
+        )
+        FROM aclexplode(a.attacl) x
+        WHERE x.grantee = 0 OR pg_get_userbyid(x.grantee) IN ('anon', 'authenticated', 'service_role')
+      ), '[]'::json),
+      'anon', ARRAY[
+        CASE WHEN has_column_privilege('anon', c.oid, a.attnum, 'SELECT') THEN 'S' ELSE '' END,
+        CASE WHEN has_column_privilege('anon', c.oid, a.attnum, 'INSERT') THEN 'I' ELSE '' END,
+        CASE WHEN has_column_privilege('anon', c.oid, a.attnum, 'UPDATE') THEN 'U' ELSE '' END,
+        CASE WHEN has_column_privilege('anon', c.oid, a.attnum, 'REFERENCES') THEN 'R' ELSE '' END
+      ],
+      'authenticated', ARRAY[
+        CASE WHEN has_column_privilege('authenticated', c.oid, a.attnum, 'SELECT') THEN 'S' ELSE '' END,
+        CASE WHEN has_column_privilege('authenticated', c.oid, a.attnum, 'INSERT') THEN 'I' ELSE '' END,
+        CASE WHEN has_column_privilege('authenticated', c.oid, a.attnum, 'UPDATE') THEN 'U' ELSE '' END,
+        CASE WHEN has_column_privilege('authenticated', c.oid, a.attnum, 'REFERENCES') THEN 'R' ELSE '' END
+      ],
+      'service_role', ARRAY[
+        CASE WHEN has_column_privilege('service_role', c.oid, a.attnum, 'SELECT') THEN 'S' ELSE '' END,
+        CASE WHEN has_column_privilege('service_role', c.oid, a.attnum, 'INSERT') THEN 'I' ELSE '' END,
+        CASE WHEN has_column_privilege('service_role', c.oid, a.attnum, 'UPDATE') THEN 'U' ELSE '' END,
+        CASE WHEN has_column_privilege('service_role', c.oid, a.attnum, 'REFERENCES') THEN 'R' ELSE '' END
+      ]
+    ) AS val
+  FROM pg_attribute a
+  JOIN pg_class c ON c.oid = a.attrelid
+  JOIN target_schemas n ON n.oid = c.relnamespace
+  WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
+    AND a.attnum > 0 AND NOT a.attisdropped
+    AND a.attacl IS NOT NULL
+),
+types_priv AS (
+  SELECT
+    n.nspname || '.' || t.typname AS key,
+    json_build_object(
+      'typtype', t.typtype::text,
+      'owner', pg_get_userbyid(t.typowner),
+      'anon_usage', has_type_privilege('anon', t.oid, 'USAGE'),
+      'auth_usage', has_type_privilege('authenticated', t.oid, 'USAGE'),
+      'svc_usage', has_type_privilege('service_role', t.oid, 'USAGE'),
+      'raw_acl', coalesce((
+        SELECT json_agg(
+          (CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END)
+          || ':' || a.privilege_type || (CASE WHEN a.is_grantable THEN '*' ELSE '' END)
+          ORDER BY 1
+        )
+        FROM aclexplode(coalesce(t.typacl, acldefault('T', t.typowner))) a
+        WHERE a.grantee = 0 OR pg_get_userbyid(a.grantee) IN ('anon', 'authenticated', 'service_role')
+      ), '[]'::json)
+    ) AS val
+  FROM pg_type t
+  JOIN target_schemas n ON n.oid = t.typnamespace
+  LEFT JOIN pg_class rc ON rc.oid = t.typrelid
+  WHERE t.typtype IN ('e', 'c', 'd', 'r')
+    AND (t.typrelid = 0 OR rc.relkind = 'c')
+    AND NOT EXISTS (
+      SELECT 1 FROM pg_depend d
+      WHERE d.classid = 'pg_type'::regclass AND d.objid = t.oid AND d.deptype = 'e'
+    )
+),
+default_acl_priv AS (
+  SELECT
+    pg_get_userbyid(d.defaclrole) || ':' || coalesce(n.nspname, '<global>') || ':' || d.defaclobjtype::text AS key,
+    coalesce((
+      SELECT json_agg(
+        (CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END)
+        || ':' || a.privilege_type
+        || (CASE WHEN a.is_grantable THEN '*' ELSE '' END)
+        || '/by:' || pg_get_userbyid(a.grantor)
+        ORDER BY 1
+      )
+      FROM aclexplode(d.defaclacl) a
+    ), '[]'::json) AS val
+  FROM pg_default_acl d
+  LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
 )
 SELECT json_build_object(
-  'v', 2,
+  'v', 3,
   'tables', (SELECT json_object_agg(s || '.' || r, json_build_array(
       (xpath('/row/c/text()', x))[1]::text::bigint,
       (xpath('/row/h/text()', x))[1]::text,
@@ -95,7 +432,16 @@ SELECT json_build_object(
               'dashboard_user', 'pgbouncer', 'postgres', 'service_role', 'pgsodium_keyholder', 'pgsodium_keyiduser',
               'pgsodium_keymaker', 'pgtle_admin', 'hec_standby')),
   'sequences', (SELECT coalesce(json_object_agg(sequencename, last_value), '{}'::json) FROM pg_sequences
-                WHERE schemaname = 'public')
+                WHERE schemaname = 'public'),
+  'grants', json_build_object(
+    'schemas', coalesce((SELECT json_object_agg(key, val) FROM schemas_priv), '{}'::json),
+    'functions', coalesce((SELECT json_object_agg(key, val) FROM funcs_priv), '{}'::json),
+    'relations', coalesce((SELECT json_object_agg(key, val) FROM rels_priv), '{}'::json),
+    'sequences', coalesce((SELECT json_object_agg(key, val) FROM seqs_priv), '{}'::json),
+    'columns', coalesce((SELECT json_object_agg(key, val) FROM cols_priv), '{}'::json),
+    'types', coalesce((SELECT json_object_agg(key, val) FROM types_priv), '{}'::json),
+    'default_acl', coalesce((SELECT json_object_agg(key, val) FROM default_acl_priv), '{}'::json)
+  )
 )::text
 """
 
@@ -105,6 +451,30 @@ WORDS = {"functions": "database functions", "policies": "access rules", "trigger
          "side_triggers": "triggers on the sign-in and file tables", "views": "views",
          "indexes": "indexes", "constraints": "links and checks between tables", "enums": "list types",
          "cron_jobs": "scheduled jobs", "realtime": "live-update tables"}
+GRANT_SECTIONS = ("schemas", "functions", "relations", "sequences", "columns", "types", "default_acl")
+GRANT_WORDS = {
+    "schemas": "schema grants and owners",
+    "functions": "function grants and owners",
+    "relations": "table and view grants and owners",
+    "sequences": "sequence grants and owners",
+    "columns": "column grants",
+    "types": "type grants and owners",
+    "default_acl": "default privileges",
+}
+
+
+def compare_grants(m_grants: dict, r_grants: dict) -> tuple[list[str], dict[str, int]]:
+    """Compare per-object grants, owners and default privileges across all tracked catalog kinds."""
+    problems: list[str] = []
+    counts: dict[str, int] = {}
+    for section in GRANT_SECTIONS:
+        ma = m_grants.get(section) if isinstance(m_grants.get(section), dict) else {}
+        ra = r_grants.get(section) if isinstance(r_grants.get(section), dict) else {}
+        counts[section] = len(ma)
+        diff = sorted(k for k in (set(ma) | set(ra)) if ma.get(k) != ra.get(k))
+        if diff:
+            problems.append(f"{GRANT_WORDS[section]} differ ({len(diff)}): {', '.join(diff[:5])}")
+    return problems, counts
 
 
 def compare(main: dict, restored: dict) -> dict:
@@ -141,6 +511,17 @@ def compare(main: dict, restored: dict) -> dict:
     lost_roles = sorted(set(main.get("roles") or []) - set(restored.get("roles") or []))
     if lost_roles:
         problems.append(f"database roles missing: {', '.join(lost_roles[:5])}")
+    grants_compared = False
+    m_grants = main.get("grants")
+    r_grants = restored.get("grants")
+    if isinstance(m_grants, dict):
+        if not isinstance(r_grants, dict):
+            problems.append("grants and default privileges are missing from the restored copy")
+        else:
+            g_problems, g_counts = compare_grants(m_grants, r_grants)
+            problems.extend(g_problems)
+            objects["default_acl"] = g_counts["default_acl"]
+            grants_compared = True
     seq_m, seq_r = main.get("sequences") or {}, restored.get("sequences") or {}
     seq_off = sorted(k for k, v in seq_m.items()
                      if v is not None and (seq_r.get(k) is None or int(seq_r[k]) < int(v)))
@@ -149,6 +530,7 @@ def compare(main: dict, restored: dict) -> dict:
         "tables": len(mt), "rows": rows,
         "auth_users": (mt.get("auth.users") or [0])[0],
         "objects": objects,
+        "grants_compared": grants_compared,
         "columns_differ": columns[:10],  # the image's own auth/storage tables may carry extra columns; counts still match
         "sequences_behind": seq_off[:10],
         "problems": problems[:8],
@@ -248,11 +630,17 @@ def steps_for(work: Path) -> list[str]:
     if (work / "authstorage.sql").exists():
         # Main's own sign-in and file tables in place of the image's (which may be older or newer than main's).
         steps += ["@DROP SCHEMA IF EXISTS auth CASCADE", "@DROP SCHEMA IF EXISTS storage CASCADE",
+                  "@" + PRE_RESTORE_CLEAR_DEFAULT_ACL_SQL,
                   "/restore/authstorage.sql"]
-    steps += ["/restore/schema.sql", "@SET session_replication_role = replica", "/restore/data.sql",
+    steps += ["@" + PRE_RESTORE_CLEAR_DEFAULT_ACL_SQL,
+              "/restore/schema.sql", "@SET session_replication_role = replica", "/restore/data.sql",
               "@RESET session_replication_role"]
     if (work / "authstorage_changes.sql").exists():
         steps += ["/restore/authstorage_changes.sql"]
+    if (work / "default_acl.sql").exists():
+        steps += ["@" + PRE_RESTORE_CLEAR_DEFAULT_ACL_SQL, "/restore/default_acl.sql"]
+    else:
+        steps += ["@" + PRE_RESTORE_CLEAR_DEFAULT_ACL_SQL, "@" + POST_RESTORE_DEFAULT_ACL_SQL]
     if (work / "cron.sql").exists():
         # As postgres, the role the jobs run as on main (pg_cron writes down who scheduled each job).
         steps += ["@SET ROLE postgres", "/restore/cron.sql", "@RESET ROLE"]
@@ -284,6 +672,7 @@ def uncompared(restored: dict) -> dict:
     fingerprint was not kept): the copy's own counts, and compared: false so nobody reads it as "matched main"."""
     got = compare(restored, restored)
     got["compared"] = False
+    got["grants_compared"] = False
     return got
 
 

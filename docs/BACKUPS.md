@@ -30,12 +30,14 @@ free plan keeps no backups of its own.
   files live in R2 already.
 - **Restore test, every night** (outside review, 11 Dec 2026: "a backup that has never been restored is an unproven
   backup"): right after the dump, `standby/restore_test.py` restores it into a throwaway `supabase/postgres` container
-  on the lesson server (no network), with main's own auth and storage definitions first, exactly as below, and
-  compares every table of public, auth, storage and cron (row count + a hash of every row), the functions, access
-  rules, triggers, views, indexes, constraints, list types, scheduled jobs and the app's roles with main **in the same
-  moment** the dump read. The result is stored on the night's `ops_backups.restore` and shown in Fix it under the
-  backup line. If the documented one-transaction restore stops on an error, it says so and restores again past the
-  errors to see whether anything would be lost.
+  on the lesson server (no network), clearing pre-existing target default privileges first, loading main's own auth and
+  storage definitions, restoring schema and data, reapplying source default privileges, and comparing every table of
+  public, auth, storage and cron (row count + a hash of every row), the functions, access rules, triggers, views,
+  indexes, constraints, list types, scheduled jobs, the app's roles, and grants, owners and default privileges across
+  schemas, functions, tables, views, sequences, columns and types (for `PUBLIC`, `anon`, `authenticated` and
+  `service_role`) with main **in the same moment** the dump read. The result is stored on the night's
+  `ops_backups.restore` and shown in Fix it under the backup line. If the documented one-transaction restore stops on
+  an error, it says so and restores again past the errors to see whether anything would be lost.
 - **Seen in the app:** Admin > Fix it, "Database backup" line, from `public.ops_backups` (one row per run).
 - **Encrypted Google Drive secondary copy (12 Dec 2026; Admin UI controls added 17 Dec 2026):** every nightly backup can
   also be encrypted with `age` (`age1...` public recipient) and uploaded via `rclone` to Google Drive (`daily/*.tar.gz.age`
@@ -58,18 +60,38 @@ free plan keeps no backups of its own.
 
 1. Download the copy: `npx wrangler r2 object get hec-backups/daily/2026-12-09.tar.gz --file db.tar.gz --remote`
    (or take it from `/var/lib/hec-standby/backups/daily/` on the lesson server), then `tar -xzf db.tar.gz`.
-2. Into a NEW Supabase project (or a local `supabase start`), as Supabase's guide
-   (https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore) does:
+2. Into a NEW `supabase/postgres` instance (or a new project / local `supabase start`), clearing pre-existing target
+   default privileges before loading schema definitions and reapplying the source default privileges afterwards (the
+   exact sequence `scripts/lesson-monitor/standby/restore_test.py` runs in one transaction):
 
-   ```
+   ```bash
+   # Save restore_test.PRE_RESTORE_CLEAR_DEFAULT_ACL_SQL -> clear_default_acl.sql
+   # Save restore_test.POST_RESTORE_DEFAULT_ACL_SQL      -> post_default_acl.sql (when default_acl.sql is not in the archive)
    psql --single-transaction --variable ON_ERROR_STOP=1 \
-     --file roles.sql --file schema.sql \
-     --command 'SET session_replication_role = replica' --file data.sql \
+     --file roles.sql \
+     --command 'DROP SCHEMA IF EXISTS auth CASCADE' \
+     --command 'DROP SCHEMA IF EXISTS storage CASCADE' \
+     --file clear_default_acl.sql \
+     --file authstorage.sql \
+     --file clear_default_acl.sql \
+     --file schema.sql \
+     --command 'SET session_replication_role = replica' \
+     --file data.sql \
+     --command 'RESET session_replication_role' \
+     --file authstorage_changes.sql \
+     --file clear_default_acl.sql \
+     --file post_default_acl.sql \
+     --command 'SET ROLE postgres' \
+     --file cron.sql \
+     --command 'RESET ROLE' \
      --dbname "$NEW_DB_URL"
-   psql --variable ON_ERROR_STOP=1 --file cron.sql --dbname "$NEW_DB_URL"   # the scheduled jobs (copies from 12 Dec 2026)
    ```
+   *(When restoring into a managed Supabase project that manages its own `auth` and `storage` schemas, omit the two
+   `DROP SCHEMA` commands and `--file authstorage.sql`, and keep `clear_default_acl.sql` before `schema.sql`,
+   `authstorage_changes.sql` after `data.sql`, and `post_default_acl.sql` afterwards.)*
+
    Then the stored files: `npx wrangler r2 object get hec-backups/storage/<bucket>/<path> ...` for each, into the new
-   project's Storage (same bucket and path).
+   instance's Storage (same bucket and path).
 3. Check students, bills and sign-in there before pointing anything at it.
 
 ## Nightly database restart (8 Dec 2026)
