@@ -28,7 +28,7 @@ import { navProgress } from "@/lib/navProgress";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useState, useRef, useEffect } from "react";
-import { Home, BookOpen, CalendarDays, MoreHorizontal, NotebookPen, DollarSign, Trophy, FileText, FolderOpen, Sparkles, FileImage, BookOpenCheck, Scale, Video, Languages, Images, ChevronLeft, ChevronRight, ChevronDown, ClipboardList, UserRound, Users, Sprout, Mic } from "lucide-react";
+import { Home, BookOpen, CalendarDays, MoreHorizontal, NotebookPen, DollarSign, Trophy, FileText, FolderOpen, Sparkles, FileImage, BookOpenCheck, Scale, Video, Languages, Images, ChevronLeft, ChevronRight, ChevronDown, UserRound, Users, Sprout, Mic } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -53,12 +53,13 @@ import {
 export interface NavItem {
   id: string;
   copy: StudentCopyKey;
+  barCopy?: StudentCopyKey;
   path: string;
   icon: React.ElementType;
 }
 
 const ICONS: Record<string, React.ElementType> = {
-  dashboard: Home, homework: BookOpen, lessons: BookOpenCheck, "class-reports": ClipboardList, record: Video,
+  dashboard: Home, homework: BookOpen, lessons: BookOpenCheck, record: Video,
   schedule: CalendarDays, reports: FileText, journal: NotebookPen, tuition: DollarSign, achievements: Trophy,
   resources: FolderOpen, vocabulary: Sparkles, mywork: FileImage, "class-gallery": Images, videos: Video,
   "picture-reader": Languages, defend: Scale, me: UserRound, grownups: Users, journey: Sprout, games: Mic,
@@ -286,7 +287,7 @@ export function StudentNavBar() {
                 >
                   {active && <span aria-hidden className="absolute left-1/2 top-0 h-[2.5px] w-7 -translate-x-1/2 rounded-full bg-hec-brass" />}
                   <Icon className={cn("shrink-0", early && !small ? "h-8 w-8" : "h-5 w-5")} aria-hidden />
-                  <span className={BAR_LABEL}><Bi k={item.copy} viClassName={BAR_VI} /></span>
+                  <span className={BAR_LABEL}><Bi k={item.barCopy ?? item.copy} viClassName={BAR_VI} /></span>
                 </button>
               );
             })}

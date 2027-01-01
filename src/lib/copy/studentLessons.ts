@@ -7,18 +7,28 @@ import type { CopyEntry } from "@/lib/copy/student";
 
 export const studentLessonsCopy = {
   "reports.childUnavailable": { en: "The student in this link is unavailable on this account.", vi: "Tài khoản này không xem được báo cáo của học sinh trong liên kết.", draft: true },
-  "lessons.title": { en: "My lessons", vi: "Bài học của con", draft: true },
+  "lessons.title": { en: "Lessons and reports", vi: "Buổi học và báo cáo", draft: true },
   // C2 STU (R5 m14): it promised "your feedback", which the lessons list does not hold
-  "lessons.subtitle": { en: "Every lesson: what we covered, notes and your work.", vi: "Mỗi buổi học: con đã học gì, ghi chú và bài làm của con.", draft: true },
+  "lessons.subtitle": { en: "Every lesson: what we covered, your class report and your work.", vi: "Mỗi buổi học: con đã học gì, báo cáo của cô/thầy và bài làm của con.", draft: true },
   "lessons.subtitleShort": { en: "What we did in class.", vi: "Con đã học gì ở lớp.", draft: true },
-  "lessons.reports": { en: "Daily class reports", vi: "Báo cáo buổi học", draft: true },
-  "lessons.reportsShort": { en: "Class reports", vi: "Báo cáo lớp", draft: true },
+  "lessons.reports": { en: "Class reports of the student chosen above", vi: "Báo cáo buổi học của bạn đang chọn ở trên", draft: true },
   "lessons.homework": { en: "Homework", vi: "Bài tập", draft: true },
   "lessons.empty": { en: "No lessons yet", vi: "Chưa có bài học nào", draft: true },
   "lessons.emptyHelp": { en: "After each class, your teacher's lesson summary and your personal breakdown will appear here.", vi: "Sau mỗi buổi học, phần tóm tắt của cô/thầy và nhận xét riêng cho con sẽ hiện ở đây.", draft: true },
   "lessons.emptyShort": { en: "Your lessons will show up here after class.", vi: "Các bài học của con sẽ hiện ở đây sau giờ học.", draft: true },
   "lessons.error": { en: "We couldn't load your lessons. Please try again in a moment.", vi: "Không tải được bài học. Con thử lại sau một lát nhé.", draft: true },
   // C11 STU (R14 2.4): the list's one link per lesson, and the lesson page's team-work label, in both languages
+  "lessons.report": { en: "Report", vi: "Báo cáo", draft: true },
+  "lessons.photo": { en: "{n} photo", vi: "{n} ảnh", draft: true },
+  "lessons.photos": { en: "{n} photos", vi: "{n} ảnh", draft: true },
+  "lessons.video": { en: "{n} video", vi: "{n} video", draft: true },
+  "lessons.videos": { en: "{n} videos", vi: "{n} video", draft: true },
+  "lessons.older": { en: "Show older lessons", vi: "Xem các buổi học cũ hơn", draft: true },
+  "lessons.noReports": { en: "The class reports did not load, so they are missing here.", vi: "Chưa tải được báo cáo buổi học nên ở đây còn thiếu.", draft: true },
+  "lessons.noLessons": { en: "Some lessons did not load. Here are the class reports.", vi: "Có buổi học chưa tải được. Đây là các báo cáo buổi học.", draft: true },
+  "lessons.olderFailed": { en: "The older lessons did not load.", vi: "Chưa tải được các buổi học cũ hơn.", draft: true },
+  "lessons.tryAgain": { en: "Try again", vi: "Thử lại", draft: true },
+  "lesson.noReport": { en: "The class report of this lesson did not load.", vi: "Chưa tải được báo cáo của buổi học này.", draft: true },
   "lessons.open": { en: "Open the lesson", vi: "Mở bài học", draft: true },
 
   "lesson.back": { en: "All lessons", vi: "Tất cả bài học", draft: true },

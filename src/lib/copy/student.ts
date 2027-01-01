@@ -33,8 +33,8 @@ export const studentCopy = {
   // ---- Navigation (brief G1): one short word each; early and young see the Vietnamese beneath
   "nav.home": { en: "Home", vi: "Trang chủ", draft: true },
   "nav.homework": { en: "Homework", vi: "Bài tập", draft: true },
-  "nav.lessons": { en: "Lessons", vi: "Bài học", draft: true },
-  "nav.classReports": { en: "Class reports", vi: "Báo cáo lớp", draft: true },
+  "nav.lessons": { en: "Lessons and reports", vi: "Buổi học và báo cáo", draft: true },
+  "nav.lessons.bar": { en: "Lessons", vi: "Buổi học", draft: true },
   "nav.record": { en: "Record", vi: "Quay video", draft: true },
   "nav.schedule": { en: "My classes", vi: "Lớp học của con", draft: true },
   "nav.reports": { en: "Reports", vi: "Báo cáo", draft: true },

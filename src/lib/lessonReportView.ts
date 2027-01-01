@@ -24,6 +24,8 @@ export interface LessonReportView {
   date: string;
   startTime: string | null;
   className: string;
+  /** The lesson's class; null on the public page, which is not told it. */
+  classId: string | null;
   title: Bilingual;
   summary: Bilingual | null;
   objectives: Array<{ text: Bilingual; met: ObjectiveMet }>;
@@ -113,6 +115,7 @@ export function toLessonReportView(row: unknown): LessonReportView | null {
     date: str(r.session_date).slice(0, 10),
     startTime: strOrNull(r.start_time)?.slice(0, 5) ?? null,
     className,
+    classId: strOrNull(r.class_id),
     title: bilingual(lesson.title, lesson.title_vi) ?? { en: `${className} lesson`, vi: null },
     summary: bilingual(lesson.summary ?? c.summary, lesson.summary_vi ?? c.summary_vi),
     objectives: arr(c.objectives).flatMap((o) => {

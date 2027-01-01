@@ -339,6 +339,8 @@ const SUITES = [
   { name: "navigation reachability", file: "navigation-reachability.test.mjs", migrations: [] },
   // Owner, 2 Jan 2027: the speaking figures are for staff only; the real pages are drawn and searched for them.
   { name: "speaking figures staff only", file: "speaking-figures-staff-only.test.mjs", migrations: [] },
+  // Owner, 2 Jan 2027: "put lessons and class reports together in the students account".
+  { name: "student lessons with reports", file: "student-lessons-with-reports.test.mjs", migrations: [] },
   // Owner, 2 Jan 2027: a small change is a small download. Reads the build the website workflow made just before.
   { name: "small updates", file: "small-updates.test.mjs", migrations: [] },
   { name: "family learning navigation", file: "family-learning-navigation.test.mjs", migrations: [] },

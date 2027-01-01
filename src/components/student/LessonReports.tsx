@@ -18,7 +18,7 @@
 import { getSupabaseBaseUrl } from "@/lib/supabaseUrl";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight, Award, BookOpen, Camera, ChevronDown, CircleAlert, CircleCheck, CircleDot, Clock,
   HelpCircle, History, Home, Lightbulb, Loader2, NotebookPen, Sparkles, Star, Target, Video,
@@ -38,11 +38,12 @@ import { useAuth } from "@/hooks/useAuth";
 import { reviewQuizTarget } from "@/lib/reviewQuizTarget";
 import { ReportClips } from "@/components/student/ReportClips";
 import { useReportClips } from "@/components/student/useReportClips";
+import { useLessonReportPages } from "@/components/student/lessonReportPages";
 import type { ReportClip } from "@/lib/reportClips";
 import { useCopy } from "@/lib/copy/useCopy";
 import { dayjs } from "@/lib/date";
 import {
-  attendanceLabel, hasLearned, metChip, toLessonReportViews,
+  attendanceLabel, hasLearned, metChip,
   type Bilingual, type LessonReportView,
 } from "@/lib/lessonReportView";
 import {
@@ -53,7 +54,6 @@ import { BUTTON_SECONDARY, LABEL } from "@/components/student/nova/ivory";
 import { shortDate } from "@/components/student/homework/homeworkLook";
 import { fillPages, studentPagesCopy as P } from "@/lib/copy/studentPages";
 
-const PAGE = 10;
 const NO_CLIPS: ReportClip[] = [];
 
 /** Who reads the page: the child's own login ("child") or a family / anyone else ("family", the default). */
@@ -62,14 +62,6 @@ export type ReportAudience = "child" | "family";
 /** A due date as the homework list prints it ("Tue 1 Dec"); anything that is not a date stays as it came. */
 function dueText(value: string): string {
   return /^\d{4}-\d{2}-\d{2}/.test(value) && dayjs(value).isValid() ? shortDate(value) : value;
-}
-
-/** YYYY-MM-DD of the day after, or null for a date it cannot read. */
-function dayAfter(date: string | undefined): string | null {
-  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
 }
 
 const ParentLinkToken = createContext<string | null>(null);
@@ -765,6 +757,132 @@ export function ReportsSkeleton({ label }: { label?: string }) {
   );
 }
 
+/**
+ * One report drawn: the homework card, then its tabs. Shared by LessonReports and the student's page of one lesson
+ * (StudentLessonDetail), which draw the lesson's day, class and title themselves.
+ */
+export function LessonReportBody({ active, clips, studentId, audience, homeworkStatuses, lastHomeworkScore = null, hasPendingGuide = false }: {
+  active: LessonReportView;
+  clips: ReportClip[];
+  studentId: string;
+  audience: ReportAudience;
+  homeworkStatuses?: Record<string, HomeworkStatusInfo>;
+  lastHomeworkScore?: LastHomeworkScore | null;
+  hasPendingGuide?: boolean;
+}) {
+  const { en } = useCopy();
+  const [activeTab, setActiveTab] = useState<string>("child");
+  const [big, setBig] = useState<{ url: string; alt: string } | null>(null);
+  const viFirst = audience === "family";
+  const mediaCount = active.photos.length + clips.length;
+  const hwItems = pickTopHomework(
+    { homework: active.homework, reviewHomeworkId: active.reviewHomeworkId },
+    homeworkStatuses,
+  );
+
+  const tabItems = [
+    { value: "child", label: viFirst ? <span lang="vi">Con hôm nay</span> : audience === "child" ? "You" : "Your child" },
+    { value: "learned", label: viFirst ? <span lang="vi">Đã học</span> : "Learned" },
+    {
+      value: "media",
+      label: viFirst ? <span lang="vi">Ảnh &amp; Video</span> : "Media",
+      count: mediaCount > 0 ? mediaCount : undefined,
+      countSuffix: viFirst ? "ảnh và video" : "items",
+    },
+    { value: "home", label: viFirst ? <span lang="vi">Ở nhà</span> : "At home" },
+    { value: "all", label: viFirst ? <span lang="vi">Tất cả</span> : "All" },
+  ];
+
+  return (
+    <>
+      {/* 2. #1 Priority Homework Card + Last Homework Score */}
+      <PriorityHomeworkCard
+        items={hwItems}
+        reviewHomeworkId={active.reviewHomeworkId}
+        lastScore={lastHomeworkScore}
+        viFirst={viFirst}
+        hasPendingGuide={hasPendingGuide}
+      />
+
+      {/* 3. Parent chooses what to see (existing Aurelia UnderlineTabs — Web Animations FLIP) */}
+      <UnderlineTabs
+        items={tabItems}
+        value={activeTab}
+        onValueChange={setActiveTab}
+        label={viFirst ? "Nội dung buổi học" : "Lesson report sections"}
+        listClassName="min-h-11"
+      >
+        <UnderlineTabsContent value="child" className="pt-5">
+          <ChildSection
+            v={active}
+            studentId={studentId}
+            audience={audience}
+            onOpenBig={(url, alt) => setBig({ url, alt })}
+          />
+        </UnderlineTabsContent>
+
+        <UnderlineTabsContent value="learned" className="pt-5">
+          <LearnedSection v={active} viFirst={viFirst} />
+        </UnderlineTabsContent>
+
+        <UnderlineTabsContent value="media" className="pt-5">
+          <MediaSection
+            v={active}
+            studentId={studentId}
+            clips={clips}
+            viFirst={viFirst}
+            onOpenBig={(url, alt) => setBig({ url, alt })}
+          />
+        </UnderlineTabsContent>
+
+        <UnderlineTabsContent value="home" className="pt-5">
+          <HomeSection v={active} audience={audience} viFirst={viFirst} />
+        </UnderlineTabsContent>
+
+        <UnderlineTabsContent value="all" className="space-y-7 pt-5">
+          <ChildSection
+            v={active}
+            studentId={studentId}
+            audience={audience}
+            onOpenBig={(url, alt) => setBig({ url, alt })}
+          />
+          <div className="border-t border-hec-line pt-6">
+            <LearnedSection v={active} viFirst={viFirst} />
+          </div>
+          {(active.photos.length > 0 || clips.length > 0) && (
+            <div className="border-t border-hec-line pt-6">
+              <MediaSection
+                v={active}
+                studentId={studentId}
+                clips={clips}
+                viFirst={viFirst}
+                onOpenBig={(url, alt) => setBig({ url, alt })}
+              />
+            </div>
+          )}
+          {(active.askYourChild.length > 0 || active.tips.length > 0 || active.nextLesson) && (
+            <div className="border-t border-hec-line pt-6">
+              <HomeSection v={active} audience={audience} viFirst={viFirst} />
+            </div>
+          )}
+        </UnderlineTabsContent>
+      </UnderlineTabs>
+
+      <MediaLightbox
+        items={big ? [{ id: big.url, src: big.url, alt: big.alt }] : []}
+        index={big ? 0 : null}
+        onIndexChange={() => {}}
+        onClose={() => setBig(null)}
+        title={big?.alt ?? ""}
+        closeLabel={en("lk.close")}
+        prevLabel={en("lk.prevPicture")}
+        nextLabel={en("lk.nextPicture")}
+        countLabel={() => ""}
+      />
+    </>
+  );
+}
+
 export function LessonReports({
   studentId,
   audience = "family",
@@ -790,36 +908,10 @@ export function LessonReports({
   const { en } = useCopy();
   const { isHydrated } = useStudentProfile();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<string>("child");
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [big, setBig] = useState<{ url: string; alt: string } | null>(null);
   const topRef = useRef<HTMLDivElement>(null);
 
-  const q = useInfiniteQuery({
-    queryKey: ["lesson-reports-for-student", studentId, parentLinkToken ?? null],
-    enabled: !!studentId,
-    initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }) => {
-      const rpc = (supabase as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }> }).rpc
-        .bind(supabase);
-      const { data, error } = parentLinkToken
-        ? await rpc("lesson_reports_by_parent_link", { p_token: parentLinkToken, p_limit: PAGE, p_before: pageParam })
-        : await rpc("get_lesson_reports_for_student", { p_student: studentId, p_limit: PAGE, p_before: pageParam });
-      if (error) throw error;
-      return toLessonReportViews(data);
-    },
-    getNextPageParam: (last, all) => {
-      if (last.length < PAGE) return undefined;
-      const earlier = new Set(all.slice(0, -1).flat().map((v) => v.reportId));
-      if (!last.some((v) => !earlier.has(v.reportId))) return undefined;
-      return dayAfter(last[last.length - 1]?.date) ?? undefined;
-    },
-  });
-
-  const reports = useMemo(() => {
-    const seen = new Set<string>();
-    return (q.data?.pages ?? []).flat().filter((v) => (seen.has(v.reportId) ? false : (seen.add(v.reportId), true)));
-  }, [q.data]);
+  const { q, reports } = useLessonReportPages(studentId, parentLinkToken);
   const reportIds = useMemo(() => reports.map((v) => v.reportId), [reports]);
   const clips = useReportClips(parentLinkToken ? undefined : studentId, reportIds, parentLinkToken ?? null);
 
@@ -853,26 +945,8 @@ export function LessonReports({
 
   const active = reports.find((r) => r.reportId === selectedId) ?? reports[0];
   const activeClips = clips.get(active.reportId) ?? NO_CLIPS;
-  const mediaCount = active.photos.length + activeClips.length;
   const when = active.date && dayjs(active.date).isValid() ? shortDate(active.date) : "";
   const olderCount = reports.length - 1 + (q.hasNextPage ? 1 : 0);
-  const hwItems = pickTopHomework(
-    { homework: active.homework, reviewHomeworkId: active.reviewHomeworkId },
-    homeworkStatuses,
-  );
-
-  const tabItems = [
-    { value: "child", label: viFirst ? <span lang="vi">Con hôm nay</span> : "Your child" },
-    { value: "learned", label: viFirst ? <span lang="vi">Đã học</span> : "Learned" },
-    {
-      value: "media",
-      label: viFirst ? <span lang="vi">Ảnh &amp; Video</span> : "Media",
-      count: mediaCount > 0 ? mediaCount : undefined,
-      countSuffix: viFirst ? "ảnh và video" : "items",
-    },
-    { value: "home", label: viFirst ? <span lang="vi">Ở nhà</span> : "At home" },
-    { value: "all", label: viFirst ? <span lang="vi">Tất cả</span> : "All" },
-  ];
 
   function selectLesson(reportId: string) {
     setSelectedId(reportId);
@@ -918,78 +992,16 @@ export function LessonReports({
             ) : null}
           </div>
 
-          {/* 2. #1 Priority Homework Card + Last Homework Score */}
-          <PriorityHomeworkCard
-            items={hwItems}
-            reviewHomeworkId={active.reviewHomeworkId}
-            lastScore={lastHomeworkScore}
-            viFirst={viFirst}
+          {/* 2 and 3. The report itself */}
+          <LessonReportBody
+            active={active}
+            clips={activeClips}
+            studentId={studentId}
+            audience={audience}
+            homeworkStatuses={homeworkStatuses}
+            lastHomeworkScore={lastHomeworkScore}
             hasPendingGuide={hasPendingGuide}
           />
-
-          {/* 3. Parent chooses what to see (existing Aurelia UnderlineTabs — Web Animations FLIP) */}
-          <UnderlineTabs
-            items={tabItems}
-            value={activeTab}
-            onValueChange={setActiveTab}
-            label={viFirst ? "Nội dung buổi học" : "Lesson report sections"}
-            listClassName="min-h-11"
-          >
-            <UnderlineTabsContent value="child" className="pt-5">
-              <ChildSection
-                v={active}
-                studentId={studentId}
-                audience={audience}
-                onOpenBig={(url, alt) => setBig({ url, alt })}
-              />
-            </UnderlineTabsContent>
-
-            <UnderlineTabsContent value="learned" className="pt-5">
-              <LearnedSection v={active} viFirst={viFirst} />
-            </UnderlineTabsContent>
-
-            <UnderlineTabsContent value="media" className="pt-5">
-              <MediaSection
-                v={active}
-                studentId={studentId}
-                clips={activeClips}
-                viFirst={viFirst}
-                onOpenBig={(url, alt) => setBig({ url, alt })}
-              />
-            </UnderlineTabsContent>
-
-            <UnderlineTabsContent value="home" className="pt-5">
-              <HomeSection v={active} audience={audience} viFirst={viFirst} />
-            </UnderlineTabsContent>
-
-            <UnderlineTabsContent value="all" className="space-y-7 pt-5">
-              <ChildSection
-                v={active}
-                studentId={studentId}
-                audience={audience}
-                onOpenBig={(url, alt) => setBig({ url, alt })}
-              />
-              <div className="border-t border-hec-line pt-6">
-                <LearnedSection v={active} viFirst={viFirst} />
-              </div>
-              {(active.photos.length > 0 || activeClips.length > 0) && (
-                <div className="border-t border-hec-line pt-6">
-                  <MediaSection
-                    v={active}
-                    studentId={studentId}
-                    clips={activeClips}
-                    viFirst={viFirst}
-                    onOpenBig={(url, alt) => setBig({ url, alt })}
-                  />
-                </div>
-              )}
-              {(active.askYourChild.length > 0 || active.tips.length > 0 || active.nextLesson) && (
-                <div className="border-t border-hec-line pt-6">
-                  <HomeSection v={active} audience={audience} viFirst={viFirst} />
-                </div>
-              )}
-            </UnderlineTabsContent>
-          </UnderlineTabs>
 
           {/* One-click Previous Lessons Drawer */}
           <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -1076,18 +1088,6 @@ export function LessonReports({
               ) : null}
             </SheetContent>
           </Sheet>
-
-          <MediaLightbox
-            items={big ? [{ id: big.url, src: big.url, alt: big.alt }] : []}
-            index={big ? 0 : null}
-            onIndexChange={() => {}}
-            onClose={() => setBig(null)}
-            title={big?.alt ?? ""}
-            closeLabel={en("lk.close")}
-            prevLabel={en("lk.prevPicture")}
-            nextLabel={en("lk.nextPicture")}
-            countLabel={() => ""}
-          />
         </div>
       </LinkSignIn.Provider>
     </ParentLinkToken.Provider>

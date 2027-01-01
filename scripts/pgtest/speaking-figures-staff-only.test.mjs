@@ -81,7 +81,7 @@ const replacements = new Map(Object.entries({
   "@/components/Layout": "export default function Layout({children}) { return children; }",
   "@/components/parent/ReportLeaderboards": MARK("StudentReportLeaderboards"),
   "@/components/parent/RememberedAlerts": MARK("RememberedAlerts"),
-  "@/components/student/LessonReports": `${MARK("LessonReports")} export const ReportsSkeleton = () => <p>still loading</p>;`,
+  "@/components/student/LessonReports": `${MARK("LessonReports")} export const ReportsSkeleton = () => <p>still loading</p>; export const LessonReportBody = () => <p>report body</p>;`,
 }));
 const atPath = { name: "at", setup(b) {
   b.onResolve({ filter: /^@\// }, ({ path, resolveDir, kind }) => b.resolve(resolve(repo, "src", path.slice(2)), { resolveDir, kind }));
@@ -113,6 +113,7 @@ const bundle = await build({
   stdin: { resolveDir: repo, contents: `
     export { MyJourneyView } from "@/components/journey/MyJourneyView";
     export { default as Reports } from "@/pages/StudentLessonReports";
+    export { default as Lessons } from "@/pages/StudentLessons";
     export { default as Lesson } from "@/pages/StudentLessonDetail";
     export { StudentJourneyTab } from "@/components/student/StudentJourneyTab";
     export { CONFIDENCE_WORDS, DIRECTION_WORDS, HOW_COUNTED } from "@/lib/speakingJourney";` },
@@ -180,9 +181,12 @@ try {
       clean(`${role} ${band}: My journey, ${what}`, d);
       ok(`  and it says something`, d.text.length > 60, d.text);
     }
-    const d = await draw(el(P.Reports), "/student/lesson-reports", `/student/lesson-reports?student=${CHILD.id}`);
+    // A student reads the reports with the lessons, on one page (owner, 2 Jan 2027).
+    const own = role === "student";
+    const d = own ? await draw(el(P.Lessons), "/student/lessons")
+      : await draw(el(P.Reports), "/student/lesson-reports", `/student/lesson-reports?student=${CHILD.id}`);
     clean(`${role} ${band}: Reports`, d);
-    ok("  with the reports, the leaderboard and the alerts", ["LessonReports", "StudentReportLeaderboards", "RememberedAlerts"].every((p) => d.text.includes(p)), d.text);
+    ok("  with the reports, the leaderboard and the alerts", [own ? "Made-up lesson" : "LessonReports", "StudentReportLeaderboards", "RememberedAlerts"].every((p) => d.text.includes(p)), d.text);
   }
 
   console.log("One lesson, as the child");

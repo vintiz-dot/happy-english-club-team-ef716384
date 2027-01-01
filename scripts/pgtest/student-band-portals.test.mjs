@@ -1350,7 +1350,7 @@ try {
       !/studentLessonsCopy\["lessons\.(subtitle|reports|emptyHelp|homework)"\]\.en/.test(listSrc)
         && /<BiText k=\{little \? "lessons\.subtitleShort" : "lessons\.subtitle"\} \/>/.test(listSrc));
     ok("each lesson's day in the portal's one form, with its Vietnamese; the link to it in both languages",
-      /en=\{shortDate\(l\.lesson_date\)\}\s*\n\s*vi=\{shortDateVi\(l\.lesson_date\)\}/.test(listSrc) && /<BiText k="lessons\.open"/.test(listSrc) && !/label: "Open the lesson"/.test(listSrc));
+      /en=\{shortDate\(date\)\}\s+vi=\{shortDateVi\(date\)\}/.test(listSrc) && /<BiText k="lessons\.open"/.test(listSrc) && !/label: "Open the lesson"/.test(listSrc));
     ok("a lesson: its first two reads together, each bucket's picture links in one request, kept ten minutes (m14)",
       /const \[studentRes, overviewRes\] = await Promise\.all\(/.test(lessonSrc) && /\.createSignedUrls\(resourcePaths, 3600\)/.test(lessonSrc)
         && /fileStore\.signedUrls\("student-work", workPaths, 3600\)/.test(lessonSrc) && !/createSignedUrl\(r\.storage_path/.test(lessonSrc)
