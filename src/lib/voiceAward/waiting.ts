@@ -41,6 +41,28 @@ export interface WaitingAward {
   heard: string;
   /** The child's mark when it was said. */
   mark: AwayMark;
+  /**
+   * The ids its rows are saved under (12 Dec 2026), made with the entry and kept with it: a save that
+   * half-failed, or whose answer was lost, is sent again with the SAME ids and the server stores each
+   * row once. It used to get new ids at every look, so such a save was given twice. An entry kept
+   * before this has none: `withRowIds` makes them at its first give.
+   */
+  rowIds?: WaitingRowIds;
+}
+
+/** The point row's id and the skill row's id (used only for a skill that writes one). */
+export interface WaitingRowIds {
+  point: string;
+  skill: string;
+}
+
+const hasRowIds = (v: unknown): v is WaitingRowIds =>
+  !!v && typeof v === "object" && typeof (v as WaitingRowIds).point === "string" && !!(v as WaitingRowIds).point &&
+  typeof (v as WaitingRowIds).skill === "string" && !!(v as WaitingRowIds).skill;
+
+/** The entry with ids for its rows: its own when it has them, new ones (from `newId`) when it has none. */
+export function withRowIds(w: WaitingAward, newId: () => string): WaitingAward & { rowIds: WaitingRowIds } {
+  return hasRowIds(w.rowIds) ? (w as WaitingAward & { rowIds: WaitingRowIds }) : { ...w, rowIds: { point: newId(), skill: newId() } };
 }
 
 /** The child's row on the register, as read now. */
@@ -141,7 +163,9 @@ export function readWaiting(userId: string | null, store?: Store | null): Waitin
     const raw = s.getItem(WAITING_STORE(userId));
     if (!raw) return [];
     const list = JSON.parse(raw);
-    return Array.isArray(list) ? list.filter(isWaiting).sort((a, b) => a.at - b.at) : [];
+    if (!Array.isArray(list)) return [];
+    // Ids that cannot be read are no ids (new ones are made at the give), never a reason to lose the points.
+    return list.filter(isWaiting).map((w) => (w.rowIds === undefined || hasRowIds(w.rowIds) ? w : { ...w, rowIds: undefined })).sort((a, b) => a.at - b.at);
   } catch {
     return [];
   }

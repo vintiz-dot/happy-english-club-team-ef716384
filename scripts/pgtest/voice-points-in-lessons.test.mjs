@@ -20,7 +20,7 @@
 //   - the class figures: commands that worked in lessons, times the room set it off, points taken back and the
 //     likely wrong child, the talk key from another window, before and after the register was saved.
 import { build, transform } from "esbuild";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -200,6 +200,102 @@ console.log("the list on the device");
   ok("heard: says the mark, that it waits, and what to do", /Trần Đức Bảo is marked absent/.test(s1) && /Trần Đức Bảo \+5 Speaking is waiting/.test(s1) && /Mark Trần present or late/.test(s1), s1);
   ok("given, dropped and not kept are plain sentences naming the child and the points", /is saved\.$/.test(s2) && /register was saved with Trần Đức Bảo not in the lesson/.test(s3) && /never marked/.test(s4) && s5 === "Dropped Trần Đức Bảo +5 Speaking." && /marked excused/.test(s6) && /nothing was kept/.test(s6), [s2, s3, s4, s5, s6]);
   ok("no sentence uses a dash or an arrow as punctuation", [s1, s2, s3, s4, s5, s6].every((s) => !/[—–]|->/.test(s)));
+}
+
+// ---------------------------------------------------------------- saved once, however often it is tried
+// Review, 12 Dec 2026: what waited was saved with new row ids at every look and a plain insert, so a save that
+// half-failed (the skill row stored, the point row not) or whose answer was lost was given again 20 s later.
+console.log("what waited is stored once, however often the save is tried");
+{
+  const one = (over = {}) => ({ id: "try-1", at: 1000, trigger: "phrase", classId: "c1", sessionId: "s1", studentId: "k1", studentName: "Bảo", points: 5, skill: "speaking", heard: "add five to Bao", mark: "Absent", ...over });
+  let n = 0;
+  const newId = () => `new-${++n}`;
+  const made = W.withRowIds(one(), newId);
+  ok("an entry with no ids gets a pair", made.rowIds.point === "new-1" && made.rowIds.skill === "new-2");
+  ok("an entry with ids keeps them at every try", W.withRowIds(made, newId) === made && W.withRowIds(W.withRowIds(made, newId), newId).rowIds.point === "new-1" && n === 2);
+  const mem = new Map();
+  const store = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => void mem.set(k, v), removeItem: (k) => void mem.delete(k) };
+  W.writeWaiting("u1", W.addWaiting([], made), store);
+  ok("the ids are kept with the entry (a reload, the entry put back after a failed save)", JSON.stringify(W.readWaiting("u1", store)[0].rowIds) === '{"point":"new-1","skill":"new-2"}');
+  mem.set(W.WAITING_STORE("u1"), JSON.stringify([one({ id: "old" }), one({ id: "odd", at: 2000, rowIds: { point: 7 } })]));
+  const older = W.readWaiting("u1", store);
+  ok("an entry kept before this, or with ids that cannot be read, still waits (ids are made at its give)", older.length === 2 && older.every((w) => w.rowIds === undefined) && W.withRowIds(older[1], newId).rowIds.point === "new-3");
+
+  // awardPoints itself, against a pretend server that stores rows by id and "ignores a row already stored".
+  const fake = (globalThis.hecVoiceInLessonsFake = { tables: { skill_assessments: new Map(), point_transactions: new Map() }, script: [], calls: [] });
+  const STUBS = {
+    "@/integrations/supabase/client": `
+      const f = globalThis.hecVoiceInLessonsFake;
+      const answer = (table, rows, how) => {
+        f.calls.push(table + ":" + how);
+        if (how === "refused") return { error: { message: "not yours", code: "42501" }, status: 403 };
+        if (how === "nothing") return { error: { message: "TypeError: Failed to fetch" }, status: 0 };
+        for (const r of rows) if (!f.tables[table].has(r.id)) f.tables[table].set(r.id, r);
+        return how === "lost" ? { error: { message: "TypeError: Failed to fetch" }, status: 0 } : { error: null, status: 201 };
+      };
+      export const supabase = {
+        from: (table) => ({
+          upsert: (rows, o) => ({ abortSignal: async () => answer(table, rows, o && o.onConflict === "id" && o.ignoreDuplicates ? (f.script.shift() ?? "ok") : "refused") }),
+          insert: async (rows) => answer(table, rows.map((r) => ({ ...r, id: r.id + "#" + f.calls.length })), f.script.shift() ?? "ok"),
+        }),
+        auth: { getSession: async () => ({ data: { session: null } }) },
+      };`,
+    "@/lib/moneyGuard": "export const functionRefusalText = async () => '';",
+  };
+  const alias = { name: "alias", setup(b) {
+    b.onResolve({ filter: /^@\/(integrations\/supabase\/client|lib\/moneyGuard)$/ }, (a) => ({ path: a.path, namespace: "stub" }));
+    b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ contents: STUBS[a.path], loader: "js" }));
+    b.onResolve({ filter: /^@\// }, (a) => {
+      const base = resolve(repo, "src", a.path.slice(2));
+      for (const ext of [".ts", ".tsx", "/index.ts"]) if (existsSync(base + ext)) return { path: base + ext };
+      return { path: base };
+    });
+  } };
+  const built = await build({ entryPoints: [resolve(repo, "src/lib/pointsHelper.ts")], bundle: true, write: false, format: "esm", platform: "node", logLevel: "silent", plugins: [alias] });
+  const file = join(work, "pointsHelper.mjs");
+  writeFileSync(file, built.outputFiles[0].text);
+  const P = await import(pathToFileURL(file).href);
+  const give = (rowIds) => P.awardPoints({ studentIds: ["k1"], classId: "c1", skill: "speaking", points: 5, sessionId: "s1", notes: "Voice: Speaking", allowOffline: true, userId: "u1", ...(rowIds ? { rowIds: [rowIds] } : {}) });
+  const stored = () => [fake.tables.skill_assessments.size, fake.tables.point_transactions.size].join("+");
+  const reset = (...script) => { fake.tables.skill_assessments.clear(); fake.tables.point_transactions.clear(); fake.calls.length = 0; fake.script = script; };
+  const ids = { point: "11111111-1111-4111-8111-111111111111", skill: "22222222-2222-4222-8222-222222222222" };
+
+  reset();
+  let r = await give(ids);
+  ok("the rows carry the entry's ids", r.transactionIds[0] === ids.point && fake.tables.point_transactions.has(ids.point) && fake.tables.skill_assessments.has(ids.skill), r);
+  reset("ok", "nothing");
+  let threw = "";
+  try { await give(ids); } catch (e) { threw = e.message; }
+  ok("half a save (the skill row stored, the point row not) says it failed", /may or may not have been saved/.test(threw) && stored() === "1+0", threw);
+  r = await give(ids);
+  ok("... and the next try stores the point row and no second skill row", r.success === true && stored() === "1+1", stored());
+  reset("ok", "lost");
+  try { await give(ids); threw = ""; } catch (e) { threw = e.message; }
+  ok("a save whose answer was lost says it failed, though the rows are stored", threw !== "" && stored() === "1+1", threw);
+  await give(ids);
+  await give(ids);
+  ok("... and trying it again, twice, gives the child nothing more", stored() === "1+1" && [...fake.tables.point_transactions.values()][0].points === 5, stored());
+  reset("ok", "lost");
+  try { await give(); } catch { /* the lost answer */ }
+  await give();
+  ok("(without kept ids the same two tries store it twice: why the ids are kept)", stored() === "2+2", stored());
+
+  // With this device's storage: no answer keeps it in the classroom outbox under the same ids.
+  const ls = new Map();
+  globalThis.window = { localStorage: { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => void ls.set(k, v), removeItem: (k) => void ls.delete(k) }, dispatchEvent: () => true };
+  reset("nothing");
+  r = await give(ids);
+  const kept = JSON.parse([...ls.values()][0] ?? "[]");
+  ok("no answer at all: kept on this device under the same ids, to be sent by itself", r.kept === true && kept.length === 1 && kept[0].pointRows[0].id === ids.point && kept[0].skillRows[0].id === ids.skill, kept);
+  delete globalThis.window;
+
+  const ctx = read("src", "contexts", "VoiceAwardContext.tsx");
+  const waitCase = (/case "wait": \{[\s\S]*?\n        \}\n/.exec(ctx) ?? [""])[0];
+  ok("the ids are made when the command is kept", /rowIds: \{ point: newRowId\(\), skill: newRowId\(\) \},\s*\};\s*keepWaiting\(w\);/.test(waitCase));
+  const giveSrc = (/const giveWaiting = useCallback\([\s\S]*?\n  \);\n/.exec(ctx) ?? [""])[0];
+  ok("the give sends them, ignoring rows already stored", /const w = withRowIds\(taken, newRowId\);/.test(giveSrc) && /allowOffline: true,\s*rowIds: \[w\.rowIds\],/.test(giveSrc));
+  ok("what goes back on the list after a failed save is the entry WITH its ids", /catch \(e\) \{[\s\S]*?keepWaiting\(w\);/.test(giveSrc) && !/keepWaiting\(taken\)/.test(giveSrc));
+  ok("kept on this device is said so, and its time is not read from a server that is not answering", /if \(!result\.kept && transactionId\) try/.test(giveSrc) && /result\.kept \? `\$\{givenSentence\(w\)\} The server is not answering; it will be sent by itself\.`/.test(giveSrc));
 }
 
 // ---------------------------------------------------------------- the record and the figures

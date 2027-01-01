@@ -55,6 +55,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { awardPoints, type ActiveSession } from "@/lib/pointsHelper";
+import { newRowId } from "@/lib/classroomOutboxLive";
 import { soundManager } from "@/lib/soundManager";
 import { announceVoiceAward } from "@/lib/voiceAward/events";
 import { announceWakeHeard } from "@/lib/voiceAward/wakeHeard";
@@ -85,6 +86,7 @@ import {
   removeWaiting,
   settleWaiting,
   waitingSentence,
+  withRowIds,
   writeWaiting,
   WAITING_LOOK_MS,
   WAITING_STORE,
@@ -1148,11 +1150,15 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     async (id: string) => {
       if (!userId) return;
       // Off the list BEFORE the save, so two windows can never both give it.
-      const w = takeWaiting(id);
-      if (!w) return;
+      const taken = takeWaiting(id);
+      if (!taken) return;
+      // The same row ids at every try (12 Dec 2026). A save that half-failed (the skill row stored, the
+      // point row not) or whose answer was lost went back on the list and was given again at the next
+      // look under new ids: the child got the points twice. Now the rows are inserted "ignoring a row
+      // already stored" (allowOffline, as a card saves), so sending them again changes nothing.
+      const w = withRowIds(taken, newRowId);
       const of = waitingTry(w);
       try {
-        // The register was read a moment ago, so the server is there: no "kept on this device" here.
         const result = await awardPoints({
           studentIds: [w.studentId],
           classId: w.classId,
@@ -1160,11 +1166,13 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           points: w.points,
           sessionId: w.sessionId,
           notes: formatNote(w.skill, w.heard),
+          allowOffline: true,
+          rowIds: [w.rowIds],
           userId,
         });
         const transactionId: string | null = result.transactionIds[0] ?? null;
         let txCreatedAt: string | null = null;
-        if (transactionId) try {
+        if (!result.kept && transactionId) try {
           const { data } = await supabase.from("point_transactions").select("id, created_at").eq("id", transactionId).limit(1);
           txCreatedAt = (data?.[0]?.created_at as string | undefined) ?? null;
         } catch {
@@ -1187,10 +1195,10 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         invalidate(w.classId);
         announceVoiceAward({ classId: w.classId, studentId: w.studentId, studentName: w.studentName, points: w.points, skill: w.skill, transactionId });
         waitingFailed.current.delete(w.id);
-        log("saved", cardTitle(w), of, { afterRegister: true, waitedS: Math.round((Date.now() - w.at) / 1000) });
-        say(givenSentence(w));
+        log("saved", cardTitle(w), of, { afterRegister: true, waitedS: Math.round((Date.now() - w.at) / 1000), ...(result.kept ? { kept: true } : {}) });
+        say(result.kept ? `${givenSentence(w)} The server is not answering; it will be sent by itself.` : givenSentence(w));
       } catch (e) {
-        // Back on the list: the next look tries again.
+        // Back on the list with its ids: the next look tries again, and what was stored is not stored twice.
         keepWaiting(w);
         if (!waitingFailed.current.has(w.id)) {
           waitingFailed.current.add(w.id);
@@ -1441,6 +1449,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
             skill: a.skill,
             heard: a.heard,
             mark: action.mark,
+            // Its rows' ids, made now and kept with it: however often the save is tried, it is stored once.
+            rowIds: { point: newRowId(), skill: newRowId() },
           };
           keepWaiting(w);
           const msg = waitingSentence(w);
