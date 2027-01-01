@@ -153,7 +153,8 @@ WITH t AS (
 target_schemas AS (
   SELECT oid, nspname, nspowner, nspacl
   FROM pg_namespace
-  WHERE nspname IN ('public', 'storage', 'auth', 'graphql_public', 'realtime')
+  -- Not realtime: that service makes its schema again by itself when it starts, and no backup carries it.
+  WHERE nspname IN ('public', 'storage', 'auth', 'graphql_public')
 ),
 schemas_priv AS (
   SELECT
