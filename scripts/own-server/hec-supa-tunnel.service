@@ -1,0 +1,19 @@
+# The app's way in to this server: Cloudflare's tunnel to port 8001, which answers only with the gate key.
+# Made by scripts/own-server/tunnel.sh. Its log: journalctl -u hec-supa-tunnel
+[Unit]
+Description=HEC tunnel from Cloudflare to the app's back end
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+DynamicUser=yes
+LoadCredential=tunnel.json:/etc/hec-supabase/tunnel.json
+ExecStart=/usr/local/bin/cloudflared --no-autoupdate tunnel --loglevel warn --credentials-file ${CREDENTIALS_DIRECTORY}/tunnel.json --url http://127.0.0.1:8001 run hec-supa
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

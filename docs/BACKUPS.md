@@ -168,7 +168,7 @@ Follow these steps **in exact order** on a replacement Ubuntu 24.04 ARM64 server
    - Verify `/healthz`, auth sign-in, RLS visibility for `anon` / `student` / `family` / `teacher` / `admin`, private function JWT rejection, and a sample bill total.
 
 8. **Reconnect tunnel, enable backups, then re-enable non-messaging jobs one by one (~5 min; ~25 min total)**
-   - Start `cloudflared` tunnel to `http://127.0.0.1:8000` and verify external health through the Pages proxy.
+   - Start the tunnel (`scripts/own-server/tunnel.sh`; it points at port 8001, which needs the gate key, never at 8000) and verify external health through the Pages proxy.
    - Write `HEC_BACKUP_SOURCE=own-server` in `/etc/hec-supabase/backup.env`, run `setup_standby.sh install` (enabling `hec-db-backup.timer`, `hec-db-backup-hourly.timer`, and `hec-storage-backup.timer`), and trigger one immediate `db_backup.py --hourly` test to confirm off-server R2 backup works on the rebuilt host.
    - Point the lesson monitor at `http://127.0.0.1:8000`.
    - Re-enable `cron.launch_active_jobs = on`, turn on **non-messaging** `pg_cron` jobs one at a time while watching logs, and inspect/cancel any stale queued notifications before asking the owner to approve turning `HEC_DISABLE_OUTBOUND` off and enabling messaging jobs.

@@ -12,6 +12,7 @@ import {
   filterWorkerEnvVars,
   parseNoJwtFunctions,
   rewritePublicStorageUrls,
+  stripComments,
   type CreateWorkerOptions,
   type FileScanSummary,
   type FunctionsFs,
@@ -631,3 +632,17 @@ describe("rehearsal-walk.mjs: safety rails and full 4-role synthetic walk", () =
     expect([...chunks.values()].every((c) => c.confirmed)).toBe(true);
   });
 });
+
+test("reading a function's code for its keys finishes at once on every file (1 Jan 2027: one file froze the server)", () => {
+  const files = (readdirSync(functionsRoot, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts"));
+  expect(files.length).toBeGreaterThan(200);
+  // In a process of its own: a pattern that never ends cannot be stopped from inside.
+  const code = `
+    import { stripComments } from ${JSON.stringify(join(repoRoot, "scripts", "own-server", "edge_main_index.ts"))};
+    import { readFileSync } from "node:fs";
+    for (const f of ${JSON.stringify(files)}) stripComments(readFileSync(${JSON.stringify(functionsRoot)} + "/" + f, "utf8"));
+    console.log("done");`;
+  const r = Bun.spawnSync(["bun", "-e", code], { timeout: 20_000 });
+  expect(r.stdout.toString().trim()).toBe("done");
+  expect(stripComments(`a("x\\"//y") // Deno.env.get("NO")\n/* b */'c'`)).toBe(`a("x\\"//y")  \n 'c'`);
+}, 30_000);

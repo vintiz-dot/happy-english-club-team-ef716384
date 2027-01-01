@@ -155,10 +155,12 @@ export function extractFunctionName(pathname: string): string | null {
   return candidate;
 }
 
-function stripComments(source: string): string {
+export function stripComments(source: string): string {
   // Preserve string literals while stripping // and /* */ comments so commented-out Deno.env.get calls never grant access.
+  // The two halves of the string pattern must never match the same character: when they did, one file with a stray
+  // quote kept this line busy for ever and froze every function on the server (1 Jan 2027).
   return source.replace(
-    /(["'`])(?:\\.|(?!\1)[\s\S])*\1|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g,
+    /(["'`])(?:\\[\s\S]|(?!\1)[^\\])*\1|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g,
     (match, quote) => (quote ? match : " "),
   );
 }

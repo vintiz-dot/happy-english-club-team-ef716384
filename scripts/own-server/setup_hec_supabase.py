@@ -621,6 +621,26 @@ def realtime_rules(keys: dict) -> None:
         raise RuntimeError(f"the recorder link has {n.strip()} rules, not 2")
 
 
+def new_table_rules(keys: dict) -> None:
+    """The old project switches row rules on by itself for every new table in public (event trigger ensure_rls). A
+    backup carries its function but not the trigger, so it is made again here; otherwise a later table would be open."""
+    pw = keys["db_password"]
+    if psql(pw, "SELECT to_regprocedure('public.rls_auto_enable()') IS NOT NULL;").strip() != "t":
+        return  # a practice database without the app's functions
+    psql(pw, """
+        DROP EVENT TRIGGER IF EXISTS ensure_rls;
+        CREATE EVENT TRIGGER ensure_rls ON ddl_command_end
+          WHEN TAG IN ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
+          EXECUTE FUNCTION public.rls_auto_enable();""")
+    got = psql(pw, """
+        BEGIN;
+        CREATE TABLE public.hec_rls_probe (x int);
+        SELECT relrowsecurity FROM pg_class WHERE oid = 'public.hec_rls_probe'::regclass;
+        ROLLBACK;""")
+    if "t" not in got.split():
+        raise RuntimeError("a new table does not get row rules by itself")
+
+
 def verify_gate(keys: dict) -> None:
     """The tunnel's door: shut without the gate key, open with it."""
     import urllib.error
@@ -659,6 +679,7 @@ def main() -> int:
     verify_gateway(keys)
     verify_gate(keys)
     realtime_rules(keys)
+    new_table_rules(keys)
     print("ALL SERVICES RUNNING AND VERIFIED ON 127.0.0.1:8000!", flush=True)
     return 0
 

@@ -35,6 +35,9 @@ WITH who AS (
   UNION ALL
   SELECT 'live update', schemaname || '.' || tablename FROM pg_publication_tables WHERE pubname = 'supabase_realtime'
   UNION ALL
+  SELECT 'new tables', e.evtname || ' ' || e.evtevent || ' ' || e.evtenabled::text || ' ' || e.evtfoid::regprocedure::text || ' ' || coalesce(e.evttags::text, '')
+    FROM pg_event_trigger e JOIN pg_proc p ON p.oid = e.evtfoid WHERE p.pronamespace = 'public'::regnamespace
+  UNION ALL
   SELECT 'owner', c.oid::regclass::text || ' ' || pg_get_userbyid(c.relowner)
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'm', 'p', 'S')
 )
