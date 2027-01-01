@@ -812,6 +812,9 @@ const SUITES = [
   // draft's own call, a class too big for one call, each way the read can fail, and "Write the children's parts again".
   { name: "child highlights", file: "child-highlights.test.mjs", migrations: [] },
   { name: "child highlights function", file: "child-highlights-fn.test.mjs", migrations: [] },
+  // What a family reads about their own child: never the teacher's talk, points or "took part" (owner, 1 Jan 2027).
+  { name: "child part", file: "child-part.test.mjs", migrations: [] },
+  { name: "lesson child taps", file: "lesson-child-taps.test.mjs", migrations: ["20270103000000_lesson_child_taps.sql"] },
   {
     name: "zalo teacher alerts",
     file: "zalo-teacher-alerts.test.mjs",

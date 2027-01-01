@@ -7,11 +7,11 @@
 //   - src/lib/childPartEvidence.ts: the review page's words about it.
 //   - src/lib/lessonReportApproval.ts: the evidence is staff only; a family's part is the same fields as before.
 // Every lesson, name and sentence below is made up.
-import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { readFileSync, mkdtempSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
-import { transform } from "esbuild";
+import { build } from "esbuild";
 
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
@@ -26,9 +26,10 @@ const source = {};
 async function load(rel, name) {
   const src = readFileSync(resolve(repo, rel), "utf8");
   source[name] = src;
-  ok(`${rel} imports nothing`, !/^\s*import\s/m.test(src));
+  // The engine leans on the last check alone (child-part.ts), which itself imports nothing; the page's files on nothing.
+  ok(`${rel} imports nothing but the last check`, [...src.matchAll(/^\s*import\s.*$/gm)].every((m) => /from "\.\/child-part\.ts";$/.test(m[0])));
   const out = join(dir, name);
-  writeFileSync(out, (await transform(src, { loader: "ts", format: "esm" })).code);
+  await build({ entryPoints: [resolve(repo, rel)], bundle: true, format: "esm", platform: "neutral", outfile: out, logLevel: "silent" });
   return import(pathToFileURL(out).href);
 }
 const E = await load("supabase/functions/_lib/child-highlights.ts", "engine.mjs");
@@ -148,6 +149,9 @@ const tools = (ev) => ({
   pack: (sid) => ev.packs.find((p) => p.rec.student_id === sid),
 });
 const part = (parts, sid) => parts.find((p) => p.student_id === sid);
+/** What the teacher said to or about a child, and the child's work: to remember the lesson by, staff only. */
+const RECALL = { [1]: [{ t: 14, text: "Mai, why do plants need the sun?", how: "teacher" }, { t: -1, text: "My plant is small. It need sun every day.", how: "work" }],
+  [2]: [{ t: 40, text: "Rocket, read number two.", how: "teacher" }], [3]: [{ t: 79, text: "Bao Le, what do you think?", how: "teacher" }] };
 const VOICES = " 2 voices of this lesson are not named yet: name them, then write the children's parts again.";
 
 const ev = E.childEvidence(input(GARDEN));
@@ -267,37 +271,37 @@ const rules = E.checkChildren(null, ev);
 const rulesT = E.checkChildren(null, evT);
 {
   eq("every child of the class gets an entry, in class order", rules.map((p) => p.student_id), [MAI, ROCKET, BAO, AN, KIM, LINH]);
-  eq("the rules copy the child's two best sure lines in the lesson's order, then the points",
-    part(rules, MAI).highlight, "In this lesson Mai Tran said: “We can plant the beans when the weather is warm” and “If we forget the water the plant will be sad”. Mai Tran earned 20 points in this lesson.");
+  eq("the rules copy the child's two best sure lines in the lesson's order, and never the points",
+    part(rules, MAI).highlight, "In this lesson Mai Tran said: “We can plant the beans when the weather is warm” and “If we forget the water the plant will be sad”.");
   eq("... and say the same in Vietnamese, the child's English kept",
-    part(rules, MAI).highlight_vi, "Trong buổi học, Mai Tran đã nói: “We can plant the beans when the weather is warm” và “If we forget the water the plant will be sad”. Mai Tran được 20 điểm trong buổi học này.");
+    part(rules, MAI).highlight_vi, "Trong buổi học, Mai Tran đã nói: “We can plant the beans when the weather is warm” và “If we forget the water the plant will be sad”.");
   eq("the rules never write a focus", rules.map((p) => p.focus_next + p.focus_next_vi).join(""), "");
   eq("what the part stands on, for the teacher: each line's time, how it is tied, what was said just before; and the mic lines left to judge",
     part(rules, MAI).evidence, { level: "rich", by: "rules", focus_by: "", note: "",
-      used: [{ t: 74, quote: T.beans, how: "named", after: T.home }, { t: 95, quote: T.forget, how: "named", after: T.baoReply }, { t: -1, quote: "20 points", how: "points" }],
+      used: [{ t: 74, quote: T.beans, how: "named", after: T.home }, { t: 95, quote: T.forget, how: "named", after: T.baoReply }], recall: RECALL[1],
       maybe: [{ t: 23, text: T.grandma }, { t: 31, text: T.flowers }] });
   eq("one sure line is one quote", [part(rules, ROCKET).highlight, part(rules, ROCKET).highlight_vi],
-    ["In this lesson Rocket said: “The seed need water and warm soil”. Rocket earned 10 points in this lesson.", "Trong buổi học, Rocket đã nói: “The seed need water and warm soil”. Rocket được 10 điểm trong buổi học này."]);
+    ["In this lesson Rocket said: “The seed need water and warm soil”.", "Trong buổi học, Rocket đã nói: “The seed need water and warm soil”."]);
   eq("... with its evidence and why there is so little", part(rules, ROCKET).evidence, { level: "some", by: "rules", focus_by: "", maybe: [],
-    used: [{ t: 44, quote: T.seed, how: "tapped", after: T.read }, { t: -1, quote: "10 points", how: "points" }], note: `Only 1 clear line is tied to Rocket.${VOICES}` });
+    used: [{ t: 44, quote: T.seed, how: "tapped", after: T.read }], recall: RECALL[2], note: `Only 1 clear line is tied to Rocket.${VOICES}` });
   eq("a line heard at a mic is never copied by the rules: Bao's part stays empty, the line is offered to the teacher, and the note says why",
     part(rules, BAO), { student_id: BAO, highlight: "", highlight_vi: "", focus_next: "", focus_next_vi: "",
-      evidence: { level: "thin", by: "none", focus_by: "", used: [], maybe: [{ t: 81, text: T.bao }], note: `Bao Le had mic 3, but in this recording the teacher's voice is on the children's mics too, so words heard there are not quoted as Bao Le's.${VOICES}` } });
+      evidence: { level: "thin", by: "none", focus_by: "", used: [], maybe: [{ t: 81, text: T.bao }], recall: RECALL[3], note: `Bao Le had mic 3, but in this recording the teacher's voice is on the children's mics too, so words heard there are not quoted as Bao Le's.${VOICES}` } });
   eq("an absent child gets nothing, and no note", part(rules, AN), { student_id: AN, highlight: "", highlight_vi: "", focus_next: "", focus_next_vi: "",
-    evidence: { level: "absent", by: "none", focus_by: "", used: [], maybe: [], note: "" } });
+    evidence: { level: "absent", by: "none", focus_by: "", used: [], maybe: [], recall: [], note: "" } });
   eq("a child with nothing gets no padding, and the teacher is told what would give more", part(rules, KIM), { student_id: KIM, highlight: "", highlight_vi: "", focus_next: "", focus_next_vi: "",
-    evidence: { level: "none", by: "none", focus_by: "", used: [], maybe: [], note: `Nothing in the recording is tied to Kim Do: no microphone on the board and no voice named as Kim Do.${VOICES}` } });
-  eq("a child with points only gets the points, from the records", part(rules, LINH), { student_id: LINH, highlight: "Linh Pham earned 5 points in this lesson.", highlight_vi: "Linh Pham được 5 điểm trong buổi học này.",
-    focus_next: "", focus_next_vi: "", evidence: { level: "thin", by: "records", focus_by: "", used: [{ t: -1, quote: "5 points", how: "points" }],
+    evidence: { level: "none", by: "none", focus_by: "", used: [], maybe: [], recall: [], note: `Nothing in the recording is tied to Kim Do: no microphone on the board and no voice named as Kim Do.${VOICES}` } });
+  eq("a child with points only gets nothing: points are not what a child did", part(rules, LINH), { student_id: LINH, highlight: "", highlight_vi: "",
+    focus_next: "", focus_next_vi: "", evidence: { level: "thin", by: "none", focus_by: "", used: [], recall: [],
       maybe: [{ t: 144, text: T.weeds }, { t: 150, text: T.mango }],
       note: `Linh Pham had mic 4, but in this recording the teacher's voice is on the children's mics too, so words heard there are not quoted as Linh Pham's.${VOICES}` } });
   eq("the counts for the draft's sources: no names, no words", E.childCounts(ev, rules),
-    { children: 6, by_model: 0, by_rules: 2, records_only: 1, nothing: 2, sure_lines: 7, mic_lines: 0, mics_believed: false });
+    { children: 6, by_model: 0, by_rules: 2, tapped: 0, records_only: 0, nothing: 3, sure_lines: 7, mic_lines: 0, mics_believed: false });
 
   eq("even when teacher_ref is ok, the rules never auto-copy unverified mic lines",
     [part(rulesT, LINH).highlight, part(rulesT, LINH).evidence.maybe, part(rulesT, BAO).highlight, part(rulesT, BAO).evidence.maybe, E.childCounts(evT, rulesT)],
-    ["Linh Pham earned 5 points in this lesson.", [{ t: 144, text: T.weeds }, { t: 150, text: T.mango }], "", [{ t: 81, text: T.bao }],
-      { children: 6, by_model: 0, by_rules: 2, records_only: 1, nothing: 2, sure_lines: 7, mic_lines: 0, mics_believed: false }]);
+    ["", [{ t: 144, text: T.weeds }, { t: 150, text: T.mango }], "", [{ t: 81, text: T.bao }],
+      { children: 6, by_model: 0, by_rules: 2, tapped: 0, records_only: 0, nothing: 3, sure_lines: 7, mic_lines: 0, mics_believed: false }]);
 
   // The note, case by case.
   const note = (o, sid, raw = null) => part(E.checkChildren(raw, E.childEvidence(input(GARDEN, o))), sid).evidence.note;
@@ -317,7 +321,7 @@ const rulesT = E.checkChildren(null, evT);
     ["none", "The clear lines tied to Hoa Bui only repeat what had just been said."]);
   const away = E.checkChildren(null, E.childEvidence(input([[5, 8, "mic1", "The bee go to the flower", { g: "G1", own: [C1, "named"] }]], { children: trio({ attendance: "Excused" }) })))[0];
   eq("a child marked away with lines tied to them: nothing is written, and the teacher is told to check",
-    [away.highlight, away.evidence], ["", { level: "absent", by: "none", focus_by: "", used: [], maybe: [],
+    [away.highlight, away.evidence], ["", { level: "absent", by: "none", focus_by: "", used: [], maybe: [], recall: [],
       note: "Hoa Bui is marked excused, but lines of this recording are tied to Hoa Bui: check the register or the mic board." }]);
 }
 
@@ -333,18 +337,15 @@ const rulesT = E.checkChildren(null, evT);
     "Target words and structures: soil, seed, weather",
     "In this recording the teacher's voice is on the children's microphones too: a \"C?\" line is often the teacher.",
   ].join("\n"));
-  eq("each child with something to read: name, nicknames, attendance, the ids they may quote, the lines that name them, their work, and that they have points (never how many)", kids, [
+  eq("each child with something to read: name, nicknames, attendance, the ids they may quote, the lines that name them, their work and what they were praised for (never points)", kids, [
     "C1 = Mai Tran (also called: Mai). Present.",
     `  may quote, sure: ${L(T.because)}, ${L("Soil")} (repeats the line before), ${L(T.beans)}, ${L(T.forget)}, ${L(T.alive, 1)} (repeats the line before), ${L(T.roses)}`,
     `  lines that name them: ${L(T.why)}`,
     "  work W1: My plant is small. It need sun every day.",
-    "  points in this lesson: yes, write {points} (given for: full sentence)",
+    "  praised in class for: full sentence (setting only)",
     "C2 = Rocket. Present.",
     `  may quote, sure: ${L(T.seed)}`,
     `  lines that name them: ${L(T.read)}`,
-    "  points in this lesson: yes, write {points}",
-    "C3 = Bao Le. Present.",
-    `  lines that name them: ${L(T.baoCall)}`,
     "Other codes in the lines are classmates. Write nothing for them.",
   ].join("\n"));
   eq("the lesson as numbered lines with who spoke; noise, echoes, unclear and rough lines left out; the chorus is nobody's", lines, [
@@ -355,17 +356,17 @@ const rulesT = E.checkChildren(null, evT);
     `L32 2:45 T: ${T.apple}`, `L36 3:00 ?: ${T.viet}`, `L37 3:05 kids: ${T.hot}`, `L38 3:10 T: ${T.books}`, `L39 3:20 T: ${T.alive}`, `L40 3:22 C1: ${T.alive}`, `L41 3:30 C1: ${T.roses}`,
   ].join("\n"));
   ok("no child's database id is in the prompt", ![MAI, ROCKET, BAO, AN, KIM, LINH].some((k) => prompt.includes(k)));
-  ok("a child with nothing to read, an absent child and a child with only unbelieved mic lines are not asked about",
-    !/Kim Do|An Vu|Linh Pham/.test(kids) && E.childrenToWrite(ev).map((p) => p.code).join() === "C1,C2,C3");
+  ok("a child with nothing of their own (even one the teacher named), an absent child and a child with only unbelieved mic lines are not asked about",
+    !/Kim Do|An Vu|Linh Pham|Bao Le/.test(kids) && E.childrenToWrite(ev).map((p) => p.code).join() === "C1,C2");
 
   const promptT = E.childPrompt(evT);
   ok("even with teacher_ref ok: the teacher-on-mics warning remains and a child with only unverified mic lines is not asked about",
     promptT.includes("is often the teacher") && !promptT.includes("Linh Pham")
-      && E.childrenToWrite(evT).map((p) => p.code).join() === "C1,C2,C3");
+      && E.childrenToWrite(evT).map((p) => p.code).join() === "C1,C2");
   const focus = E.childPrompt(E.childEvidence(input(GARDEN, { children: CLASS().map((c) => (c.student_id === MAI ? { ...c, last_focus: "Add -s to the verb after he, she or it." } : c)) })));
   ok("last lesson's focus is passed on for the child it was written for", focus.includes("  last lesson's focus: Add -s to the verb after he, she or it.\nC2 = Rocket"));
 
-  ok("the instructions hold the rules the check enforces", ["You never type a child's words", "Never write quotation marks yourself", "never type a number or a digit", "{points}", "{better}",
+  ok("the instructions hold the rules the check enforces", ["You never type a child's words", "Never write quotation marks yourself", "never type a number or a digit", "Never mention points", "a sentence with no\n  quote of the child's is dropped", "{better}",
     "Never write he, she, his, her, him, boy or girl", "No praise without the fact that earns it", "If a child has nothing usable, return empty lists", E.NAME].every((w) => E.CHILD_SYSTEM.includes(w)));
   const strict = (s) => s.type === "object" ? s.additionalProperties === false && JSON.stringify(s.required) === JSON.stringify(Object.keys(s.properties)) && Object.values(s.properties).every(strict)
     : s.type === "array" ? strict(s.items) : ["string", "integer"].includes(s.type);
@@ -404,7 +405,7 @@ const rulesT = E.checkChildren(null, evT);
   eq("six children with lines, four to a call: two calls of three, the children with the most to say dealt out first", codes(E.childCallGroups(six)), ["C1,C3,C5", "C2,C4,C6"]);
   eq("two to a call: three calls", codes(E.childCallGroups(six, 2)), ["C1,C4", "C2,C5", "C3,C6"]);
   eq("ten children of one size: three calls, none over four", codes(E.childCallGroups(big(10, () => 1))), ["C1,C4,C7,C10", "C2,C5,C8", "C3,C6,C9"]);
-  eq("four or fewer: one call; nobody to write for: no call", [codes(E.childCallGroups(big(4, () => 1))), codes(E.childCallGroups(ev)), E.childCallGroups(big(3, () => 0))], [["C1,C2,C3,C4"], ["C1,C2,C3"], []]);
+  eq("four or fewer: one call; nobody to write for: no call", [codes(E.childCallGroups(big(4, () => 1))), codes(E.childCallGroups(ev)), E.childCallGroups(big(3, () => 0))], [["C1,C2,C3,C4"], ["C1,C2"], []]);
   eq("a nonsense size is one child per call at worst, never a crash", [E.childCallGroups(six, 0).length, E.childCallGroups(six, NaN).length, E.childCallGroups(six, -3).length], [6, 6, 6]);
   const [g1] = E.childCallGroups(six);
   const whole = E.childPrompt(six), one = E.childPrompt(six, g1);
@@ -439,7 +440,7 @@ const GOOD = S("For planting at home, {{NAME}} had an idea: {q1}.", { vi: "Về 
       "Bước tiếp theo: thêm -s vào động từ. “Because the plant make food from the sun light” thành “Because the plant makes food from the sun light”."]);
   eq("the evidence: each quote once with its time and the question before it, the teacher's line, and the mic lines not quoted left for the teacher",
     mai.evidence, { level: "rich", by: "model", focus_by: "model", note: "",
-      used: [{ t: 18, quote: T.because, how: "named", after: T.why }, { t: 14, quote: T.why, how: "teacher" }, { t: 74, quote: "We can plant the beans", how: "named", after: T.home }],
+      used: [{ t: 18, quote: T.because, how: "named", after: T.why }, { t: 14, quote: T.why, how: "teacher" }, { t: 74, quote: "We can plant the beans", how: "named", after: T.home }], recall: RECALL[1],
       maybe: [{ t: 23, text: T.grandma }, { t: 31, text: T.flowers }] });
 
   const micQuote = write(MAI, [S("{{NAME}} added something from home: {q1}.", { quotes: [Q(T.grandma)] })]);
@@ -453,20 +454,16 @@ const GOOD = S("For planting at home, {{NAME}} had an idea: {q1}.", { vi: "Về 
   // What is accepted.
   const text = (s, sid = MAI) => { const p = write(sid, [s]); return p.evidence.by === "model" ? p.highlight : null; };
   const quoteOf = (q) => write(MAI, [S("{{NAME}} said {q1}.", { quotes: [q] })]).evidence.used[0]?.quote;
-  eq("the words asked for: a range, to the end, past the end, one word; loose punctuation trimmed",
-    [quoteOf(Q(T.beans, 5, 9)), quoteOf(Q(T.beans, 5, -1)), quoteOf(Q(T.beans, 7, 99)), quoteOf(Q(T.beans, 99, 2)), quoteOf(Q(T.beans, -4, 1))],
-    ["when the weather is warm", "when the weather is warm", "weather is warm", "warm", "We can"]);
+  eq("the words asked for: a range, to the end, past the end; loose punctuation trimmed",
+    [quoteOf(Q(T.beans, 5, 9)), quoteOf(Q(T.beans, 5, -1)), quoteOf(Q(T.beans, 7, 99)), quoteOf(Q(T.beans, -4, 2))],
+    ["when the weather is warm", "when the weather is warm", "weather is warm", "We can plant"]);
   eq("an apostrophe is not a quotation mark", text(S("{{NAME}}'s answer didn't stop at one word: {q1}.", { quotes: [Q(T.beans)] })),
     "Mai Tran's answer didn't stop at one word: “We can plant the beans when the weather is warm”.");
   eq("a classmate's name used as the ordinary word is fine (a rocket ship, an idea)", text(S("{{NAME}} had an idea for a rocket ship garden: {q1}.", { quotes: [Q(T.beans)] })),
     "Mai Tran had an idea for a rocket ship garden: “We can plant the beans when the weather is warm”.");
-  eq("the points are filled in by the app", [text(S("{{NAME}} earned {points} points for full sentences.")), write(MAI, [S("{{NAME}} earned {points} points for full sentences.")]).evidence.used],
-    ["Mai Tran earned 20 points for full sentences.", [{ t: -1, quote: "20 points", how: "points" }]]);
-  eq("a sentence may stand on a line that names the child", [text(S("The teacher asked {{NAME}} why plants need the sun.", { about: [ord(T.why)] })),
-    write(MAI, [S("The teacher asked {{NAME}} why plants need the sun.", { about: [ord(T.why)] })]).evidence.used], ["The teacher asked Mai Tran why plants need the sun.", [{ t: 14, quote: T.why, how: "teacher" }]]);
-  eq("... or on the child's handed-in work, by its number or its id", [text(S("In the notebook, {{NAME}} wrote about a small plant.", { work: ["W1"] })), text(S("In the notebook, {{NAME}} wrote about a small plant.", { work: ["w1"] })),
-    write(MAI, [S("In the notebook, {{NAME}} wrote about a small plant.", { work: ["W1"] })]).evidence.used],
-    ["In the notebook, Mai Tran wrote about a small plant.", "In the notebook, Mai Tran wrote about a small plant.", [{ t: -1, quote: "My plant is small. It need sun every day.", how: "work" }]]);
+  eq("... and on the child's handed-in work, quoted by the app, by its number or its id",
+    ["W1", "w1"].map((work) => write(MAI, [S("In the notebook, {{NAME}} wrote {q1}.", { quotes: [{ line: -1, work, from: 0, to: 3 }], work: [work] })])).map((p) => [p.highlight, p.evidence.by, p.evidence.used]),
+    [1, 2].map(() => ["In the notebook, Mai Tran wrote “My plant is small”.", "model", [{ t: -1, quote: "My plant is small", how: "work" }]]));
   eq("a quote that ends in its own mark ends the sentence; a sentence left open is closed",
     [text(S("{{NAME}} told the class {q1}.", { quotes: [Q(T.roses)] })), text(S("{{NAME}} said {q1} about the weather", { quotes: [Q(T.beans)] }))],
     ["Mai Tran told the class “I love the red roses so much!”", "Mai Tran said “We can plant the beans when the weather is warm” about the weather."]);
@@ -478,7 +475,7 @@ const GOOD = S("For planting at home, {{NAME}} had an idea: {q1}.", { vi: "Về 
       .map((p) => [p.evidence.by, p.highlight, p.highlight_vi]),
     [["model", "Mai Tran said “We can plant the beans when the weather is warm”.", ""], ["model", "Mai Tran said “We can plant the beans when the weather is warm”.", ""]]);
   eq("... and so is Vietnamese that shows more than the English: a second quote, the points, a mark with nothing behind it",
-    [S("{{NAME}} said {q1}.", { vi: "{{NAME}} nói {q1} và {q2}.", quotes: [Q(T.beans), Q(T.forget)] }), S("{{NAME}} said {q1}.", { vi: "{{NAME}} được {points} điểm và nói {q1}.", quotes: [Q(T.beans)] }),
+    [S("{{NAME}} said {q1}.", { vi: "{{NAME}} nói {q1} và {q2}.", quotes: [Q(T.beans), Q(T.forget)] }), S("{{NAME}} said {q1}.", { vi: "{{NAME}} được {better} và nói {q1}.", quotes: [Q(T.beans)] }),
       S("{{NAME}} said {q1}.", { vi: "{{NAME}} nói {q1} và {q3}.", quotes: [Q(T.beans)] })]
       .map((s) => write(MAI, [s])).map((p) => [p.evidence.by, p.highlight, p.highlight_vi, p.evidence.used.map((u) => u.how)]),
     [1, 2, 3].map(() => ["model", "Mai Tran said “We can plant the beans when the weather is warm”.", "", ["named"]]));
@@ -494,6 +491,9 @@ const GOOD = S("For planting at home, {{NAME}} had an idea: {q1}.", { vi: "Về 
   const refused = (s, sid = MAI) => { const p = write(sid, [s]); return p.evidence.by !== "model"; };
   const q = { quotes: [Q(T.beans)] };
   const no = (label, list) => eq(label, list.map((s) => refused(s)), list.map(() => true));
+  no("refused: a sentence that stands on the teacher's line, the points, the work by name only, or one or two words", [S("The teacher asked {{NAME}} why plants need the sun.", { about: [ord(T.why)] }),
+    S("{{NAME}} earned {points} points for full sentences."), S("In the notebook, {{NAME}} wrote about a small plant.", { work: ["W1"] }), S("{{NAME}} said {q1}.", { quotes: [Q(T.beans, 0, 1)] }),
+    S("{{NAME}} wrote {q1}.", { quotes: [{ line: -1, work: "W2", from: 0, to: -1 }] })]);
   no("refused: a quote typed by the model, in any kind of marks", [S('{{NAME}} said "we can plant beans" in class: {q1}.', q), S("{{NAME}} said “we can plant beans”: {q1}.", q),
     S("{{NAME}} said 'we can plant beans' today: {q1}.", q), S("{{NAME}} said {q1}.", { ...q, vi: "{{NAME}} nói «trồng đậu» {q1}." })]);
   no("refused: a number or a digit, in either language", [S("{{NAME}} earned 20 points and said {q1}.", q), S("{{NAME}} said {q1}.", { ...q, vi: "{{NAME}} được 20 điểm và nói {q1}." })]);
@@ -544,8 +544,8 @@ const GOOD = S("For planting at home, {{NAME}} had an idea: {q1}.", { vi: "Về 
   const all = E.checkChildren(reply, ev);
   eq("a child sent twice is read once; a code nobody has is ignored; an empty answer falls to the rules; an absent child stays empty; an unbelieved mic line stays unquoted",
     all.map((p) => [p.evidence.by, p.highlight.slice(0, 44)]),
-    [["model", "For planting at home, Mai Tran had an idea: "], ["rules", "In this lesson Rocket said: “The seed need w"], ["none", ""], ["none", ""], ["none", ""], ["records", "Linh Pham earned 5 points in this lesson."]]);
-  eq("... counted", E.childCounts(ev, all), { children: 6, by_model: 1, by_rules: 1, records_only: 1, nothing: 2, sure_lines: 7, mic_lines: 0, mics_believed: false });
+    [["model", "For planting at home, Mai Tran had an idea: "], ["rules", "In this lesson Rocket said: “The seed need w"], ["none", ""], ["none", ""], ["none", ""], ["none", ""]]);
+  eq("... counted", E.childCounts(ev, all), { children: 6, by_model: 1, by_rules: 1, tapped: 0, records_only: 0, nothing: 3, sure_lines: 7, mic_lines: 0, mics_believed: false });
   eq("a reply of the wrong shape is no reply: the rules write for everyone", [E.checkChildren({ children: "C1" }, ev), E.checkChildren("nothing", ev), E.checkChildren({ children: [null, 7, { id: 3 }] }, ev)].map((r) => JSON.stringify(r) === JSON.stringify(rules)), [true, true, true]);
 
   // A very long line: a quote is capped at forty words.
@@ -610,12 +610,12 @@ const GOOD = S("For planting at home, {{NAME}} had an idea: {q1}.", { vi: "Về 
   const meta = { engine: E.CHILD_ENGINE, at: "2026-12-11T09:00:00.000Z", second_read: "off" };
   const out = E.applyChildParts(draft, rules, meta);
   const st = (b, sid) => b.students.find((s) => s.student_id === sid);
-  eq("the engine's words replace the draft's where it quotes the child; the focus from the child's records stands, and is marked so",
+  eq("the engine's words replace the draft's; a focus nobody checked is not kept",
     [st(out, MAI).highlight, st(out, MAI).highlight_vi, st(out, MAI).focus_next, st(out, MAI).focus_next_vi, st(out, MAI).evidence.by, st(out, MAI).evidence.focus_by],
-    [part(rules, MAI).highlight, part(rules, MAI).highlight_vi, "Keep reading aloud at home.", "Tiếp tục đọc to ở nhà.", "rules", "records"]);
-  eq("where the engine has nothing of the child's own, the draft's words from the records stand, with the engine's note beside them",
+    [part(rules, MAI).highlight, part(rules, MAI).highlight_vi, "", "", "rules", ""]);
+  eq("where the engine has nothing of the child's own, the draft's unchecked words go too; the engine's note says why",
     [st(out, LINH).highlight, st(out, LINH).highlight_vi, st(out, LINH).evidence.by, st(out, LINH).evidence.maybe.length, st(out, BAO).highlight, st(out, BAO).evidence.by, st(out, BAO).evidence.note],
-    ["Linh Pham earned 5 points for helping.", "Linh Pham được 5 điểm vì giúp bạn.", "records", 2, "Bao Le joined the lesson.", "records", part(rules, BAO).evidence.note]);
+    ["", "", "none", 2, "", "none", part(rules, BAO).evidence.note]);
   eq("achild with nothing anywhere stays empty; a child outside the class is not touched; the rest of the draft is kept",
     [st(out, KIM).highlight, st(out, KIM).evidence.by, st(out, OUT), out.lesson, st(out, MAI).work_ids, st(out, MAI).points],
     ["", "none", draft.students[4], draft.lesson, ["w1"], 20]);
@@ -625,9 +625,9 @@ const GOOD = S("For planting at home, {{NAME}} had an idea: {q1}.", { vi: "Về 
   // Written again after the voices changed: what an earlier run quoted does not outlive its evidence.
   const unnamed = E.childEvidence({ ...input(GARDEN), owned: input(GARDEN).owned.filter((o) => o.student_id !== MAI) });
   const again = E.applyChildParts(out, E.checkChildren(null, unnamed), { ...meta, refreshed: true });
-  eq("a quote from an earlier run is not kept once its line is no longer the child's: the records' line takes its place, the old focus stays",
+  eq("a quote from an earlier run is not kept once its line is no longer the child's: nothing takes its place",
     [st(again, MAI).highlight, st(again, MAI).evidence.by, st(again, MAI).focus_next, st(again, MAI).evidence.focus_by, again.sources.children.refreshed],
-    ["Mai Tran earned 20 points in this lesson.", "records", "Keep reading aloud at home.", "records", true]);
+    ["", "none", "", "", true]);
   const withFocus = E.applyChildParts(draft, E.checkChildren({ children: [{ id: "C1", highlight: [GOOD],
     focus: [S("Next step: answer with a reason, like {q1}.", { quotes: [Q(T.because)] })] }] }, ev), meta);
   eq("a focus the second read wrote replaces the draft's", [st(withFocus, MAI).focus_next, st(withFocus, MAI).focus_next_vi, st(withFocus, MAI).evidence.focus_by],
@@ -642,24 +642,24 @@ const GOOD = S("For planting at home, {{NAME}} had an idea: {q1}.", { vi: "Về 
   ok("a child the engine did not reach has no evidence, and neither has a draft from before it", !("evidence" in d.students[4]) && !A.readDraft(draft).students.some((s) => "evidence" in s));
   eq("evidence of an unknown shape is not shown", [A.readDraft({ students: [student(MAI, { evidence: { by: "magic", used: [{ quote: "x" }] } })] }).students[0].evidence,
     A.readDraft({ students: [student(MAI, { evidence: { by: "rules", level: "odd", focus_by: 7, used: [{ t: "x", quote: "kept", how: "sung" }, { quote: "" }], maybe: [{ text: "" }, { t: 3, text: "m" }], note: 5 } })] }).students[0].evidence],
-    [undefined, { level: "none", by: "rules", focus_by: "", used: [{ t: -1, quote: "kept", how: "named" }], maybe: [{ t: 3, text: "m" }], note: "" }]);
+    [undefined, { level: "none", by: "rules", focus_by: "", used: [{ t: -1, quote: "kept", how: "named" }], maybe: [{ t: 3, text: "m" }], recall: [], note: "" }]);
 
   const rec = { sessionId: "s1", enrolled: [MAI, BAO, KIM, LINH], workOwner: { w1: MAI }, lessonPhotoIds: [], model: "claude-opus-5-5" };
   const review = { comments: {}, excluded: [], quiz: { include: false, due_date: null, points: null, body: null } };
   const args = A.buildApproval(d, review, rec);
   const hasKey = (v, keys) => Array.isArray(v) ? v.some((x) => hasKey(x, keys))
     : v && typeof v === "object" ? Object.entries(v).some(([k, x]) => keys.includes(k) || hasKey(x, keys)) : false;
-  eq("a family's part of the report has the same fields as before", args.p_students.map((s) => Object.keys(s.part).sort().join()),
-    args.p_students.map(() => "attendance,focus_next,focus_next_vi,highlight,highlight_vi,points,teacher_comment,work_ids"));
+  eq("a family's part of the report has these fields and no other", args.p_students.map((s) => Object.keys(s.part).sort().join()),
+    args.p_students.map(() => "attendance,focus_next,focus_next_vi,highlight,highlight_vi,home,home_vi,points,progress,progress_vi,teacher_comment,work_ids"));
   ok("no evidence, note or unquoted line reaches a family's part or the class part",
-    !hasKey([args.p_students, args.p_class_part], ["evidence", "children_evidence", "used", "maybe", "note", "after", "sources"])
+    !hasKey([args.p_students, args.p_class_part], ["evidence", "children_evidence", "used", "maybe", "note", "after", "sources", "recall", "auto", "taps", "tap_context"])
       && ![T.grandma, T.flowers, T.weeds, T.mango, "not sure enough", "mic 4"].some((w) => JSON.stringify([args.p_students, args.p_class_part]).includes(w)));
   eq("the family reads the highlight the teacher approved", args.p_students[0].part.highlight, "For planting at home, Mai Tran had an idea: “We can plant the beans”.");
   eq("the staff part keeps what each child's part stood on when it was approved: the lines, their times and how each is tied",
     args.p_staff_part.children_evidence, [
       { student_id: MAI, level: "rich", by: "model", used: [{ t: 74, quote: "We can plant the beans", how: "named" }] },
-      { student_id: BAO, level: "thin", by: "records", used: [] }, { student_id: KIM, level: "none", by: "none", used: [] },
-      { student_id: LINH, level: "thin", by: "records", used: [{ t: -1, quote: "5 points", how: "points" }] }]);
+      { student_id: BAO, level: "thin", by: "none", used: [] }, { student_id: KIM, level: "none", by: "none", used: [] },
+      { student_id: LINH, level: "thin", by: "none", used: [] }]);
   eq("a child left out of the report is left out of it too", A.buildApproval(d, { ...review, excluded: [MAI] }, rec).p_staff_part.children_evidence.map((c) => c.student_id), [BAO, KIM, LINH]);
   eq("a draft from before the engine approves exactly as it did", Object.keys(A.buildApproval(A.readDraft(draft), review, rec).p_staff_part).sort(), ["gaps", "model", "name_moments_accepted", "sources"]);
 
@@ -677,8 +677,8 @@ const GOOD = S("For planting at home, {{NAME}} had an idea: {q1}.", { vi: "Về 
       "1 child's part quotes their own words from the recording. 1 has no line of their own to quote: each says why below.",
       "4 children's parts quote their own words from the recording.",
       "No line of this recording is tied to a child yet, so no part quotes a child's own words. Each child says why below.",
-      "No recording transcript was read for this lesson, so each child's part comes from their records (points, work, attendance).",
-      "The children's lines could not be read this time, so each child's part comes from their records. Write the children's parts again."]);
+      "No recording transcript was read for this lesson, so each child's part comes from your taps and the child's written work.",
+      "The children's lines could not be read this time, so each child's part comes from your taps and the child's written work. Write the children's parts again."]);
   const copied = "the app copied each child's clearest line itself";
   eq("why the AI did not write the parts, when it did not", ["ok", "nothing_to_read", "timeout", "no_time", "partly", "no_key", "off", "failed", "error", "new_word"].map((r) => P.readTrouble(m({ second_read: r }))),
     [null, null, `The AI ran out of time, so ${copied}. Write the children's parts again to give it another go.`, `The AI ran out of time, so ${copied}. Write the children's parts again to give it another go.`,
@@ -699,9 +699,9 @@ const GOOD = S("For planting at home, {{NAME}} had an idea: {q1}.", { vi: "Về 
     [["You named 2 voices after these parts were written."],
       ["The recording was read again after these parts were written.", "You named 1 voice after these parts were written.", "The mic board changed after these parts were written."], [], [], [], []]);
 
-  eq("who wrote a child's part, in a sentence", [{ by: "none", level: "absent" }, { by: "model", level: "rich" }, { by: "rules", level: "some" }, { by: "records", level: "thin" }, { by: "none", level: "none" }].map(P.writtenBy),
+  eq("who wrote a child's part, in a sentence", [{ by: "none", level: "absent" }, { by: "model", level: "rich" }, { by: "rules", level: "some" }, { by: "records", level: "thin" }, { by: "tap", level: "thin" }, { by: "none", level: "none" }].map(P.writtenBy),
     ["Marked absent or excused for this lesson, so no part was written.", "The AI wrote this from the lines below. The app copied each quote from the recording.",
-      "The app copied the clearest lines tied to this child. Add what was going on if you like.", "From this child's records only (points, work, attendance).", "No part was written for this child."]);
+      "The app copied the clearest lines tied to this child. Add what was going on if you like.", "Typed by hand, or kept from the saved report.", "Written from what you tapped for this child.", "No part was written for this child."]);
   eq("how a line is tied to the child, in words", ["named", "tapped", "mic", "teacher", "work", "points", "else"].map(P.howWords),
     ["a voice you named", "you tapped this child", "heard at this child's mic", "a line that names this child", "handed-in work", "points given in the lesson", ""]);
 

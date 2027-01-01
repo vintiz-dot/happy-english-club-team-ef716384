@@ -239,16 +239,15 @@ const quiet = () => !logged.some((l) => secret().some((w) => l.includes(w)));
 {
   const r = await call(person("teacher", true), { session_id: SESSION });
   eq("the lesson's teacher asks for a draft: it is building, under the claimed run", [r.status, r.body, seen.claim], [202, { status: "building", run: 4 }, [{ p_session: SESSION, p_redo: false }]]);
-  eq("two calls to the model: the draft's own, and one for the children (three have lines to read)", [mainCalls().length, childCalls().length], [1, 1]);
+  eq("two calls to the model: the draft's own, and one for the children (two have words of their own)", [mainCalls().length, childCalls().length], [1, 1]);
   const c = childCalls()[0];
   eq("the children's call: the usual model, thinking on, medium effort, the reply held to the engine's shape, the refusal fallback on",
     [c.model, c.thinking, c.output_config.effort, c.output_config.format.schema, c.max_tokens, c.betas, c.fallbacks, c.system === E.CHILD_SYSTEM],
     ["claude-opus-5-5", { type: "adaptive" }, "medium", E.CHILD_JSON_SCHEMA, 16000, ["server-side-fallback-2026-07-01"], "default", true]);
   eq("the model is told who each child is by the official name, the class nickname, the register and the mic board's latest seat, never by database id", kidsOf(c), [
     "C1 = Mai Tran (also called: Mai). Present.", "  may quote, sure: L3, L7, L10", "  lines that name them: L2", "  work W1: My plant is small. It need sun every day.",
-    "  points in this lesson: yes, write {points} (given for: full sentence)", "  last lesson's focus: Add -s to the verb after he, she or it.",
-    "C2 = Rocket. Present.", "  may quote, sure: L5", "  lines that name them: L4", "  points in this lesson: yes, write {points}",
-    "C3 = Bao Le. Late.", "  lines that name them: L8",
+    "  praised in class for: full sentence (setting only)", "  last lesson's focus: Add -s to the verb after he, she or it.",
+    "C2 = Rocket. Present.", "  may quote, sure: L5", "  lines that name them: L4",
     "Other codes in the lines are classmates. Write nothing for them.",
   ].join("\n"));
   ok("... with the lesson's lines, its targets and the warning that these mics hear the teacher; no child's id anywhere",
@@ -257,22 +256,23 @@ const quiet = () => !logged.some((l) => secret().some((w) => l.includes(w)));
   ok("the draft's own call is unchanged: no children's lines by code, the old instructions", !promptOf(mainCalls()[0]).includes("may quote") && !mainCalls()[0].output_config.format);
 
   eq("saved under the run, with the draft's model", [saved().p_session, saved().p_run, saved().p_model, saved().p_error], [SESSION, 4, "claude-opus-5-5", null]);
-  eq("each child's part: the two with sure lines quote their own words; unverified mic lines wait in maybe", by(), ["model", "model", "none", "none", "none", "records"]);
+  eq("each child's part: the two with sure lines quote their own words; unverified mic lines wait in maybe", by(), ["model", "model", "none", "none", "none", "none"]);
   eq("the quote is the child's line, copied; the name is the official one; Bao's unverified mic line is in maybe only",
     [student(MAI).highlight, student(MAI).highlight_vi, student(ROCKET).highlight, student(BAO).highlight, student(BAO).evidence.maybe],
     [`In the lesson Mai Tran said “${T.because}”.`, `Trong buổi học Mai Tran đã nói “${T.because}”.`, `In the lesson Rocket said “${T.seed}”.`, "", [{ t: 81, text: T.bao }]]);
   eq("the evidence beside it: the line's time, how it is tied, the question before it", student(MAI).evidence,
-    { level: "rich", by: "model", focus_by: "records", used: [{ t: 18, quote: T.because, how: "named", after: T.why }], maybe: [], note: "" });
-  eq("the draft's own focus (from the child's records) stands where the second read wrote none", student(MAI).focus_next, "Keep reading aloud at home.");
-  eq("a child with only an unbelieved mic line keeps the draft's records line, and the line is offered to the teacher",
+    { level: "rich", by: "model", focus_by: "", used: [{ t: 18, quote: T.because, how: "named", after: T.why }], maybe: [], note: "",
+      recall: [{ t: 14, text: T.why, how: "teacher" }, { t: -1, text: "My plant is small. It need sun every day.", how: "work" }] });
+  eq("the draft's own focus was checked by nobody, so it is not kept", student(MAI).focus_next, "");
+  eq("a child with only an unbelieved mic line gets no line about points, and the line is offered to the teacher",
     [student(LINH).highlight, student(LINH).evidence.maybe, student(LINH).evidence.note],
-    ["Linh Pham earned 5 points for helping.", [{ t: 144, text: T.weeds }],
+    ["", [{ t: 144, text: T.weeds }],
       "Linh Pham had mic 4, but in this recording the teacher's voice is on the children's mics too, so words heard there are not quoted as Linh Pham's. 2 voices of this lesson are not named yet: name them, then write the children's parts again."]);
   eq("the register and the points are the records'", [student(AN).attendance, student(AN).evidence.level, student(KIM).attendance, student(MAI).points, student(BAO).attendance], ["Absent", "absent", "unknown", 20, "Late"]);
   const meta = saved().p_body.sources.children;
   ok("when the parts were written is kept", /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(meta.at));
-  eq("how the run went is kept in the draft's sources: codes and counts", { ...meta, at: "" }, { engine: "hec-child-highlights/1", at: "", mode: "careful", lines: "ok", second_read: "ok", model: "claude-opus-5-5",
-    calls: 1, calls_ok: 1, children: 6, by_model: 2, by_rules: 0, records_only: 1, nothing: 2, sure_lines: 4, mic_lines: 0, mics_believed: false });
+  eq("how the run went is kept in the draft's sources: codes and counts", { ...meta, at: "" }, { engine: "hec-child-highlights/2", at: "", mode: "careful", lines: "ok", second_read: "ok", model: "claude-opus-5-5",
+    calls: 1, calls_ok: 1, children: 6, by_model: 2, by_rules: 0, tapped: 0, records_only: 0, nothing: 3, sure_lines: 4, mic_lines: 0, mics_believed: false });
   eq("what the run cost: the draft's call, and the children's read kept apart", saved().p_usage,
     { input_tokens: 9000, output_tokens: 4000, children: { input_tokens: 2100, output_tokens: 300, model: "claude-opus-5-5", calls: 1 } });
   eq("the child lines are asked for as the caller, a thousand at a time, and the voice answers of this report only",
@@ -288,8 +288,8 @@ const quiet = () => !logged.some((l) => secret().some((w) => l.includes(w)));
   await call(person("teacher", true), { session_id: SESSION });
   eq("switched off: no second call, the fixed rules copy each child's best lines, and the draft is saved",
     [childCalls().length, mainCalls().length, by(), student(MAI).highlight, saved().p_body.sources.children.second_read, "calls" in saved().p_body.sources.children, saved().p_usage],
-    [0, 1, ["rules", "rules", "none", "none", "none", "records"],
-      `In this lesson Mai Tran said: “${T.beans}” and “${T.forget}”. Mai Tran earned 20 points in this lesson.`, "off", false, { input_tokens: 9000, output_tokens: 4000 }]);
+    [0, 1, ["rules", "rules", "none", "none", "none", "none"],
+      `In this lesson Mai Tran said: “${T.beans}” and “${T.forget}”.`, "off", false, { input_tokens: 9000, output_tokens: 4000 }]);
   env.CHILD_HIGHLIGHTS = "light";
   await call(person("teacher", true), { session_id: SESSION });
   eq("light: the children's call goes to the cheaper model, the draft's own call does not", [childCalls()[0].model, mainCalls()[0].model, saved().p_body.sources.children.mode, saved().p_usage.children.model, saved().p_model],
@@ -430,8 +430,8 @@ const quiet = () => !logged.some((l) => secret().some((w) => l.includes(w)));
     [`In the lesson Mai Tran said “${T.because}”.`, "model", "Keep reading aloud at home.", "", [{ t: 81, text: T.bao }]]);
   eq("words an earlier run wrote do not outlive it: the rules' fresh line takes their place and a focus that stood on an old line goes",
     [student(ROCKET).highlight, student(ROCKET).evidence.by, student(ROCKET).focus_next, student(ROCKET).evidence.focus_by],
-    [`In this lesson Rocket said: “${T.seed}”. Rocket earned 10 points in this lesson.`, "rules", "", ""]);
-  eq("the register and the points are read again", [student(MAI).points, student(MAI).attendance, student(MAI).work_ids, student(LINH).highlight], [20, "Present", [U(700)], "Linh Pham earned 5 points for helping."]);
+    [`In this lesson Rocket said: “${T.seed}”.`, "rules", "", ""]);
+  eq("the register and the points are read again", [student(MAI).points, student(MAI).attendance, student(MAI).work_ids, student(LINH).highlight], [20, "Present", [U(700)], ""]);
   eq("a child of the class the saved draft did not hold gets a part too, after the ones it held",
     [body.students.map((s) => s.student_id), student(BAO).attendance, student(BAO).work_ids, student(AN).attendance, student(AN).evidence.level, student(KIM).evidence.by],
     [[MAI, ROCKET, LINH, U(77), BAO, AN, KIM], "Late", [], "Absent", "absent", "none"]);
@@ -457,9 +457,9 @@ const quiet = () => !logged.some((l) => secret().some((w) => l.includes(w)));
 // ---------------------------------------------------------------------------------------------- lines nobody may read, or that cannot be read
 {
   await call(person("admin"), { session_id: SESSION });
-  eq("an admin who is not the lesson's teacher cannot read the transcript: no second read, nothing invented, the draft's records lines stand",
+  eq("an admin who is not the lesson's teacher cannot read the transcript: the second read has the child's written work alone, and with no quote from it nothing is written",
     [childCalls().length, mainCalls().length, saved().p_body.sources.children.lines, saved().p_body.sources.children.second_read, by(), student(MAI).highlight, student(ROCKET).highlight, student(MAI).evidence.note],
-    [0, 1, "none", "nothing_to_read", ["records", "records", "none", "none", "none", "records"], "Mai Tran earned 20 points for speaking in class today.", "Rocket earned 10 points in this lesson.",
+    [1, 1, "none", "ok", ["none", "none", "none", "none", "none", "none"], "", "",
       "Nothing in the recording is tied to Mai Tran: no microphone on the board and no voice named as Mai Tran. Give Mai Tran a mic on the board next lesson, or tap Mai Tran while speaking."]);
 
   await call(person("admin"), { session_id: SESSION, from_monitor: true });
@@ -471,7 +471,7 @@ const quiet = () => !logged.some((l) => secret().some((w) => l.includes(w)));
   world.ownedError = true;
   await call(person("teacher", true), { session_id: SESSION });
   eq("the child lines cannot be read (the database timed out): the draft is saved, its sources say the read failed, and no part quotes anyone",
-    [saved().p_error, saved().p_body.sources.children.lines, saved().p_body.sources.children.second_read, childCalls().length, by().includes("model") || by().includes("rules")], [null, "failed", "nothing_to_read", 0, false]);
+    [saved().p_error, saved().p_body.sources.children.lines, saved().p_body.sources.children.second_read, childCalls().length, by().includes("model") || by().includes("rules")], [null, "failed", "ok", 1, false]);
   world = garden();
 
   world.tables.lesson_monitor_voice_groups = { error: { code: "42501", message: "permission denied" } };
@@ -487,7 +487,7 @@ const quiet = () => !logged.some((l) => secret().some((w) => l.includes(w)));
   await call(person("teacher", true), { session_id: SESSION });
   eq("even when the lesson monitor vouches for the teacher's mic, an unverified line heard at a child's mic is never auto-quoted and waits in maybe",
     [saved().p_body.sources.children.mics_believed, by(), student(LINH).highlight, student(LINH).evidence.maybe, promptOf(childCalls()[0]).includes("is often the teacher")],
-    [false, ["model", "model", "none", "none", "none", "records"], "Linh Pham earned 5 points for helping.", [{ t: 144, text: T.weeds }], true]);
+    [false, ["model", "model", "none", "none", "none", "none"], "", [{ t: 144, text: T.weeds }], true]);
   world = garden();
 
   // Beginner class with an attending teaching assistant: age/band and TA context reach childPrompt, and main transcript marks unknown speakers `?:`.
@@ -508,7 +508,51 @@ const quiet = () => !logged.some((l) => secret().some((w) => l.includes(w)));
   await call(person("teacher", true), { session_id: SESSION });
   eq("a transcript the teacher pasted names nobody: the draft reads it, and no line is tied to a child or quoted",
     [saved().p_body.sources.transcript_note, saved().p_body.sources.children.lines, childCalls().length, seen.rpc.filter((x) => x.name === "lesson_highlights_child_lines").length, by().includes("model") || by().includes("rules")],
-    ["Pasted transcript (the teacher's own text; may have errors).", "none", 0, 0, false]);
+    ["Pasted transcript (the teacher's own text; may have errors).", "none", 1, 0, false]);
+  world = garden();
+}
+
+// ---------------------------------------------------------------------------------------------- the teacher's taps
+{
+  const B4 = U(910), B3 = U(911), OTHER = U(912);
+  const tap = (session_id, student_id, position, chip, target = "") => ({ session_id, student_id, position, chip, target });
+  const withTaps = () => {
+    world = garden();
+    world.tables.sessions.push({ id: B4, class_id: CLASS_ID, date: "2026-12-08", status: "Held" }, { id: B3, class_id: CLASS_ID, date: "2026-12-03", status: "Scheduled" },
+      { id: OTHER, class_id: CLASS_ID, date: "2026-12-15", status: "Scheduled" });
+    world.tables.lesson_child_taps = [tap(SESSION, KIM, 2, "helped_classmate"), tap(SESSION, KIM, 1, "full_sentences", "because"), tap(B4, KIM, 1, "next_speaking"),
+      tap(SESSION, AN, 1, "read_aloud"), tap(SESSION, MAI, 1, "goal_met"), tap(OTHER, LINH, 1, "read_aloud")];
+  };
+  withTaps();
+  await call(person("teacher", true), { session_id: SESSION });
+  eq("a child nobody recorded has a part from the teacher's taps, in the order tapped, in both languages",
+    [student(KIM).highlight, student(KIM).highlight_vi, student(KIM).evidence.by],
+    ["Kim Do spoke in full sentences today, using “because”. Kim Do helped a classmate with the work today.",
+      "Hôm nay Kim Do nói được câu đầy đủ, có dùng “because”. Hôm nay Kim Do giúp bạn làm bài.", "tap"]);
+  eq("... with progress against the lesson before, and two minutes for home", [student(KIM).progress, student(KIM).home],
+    ["Speaking was Kim Do's next step on 8/12, and today Kim Do did it.", "Two minutes at home: ask Kim Do to say two sentences with “because”."]);
+  eq("last lesson's goal, reached", student(MAI).progress, "Mai Tran reached last lesson's goal: “Add -s to the verb after he, she or it.”");
+  eq("a tap of another lesson is not this lesson's; an absent child's tap writes nothing", [student(LINH).highlight, student(LINH).taps, student(AN).highlight, student(AN).home], ["", [], "", ""]);
+  eq("the earlier lessons, newest first, the lesson itself and later ones left out", student(KIM).tap_context.history.map((h) => [h.date, h.taps.length]), [["2026-12-08", 1], ["2026-12-03", 0]]);
+  eq("counted in the draft's sources", saved().p_body.sources.children.tapped, 2);
+  ok("the taps do not go to the model, and the log stays clean", !JSON.stringify(claude.calls ?? childCalls()).includes("helped_classmate") && quiet());
+
+  // Written again: what the teacher typed stays, what the app wrote is written afresh.
+  const first = structuredClone(saved().p_body);
+  const edited = first.students.find((s) => s.student_id === KIM);
+  edited.highlight = "Kim Do read the whole poem to the class."; edited.highlight_vi = "Kim Do đọc cả bài thơ.";
+  withTaps();
+  world.tables.lesson_report_drafts = [{ session_id: SESSION, body: first, usage: null }];
+  world.tables.lesson_child_taps = [tap(SESSION, KIM, 1, "next_reading"), tap(SESSION, LINH, 1, "kept_trying")];
+  await call(person("teacher", true), { children_of: SESSION });
+  eq("written again after the taps changed: typed words stay; the untouched lines follow the new taps",
+    [student(KIM).highlight, student(KIM).highlight_vi, student(KIM).progress, student(KIM).focus_next, student(KIM).evidence.by, student(LINH).highlight],
+    ["Kim Do read the whole poem to the class.", "Kim Do đọc cả bài thơ.", "", "Read a short text aloud without stopping.", "records", "Linh Pham kept trying today until the answer was right."]);
+
+  world = garden();
+  delete world.tables.lesson_child_taps;
+  await call(person("teacher", true), { session_id: SESSION });
+  eq("a database without the taps yet: the draft is built as it would be without any", [saved().p_error, by().slice(0, 2), student(KIM).highlight, student(KIM).taps], [null, ["model", "model"], "", []]);
   world = garden();
 }
 

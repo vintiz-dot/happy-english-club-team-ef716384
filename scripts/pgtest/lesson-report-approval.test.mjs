@@ -144,7 +144,7 @@ eq("objectives keep text, text_vi and met only", Object.keys(args.p_class_part.o
 eq("parts only for enrolled children", args.p_students.map((s) => s.student_id), [K1, K2]);
 eq("a child's work_ids are only their own", args.p_students.map((s) => s.part.work_ids), [["w1"], ["w2"]]);
 eq("a child's part has the documented fields", Object.keys(args.p_students[0].part).sort(),
-  ["attendance", "focus_next", "focus_next_vi", "highlight", "highlight_vi", "points", "teacher_comment", "work_ids"]);
+  ["attendance", "focus_next", "focus_next_vi", "highlight", "highlight_vi", "home", "home_vi", "points", "progress", "progress_vi", "teacher_comment", "work_ids"]);
 eq("the teacher's line is carried, trimmed", args.p_students[0].part.teacher_comment, "Lovely work today.");
 eq("staff_part: gaps, accepted name moments, sources, model",
   [Object.keys(args.p_staff_part).sort(), args.p_staff_part.name_moments_accepted],
