@@ -80,7 +80,7 @@ async function fetchFreshPinkyRoster(
         .eq("class_id", classId),
       supabase
         .from("point_transactions")
-        .select("student_id, points_earned, date")
+        .select("student_id, points, date")
         .eq("class_id", classId)
         .gte("date", monthStart),
     ]);
@@ -90,8 +90,8 @@ async function fetchFreshPinkyRoster(
       { id: string; name: string; mark: string | null; here: boolean }
     >();
 
-    for (const r of (attRes.data ?? []) as any[]) {
-      const st = Array.isArray(r.students) ? r.students[0] : r.students;
+    for (const r of attRes.data ?? []) {
+      const st = r.students;
       if (!st?.id || !st?.full_name) continue;
       const mark = typeof r.status === "string" ? r.status : null;
       const away = mark === "Absent" || mark === "Excused";
@@ -104,9 +104,9 @@ async function fetchFreshPinkyRoster(
     }
 
     // Fill in any actively enrolled students who do not yet have an attendance row
-    for (const r of (enrRes.data ?? []) as any[]) {
+    for (const r of enrRes.data ?? []) {
       if (r.end_date && String(r.end_date) < today) continue;
-      const st = Array.isArray(r.students) ? r.students[0] : r.students;
+      const st = r.students;
       if (!st?.id || !st?.full_name) continue;
       const sid = String(st.id);
       if (!byId.has(sid)) {
@@ -118,6 +118,10 @@ async function fetchFreshPinkyRoster(
         });
       }
     }
+
+    // A class that could not be read is not an empty class.
+    if (!byId.size && (attRes.error || enrRes.error)) throw new Error("class_list_unreadable");
+    const readAll = !attRes.error && !enrRes.error && !ptsRes.error && !sessRes.error;
 
     const ordered = [...byId.values()].sort((a, b) => {
       if (a.here !== b.here) return a.here ? -1 : 1;
@@ -140,12 +144,12 @@ async function fetchFreshPinkyRoster(
       nickMap = cachedNicks.map;
     } else {
       nickMap = new Map<string, string[]>();
-      const nickRes = await (supabase as any)
+      const nickRes = await supabase
         .from("student_nicknames")
         .select("student_id, nickname")
         .in("student_id", studentIds);
       if (!nickRes.error && Array.isArray(nickRes.data)) {
-        for (const row of nickRes.data as any[]) {
+        for (const row of nickRes.data) {
           const sid = String(row.student_id || "");
           const nick = String(row.nickname || "").trim();
           if (!sid || !nick) continue;
@@ -156,16 +160,18 @@ async function fetchFreshPinkyRoster(
           nickMap.set(sid, list);
         }
       }
-      nicknameCacheByClass.set(classId, { at: Date.now(), map: nickMap });
+      if (!nickRes.error) nicknameCacheByClass.set(classId, { at: Date.now(), map: nickMap });
     }
 
     const todayPts = new Map<string, number>();
     const monthPts = new Map<string, number>();
-    if (!ptsRes.error && Array.isArray(ptsRes.data)) {
-      for (const row of ptsRes.data as any[]) {
+    // No totals at all when they could not be read: an error is never 0 points.
+    const ptsRead = !ptsRes.error && Array.isArray(ptsRes.data);
+    if (ptsRead) {
+      for (const row of ptsRes.data ?? []) {
         const sid = String(row.student_id || "");
         if (!studentIdSet.has(sid)) continue;
-        const pts = Number(row.points_earned || 0);
+        const pts = Number(row.points);
         if (!sid || !Number.isFinite(pts)) continue;
         monthPts.set(sid, (monthPts.get(sid) ?? 0) + pts);
         if (String(row.date || "") === today) {
@@ -181,16 +187,21 @@ async function fetchFreshPinkyRoster(
       nicknames: nickMap.get(s.id) ?? [],
       mark: s.mark,
       here: s.here,
-      pts: {
-        today: todayPts.get(s.id) ?? 0,
-        month: monthPts.get(s.id) ?? 0,
-        total: monthPts.get(s.id) ?? 0,
-      },
+      ...(ptsRead
+        ? {
+            pts: {
+              today: todayPts.get(s.id) ?? 0,
+              month: monthPts.get(s.id) ?? 0,
+              total: monthPts.get(s.id) ?? 0,
+            },
+          }
+        : {}),
     }));
 
     rosterCache = {
       key: cacheKey,
-      at: Date.now(),
+      // Part of it could not be read: use it now, and read it again next time.
+      at: readAll ? Date.now() : Date.now() - ROSTER_FRESH_TTL_MS,
       students,
       registerSaved,
     };

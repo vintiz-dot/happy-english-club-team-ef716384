@@ -434,6 +434,8 @@ export const NO_LESSON_SENTENCE = "No lesson of today is open for points yet (th
 /** Hold duration (ms) above which pressing Talk or the talk key acts as walkie-talkie hold-to-talk. */
 export const HOLD_TALK_MIN_MS = 400;
 const NOTICE_MS = 5000;
+/** How long a question like "Who?" waits for its answer. */
+const REPLY_FRESH_MS = 90_000;
 const SAVED_KEY = (uid: string) => `hec-voice-award-saved:${uid}`;
 const QUERY_KEYS_AFTER_SAVE = [
   "monthly-leader",
@@ -1691,7 +1693,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const pinkyTeamsRef = useRef<PinkyTeamGroup[]>([]);
   const pinkyPickedRef = useRef<string | null>(null);
   const pinkyHistoryRef = useRef<PinkyHistoryTurn[]>([]);
-  const pinkyReplyToRef = useRef<{ asked: string; answered: string } | null>(null);
+  const pinkyReplyToRef = useRef<{ asked: string; answered: string; at: number } | null>(null);
   const pinkyTimerEndQueueRef = useRef<Array<() => void>>([]);
   const liveDictationRef = useRef<LiveCommandDictation>(new LiveCommandDictation());
   const timerRefState = useRef(timerCtx);
@@ -1717,7 +1719,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       if (!alive) return;
       pinkyRosterRef.current = students;
       setActiveLiveRoster(students);
-    });
+    }, () => undefined);
     return () => {
       alive = false;
     };
@@ -1956,6 +1958,9 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           ? [{ id: opts.cid, ref: "c1", name: "Current Class", now: true }]
           : [];
 
+      // A question from long ago is not answered by what is said now.
+      const replyTo = pinkyReplyToRef.current;
+      if (replyTo && Date.now() - replyTo.at > REPLY_FRESH_MS) pinkyReplyToRef.current = null;
       const planned = await planPinkyInstruction({
         userId: turnUserId,
         rawText: opts.text,
@@ -2238,7 +2243,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         log("ignored", planned.say, opts.mine);
         void speakPinkyReply(planned.say, { lang: prefs.lang });
         if (planned.say.includes("?")) {
-          pinkyReplyToRef.current = { asked: planned.cleanedText, answered: planned.say };
+          pinkyReplyToRef.current = { asked: planned.cleanedText, answered: planned.say, at: Date.now() };
         }
         return true;
       }
@@ -2280,6 +2285,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
             sentAt: Date.now(),
             fromVoice: false,
           });
+        } catch {
+          say(getPinkyPrefs().lang === "vi" ? "Tôi chưa đọc được danh sách lớp. Thầy cô thử lại nhé." : "I could not read the class list just now. Please try again.", "error");
         } finally {
           patchPinkyUiState({ askBusy: false });
         }

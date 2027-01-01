@@ -112,6 +112,8 @@ function resolveGroupStudents(
     list = list.filter((s) => !refs.has(s.ref));
   }
   const byKey = group.by === "today" ? "today" : "month";
+  // Totals that could not be read rank nobody.
+  if ((Number(group.top) > 0 || Number(group.bottom) > 0) && list.some((s) => s.pts?.[byKey] == null)) return [];
   if (Number(group.top) > 0) {
     list.sort((a, b) => (b.pts?.[byKey] ?? 0) - (a.pts?.[byKey] ?? 0));
     list = list.slice(0, Number(group.top));

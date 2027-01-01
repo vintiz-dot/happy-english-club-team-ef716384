@@ -20,6 +20,16 @@ import {
   type PinkySkill,
 } from "../../../supabase/functions/_lib/pinky-prompt";
 import {
+  isPoliteCommand,
+  namesNobody,
+  readSimpleAward,
+  saysWholeClass,
+  splitReason,
+  whoSentence,
+  looksVietnamese,
+} from "../../../supabase/functions/_lib/pinky-command-rules";
+import {
+  closeRosterName,
   foldVi,
   matchRosterStudents,
   type PinkyRosterStudent,
@@ -283,7 +293,8 @@ export function parseQuickCommand(
   ctx: QuickParseContext,
 ): QuickParseOutcome | null {
   const cfg = ctx.cfg ?? PINKY_CONFIG;
-  const cleaned = stripWakePrefix(rawText, cfg).replace(/[.!]+$/g, "").trim();
+  const heard = stripWakePrefix(rawText, cfg).trim();
+  const cleaned = heard.replace(isPoliteCommand(heard) ? /[.!?\s]+$/g : /[.!]+$/g, "").trim();
   if (!cleaned) return null;
 
   if (needsFullAiPlanner(cleaned)) {
@@ -516,7 +527,7 @@ function parseSingleQuickClause(
   ) {
     // Reject negated imperative ("don't mark X absent"), past/future/question speech, and ordinary teaching uses of "present", "late", "here", "nghỉ"
     const isOrdinaryNonAttendance =
-      isNonCommandPinkyRegisterSpeech(cleaned, cfg) ||
+      isNonCommandPinkyRegisterSpeech(cleaned, cfg, ctx.roster) ||
       /^(?:please\s+)?(?:don't|dont|do\s+not|never|đừng|không)\s+(?:mark|set|put|record|đánh\s+dấu|điểm\s+danh|ghi)\b/iu.test(
         low,
       ) ||
@@ -620,6 +631,19 @@ function parseSingleQuickClause(
     return null;
   }
 
+  // "5 points to Ruby", "Ruby gets 5 points", "50 stars from Ruby": the same command in plain words.
+  const simple = readSimpleAward(cleaned, ctx.roster);
+  if (simple) {
+    const plan = parseSingleQuickClause(simple.plain, ctx, cfg, false);
+    return plan && { ...plan, cleanedText: cleaned };
+  }
+  // "100 stars" names nobody, so it is never the whole class.
+  if (!ctx.pickedStudentRef || !/\b(?:him|her)\b/i.test(low)) {
+    if (namesNobody(cleaned, ctx.roster) && !closeRosterName(cleaned, ctx.roster)) {
+      return { cleanedText: cleaned, steps: [], confidence: "low", ambiguousNote: whoSentence(looksVietnamese(cleaned)) };
+    }
+  }
+
   // Evaluate award/deduction verbs before any "except / trừ <Name>" tail so Vietnamese "trừ <Name>" ("except <Name>") never flips "+5" to "-5".
   const verbHeadRaw = EXCEPTION_SPLIT_RE.test(cleaned)
     ? (cleaned.split(EXCEPTION_SPLIT_RE, 2)[0] || "").trim()
@@ -655,15 +679,21 @@ function parseSingleQuickClause(
     // Never treat "for <StudentName>" / "for Team 1" / "for everyone" ("Plus 5 points for Bảo Nam", "10 points for Rainbow") as a skill reason!
     let skill: PinkySkill | null = null;
     const rawReasonMatch = /(?<![\p{L}\p{N}])(?:for|because|vì|kỹ năng)\s+([\p{L}\p{N}\s]{2,32})$/iu.exec(cleaned);
-    let reasonMatch: RegExpExecArray | null = null;
-    if (rawReasonMatch) {
+    let reasonMatch: { 1: string; index: number } | null = null;
+    // "for helping Ruby": the reason may name a child, and that child gets nothing.
+    const split = splitReason(cleaned, ctx.roster);
+    if (split.reason) {
+      const why = split.reason.replace(/^\p{L}+\s+/u, "").trim();
+      reasonMatch = { 1: why, index: split.head.length };
+      skill = normalizePinkySkill(why);
+    } else if (rawReasonMatch) {
       const candReason = rawReasonMatch[1].trim();
       const candLow = candReason.toLowerCase();
       const namesRosterTarget =
         matchRosterStudents(candReason, ctx.roster).matched.length > 0 ||
         /\b(everyone|everybody|class|all\s+students|team|group|him|her|picked)\b/i.test(candLow);
       if (!EXCEPTION_SPLIT_RE.test(candReason) && !namesRosterTarget) {
-        reasonMatch = rawReasonMatch;
+        reasonMatch = { 1: rawReasonMatch[1], index: rawReasonMatch.index };
         skill = normalizePinkySkill(candReason);
       }
     }
@@ -750,6 +780,7 @@ function parseSingleQuickClause(
       const beforeFolded = foldVi(beforeEx || "");
       const isClassHead =
         /\b(everyone|everybody|whole class|the whole class|all students|the class|each student)\b/i.test(beforeLow) ||
+        saysWholeClass(beforeLow) ||
         /\b(ca lop|moi nguoi|tat ca)\b/.test(beforeFolded);
       if (!isClassHead || !afterEx) return null;
       // Strip trailing amount/skill words from afterEx ("Potato 10 points" -> "Potato") before matching
@@ -782,7 +813,7 @@ function parseSingleQuickClause(
     }
 
     // 6c. Whole class?
-    if (/\b(everyone|everybody|whole class|the whole class|all students|the class|each student)\b/i.test(low) || /\b(ca lop|moi nguoi|tat ca cac ban)\b/.test(folded)) {
+    if (/\b(everyone|everybody|whole class|the whole class|all students|the class|each student)\b/i.test(cleanWithoutReason) || saysWholeClass(cleanWithoutReason) || /\b(ca lop|moi nguoi|tat ca cac ban)\b/.test(folded)) {
       return {
         cleanedText: cleaned,
         steps: [

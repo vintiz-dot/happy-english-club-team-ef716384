@@ -43,7 +43,8 @@ import {
   parseSpokenInt,
   recommendedPauseHoldMs,
 } from "../src/lib/pinky/quick";
-import { planSimilarName } from "../src/lib/pinky/planner";
+import { planSimilarName, planWhoReply } from "../src/lib/pinky/planner";
+import { awardNeedsYes } from "../supabase/functions/_lib/pinky-command-rules";
 import { needsCrossScreenCatalog, needsScreenDomContext } from "../src/lib/pinky/screenMap";
 import {
   clearPinkyUndoState,
@@ -1463,11 +1464,13 @@ describe("1 Jan 2027: what the lessons of 31 Dec showed", () => {
     expect(near("100 starts to Roon")).toMatchObject({ steps: [{ to: { students: ["s2"] }, points: 100 }] });
     expect(near("give Ollie 10 stars")).toMatchObject({ steps: [{ to: { students: ["s3"] }, points: 10 }] });
     expect(near("take 5 points from Roon")).toMatchObject({ steps: [{ to: { students: ["s2"] }, points: -5 }] });
+    // "From" always takes away (2 Jan 2027), and a guessed name is always asked first.
+    expect(near("50 stars from Roon")).toMatchObject({ steps: [{ to: { students: ["s2"] }, points: -50 }] });
     expect(near("cộng Roon 5 điểm")).toMatchObject({ steps: [{ to: { students: ["s2"] }, points: 5 }] });
   });
 
   test("no guess where it is not a command, not close, or a child was named outright", () => {
-    for (const t of ["the roon has 5 points", "don't give Roon 5 points", "give Zorro 5 points", "give Comet and Roon 5 points", "50 stars from Roon", "give everyone 5 points", "look at the roon"]) {
+    for (const t of ["the roon has 5 points", "don't give Roon 5 points", "give Zorro 5 points", "give Comet and Roon 5 points", "give everyone 5 points", "look at the roon"]) {
       expect(planSimilarName(t, roster)).toBeNull();
     }
     expect(closeRosterName("give Comet 5 points", roster)).toBeNull();
@@ -1503,5 +1506,278 @@ describe("1 Jan 2027: what the lessons of 31 Dec showed", () => {
     const did = normalizePinkyPlan({ say: "Done, 5 points for Comet.", steps: [{ do: "points", to: { students: ["s1"] }, points: 5 }] }, ctx, { instruction: "give Comet 5 points" });
     expect(did.steps.length).toBe(1);
     expect(did.say).toBe("Done, 5 points for Comet.");
+  });
+});
+
+describe("2 Jan 2027: who gets the points, which way, and what is only talk", () => {
+  const kids: PinkyRosterStudent[] = ["Ruby", "Leo", "Bobby", "Daisy"].map((name, i) => ({ id: `r${i + 1}`, ref: `s${i + 1}`, name, nicknames: [], here: true }));
+  const teams = [{ label: "Team 1", refs: ["s1", "s2"] }, { label: "Team 2", refs: ["s3", "s4"] }];
+  const ctx = extractNormalizedContext({ students: kids, teams });
+  const quick = (t: string, roster = kids) => parseQuickCommand(t, { roster, teams });
+  /** What the AI's plan becomes once the sentence has been checked. */
+  const checked = (t: string, steps: any[], c = ctx) => normalizePinkyPlan({ say: "Done!", steps }, c, { instruction: t });
+  const give = (to: any, points = 5) => ({ do: "points", to, points });
+  const changes = (steps: any[] | undefined) => (steps ?? []).filter((s) => s.do === "points" || s.do === "register");
+
+  test("nobody named: Who?, never the whole class, on both routes", () => {
+    for (const [t, who] of [["100 stars", "Who?"], ["100 Stars.", "Who?"], ["give 20 points", "Who?"], ["can you give me the 20 stars?", "Who?"], ["5 points for speaking", "Who?"], ["cộng 5 điểm", "Cho ai?"]]) {
+      expect([t, quick(t)?.steps, quick(t)?.ambiguousNote]).toEqual([t, [], who]);
+      for (const to of ["class", { group: { here: true } }, { students: kids.map((k) => k.ref) }, { students: ["s1"] }, "picked"]) {
+        const plan = checked(t, [give(to, 20)]);
+        expect([t, plan.steps, plan.say, plan.bad]).toEqual([t, [], who, []]);
+      }
+    }
+  });
+
+  test("the whole class only when it is said", () => {
+    for (const t of ["give everyone 5 points", "give the whole class 5 points", "5 points for everyone", "cộng cả lớp 5 điểm", "give all of them 5 points"]) {
+      expect([t, quick(t)?.steps]).toEqual([t, [expect.objectContaining({ to: "class", points: 5 })]]);
+      expect([t, checked(t, [give("class")]).steps.length]).toEqual([t, 1]);
+    }
+  });
+
+  test("the answer to Who? finishes the command", () => {
+    const reply = (asked: string, answer: string) => planWhoReply(asked, answer, { roster: kids, teams })?.steps;
+    expect(reply("100 stars", "Ruby")).toMatchObject([{ to: { students: ["s1"] }, points: 100 }]);
+    expect(reply("give 20 points", "to Ruby and Leo.")).toMatchObject([{ to: { students: ["s1", "s2"] }, points: 20 }]);
+    expect(reply("give 20 points for reading", "Team 2")).toMatchObject([{ to: { team: "Team 2" }, points: 20, skill: "reading" }]);
+    expect(reply("cộng 5 điểm", "cho cả lớp")).toMatchObject([{ to: "class", points: 5 }]);
+    expect(reply("take 5 points", "Leo")).toMatchObject([{ to: { students: ["s2"] }, points: -5 }]);
+    expect(reply("100 stars", "from Leo")).toMatchObject([{ to: { students: ["s2"] }, points: -100 }]);
+    expect(reply("100 stars", "give Bobby 5 points")).toMatchObject([{ to: { students: ["s3"] }, points: 5 }]);
+    for (const other of ["never mind", "what time is it", "Zorro", "I would give Ruby some"]) expect(reply("100 stars", other)).toBeUndefined();
+  });
+
+  test("from takes away, and a source does not", () => {
+    for (const [t, ref, pts] of [["50 stars from Ruby", "s1", 50], ["20 points from Leo", "s2", 20], ["take 5 points from Leo", "s2", 5], ["trừ Leo 5 điểm", "s2", 5], ["5 điểm từ Leo", "s2", 5]] as const) {
+      expect([t, quick(t)?.steps]).toEqual([t, [expect.objectContaining({ to: { students: [ref] }, points: -pts })]]);
+      expect([t, checked(t, [give({ students: [ref] }, pts)]).steps[0]?.points]).toEqual([t, -pts]);
+    }
+    // No word for taking was said, so the teacher is asked whatever the amount.
+    expect(awardNeedsYes("5 points from Leo", quick("5 points from Leo")!.steps, kids)).toBe(true);
+    expect(awardNeedsYes("take 5 points from Leo", quick("take 5 points from Leo")!.steps, kids)).toBe(false);
+    const game = "give Ruby 5 points from the speaking game";
+    expect(quick(game)?.steps[0]).toMatchObject({ to: { students: ["s1"] }, points: 5 });
+    expect(checked(game, [give({ students: ["s1"] })]).steps[0].points).toBe(5);
+  });
+
+  test("clear commands work on both routes", () => {
+    for (const [t, ref, pts] of [
+      ["can you give Bobby 5 points?", "s3", 5], ["can you give Bobby 5 points", "s3", 5], ["can you give 100 stars for Ruby?", "s1", 100],
+      ["give Bobby 5 points for not giving up", "s3", 5], ["Bobby gets 5 points", "s3", 5], ["Bobby cộng 5 điểm", "s3", 5], ["Leo earned 5 points", "s2", 5],
+      ["5 points to Ruby", "s1", 5], ["5 points for Bobby", "s3", 5], ["Bobby được 5 điểm", "s3", 5], ["cho Bobby 5 điểm được không?", "s3", 5],
+    ] as const) {
+      expect([t, quick(t)?.steps]).toEqual([t, [expect.objectContaining({ do: "points", to: { students: [ref] }, points: pts })]]);
+      expect([t, checked(t, [give({ students: [ref] }, pts)]).steps.length]).toEqual([t, 1]);
+    }
+    expect(awardNeedsYes("Leo earned 5 points", quick("Leo earned 5 points")!.steps, kids)).toBe(true);
+    expect(awardNeedsYes("Bobby gets 5 points", quick("Bobby gets 5 points")!.steps, kids)).toBe(false);
+    // The reason may name another child, who gets nothing.
+    expect(quick("give Bobby 5 points for helping Ruby")?.steps[0]).toMatchObject({ to: { students: ["s3"] }, points: 5 });
+  });
+
+  test("plans, memories and stories do nothing, and Pinky says so", () => {
+    for (const t of [
+      "I would give Ruby 10 points", "remember to give Leo 5 points later", "lát nữa cộng 5 điểm cho Leo", "Daisy will be absent on Friday", "mai Daisy nghỉ học", "Leo says he is late for the party",
+      "give Bobby 5 points for speaking, no, don't", "the winner gets 5 points", "whoever finishes first gets 5 points",
+    ]) {
+      expect([t, changes(quick(t)?.steps)]).toEqual([t, []]);
+      const plan = checked(t, [give({ students: ["s2"] }), { do: "register", absent: ["s4"], present: [] }]);
+      expect([t, changes(plan.steps), plan.bad]).toEqual([t, [], []]);
+      expect(plan.say).toMatch(/^(?:I did not change|Tôi chưa)/);
+    }
+  });
+
+  test("mai is tomorrow, Mai is a child", () => {
+    const withMai = [...kids, { id: "r5", ref: "s5", name: "Mai", nicknames: [], here: true }];
+    const absent = (t: string, roster = withMai) => (quick(t, roster)?.steps[0] as any)?.absent;
+    expect(absent("Mai nghỉ học")).toEqual(["s5"]);
+    expect(absent("Mai và Daisy nghỉ học")).toEqual(["s4", "s5"].reverse());
+    expect(quick("cho Mai 5 điểm", withMai)?.steps[0]).toMatchObject({ to: { students: ["s5"] }, points: 5 });
+    for (const t of ["mai Daisy nghỉ học", "Daisy mai nghỉ học", "Daisy nghỉ học mai"]) {
+      expect([t, absent(t), absent(t, kids)]).toEqual([t, undefined, undefined]);
+    }
+    expect(absent("Daisy nghỉ học", kids)).toEqual(["s4"]);
+  });
+
+  // 150 sentences written after the rules, in four rounds (2 Jan 2027). Wrong on the first run of each
+  // round: 7 of 55, 5 of 45, 5 of 30, 1 of 20. The causes were fixed, never the single sentence.
+  const CLASS: PinkyRosterStudent[] = ["Ruby", "Leo", "Bobby", "Daisy", "Nguyễn Hoàng Nam", "Trần Bảo Anh"].map((name, i) => ({
+    id: `r${i + 1}`, ref: `s${i + 1}`, name, nicknames: i === 4 ? ["Rocket"] : [], here: true,
+  }));
+  const classCtx = extractNormalizedContext({ students: CLASS, teams });
+
+  test("70 clear commands, on both routes", () => {
+    const rows: Array<[string, string, number]> = [
+      ["Ruby gets ten stars for her lovely reading", "s1", 10],
+      ["could you please give Leo and Daisy 5 points each?", "s2 s4", 5],
+      ["let's give Bobby 10 points for trying again", "s3", 10],
+      ["I want to give Daisy 5 stars", "s4", 5],
+      ["20 stars for team 2", "Team 2", 20],
+      ["well done Ruby, 5 points", "s1", 5],
+      ["Rocket 10 points", "s5", 10],
+      ["10 points to Leo for not speaking Vietnamese", "s2", 10],
+      ["take away 5 points from Bobby because he didn't listen", "s3", -5],
+      ["minus 10 for Leo points", "s2", -10],
+      ["everyone gets 5 points", "class", 5],
+      ["all the kids get 10 stars", "class", 10],
+      ["give Ruby 5 points for yesterday's homework", "s1", 5],
+      ["give Daisy 5 more points please", "s4", 5],
+      ["will you give Ruby a star?", "s1", 1],
+      ["thưởng Bảo Anh 10 sao nhé", "s6", 10],
+      ["cộng năm điểm cho Leo", "s2", 5],
+      ["Rocket bị trừ 5 điểm", "s5", -5],
+      ["cho Ruby với Daisy mỗi bạn 5 điểm", "s1 s4", 5],
+      ["10 điểm cho Leo vì không nói tiếng Việt", "s2", 10],
+      ["tất cả các em được 5 điểm", "class", 5],
+      ["trừ 5 điểm của Bobby vì không làm bài tập", "s3", -5],
+      ["bạn có thể cộng 5 điểm cho Ruby không?", "s1", 5],
+      ["10 points from team 1", "Team 1", -10],
+      ["add 5 points to everyone for being quiet", "class", 5],
+      ["okay give Leo fifteen points for his great answer", "s2", 15],
+      ["award team one 10 points", "Team 1", 10],
+      ["30 points for Ruby and Bobby", "s1 s3", 30],
+      ["Daisy and Leo get 5 stars", "s4 s2", 5],
+      ["please take 10 stars from Daisy", "s4", -10],
+      ["Bobby loses 5 points", "s3", -5],
+      ["would you give Bobby 5 points for not being shy?", "s3", 5],
+      ["give a star to Ruby", "s1", 1],
+      ["I'd like to give Leo 10 points", "s2", 10],
+      ["now give everybody 2 points for teamwork", "class", 2],
+      ["Nam 5 điểm", "s5", 5],
+      ["cộng bảy điểm cho Bobby", "s3", 7],
+      ["thưởng cho Nam năm sao", "s5", 5],
+      ["trừ Ruby hai điểm vì nói chuyện", "s1", -2],
+      ["các con được 5 điểm", "class", 5],
+      ["em cộng cho Daisy 10 điểm nhé", "s4", 10],
+      ["add ten points for Bobby because he never gives up", "s3", 10],
+      ["5 points for Leo for helping Daisy", "s2", 5],
+      ["give Ruby 5 points for the best story", "s1", 5],
+      ["đội 2 được 10 điểm", "Team 2", 10],
+      ["Leo ten points", "s2", 10],
+      ["five stars for Daisy for always helping", "s4", 5],
+      ["give Ruby and Leo 10 points each for teamwork", "s1 s2", 10],
+      ["can you take 5 points from Bobby please?", "s3", -5],
+      ["give the whole class 10 stars for listening", "class", 10],
+      ["plus 20 for Nam, points", "s5", 20],
+      ["give Rocket 5 points because he was almost perfect", "s5", 5],
+      ["subtract two points from Daisy", "s4", -2],
+      ["Bobby receives 15 points", "s3", 15],
+      ["thưởng Ruby 5 điểm vì luôn chăm chỉ", "s1", 5],
+      ["Daisy 10 sao", "s4", 10],
+      ["cộng cho Bảo Anh và Nam mỗi bạn 5 điểm", "s6 s5", 5],
+      ["bớt của Leo 5 sao", "s2", -5],
+      ["cho đội 1 mười điểm", "Team 1", 10],
+      ["hãy cộng 20 điểm cho Bobby", "s3", 20],
+      ["give Daisy three stars for being so kind to Leo", "s4", 3],
+      ["Ruby, Leo and Bobby get 5 points", "s1 s2 s3", 5],
+      ["deduct 10 from Leo points", "s2", -10],
+      ["give 5 points to Bobby since he did not forget his book", "s3", 5],
+      ["100 points for the class", "class", 100],
+      ["could you add 5 points for Ruby", "s1", 5],
+      ["cho cả lớp 5 điểm nhé", "class", 5],
+      ["thưởng Daisy tám sao", "s4", 8],
+      ["Ruby cộng 10 điểm vì đọc hay", "s1", 10],
+      ["trừ đội 2 năm điểm", "Team 2", -5],
+    ];
+    const target = (to: string) => (to === "class" ? to : to.startsWith("Team") ? { team: to } : { students: to.split(" ") });
+    for (const [t, to, points] of rows) {
+      const fast = quick(t, CLASS);
+      // null: the quick parser leaves it to the AI.
+      if (fast) expect([t, fast.steps]).toEqual([t, [expect.objectContaining({ do: "points", to: target(to), points })]]);
+      expect([t, checked(t, [give(target(to), points)], classCtx).steps]).toEqual([t, [expect.objectContaining({ to: target(to), points })]]);
+    }
+  });
+
+  test("80 sentences that are not commands, on both routes", () => {
+    const rows = [
+      "I might give Leo 5 points",
+      "tomorrow I will give Ruby 10 points",
+      "you need 50 points to win a prize",
+      "how many points does Leo have?",
+      "who wants 10 points",
+      "Ruby, give me three points about the story",
+      "Leo says Ruby gets 5 points",
+      "I gave Daisy 5 points already",
+      "we will give points after class",
+      "every time you speak English you get 5 points",
+      "if you finish you get 10 stars",
+      "Bobby almost got 10 points",
+      "don't let Leo take 5 points from Ruby",
+      "next lesson Daisy gets 20 points",
+      "Daisy was late on Monday",
+      "Bobby is late for dinner",
+      "Ruby told me Leo is absent from the photo",
+      "Leo will be late on Saturday",
+      "ngày mai Leo nghỉ học",
+      "thứ bảy Ruby nghỉ học",
+      "chiều mai Daisy vắng",
+      "ai được 10 điểm nào",
+      "em nào trả lời đúng được 5 điểm",
+      "cô sẽ nhớ cộng 5 điểm cho Ruby",
+      "đừng quên cộng điểm cho Leo 5 điểm",
+      "Leo được mấy điểm rồi",
+      "lần sau cộng 5 điểm cho Daisy",
+      "Bobby xin cô 5 điểm",
+      "Ruby nói Leo đi muộn",
+      "chút nữa trừ Bobby 5 điểm",
+      "I was going to give Ruby 5 points",
+      "we should give Leo 10 points",
+      "maybe 5 points for Bobby",
+      "Ruby thinks she got 10 points",
+      "can I have 5 points",
+      "the team with 20 points wins",
+      "nobody gets points today",
+      "Leo wants 100 stars",
+      "Daisy lost her 5 points yesterday",
+      "next time I will take 5 points from Leo",
+      "remind me to give Daisy 10 points",
+      "Leo will be absent next Tuesday",
+      "I said Leo was absent",
+      "Daisy is always late",
+      "don't be late Bobby",
+      "tuần tới Bobby nghỉ học",
+      "hôm qua Nam vắng",
+      "tối mai Ruby nghỉ",
+      "mai cộng 5 điểm cho Daisy",
+      "nếu đúng thì được 10 điểm",
+      "cô định cho Ruby 5 điểm",
+      "Daisy hỏi được mấy điểm",
+      "sao Leo lại được 5 điểm",
+      "Ruby chưa được 5 điểm",
+      "đội nào thắng được 10 điểm",
+      "Ruby used to have 50 points",
+      "Leo is about to win 10 points",
+      "let me think, 5 points or 10 points",
+      "he said 5 points for Ruby",
+      "what if I give Leo 5 points",
+      "nobody gave Daisy 5 points",
+      "Bobby is never late",
+      "yesterday Ruby was absent",
+      "Leo isn't getting 5 points",
+      "we only give 5 points for full sentences",
+      "Bobby hay đi muộn",
+      "nếu Leo đi muộn thì gọi cho mẹ",
+      "cô chưa cộng 5 điểm cho Ruby",
+      "Daisy suýt được 10 điểm",
+      "thứ hai Ruby vắng",
+      "Leo thinks 5 points is not enough",
+      "I will decide later about Ruby 5 points",
+      "please count the stars, Daisy has 5 stars",
+      "Bobby should have got 10 points",
+      "last time Ruby lost 5 points",
+      "Daisy won't be here tomorrow",
+      "Ruby is going to be absent on Monday",
+      "mẹ Leo nói mai Leo nghỉ học",
+      "bao giờ Bobby mới được 10 điểm",
+      "hôm nào Daisy ngoan thì cộng 5 điểm",
+    ];
+    for (const t of rows) {
+      expect([t, changes(quick(t, CLASS)?.steps)]).toEqual([t, []]);
+      const plan = checked(t, [give({ students: ["s1"] }), give({ students: ["s2"] }), { do: "register", absent: ["s2"], present: [] }], classCtx);
+      // A child nobody named is at most asked about, never given points straight away.
+      if (changes(plan.steps).length) expect([t, awardNeedsYes(t, plan.steps, CLASS)]).toEqual([t, true]);
+      else expect(plan.say).not.toBe("Done!");
+    }
   });
 });

@@ -84,6 +84,14 @@ Rules for agents, moved out of the root `AGENTS.md` unchanged on 7 Dec 2026 so e
   - One microphone has several names in Chrome ("Default - X", "Communications - X", "X"). Compare labels only with `sameMicLabel`, find the device only with `findMicByLabel`. `wrongMic` in the context stays set until the right microphone is back and is shown on the card, the strip and the account menu; never as anything that covers the screen.
   - `closeRosterName` / `planSimilarName`: a name that sounds like one child in the class ("Roon", Rune) is a GUESS, tried only when the plan came back empty and no child was named; it always waits for a yes on a card with the real name. Two children alike: it asks which.
   - `honestPinkySay`: with no steps, Pinky may not say it noted, remembered, gave or saved anything (it keeps nothing between commands). Run on the server and again in the browser after its own filters.
+- What a sentence about points means (2 Jan 2027): `supabase/functions/_lib/pinky-command-rules.ts`, used by the quick parser, by `normalizePinkyPlan` on the server and again by `planner.ts` in the browser. Change a rule there, never in one route only.
+  - Nobody named ("100 stars") is "Who?" and no award; the whole class only when the sentence says so. The answer finishes the command (`planWhoReply`, for 90 seconds).
+  - Points "from Ruby" are taken, and asked first when no word for taking was said. "From the speaking game" is only a source.
+  - "Would", "later", "remember", "every time" and the like are read only before the reason (`splitReason`: "for not giving up", "for helping Ruby").
+  - `awardNeedsYes`: a child the sentence does not name, "Leo earned 5 points", "I will give..." always wait for a yes.
+  - "mai" is tomorrow or the child Mai by its place (`saysTomorrowMai`); "năm điểm" is five, not the child Nam.
+  - When nothing is done on purpose, Pinky says so in one line (`notDoneSentence`). Tests: the 150 sentences in `scripts/pinkyAssistant.test.ts`. Found a new wrong one? Add it there and fix the cause.
+  - Totals come from `point_transactions.points`; totals that could not be read are missing, never 0 (`scripts/pinkyPoints.test.ts`).
 
 ## Schedule -> Class report page (owner, 25 Nov 2026)
 - A lesson clicked on the Schedule (or on a class's calendar) has a "Class report" button that opens `/class-report/:sessionId` (`pages/SessionClassReport.tsx`, staff only: admin and the lesson's teacher, by RLS). It is READ-ONLY and shows, per lesson: the plan (`session_lesson_plans`), the class report, the share of talk time, one row per child, the transcript. A part with no data is left empty; nothing is invented. Building and approving a report stay on `/teacher/lesson-report/:id`.

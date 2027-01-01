@@ -13,6 +13,15 @@ import {
   isNonCommandPinkyPointsSpeech,
   isNonCommandPinkyRegisterSpeech,
 } from "../../../supabase/functions/_lib/pinky-prompt";
+import {
+  awardNeedsYes,
+  holdAwardToSentence,
+  isWhoSentence,
+  notDoneSentence,
+  readSimpleAward,
+  whoSentence,
+} from "../../../supabase/functions/_lib/pinky-command-rules";
+import { hasExplicitPointsOrStarsWord } from "../../../supabase/functions/_lib/pinky-prompt";
 import { closeRosterName, spellRosterNames, type PinkyRosterStudent } from "./names";
 import { getPinkyPrefs, recordPinkyServerMs, type PinkyLang } from "./prefs";
 import { parseQuickCommand, type PinkyQuickStep } from "./quick";
@@ -122,6 +131,38 @@ export function planSimilarName(
   };
 }
 
+/**
+ * The answer to "Who?": "100 stars", then "Ruby", is "give Ruby 100 stars". Null when the answer is
+ * something else, which is then read as usual.
+ */
+export function planWhoReply(
+  asked: string,
+  answer: string,
+  ctx: Parameters<typeof parseQuickCommand>[1],
+): ReturnType<typeof parseQuickCommand> {
+  const own = parseQuickCommand(answer, ctx);
+  if (own?.steps.some((s) => s.do === "points")) return own;
+  const who = answer
+    .replace(/[.!?]+$/g, "")
+    .replace(/^(?:(?:to|for|give|it's|it\s+is|it\s+to|cho|là)\s+)+/iu, "")
+    .trim();
+  const from = /^(?:from|từ)\s/iu.test(who);
+  if (!who || who.split(/\s+/).length > 8) return null;
+  const take = from || /(?<![\p{L}])(?:take|deduct|minus|remove|subtract|trừ|bớt)(?![\p{L}])/iu.test(asked);
+  const probe = readSimpleAward(`${who.replace(/^(?:from|từ)\s+/iu, "")} 1 point`, ctx.roster);
+  if (!probe) return null;
+  // A stand-in name in the first command carries the amount and the reason over to the real one.
+  const child = { id: "?", ref: "?", name: "Zzwho", nicknames: [] };
+  const first = [`${take ? "take" : "give"} Zzwho ${asked.replace(/^.*?(?=\d|(?<![\p{L}])(?:a|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)(?![\p{L}]))/iu, "")}`]
+    .map((t) => parseQuickCommand(t, { ...ctx, roster: [child] }))[0];
+  const target = parseQuickCommand(probe.plain, ctx);
+  const a = first?.steps.length === 1 ? first.steps[0] : null;
+  const b = target?.steps.length === 1 ? target.steps[0] : null;
+  if (target?.ambiguousNote) return target;
+  if (a?.do !== "points" || b?.do !== "points") return null;
+  return { cleanedText: `${asked} ${answer}`, steps: [{ ...a, to: b.to }], confidence: "high" };
+}
+
 interface SpeculativePlanEntry {
   key: string;
   createdAt: number;
@@ -161,10 +202,10 @@ async function fetchClassHistorySnapshot(
   classId: string,
   roster: PinkyRosterStudent[],
 ): Promise<{ ledger: any[]; homework: Array<{ ref: string; title: string; due?: string }> }> {
-  const [{ data: txRows }, { data: hwRows }] = await Promise.all([
+  const [{ data: txRows, error: txError }, { data: hwRows, error: hwError }] = await Promise.all([
     supabase
       .from("point_transactions")
-      .select("id, student_id, points_earned, type, notes, created_at")
+      .select("id, student_id, points, type, notes, created_at")
       .eq("class_id", classId)
       .order("created_at", { ascending: false })
       .limit(15),
@@ -175,21 +216,39 @@ async function fetchClassHistorySnapshot(
       .order("created_at", { ascending: false })
       .limit(8),
   ]);
+  if (txError || hwError) throw new Error("history_unreadable");
   const refByStudentId = new Map(roster.map((s) => [s.id, s.ref]));
-  const ledger = (txRows ?? []).map((tx: any, idx: number) => ({
+  const ledger = (txRows ?? []).map((tx, idx) => ({
     ref: `p${idx + 1}`,
     student: refByStudentId.get(String(tx.student_id || "")),
-    points: Number(tx.points_earned || 0),
+    points: Number(tx.points),
     skill: String(tx.type || ""),
     why: String(tx.notes || "").slice(0, 60),
     when: String(tx.created_at || "").slice(0, 19),
   }));
-  const homework = (hwRows ?? []).map((hw: any, idx: number) => ({
+  const homework = (hwRows ?? []).map((hw, idx) => ({
     ref: `h${idx + 1}`,
     title: String(hw.title || "").slice(0, 100),
     ...(hw.due_date ? { due: String(hw.due_date).slice(0, 10) } : {}),
   }));
   return { ledger, homework };
+}
+
+const ASKS_TOTALS_RE =
+  /(?<![\p{L}])(?:how\s+many|who|which|what|most|least|highest|lowest|top|bottom|total|mấy|bao\s+nhiêu|ai|nhiều\s+nhất|ít\s+nhất|cao\s+nhất|thấp\s+nhất|tổng)(?![\p{L}])/iu;
+
+/** Said when points, or the lesson's history, could not be read. Never answered with a guess or a 0. */
+function unreadable(cleanedText: string, lang: PinkyLang, ms: number): PinkyPlannedTurn {
+  return {
+    source: "ai",
+    cleanedText,
+    steps: [],
+    say: lang === "vi" ? "Tôi chưa đọc được điểm lúc này. Thầy cô thử lại nhé." : "I could not read the points just now. Please try again.",
+    answer: "",
+    cant: [],
+    notFound: [],
+    ms,
+  };
 }
 
 export async function planPinkyInstruction(
@@ -229,14 +288,16 @@ async function executePlanPinkyInstruction(
   }
 
   // 1. Try <3 ms on-device quick parser unless we are in an open follow-up reply (`replyTo` / `conv`) or raw-audio fusion
-  if (cleanedText && !input.replyTo && !input.conv) {
-    const quick = parseQuickCommand(cleanedText, {
+  const whoReply = !!input.replyTo && isWhoSentence(input.replyTo.answered);
+  if (cleanedText && (!input.replyTo || whoReply) && !input.conv) {
+    const quickCtx = {
       roster: input.roster,
       teams: input.teams,
       pickedStudentRef: input.pickedStudentRef,
       hasOpenCard: input.hasOpenCard,
       cfg: PINKY_CONFIG,
-    });
+    };
+    const quick = input.replyTo && whoReply ? planWhoReply(input.replyTo.asked, cleanedText, quickCtx) : parseQuickCommand(cleanedText, quickCtx);
     if (quick) {
       if (quick.ambiguousNote) {
         return {
@@ -256,6 +317,7 @@ async function executePlanPinkyInstruction(
           teams: input.teams,
           pickedRef: input.pickedStudentRef,
         });
+        const unsure = awardNeedsYes(quick.cleanedText, quick.steps, input.roster);
         return {
           source: "quick",
           cleanedText: quick.cleanedText,
@@ -265,8 +327,8 @@ async function executePlanPinkyInstruction(
           cant: [],
           notFound: [],
           ms: Math.round(performance.now() - t0),
-          hitlRequired: hitl.hitlRequired,
-          ...(hitl.hitlReason ? { hitlReason: hitl.hitlReason } : {}),
+          hitlRequired: hitl.hitlRequired || unsure,
+          ...(hitl.hitlReason || unsure ? { hitlReason: hitl.hitlReason ?? "not_plainly_said" } : {}),
         };
       }
     }
@@ -321,8 +383,12 @@ async function executePlanPinkyInstruction(
       upfrontLedger = snap.ledger;
       if (snap.homework.length) upfrontHomework = snap.homework;
     } catch {
-      /* fall back to on-demand `{ more: true }` */
+      return unreadable(cleanedText, input.lang, Math.round(performance.now() - t0));
     }
+  }
+
+  if (input.roster.some((s) => !s.pts) && hasExplicitPointsOrStarsWord(cleanedText) && ASKS_TOTALS_RE.test(cleanedText)) {
+    return unreadable(cleanedText, input.lang, Math.round(performance.now() - t0));
   }
 
   const baseBody: Record<string, unknown> = {
@@ -376,7 +442,8 @@ async function executePlanPinkyInstruction(
 
   // Fallback second-pass only when fused audio turned out to ask for omitted ledger/homework data
   if (!error && data?.more === true && currentClass) {
-    const snap = await fetchClassHistorySnapshot(currentClass.id, input.roster);
+    const snap = await fetchClassHistorySnapshot(currentClass.id, input.roster).catch(() => null);
+    if (!snap) return unreadable(resolvedCleanedText, input.lang, Math.round(performance.now() - t0));
     const second = await supabase.functions.invoke("pinky-assist", {
       body: {
         ...baseBody,
@@ -421,25 +488,35 @@ async function executePlanPinkyInstruction(
     !input.replyTo && resolvedCleanedText && isNonCommandPinkyPointsSpeech(resolvedCleanedText, input.roster, PINKY_CONFIG),
   );
   const blockClientRegister = Boolean(
-    !input.replyTo && resolvedCleanedText && isNonCommandPinkyRegisterSpeech(resolvedCleanedText, PINKY_CONFIG),
+    !input.replyTo && resolvedCleanedText && isNonCommandPinkyRegisterSpeech(resolvedCleanedText, PINKY_CONFIG, input.roster),
   );
   const rawReturnedSteps = guardrailBlocked ? [] : Array.isArray(data.steps) ? data.steps : [];
-  const steps = rawReturnedSteps.filter((st: any) => {
+  let heldBack: "points" | "register" | null = null;
+  let askWho = false;
+  const saidInAll = `${input.replyTo ? `${input.replyTo.asked} ${input.replyTo.answered} ` : ""}${resolvedCleanedText}`;
+  const steps = rawReturnedSteps.flatMap((st: any) => {
     const op = String(st?.do || "");
-    if (op === "points" && blockClientPoints) return false;
-    if (op === "register" && blockClientRegister) return false;
-    return true;
+    if ((op === "points" && blockClientPoints) || (op === "register" && blockClientRegister)) {
+      heldBack ??= op as "points" | "register";
+      return [];
+    }
+    if (op !== "points" || !resolvedCleanedText) return [st];
+    // The same rules as on the server: nobody named is "Who?", and "from Ruby" takes away.
+    const sure = holdAwardToSentence(st, resolvedCleanedText, input.roster, saidInAll);
+    if (sure.who) askWho = true;
+    return sure.step ? [sure.step] : [];
   });
   const localHitl = evaluatePinkyHitlBounds(steps, {
     roster: input.roster,
     teams: input.teams,
     pickedRef: input.pickedStudentRef,
   });
-  const hitlRequired = data.hitl_required === true || localHitl.hitlRequired;
+  const unsure = awardNeedsYes(saidInAll, steps, input.roster);
+  const hitlRequired = data.hitl_required === true || localHitl.hitlRequired || unsure;
   const hitlReason =
     typeof data.hitl_reason === "string" && data.hitl_reason
       ? data.hitl_reason
-      : localHitl.hitlReason;
+      : localHitl.hitlReason ?? (unsure ? "not_plainly_said" : undefined);
   const traceId = typeof data.trace_id === "string" && data.trace_id ? data.trace_id : undefined;
 
   if (!steps.length && !guardrailBlocked && !input.replyTo && !data.answer && resolvedCleanedText) {
@@ -467,12 +544,18 @@ async function executePlanPinkyInstruction(
 
   const honest = (v: unknown): string =>
     typeof v === "string" ? (steps.length ? v : honestPinkySay(v, resolvedCleanedText)) : "";
+  const vi = input.lang === "vi";
+  let sayNow = askWho ? whoSentence(vi) : heldBack && !steps.length ? notDoneSentence(heldBack, vi) : honest(data.say);
+  // A sentence about points that led to nothing is never met with silence.
+  if (!sayNow && !steps.length && !data.answer && !data.end && !input.conv && hasExplicitPointsOrStarsWord(resolvedCleanedText)) {
+    sayNow = notDoneSentence("points", vi);
+  }
 
   return {
     source: "ai",
     cleanedText: resolvedCleanedText,
     steps,
-    say: honest(data.say),
+    say: sayNow,
     answer: honest(data.answer),
     cant: Array.isArray(data.cant) ? data.cant : [],
     notFound: Array.isArray(data.notFound) ? data.notFound : [],

@@ -1408,6 +1408,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       instruction: ins,
       allowPointsWithoutKeyword,
       allowRegisterWithoutKeyword,
+      replyContext: replyContextText,
     });
 
     if (normalized.more && !guardrailBlocked) {
@@ -1450,6 +1451,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           instruction: ins,
           allowPointsWithoutKeyword,
           allowRegisterWithoutKeyword,
+          replyContext: replyContextText,
         });
         if (second.steps.length > normalized.steps.length && second.bad.length <= normalized.bad.length) {
           normalized = {

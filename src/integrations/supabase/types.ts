@@ -5102,6 +5102,33 @@ export type Database = {
           },
         ]
       }
+      student_nicknames: {
+        Row: {
+          added_by: string | null
+          class_id: string | null
+          created_at: string
+          id: string
+          nickname: string
+          student_id: string
+        }
+        Insert: {
+          added_by?: string | null
+          class_id?: string | null
+          created_at?: string
+          id?: string
+          nickname: string
+          student_id: string
+        }
+        Update: {
+          added_by?: string | null
+          class_id?: string | null
+          created_at?: string
+          id?: string
+          nickname?: string
+          student_id?: string
+        }
+        Relationships: []
+      }
       student_points: {
         Row: {
           class_id: string
