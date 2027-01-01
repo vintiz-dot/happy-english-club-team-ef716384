@@ -398,6 +398,42 @@ function clampInt(v: unknown, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
 }
 
+const SAY_KEEPS_RE =
+  /(?:^|[^\p{L}])(?:noted\b|(?:i(?:'ll|’ll| will| have|'ve|’ve)?(?: (?:already|just|now|also|definitely|always))* (?:note|noted|remember|remembered|memori[sz]ed?|recorded|written (?:that|it|this) down|made a note|make a note|keep (?:that|this|it) in mind|kept (?:that|this|it))\b)|(?:em|mình|tôi|pinky)?\s*(?:đã|sẽ)\s+(?:ghi nhận|ghi nhớ|ghi lại|nhớ|lưu)(?!\p{L}))/iu;
+const SAY_DID_RE =
+  /(?:^(?:done|all done|all set|saved|added|awarded|recorded)\b|(?:^|[^\p{L}])(?:i(?: have|'ve|’ve| am|'m|’m|'ll|’ll| will)?(?: (?:already|just|now|also))* (?:saved|added|gave|given|awarded|updated|removed|deducted|took|taken|cancelled|canceled|marked|giving|adding|awarding|taking|deducting|removing|marking|saving|save|add|give|award|deduct|remove|mark)\b)|^(?:giving|adding|awarding|taking|deducting|removing|marking|saving)\b|(?:^|[^\p{L}])(?:đã|đang|sẽ)\s+(?:cộng|trừ|thưởng|cho|tặng|lưu|đánh dấu|cập nhật|hủy|huỷ|xóa|xoá)(?!\p{L}))/iu;
+
+/**
+ * What Pinky says when NOTHING was done (1 Jan 2027: it answered "I have noted those stars" and "I will
+ * remember", and nothing is kept between commands). A sentence that claims something was kept or done is
+ * taken out and the truth said instead. Call it only when the plan has no steps.
+ */
+export function honestPinkySay(text: string, instruction = ""): string {
+  const ask = instruction.trim();
+  // "What did you just do?" may truthfully be answered "I gave Ruby 5 points".
+  const question =
+    /^(?:what|who|whose|how|did|do|does|when|which|why|have|has|is|are|ai|tại sao|bao nhiêu)(?!\p{L})/iu.test(ask) ||
+    (/\?\s*$/.test(ask) && !/^(?:please\s+)?(?:can|could|will|would)\b/i.test(ask)) ||
+    /(?:^|\s)(?:bao nhiêu|mấy|gì|chưa)\s*\??$/iu.test(ask);
+  let kept = false;
+  let did = false;
+  const left = text
+    .split(/(?<=[.!?…])\s+|\n+/u)
+    .filter((s) => {
+      // An offer or a question ("Shall I give 5 points?") claims nothing.
+      if (/\?\s*$/.test(s)) return true;
+      if (SAY_KEEPS_RE.test(s)) return !(kept = true);
+      if (!question && SAY_DID_RE.test(s)) return !(did = true);
+      return true;
+    });
+  if (!kept && !did) return text;
+  const vi = /[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/iu.test(text);
+  const truth = kept
+    ? vi ? "Tôi không ghi nhớ được, nên chưa có gì được lưu." : "I can't keep notes, so nothing was saved."
+    : vi ? "Chưa có gì được lưu. Thầy cô nói lại nhé." : "Nothing was saved. Please say it again.";
+  return [...left, truth].join(" ").trim();
+}
+
 export function normalizePinkySkill(raw: unknown): PinkySkill | null {
   if (typeof raw !== "string") return null;
   const w = raw.trim().toLowerCase();
@@ -1476,7 +1512,7 @@ export function normalizePinkyPlan(
   if (opts.conv && so && (!Array.isArray(so.steps) || !so.steps.length)) {
     if (so.end === true) {
       return {
-        say: clipText(so.say, 300),
+        say: honestPinkySay(clipText(so.say, 300), checkedInstruction),
         steps: [],
         asks: [],
         cant: [],
@@ -1857,11 +1893,12 @@ export function normalizePinkyPlan(
         )
     : [];
 
+  const honest = (t: string) => (steps.length ? t : honestPinkySay(t, checkedInstruction));
   const lost = bad.map((x: any) => clipText(x?.do, 24) || "step").slice(0, 5);
 
   return {
-    say: clipText(so?.say, 320),
-    ...(clipText(so?.answer, 2400) ? { answer: clipText(so.answer, 2400) } : {}),
+    say: honest(clipText(so?.say, 320)),
+    ...(clipText(so?.answer, 2400) ? { answer: honest(clipText(so.answer, 2400)) } : {}),
     steps,
     asks: sure ? asks : [],
     cant,

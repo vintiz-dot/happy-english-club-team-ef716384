@@ -301,19 +301,19 @@ console.log("the tries of 10 Dec 2026, and the verdict since the update");
   ok("13 tries: 10 were commands in a lesson, 6 saved; 2 were before the day's first lesson, 1 was a press with nothing said",
     sum.length === 13 && c.tries === 10 && c.saved === 6 && c.outside === 2 && sum.filter((x) => !x.counts).length === 3, JSON.stringify(c));
   ok("why the four were missed: the service (2), too short (1), not understood (1)", c.reasons[0].count === 2 && /listening service failed/.test(c.reasons[0].why) && c.reasons.length === 3);
-  ok("all of them are from before the update", sum.every((x) => x.v === 1) && T.TRY_RULES === 2);
+  ok("all of them are from before the update", sum.every((x) => x.v === 1) && T.TRY_RULES === 3);
 
   const since = T.triesWordsSince(sum, 7);
   ok("Fix it, after the update and before any new try: nothing to judge yet, and what was before",
-    since.level === "info" && /No voice command was tried since the update of 11 Dec 2026/.test(since.title) && /Before the update of 11 Dec 2026: 6 of 10 were saved, most often: the listening service failed \(2\)/.test(since.why) && /next lesson/.test(since.fix), JSON.stringify(since));
+    since.level === "info" && /No voice command was tried since the update of 1 Jan 2027/.test(since.title) && /Before the update of 1 Jan 2027: 6 of 10 were saved, most often: the listening service failed \(2\)/.test(since.why) && /next lesson/.test(since.fix), JSON.stringify(since));
 
   // new tries under the new rules
-  const fresh = (id, ok_) => { R.push({ user_id: T1, try_id: id, step: "heard", trigger: "phrase", class_id: null, session_id: null, happened_at: new Date((t += 900)).toISOString(), detail: { v: 2 } }); R.push({ user_id: T1, try_id: id, step: ok_ ? "saved" : "error", trigger: "phrase", class_id: null, session_id: null, happened_at: new Date((t += 900)).toISOString(), detail: { text: ok_ ? "Bella +5 Speaking" : "x" } }); };
+  const fresh = (id, ok_) => { R.push({ user_id: T1, try_id: id, step: "heard", trigger: "phrase", class_id: null, session_id: null, happened_at: new Date((t += 900)).toISOString(), detail: { v: T.TRY_RULES } }); R.push({ user_id: T1, try_id: id, step: ok_ ? "saved" : "error", trigger: "phrase", class_id: null, session_id: null, happened_at: new Date((t += 900)).toISOString(), detail: { text: ok_ ? "Bella +5 Speaking" : "x" } }); };
   for (let i = 0; i < 9; i++) fresh(`n${i}`, true);
   fresh("n9", false);
   const now = T.triesWordsSince(T.summariseTries(R), 7);
-  ok("with new tries the verdict is theirs alone: 9 of 10, works", now.level === "ok" && /9 of 10 voice commands were saved/.test(now.why) && /Counted since the update of 11 Dec 2026/.test(now.why) && /Before the update of 11 Dec 2026: 6 of 10/.test(now.why), JSON.stringify(now));
-  const onlyNew = T.triesWordsSince(T.summariseTries(R).filter((x) => x.v >= 2), 7);
+  ok("with new tries the verdict is theirs alone: 9 of 10, works", now.level === "ok" && /9 of 10 voice commands were saved/.test(now.why) && /Counted since the update of 1 Jan 2027/.test(now.why) && /Before the update of 1 Jan 2027: 6 of 10/.test(now.why), JSON.stringify(now));
+  const onlyNew = T.triesWordsSince(T.summariseTries(R).filter((x) => x.v >= T.TRY_RULES), 7);
   ok("with no older try in the window nothing is said about an update", onlyNew.level === "ok" && !/update/.test(onlyNew.why));
 }
 

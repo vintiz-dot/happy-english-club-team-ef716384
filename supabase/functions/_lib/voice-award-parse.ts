@@ -13,7 +13,7 @@
  * checks they equal src/lib/voiceAward/types.ts).
  */
 
-export const MAX_POINTS = 100;
+export const MAX_POINTS = 500;
 export const SKILLS = ["speaking", "listening", "reading", "writing", "focus", "teamwork"] as const;
 export type Skill = (typeof SKILLS)[number];
 export type Intent = "award" | "confirm" | "cancel" | "undo" | "none";

@@ -19,10 +19,12 @@ import type { ClipTrigger } from "./listenerApi";
  *   2  11 Dec 2026: the listening service is asked with a thinking setting its model takes, a slow or
  *      failed ask is asked again; the Talk button's own click is not the command; Talk says "no lesson"
  *      at once.
+ *   3  1 Jan 2027: a command ends about 1 s after the teacher stops, also in a noisy room; the teacher's
+ *      microphone is found under any of its Windows names; a name heard nearly right is offered; up to 500 points.
  */
-export const TRY_RULES = 2;
+export const TRY_RULES = 3;
 /** When each version went out, for the sentence on Fix it. */
-export const TRY_RULES_DATES: Record<number, string> = { 2: "11 Dec 2026" };
+export const TRY_RULES_DATES: Record<number, string> = { 2: "11 Dec 2026", 3: "1 Jan 2027" };
 
 export const TRY_STEPS = ["listening", "heard", "not_sent", "sent", "answer", "saved", "cancelled", "undone", "ignored", "error"] as const;
 export type TryStep = (typeof TRY_STEPS)[number];

@@ -14,8 +14,8 @@ import { refusedBatchText, refusedStudentIds } from "@/lib/attendanceProof";
 import { functionRefusalText } from "@/lib/moneyGuard";
 import { awardPoints, type AwardPointsResult } from "@/lib/pointsHelper";
 import { announceVoiceAward } from "@/lib/voiceAward/events";
-import { formatNote, saveKey, signed, skillLabel, writesSkillRow } from "@/lib/voiceAward/flow";
-import type { VoiceAwardSkill } from "@/lib/voiceAward/types";
+import { formatNote, saveKey, signed, skillLabel, skillScoreFor, writesSkillRow } from "@/lib/voiceAward/flow";
+import { VOICE_AWARD_MAX_POINTS, type VoiceAwardSkill } from "@/lib/voiceAward/types";
 import { PINKY_CONFIG, pinkyCopy } from "./brand";
 import type { PinkyRosterStudent } from "./names";
 import type { PinkyLang } from "./prefs";
@@ -504,7 +504,7 @@ export async function undoLastPinkyBatchPoints(bridge: PinkyRunnerBridge): Promi
         .eq("class_id", snap.classId)
         .eq("session_id", snap.sessionId)
         .eq("skill", leg.skill)
-        .eq("score", leg.points)
+        .eq("score", skillScoreFor(leg.points))
         .eq("created_by", bridge.userId)
         .order("created_at", { ascending: false })
         .limit(Math.max(10, studentIds.length * 2));
@@ -849,7 +849,7 @@ export async function executePinkySteps(opts: {
           );
           return;
         }
-        const pts = Math.max(-100, Math.min(100, Math.round(Number(st.points || 0))));
+        const pts = Math.max(-VOICE_AWARD_MAX_POINTS, Math.min(VOICE_AWARD_MAX_POINTS, Math.round(Number(st.points || 0))));
         if (pts === 0) return;
         const skill = (st.skill as VoiceAwardSkill | null) ?? null;
 

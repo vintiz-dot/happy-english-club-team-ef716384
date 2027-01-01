@@ -281,3 +281,65 @@ export function spellRosterNames(rawText: string, roster: PinkyRosterStudent[]):
   }
   return out;
 }
+
+/** How a name sounds, roughly: "Roon" and "Rune", "Ollie" and "Holly" come out the same. */
+function soundKey(word: string): string {
+  return foldVi(word)
+    .replace(/\s+/g, "")
+    .replace(/ph/g, "f")
+    .replace(/([tkgrw])h/g, "$1")
+    .replace(/ck|[cq]/g, "k")
+    .replace(/z/g, "s")
+    .replace(/oo|ou|ue|ew/g, "u")
+    .replace(/ee|ea|ie|ey|y/g, "i")
+    .replace(/h/g, "")
+    .replace(/(.)\1+/g, "$1")
+    .replace(/(?<=..)e$/, "");
+}
+
+function oneEditApart(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  const [ra, rb] = [a.slice(i), b.slice(i)];
+  return ra.slice(1) === rb.slice(1) || ra.slice(1) === rb || ra === rb.slice(1);
+}
+
+/** Words of a points command that are never a misheard name. */
+const COMMAND_WORDS = new Set([
+  ...STOPWORDS,
+  ...("a an one two three four five six seven eight nine ten eleven twelve fifteen twenty thirty fifty hundred starts start " +
+    "please can could will would you me my him her them it is in on at of off all more team group class everyone everybody " +
+    "hey pinky now just good great nice well done thank thanks because mot hai ba bon nam sau bay tam chin muoi tram lop nhom doi").split(" "),
+]);
+
+export interface CloseRosterName {
+  /** The word as it was heard. */
+  heard: string;
+  /** Who it may be: one child, or several who sound alike. */
+  students: PinkyRosterStudent[];
+}
+
+/**
+ * The one word of a command that nearly sounds like a child in the class, when no child was named
+ * outright. A GUESS: whoever calls this must show the child's real name and wait for a yes.
+ */
+export function closeRosterName(text: string, roster: PinkyRosterStudent[]): CloseRosterName | null {
+  const named = matchRosterStudents(text, roster);
+  if (named.matched.length || named.ambiguous) return null;
+  const aliases = buildAliases(roster).filter((a) => a.weight >= 70 && !a.phrase.includes(" "));
+  const found: CloseRosterName[] = [];
+  for (const heard of text.match(/[\p{L}\p{M}'’-]+/gu) ?? []) {
+    const word = foldVi(heard);
+    if (word.length < 3 || COMMAND_WORDS.has(word)) continue;
+    const key = soundKey(word);
+    if (key.length < 2) continue;
+    const pick = (test: (k: string) => boolean) => [
+      ...new Map(aliases.filter((a) => a.phrase.length >= 3 && test(soundKey(a.phrase))).map((a) => [a.student.id, a.student])).values(),
+    ];
+    let students = pick((k) => k === key);
+    if (!students.length && key.length >= 4) students = pick((k) => k.length >= 4 && oneEditApart(k, key));
+    if (students.length) found.push({ heard, students });
+  }
+  return found.length === 1 ? found[0] : null;
+}

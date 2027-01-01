@@ -59,6 +59,7 @@ export function VoiceAwardTool() {
     talkReach,
     setPickingTalkKey,
     listenMode,
+    wrongMic,
     waiting,
     dropWaiting,
   } = useVoiceAward();
@@ -275,6 +276,13 @@ export function VoiceAwardTool() {
               {vi
                 ? `Bật một lần trên thiết bị này. Không cần cài mẫu giọng trước — ${copy.assistantName} sẽ nghe “${copy.wakePhrase}” mỗi khi mở ${copy.appName}.`
                 : `Switch it on once on each device you use. No voice set-up is needed — ${copy.assistantName} listens for “${copy.wakePhrase}” whenever ${copy.appName} is open.`}
+            </p>
+          )}
+          {wrongMic && (
+            <p data-voice-wrong-mic className="mt-0.5 font-medium text-hec-danger">
+              {vi
+                ? `Đang nghe bằng “${wrongMic.used}”, không phải “${wrongMic.wanted}”. Hãy cắm lại micro của thầy cô.`
+                : `Listening with “${wrongMic.used}”, not “${wrongMic.wanted}”. Plug your microphone back in.`}
             </p>
           )}
           {listening && listenMode === "samples" && (

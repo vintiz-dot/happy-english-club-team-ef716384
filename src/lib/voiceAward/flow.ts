@@ -17,6 +17,7 @@
  *     WAITS for the register (owner, 11 Dec 2026; waiting.ts).
  */
 import {
+  VOICE_AWARD_ASK_OVER,
   VOICE_AWARD_MAX_POINTS,
   VOICE_AWARD_NOTE_PREFIX,
   VOICE_AWARD_SKILLS,
@@ -181,14 +182,17 @@ export function decide(parse: VoiceAwardParse, pending: PendingState): FlowActio
       if (Math.abs(pts) > VOICE_AWARD_MAX_POINTS) {
         return { type: "say", message: `${signed(pts)} is more than ${VOICE_AWARD_MAX_POINTS} points in one command. Nothing was changed.` };
       }
+      // A big award is never saved by itself (owner, 1 Jan 2027: the limit went from 100 to 500).
+      const big = Math.abs(pts) > VOICE_AWARD_ASK_OVER;
+      const sure = parse.confidence === "high" && !big;
       const award: PendingAward = {
         studentId: parse.studentId,
         studentName: parse.studentName,
         points: pts,
         skill: parse.skill,
         heard: parse.heard,
-        sure: parse.confidence === "high",
-        reason: parse.confidence === "high" ? null : parse.reason || "I am not sure I heard that right.",
+        sure,
+        reason: sure ? null : parse.reason || (big ? "That is a big award, so please confirm it." : "I am not sure I heard that right."),
       };
       // A child the register has as Absent or Excused: never a card, never a save. The open card (for
       // another child) stays as it is.
@@ -212,6 +216,9 @@ export function saveKey(a: Pick<PendingAward, "points" | "skill">): string {
   if (a.points < 0) return "correction";
   return a.skill ?? "participation";
 }
+
+/** The skill score saved beside the points: skill_assessments takes 0 to 100, whatever the award was. */
+export const skillScoreFor = (points: number): number => Math.max(0, Math.min(100, points));
 
 /** Whether a skill award also writes a skill_assessments row (so undo must remove it). */
 export function writesSkillRow(a: Pick<PendingAward, "points" | "skill">): boolean {

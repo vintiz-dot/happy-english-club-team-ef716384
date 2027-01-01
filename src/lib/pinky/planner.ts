@@ -7,12 +7,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { hanoiNow } from "@/lib/voiceAward/lessonNow";
 import { PINKY_CONFIG, stripWakePrefix } from "./brand";
 import {
+  honestPinkySay,
   isNonCommandPinkyPointsSpeech,
   isNonCommandPinkyRegisterSpeech,
 } from "../../../supabase/functions/_lib/pinky-prompt";
-import { spellRosterNames, type PinkyRosterStudent } from "./names";
+import { closeRosterName, spellRosterNames, type PinkyRosterStudent } from "./names";
 import { getPinkyPrefs, recordPinkyServerMs, type PinkyLang } from "./prefs";
-import { parseQuickCommand } from "./quick";
+import { parseQuickCommand, type PinkyQuickStep } from "./quick";
 import { evaluatePinkyHitlBounds } from "./runner";
 import {
   buildCatalogSummary,
@@ -64,6 +65,8 @@ export interface PinkyPlannedTurn {
   hitlRequired?: boolean;
   hitlReason?: string;
   guardrailBlocked?: boolean;
+  /** Why the teacher is asked, when it is more than the amount: a name heard nearly right. */
+  confirmHint?: string;
   traceId?: string;
 }
 
@@ -73,6 +76,49 @@ function makeRequestKey(): string {
 
 const RECENT_HISTORY_INTENT_RE =
   /(?<![\p{L}\p{N}])(?:recent|recently|last|history|ledger|who\s+got|who\s+earned|points?\s+today|homework|assignments?|due|vừa\s+rồi|gần\s+đây|lịch\s+sử|ai\s+được|ai\s+vừa|điểm\s+hôm\s+nay|bài\s+tập|hạn\s+nộp)(?![\p{L}\p{N}])/iu;
+
+export interface SimilarNamePlan {
+  steps: PinkyQuickStep[];
+  confirmHint?: string;
+  ask?: string;
+}
+
+/**
+ * A clear points command whose child was heard nearly right ("give Roon 5 points", and the class has a
+ * Rune): the same command with the child's real name. Never saved by itself, always asked.
+ */
+export function planSimilarName(
+  text: string,
+  roster: PinkyRosterStudent[],
+  ctx: Omit<Parameters<typeof parseQuickCommand>[1], "roster"> = {},
+  lang: PinkyLang = "en",
+): SimilarNamePlan | null {
+  const close = closeRosterName(text, roster);
+  if (!close) return null;
+  const child = close.students[0];
+  const fixed = text
+    .replace(/(\d|hundred)\s+starts\b/gi, "$1 stars")
+    .replace(close.heard, () => child.name)
+    .replace(/^\s*(?:please\s+)?([\p{L}\p{N} ]{1,24}?)\s+(points?|stars?)\s+(?:to|for)\s+(.+)$/iu, (all, n: string, unit: string, who: string) =>
+      /^(?:\d+|[a-z]+(?: hundred)?)$/i.test(n) ? `give ${who} ${n} ${unit}` : all);
+  if (isNonCommandPinkyPointsSpeech(fixed, roster, PINKY_CONFIG)) return null;
+  const plan = parseQuickCommand(fixed, { ...ctx, roster });
+  const step = plan?.steps.length === 1 ? plan.steps[0] : null;
+  if (!step || step.do !== "points" || plan?.confidence !== "high") return null;
+  const to = step.to as { students?: string[] } | string | undefined;
+  if (typeof to !== "object" || to.students?.length !== 1 || to.students[0] !== child.ref) return null;
+  // "from" always takes away; a plan that gives has misread the sentence.
+  if (Number(step.points) > 0 && /\bfrom\b/i.test(text)) return null;
+  const vi = lang === "vi";
+  if (close.students.length > 1) {
+    const names = close.students.map((s) => s.name).join(vi ? " hay " : " or ");
+    return { steps: [], ask: vi ? `Tôi nghe được “${close.heard}”. Ý thầy cô là ${names}?` : `I heard “${close.heard}”. Did you mean ${names}?` };
+  }
+  return {
+    steps: [step],
+    confirmHint: vi ? `Tôi nghe được “${close.heard}”. Có phải ${child.name} không?` : `I heard “${close.heard}”. Did you mean ${child.name}?`,
+  };
+}
 
 interface SpeculativePlanEntry {
   key: string;
@@ -387,12 +433,38 @@ async function executePlanPinkyInstruction(
       : localHitl.hitlReason;
   const traceId = typeof data.trace_id === "string" && data.trace_id ? data.trace_id : undefined;
 
+  if (!steps.length && !guardrailBlocked && !input.replyTo && !data.answer && resolvedCleanedText) {
+    const near = planSimilarName(
+      resolvedCleanedText,
+      input.roster,
+      { teams: input.teams, pickedStudentRef: input.pickedStudentRef },
+      input.lang,
+    );
+    if (near) {
+      return {
+        source: "ai",
+        cleanedText: resolvedCleanedText,
+        steps: near.steps,
+        say: near.ask ?? "",
+        answer: "",
+        cant: [],
+        notFound: [],
+        ms,
+        ...(near.steps.length ? { hitlRequired: true, hitlReason: "similar_name", confirmHint: near.confirmHint } : {}),
+        ...(traceId ? { traceId } : {}),
+      };
+    }
+  }
+
+  const honest = (v: unknown): string =>
+    typeof v === "string" ? (steps.length ? v : honestPinkySay(v, resolvedCleanedText)) : "";
+
   return {
     source: "ai",
     cleanedText: resolvedCleanedText,
     steps,
-    say: typeof data.say === "string" ? data.say : "",
-    answer: typeof data.answer === "string" ? data.answer : "",
+    say: honest(data.say),
+    answer: honest(data.answer),
     cant: Array.isArray(data.cant) ? data.cant : [],
     notFound: Array.isArray(data.notFound) ? data.notFound : [],
     end: data.end === true,
