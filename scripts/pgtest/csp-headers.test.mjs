@@ -49,6 +49,21 @@ const extra = listed.filter((h) => ![...needed.values()].includes(h));
 ok("script-src holds no hash that nothing needs", extra.length === 0, extra.join(" "));
 ok("no 'unsafe-inline' in script-src", !/'unsafe-inline'/.test(scriptSrc));
 
+// 5. What the browsers' reports keep (functions/csp-report.js): the screen, never a secret in its path. Made-up values.
+{
+  const { screenOf, sourceOf, blockedOf } = await import(pathToFileURL(resolve(repo, "functions/csp-report.js")).href);
+  const hex32 = "0123456789abcdef".repeat(2), word = "abcdefghijklmnopqrstuv", at = (path) => `https://school.test${path}`;
+  for (const [path, want] of [
+    [`/r/${hex32}`, "/r/:token"], [`/r/${hex32}/lesson/12?x=1#y`, "/r/:token/lesson/:n"], [`/watch/${hex32}aa`, "/watch/:token"],
+    [`/r-manifest/${hex32}`, "/r-manifest/:token"], [`/cal/${hex32}`, "/cal/:token"], [`/cal/${hex32}.ics`, "/cal/:token"],
+    [`/z/${hex32}`, "/z/:token"], [`/diagnostic/${word}`, "/diagnostic/:token"], [`/elsewhere/${hex32}`, "/elsewhere/:token"],
+    ["/students/2f0c0000-0000-4000-8000-000000000001/tuition", "/students/:id/tuition"],
+    ["/teacher/vocabulary-audit", "/teacher/vocabulary-audit"], ["/student/lesson-reports", "/student/lesson-reports"], ["/", "/"],
+  ]) ok(`a report keeps the screen only: ${want}`, screenOf(at(path)) === want, screenOf(at(path)));
+  const left = [sourceOf(at(`/r/${hex32}?a=b`)), sourceOf(`/r/${hex32}`), blockedOf(`/r/${hex32}`), blockedOf(at(`/watch/${hex32}`))].join(" ");
+  ok("the script's address and what was blocked carry no secret either", !left.includes("0123456789"), left);
+}
+
 // Cloudflare's limit.
 const long = headers.split(/\r?\n/).filter((l) => l.length >= 2000);
 ok("every _headers line is under 2,000 characters", long.length === 0, `${long.length} too long`);
