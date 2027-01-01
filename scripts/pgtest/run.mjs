@@ -712,7 +712,7 @@ const SUITES = [
   { name: "lesson pack zalo pdf", file: "lesson-pack-pdf.test.mjs", migrations: [] },
   // Calendar sync (owner, 11 Dec 2026): secret links Google, Apple and Outlook calendars read; what each link shows
   // and to whom; the site's /cal/<token> function.
-  { name: "calendar feeds", file: "calendar-feeds.test.mjs", migrations: ["20261212030000_calendar_feeds.sql", "20270102060000_closed_days.sql"] },
+  { name: "calendar feeds", file: "calendar-feeds.test.mjs", migrations: ["20261212030000_calendar_feeds.sql", "20270102060000_closed_days.sql", "20270102063000_report_calendar_link.sql"] },
   { name: "calendar link", file: "calendar-link.test.mjs", migrations: [] },
   // Review quiz sized to each class (owner, 10 Dec 2026, "too easy"): the level from the class's book and ages, the
   // step from the last quizzes, the checks that drop guessable items, the warm up to stretch order.

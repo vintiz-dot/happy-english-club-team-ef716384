@@ -35,6 +35,10 @@ Read this before changing `supabase/migrations/20261212030000_calendar_feeds.sql
 - **Opening a day again keeps its row** (`opened_at`), so the nightly run does not quietly put the lessons back. They are made only if the admin chose "Open and add those lessons"; a cancelled lesson stays cancelled either way.
 - Tests: suites "calendar feeds" (section 8) and "moved lesson preserved across rebuilds" (the real `schedule-sessions`), `scripts/closedDays.test.ts`, `scripts/calendarFeed.test.ts`. Pictures: preview screens `closed-days-schedule`, `closed-days-family`, `closed-days-card`.
 
+## From the parents' report page (2 Jan 2027)
+- "Thêm lịch học · Add the calendar" on `/r/<token>` (`ParentCalendar`) asks `parent_link_calendar(report token)` (20270102063000) and opens `/cal/<token>`. The feed kind is `child`: that child only, one link per child, a secret of its own (a calendar app never learns the report link). `calendar_feed_read` answers it as a person's link, naming the child only when a brother or sister is here.
+- Replacing or removing the report link deletes the child's calendar link (trigger on `report_parent_links`).
+
 ## A lesson cancelled, put back or moved; the reminder the evening before (2 Jan 2027)
 - Both START OFF and have their own Off / Test / On in Admin > Fix it > "Lesson changes and reminders" (`LessonNotices`, `lesson_notice_status` / `_set` / `_test_phone`, admin only). Turning them On for families is the owner's own press. Test writes to the phone chosen there and the Zalo the bot tests with, never to a family.
 - **Changes** (20270102061000): a trigger on `sessions` keeps one open `lesson_changes` row per lesson with what families were last told (`was_*`); it swallows its own errors, so a lesson is always saved. `lesson_notice_tick` (every minute) waits until 3 minutes after the last change, drops a lesson that is as it was, and writes ONE `lesson_notice_sends` row per child and channel with everything that changed. A change in the night stays open until the hour allows it, so it is still one message.
@@ -63,6 +67,3 @@ Read this before changing `supabase/migrations/20261212030000_calendar_feeds.sql
 - `scripts/calendarFeed.test.ts`: the file, the two copies of `ics.ts`, the tag and gzip helpers, the addresses and words, where the card is drawn.
 - `scripts/pgtest/service-worker-cache.test.mjs`: the app's worker steps aside for `/cal/`.
 - The edge function itself runs on no test here (there is no Deno in CI). To run it for real: in a scratch folder outside the repo `npm install deno`, write a stand-in for supabase-js (`createClient` returning `{ rpc }`), map `https://esm.sh/@supabase/supabase-js@2.75.0` to it in an import map, `deno run --allow-net --allow-env --allow-read --import-map=... supabase/functions/calendar-feed/index.ts`, then `curl` it with `X-Calendar-Token` and call `functions/cal/[token].js` from node with `env.CALENDAR_FEED_URL` set to it. Done 11 Dec 2026: packed and plain give the same file, 304, HEAD, 404 marked, 503, and two independent parsers (`ical.js`, `node-ical`) read all 90 entries.
-
-## Still to build
-- A button for the calendar on the parents' report page (`/r/<token>`), for families with no account.

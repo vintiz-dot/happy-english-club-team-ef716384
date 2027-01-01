@@ -391,5 +391,48 @@ console.log("\n8. closed days (20270102060000_closed_days.sql)");
   eq("closing it once more works", (await callAs(ADMIN, set, tet)).j, { ok: true, changed: 1 });
 }
 
+// ---------------------------------------------------------------- 9
+console.log("\n9. one child's calendar from the parents' report page (20270102063000_report_calendar_link.sql)");
+{
+  const push = readFileSync(new URL("../../supabase/migrations/20261209230000_parent_push_alerts.sql", import.meta.url), "utf8");
+  const at = push.search(/CREATE OR REPLACE FUNCTION public\.parent_link_student\(/);
+  await db.exec(`CREATE TABLE public.report_parent_links (student_id uuid PRIMARY KEY REFERENCES public.students(id) ON DELETE CASCADE, token text NOT NULL UNIQUE);`);
+  await db.exec(push.slice(at, push.indexOf("GRANT EXECUTE", at)));
+  const sql = readFileSync(process.argv.slice(2).find((f) => f.includes("report_calendar_link")), "utf8");
+  const before = await Promise.all([read(momToken, false), read(venusToken, false)]);
+  for (const t of ["installs", "installs a second time"]) { let e = null; try { await db.exec(sql); } catch (x) { e = x.message; } ok(t, e === null, e ?? ""); }
+  eq("the links people hold read the same as before", await Promise.all([read(momToken, false), read(venusToken, false)]), before);
+
+  const link = (n) => String(n).repeat(32);
+  for (const [s, n] of [[AN, 1], [BAO, 2], [CHI, 3]]) await q(`INSERT INTO public.report_parent_links VALUES ($1, $2)`, [s, link(n)]);
+  const ask = `SELECT public.parent_link_calendar($1) t`;
+  const make = async (n) => (await callAs(null, ask, [link(n)], "anon")).t;
+  for (const bad of [link(9), "", null, "' OR 1=1"]) refused(`a report link that is not one gets nothing (${bad})`, await tryAs(null, ask, [bad], "anon"), /Link not found/);
+  const an = await make(1), chi = await make(3);
+  eq("the same link every time it is asked", await make(1), an);
+  ok("a secret of its own, not the report link", /^[0-9a-f]{32}$/.test(an) && an !== link(1) && an !== chi);
+  for (const role of ["anon", "authenticated"]) refused(`${role} cannot read it directly`, await tryAs(U_ONE, `SELECT * FROM public.calendar_feeds`, [], role), /permission denied/);
+
+  const f = await read(an);
+  const ids = f.events.filter((e) => e.k === "lesson").map((e) => e.id);
+  ok("An's own lessons, and the cancelled one marked", [V_TODAY, V_COVER].every((x) => ids.includes(x)) && f.events.find((e) => e.id === V_OFF)?.off === true);
+  ok("not the day An is on a break, nor a brother's class", !ids.includes(V_PAUSE) && !ids.includes(S_TOMORROW) && !ids.includes(S_HELP));
+  const work = f.events.filter((e) => e.k === "homework").map((e) => e.id).sort();
+  eq("the class's homework and An's own; never another child's", work, [H_ALL, H_AN].sort());
+  ok("with a brother here, it says whose lesson it is, and names nobody else", f.events.filter((e) => e.k === "lesson").every((e) => canon(e.kids) === canon(["An Nguyen"])) && !/Bao|Chi/.test(JSON.stringify(f)));
+  const c = await read(chi);
+  ok("an only child is not named", c.events.every((e) => !e.kids) && !/Chi Le|An Nguyen|Bao/.test(JSON.stringify(c)) && !c.events.some((e) => e.id === H_AN));
+  eq("read as a person's link is", [f.ok, f.kind, f.name], [true, "user", null]);
+
+  await q(`UPDATE public.report_parent_links SET token = $2 WHERE student_id = $1`, [AN, link(4)]);
+  eq("replacing the report link stops the calendar", await read(an), { ok: false });
+  refused("and the old report link makes no new one", await tryAs(null, ask, [link(1)], "anon"), /Link not found/);
+  ok("the other child's goes on, and the family's own link too", (await read(chi)).ok && (await read(momToken)).ok);
+  const an2 = await make(4);
+  ok("the new link makes a new one", (await read(an2)).ok && an2 !== an);
+  await q(`DELETE FROM public.report_parent_links WHERE student_id = $1`, [AN]);
+  eq("removing the report link stops it too", await read(an2), { ok: false });
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

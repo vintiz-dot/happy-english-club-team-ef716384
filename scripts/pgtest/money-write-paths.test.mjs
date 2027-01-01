@@ -431,6 +431,7 @@ console.log('\n2. every RPC called is pinned');
     zalo_homework_claim: 'no (service role, from zalo-bot: claims waiting homework alerts grouped by child with connected Zalo chats)',
     zalo_homework_done: 'no (service role, from zalo-bot: records Zalo delivery outcome for one homework notice batch)',
     // Lesson changes and the evening reminder (20270102061000, 20270102062000, 2 Jan 2027): messages only, no money.
+    parent_link_calendar: 'no (anyone holding the report link: makes or returns that one child\'s calendar link; no money)',
     lesson_notice_status: 'read (admin only: modes, phones by child, 30 recent messages)',
     lesson_notice_set: 'no (admin only: Off / Test / On of one kind of lesson message)',
     lesson_notice_test_phone: 'no (admin only: the one phone a test goes to)',

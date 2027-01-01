@@ -55,4 +55,16 @@ export const CLOSED_DAYS_SCREENS: Record<string, ScreenDef> = {
       };
     },
   },
+  // The parents' report page with its calendar button (2 Jan 2027).
+  "parent-link-calendar": {
+    role: "none", path: `/r/${"a".repeat(32)}`, name: "Phụ huynh",
+    build: () => ({
+      tables: {},
+      rpcs: {
+        parent_link_summary: () => ({ name: "Ruby", signup: "off" }), parent_link_child: () => ({ name: "Ruby", signup: "off" }),
+        parent_link_report_state: () => (null), parent_link_zalo: () => ({ on: false }), parent_link_seen: () => ({ ok: true, alerts_on: false }),
+        parent_link_reports: () => ([]), parent_link_calendar: () => ("b".repeat(32)),
+      },
+    }),
+  },
 };
