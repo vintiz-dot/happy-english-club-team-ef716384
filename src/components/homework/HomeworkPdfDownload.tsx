@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { logPdfEvent, newExportId } from "@/lib/pdfExportLog";
 import { cleanRichHtml } from "@/lib/richText";
+import { readHomeworkBody } from "@/lib/studentHomework";
 import { tryMakeDocument, appendHomeworkAttachments } from "@/lib/hecDocs";
 import { useIvory } from "@/hooks/useIvory";
 
@@ -19,6 +20,8 @@ interface HomeworkPdfDownloadProps {
     class_id?: string;
     classes?: { name: string } | null;
   };
+  /** A homework from a child's list comes without its text: it is read for this child when the button is pressed. */
+  studentId?: string;
   className?: string;
   teacherName?: string;
   variant?: "icon" | "button" | "pill" | "pill-compact" | "chunky";
@@ -69,7 +72,7 @@ function pickRenderScale(measuredHpx: number, isMobile: boolean): number {
   return Math.max(0.6, base * Math.sqrt(budget / projected));
 }
 
-export function HomeworkPdfDownload({ homework, className: classNameProp, teacherName, variant = "button", child }: HomeworkPdfDownloadProps) {
+export function HomeworkPdfDownload({ homework, studentId, className: classNameProp, teacherName, variant = "button", child }: HomeworkPdfDownloadProps) {
   const [generating, setGenerating] = useState(false);
   /** A4 (C10 STU): on a child's screen no toast is raised (see `child`) */
   const quiet = !!child;
@@ -139,10 +142,12 @@ export function HomeworkPdfDownload({ homework, className: classNameProp, teache
         homeworkTitle: homework.title,
         data,
       });
-    log("info", "export.start", { variant, hasBody: !!homework.body, bodyLen: (homework.body || "").length });
 
     let container: HTMLDivElement | null = null;
     try {
+      const text = homework.body === undefined && studentId ? (await readHomeworkBody(supabase, studentId, homework.id)).body : homework.body;
+      log("info", "export.start", { variant, hasBody: !!text, bodyLen: (text || "").length });
+
       // Resolve teacher / class name if missing
       let resolvedTeacher = teacherName || "";
       let resolvedClass = classNameProp || homework.classes?.name || "";
@@ -165,7 +170,7 @@ export function HomeworkPdfDownload({ homework, className: classNameProp, teache
         homework: {
           id: homework.id,
           title: homework.title,
-          body: homework.body ?? null,
+          body: text ?? null,
           due_date: homework.due_date ?? null,
           created_at: homework.created_at ?? null,
         },
@@ -178,7 +183,7 @@ export function HomeworkPdfDownload({ homework, className: classNameProp, teache
         return;
       }
 
-      const transformedBody = transformLinks(cleanRichHtml(homework.body || ""));
+      const transformedBody = transformLinks(cleanRichHtml(text || ""));
 
       // Build an offscreen container with all content.
       // IMPORTANT: do NOT use opacity:0 or display:none — html2canvas inherits

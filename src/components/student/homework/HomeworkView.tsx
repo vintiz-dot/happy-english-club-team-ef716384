@@ -108,7 +108,7 @@ function TabWords({ k, count }: { k: StudentCopyKey; count?: number }) {
  * `lead`: this list holds the first homework on the screen, which gets the one brass button (DS s.15).
  * `forParent` (C10 FAM): a family login opens a homework to read it ("Open"), never "Start".
  */
-function PagedCards({ paged, onOpen, lead = false, forParent = false }: { paged: Paged; onOpen: (a: any) => void; lead?: boolean; forParent?: boolean }) {
+function PagedCards({ paged, studentId, onOpen, lead = false, forParent = false }: { paged: Paged; studentId: string; onOpen: (a: any) => void; lead?: boolean; forParent?: boolean }) {
   return (
     <>
       {/* STU-PAGES-R3 (R2 craft, Homework): a list of ONE is not half a row with an empty half beside it; the card
@@ -116,7 +116,7 @@ function PagedCards({ paged, onOpen, lead = false, forParent = false }: { paged:
       <ul className={cn("grid gap-3 sm:gap-4", paged.slice.length === 1 ? "max-w-3xl" : "md:grid-cols-2")}>
         {paged.slice.map((a: any, i: number) => (
           <li key={a.id} className="long-list-item min-w-0">
-            <HomeworkCard homework={a} index={lead && paged.page === 1 ? i : i + 1} onOpen={() => onOpen(a)} forParent={forParent} />
+            <HomeworkCard homework={a} studentId={studentId} index={lead && paged.page === 1 ? i : i + 1} onOpen={() => onOpen(a)} forParent={forParent} />
           </li>
         ))}
       </ul>
@@ -294,12 +294,12 @@ export function HomeworkView(p: HomeworkViewProps) {
                 />
               }
             >
-              <PagedCards paged={p.latePaged} onOpen={open} lead forParent={forParent} />
+              <PagedCards studentId={p.studentId} paged={p.latePaged} onOpen={open} lead forParent={forParent} />
             </Section>
           )}
           {groups.next.length > 0 && (
             <Section divided={groups.late.length > 0} size="md" title={<Heading k="hw.section.next" count={groups.next.length} viClassName={headingVi} />}>
-              <PagedCards paged={p.nextPaged} onOpen={open} lead={groups.late.length === 0} forParent={forParent} />
+              <PagedCards studentId={p.studentId} paged={p.nextPaged} onOpen={open} lead={groups.late.length === 0} forParent={forParent} />
             </Section>
           )}
           {groups.oldMisses.length > 0 && (
@@ -322,7 +322,7 @@ export function HomeworkView(p: HomeworkViewProps) {
               </button>
               <Disclosure id={oldId} open={p.showOldMisses}>
                 <div className="pt-1">
-                  <PagedCards paged={p.oldPaged} onOpen={open} forParent={forParent} />
+                  <PagedCards studentId={p.studentId} paged={p.oldPaged} onOpen={open} forParent={forParent} />
                 </div>
               </Disclosure>
             </section>
@@ -339,7 +339,7 @@ export function HomeworkView(p: HomeworkViewProps) {
             />
           ) : (
             <Section divided={false} size="md" title={<Heading k="hwl.section.done" count={groups.done.length} viClassName={headingVi} />}>
-              <PagedCards paged={p.donePaged} onOpen={open} forParent={forParent} />
+              <PagedCards studentId={p.studentId} paged={p.donePaged} onOpen={open} forParent={forParent} />
             </Section>
           )}
         </UnderlineTabsContent>

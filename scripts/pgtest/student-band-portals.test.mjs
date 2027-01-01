@@ -90,7 +90,7 @@ const replacements = new Map(Object.entries({
   // reads answer nothing (the homework sheet asks for its teacher's name for the PDF header)
   "@/integrations/supabase/client": `
     const chain = () => { const c = { select: () => c, eq: () => c, single: async () => ({ data: null, error: null }) }; return c; };
-    export const supabase = { from: chain, rpc: async () => ({ data: null, error: null }) };`,
+    export const supabase = { from: chain, rpc: (name, args) => globalThis.rpcAnswer?.(name, args) ?? Promise.resolve({ data: null, error: null }) };`,
   "@/components/fx/PipImage": "export const PipImage = ({ size }) => <span data-pip='' data-size={String(size)} />;",
   "@/components/fx/InkCheck": "export const InkCheck = () => <span data-ink-check='' />;",
   "@/components/fx/showSeal": "export const showSeal = () => {};",
@@ -794,6 +794,28 @@ try {
   await React.act(async () => root.render(sheetPage(null)));
   await settle();
   ok("closing the sheet stops it too", voice.cancels > cancelsBefore && !sheetEl());
+
+  console.log("2 Jan 2027: the list carries no text; the sheet reads this homework's own as it opens");
+  {
+    const { body: text, ...noText } = hwA;
+    const light = { ...noText, id: "hw-light", has_body: true, body_preview: "Tell us" };
+    let answer = null; const asked = [];
+    globalThis.rpcAnswer = (name, args) => { asked.push([name, args.p_student_id, args.p_homework_id]); return new Promise((r) => { answer = r; }); };
+    await React.act(async () => root.render(sheetPage(light)));
+    await settle();
+    ok("it asks for this child's one homework", JSON.stringify(asked) === JSON.stringify([["get_homework_body", "kid-young", "hw-light"]]), JSON.stringify(asked));
+    ok("while it loads: What to do is there and says so, never an empty homework", /What to do/.test(textOf(sheetEl())) && /Getting what to do/.test(textOf(sheetEl())) && !sheetEl().querySelector("[data-rich]"));
+    await React.act(async () => answer({ data: null, error: { code: "57014", message: "timeout" } })); await settle();
+    ok("it fails: said in both languages, with Try again", /could not load what to do/.test(textOf(sheetEl())) && /Chưa tải được bài cần làm/.test(textOf(sheetEl())) && !!buttonIn(sheetEl(), /^Try again/));
+    await React.act(async () => buttonIn(sheetEl(), /^Try again/)?.click()); await settle();
+    await React.act(async () => answer({ data: { id: "hw-light", body: text }, error: null })); await settle();
+    ok("Try again: exactly the homework's text, and Listen is back", asked.length === 2 && textOf(sheetEl().querySelector("[data-rich]")) === text && !!buttonIn(sheetEl(), /^Listen to the task/));
+    asked.length = 0;
+    await React.act(async () => root.render(sheetPage({ ...light, id: "hw-none", has_body: false, body_preview: "" }))); await settle();
+    ok("a homework without a text asks for nothing and shows no What to do", asked.length === 0 && !/What to do/.test(textOf(sheetEl())));
+    globalThis.rpcAnswer = null;
+    await React.act(async () => root.render(sheetPage(null))); await settle();
+  }
 
   console.log("R11 Y4: a teenager's sheet keeps its English-only header");
   globalThis.bandPortalFixture.studentId = TEEN.id;

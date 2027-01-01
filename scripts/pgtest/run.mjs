@@ -618,6 +618,8 @@ const SUITES = [
   { name: "class deck state", file: "class-deck-state.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20260521230000_add_teacher_flipbooks.sql", "20261122092000_class_deck_state.sql"] },
   { name: "homework for present", file: "homework-for-present.test.mjs", migrations: ["20261122150000_homework_for_present.sql"] },
   // Aurelia C1 (30 Nov 2026): a child hands in the form's exact row and reads it back after a reload; others cannot.
+  // The homework list without the texts, and one text when it is opened (2 Jan 2027).
+  { name: "homework list light", file: "homework-list-light.test.mjs", migrations: [] },
   { name: "student homework journey", file: "student-homework-journey.test.mjs", migrations: ["20261116095000_homework_grade_staff_only.sql", "20261122150000_homework_for_present.sql"] },
   // A lesson with no mark never lowers a saved bill; marks deleted by old transfers go back (23 Nov 2026).
   { name: "attendance proof", file: "attendance-proof.test.mjs", migrations: ["20261123100000_attendance_proof.sql"] },

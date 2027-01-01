@@ -45,7 +45,7 @@ globalThis.familyNavigationFixture = {
         return { data: [{ report_id: id(10), session_id: id(11), session_date: "2026-11-28",
           class_part: { lesson: { title: "Lesson " + child } }, review_homework_id: quiz.get(child) }] };
       }
-      assert.equal(name, "get_student_homeworks");
+      assert.equal(name, "get_student_homework_list");
       const child = args.p_student_id;
       homeworkReads.push(child);
       if (failHomework) return { error: { message: "Temporary outage" } };

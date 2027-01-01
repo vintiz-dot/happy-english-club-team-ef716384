@@ -21,7 +21,8 @@ import { HomeworkPdfDownload } from "@/components/homework/HomeworkPdfDownload";
 import { pressable } from "@/components/fx/PaperPress";
 import { FOCUS } from "@/components/student/nova/ivory";
 import { useCopy } from "@/lib/copy/useCopy";
-import { richTextPreview } from "@/lib/richText";
+import { clipLine, richTextPreview } from "@/lib/richText";
+import { hasBody } from "@/lib/studentHomework";
 import { cn } from "@/lib/utils";
 import type { StudentCopyKey } from "@/lib/copy/student";
 import { calmState, dateLine } from "./homeworkLook";
@@ -30,6 +31,8 @@ import { FileOpenFailed } from "./FileOpen";
 
 interface Props {
   homework: any;
+  /** whose homework it is: the sheet (PDF) reads the homework's text for this child when it is pressed */
+  studentId?: string;
   onOpen: () => void;
   /** Dashboard version: no preview text, no PDF button. */
   compact?: boolean;
@@ -55,12 +58,12 @@ function PdfWord({ k }: { k: StudentCopyKey }) {
   );
 }
 
-export function HomeworkCard({ homework, onOpen, compact = false, index = 0, forParent = false }: Props) {
+export function HomeworkCard({ homework, studentId, onOpen, compact = false, index = 0, forParent = false }: Props) {
   const { en, beneath } = useCopy();
   const looked = calmState(homework);
   const state = forParent && looked.cta === "hwl.cta.start" ? { ...looked, cta: "hwl.cta.open" as const } : looked;
   const line = dateLine(homework);
-  const preview = compact ? "" : richTextPreview(homework.body, 140);
+  const preview = compact ? "" : homework.body === undefined ? clipLine(homework.body_preview, 140) : richTextPreview(homework.body, 140);
   const grade = state.kind === "graded" ? homework.submission?.grade : null;
   const files = homework.homework_files?.length || 0;
   const className = homework.classes?.name || en("hwl.classFallback");
@@ -135,11 +138,12 @@ export function HomeworkCard({ homework, onOpen, compact = false, index = 0, for
           <Bi k={state.cta} viClassName={hero ? "text-hec-on-action/80" : undefined} />
           <ChevronRight className="h-5 w-5 shrink-0" aria-hidden />
         </button>
-        {!compact && homework.body && (
+        {!compact && hasBody(homework) && (
           // (`contents`: the button and, after a failure, its line are the row's own items; the button never shrinks)
           <div className="contents [&>button]:shrink-0">
             <HomeworkPdfDownload
               homework={homework}
+              studentId={studentId}
               className={className}
               variant="chunky"
               child={{

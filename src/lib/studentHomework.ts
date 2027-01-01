@@ -47,12 +47,47 @@ export interface RpcClient {
   rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: any; error: any }>;
 }
 
+/** The function is not in the database yet (the website goes live some minutes before the database does). */
+const notThere = (error: any): boolean => error?.code === "PGRST202" || error?.code === "42883";
+
+/**
+ * The child's homeworks and hand-ins as the server answers them, WITHOUT the homeworks' text: `has_body` and
+ * `body_preview` stand for it (2 Jan 2027: old homeworks hold pictures pasted as text, up to 5 MB each, and every
+ * list carried them). The text of one homework: readHomeworkBody.
+ */
+export async function readHomeworkList(client: RpcClient, studentId: string): Promise<{ data: any; error: any }> {
+  const light = await client.rpc("get_student_homework_list", { p_student_id: studentId });
+  return notThere(light.error) ? client.rpc("get_student_homeworks", { p_student_id: studentId }) : light;
+}
+
+/** One homework this child may see: its text (null = it has none), due date and class. Throws when it cannot be read. */
+export async function readHomeworkBody(
+  client: RpcClient, studentId: string, homeworkId: string,
+): Promise<{ id: string; body: string | null; due_date: string | null; class_id: string }> {
+  const one = await client.rpc("get_homework_body", { p_student_id: studentId, p_homework_id: homeworkId });
+  let row = one.data, error = one.error;
+  if (notThere(error)) {
+    const all = await client.rpc("get_student_homeworks", { p_student_id: studentId });
+    error = all.error;
+    row = all.data?.homeworks?.find((h: any) => h.id === homeworkId);
+  }
+  if (error) throw error instanceof Error ? error : new Error(error.message || "Could not load the homework");
+  if (!row) throw new Error("Could not load the homework");
+  return row;
+}
+
+/** The react-query key of one homework's text. */
+export const homeworkBodyKey = (studentId: string, homeworkId: string) => ["homework-body", studentId, homeworkId] as const;
+
+/** Has this homework a text? Known from the list, before the text itself is read. */
+export const hasBody = (h: { body?: string | null; has_body?: boolean }): boolean => (h.body === undefined ? !!h.has_body : !!h.body);
+
 /**
  * Reads the student's homework with its submissions merged in. Throws when the
  * request fails: an empty list must only ever mean "no homework".
  */
 export async function fetchStudentHomework(client: RpcClient, studentId: string): Promise<HomeworkItem[]> {
-  const { data, error } = await client.rpc("get_student_homeworks", { p_student_id: studentId });
+  const { data, error } = await readHomeworkList(client, studentId);
   if (error) throw error instanceof Error ? error : new Error(error.message || "Could not load homework");
   const homeworks: any[] = data?.homeworks || [];
   const submissions: any[] = data?.submissions || [];

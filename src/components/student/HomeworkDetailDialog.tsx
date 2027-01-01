@@ -87,6 +87,7 @@ import { useMotionLevel } from "@/components/fx/motion";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import { speak, stopSpeaking } from "@/lib/video/kidVideo";
 import { useCopy } from "@/lib/copy/useCopy";
+import { hasBody, homeworkBodyKey, readHomeworkBody } from "@/lib/studentHomework";
 import { cn } from "@/lib/utils";
 import { calmState, dateLine, dayLine, shortDate, type LineSpec } from "./homework/homeworkLook";
 import { BIG_TEXT, textScaleOf } from "./momentLayout";
@@ -209,7 +210,7 @@ function fileSize(bytes?: number | null) {
 }
 
 export default function HomeworkDetailDialog({
-  homework,
+  homework: item,
   studentId,
   isReadOnly = false,
   onClose,
@@ -251,6 +252,18 @@ export default function HomeworkDetailDialog({
     onClose();
   };
 
+  // The list carries no text (readHomeworkList): this homework's own text is read as it opens.
+  const bodyUnread = item.body === undefined && hasBody(item);
+  const bodyRead = useQuery({
+    queryKey: homeworkBodyKey(studentId, item.id),
+    queryFn: () => readHomeworkBody(supabase, studentId, item.id),
+    enabled: bodyUnread,
+    staleTime: 2 * 60 * 1000,
+  });
+  const homework = bodyUnread && bodyRead.data ? { ...item, body: bodyRead.data.body } : item;
+  /** the text is not here yet: "loading" (also while the connection is away), or it could not be read */
+  const bodyState: "loading" | "failed" | null = !bodyUnread || bodyRead.data ? null : bodyRead.isError && !bodyRead.isFetching ? "failed" : "loading";
+
   // Teacher name for the PDF header.
   const { data: teacherName } = useQuery({
     queryKey: ["class-teacher-name", homework.class_id],
@@ -265,7 +278,7 @@ export default function HomeworkDetailDialog({
     staleTime: 10 * 60 * 1000,
   });
 
-  // The submission arrives with the homework (get_student_homeworks).
+  // The submission arrives with the homework (readHomeworkList).
   const submission = homework.submission || null;
   const status = getHomeworkStatus({ ...homework, submission });
   // Z2: the header's badge. While the answer box waits to read back a hand-in the server has confirmed (the list's
@@ -288,7 +301,7 @@ export default function HomeworkDetailDialog({
   // R10 X4: the young and early bands hear the task from where it is printed (the recorder's easy layout is theirs too)
   const listenTask =
     !isReadOnly && (band === "early" || band === "young") && !!homework.body && typeof window !== "undefined" && "speechSynthesis" in window;
-  const hasMaterials = files.length > 0 || !!homework.body;
+  const hasMaterials = files.length > 0 || hasBody(homework);
   // once marked, the instructions fold away behind a button; before that they are open
   const [showWhat, setShowWhat] = useState(!resultFirst);
   // "Next homework" swaps the item in the same dialog: start the new one at its top, in its own state
@@ -379,7 +392,7 @@ export default function HomeworkDetailDialog({
 
   const body = (
     <div className="flex min-w-0 flex-col gap-8 px-4 py-5 sm:px-6 sm:py-6">
-      {homework.body && (
+      {hasBody(homework) && (
         <Step n={++step} title={<Bi k="hwd.what" />}>
           {resultFirst && (
             <button
@@ -399,7 +412,13 @@ export default function HomeworkDetailDialog({
           )}
           <Disclosure id={whatId} open={showWhat}>
             <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-4 sm:p-5">
-              <RichText html={homework.body} />
+              {bodyState === "loading" ? (
+                <SkeletonText lines={4} label={en("hwd.whatLoading")} />
+              ) : bodyState === "failed" ? (
+                <FileOpenFailed k="hwd.whatFail" onRetry={() => void bodyRead.refetch()} />
+              ) : (
+                <RichText html={homework.body} />
+              )}
             </div>
           </Disclosure>
           {/* R10 X4: under the task it reads (outside the fold's clipping, so its focus ring shows; folded away with it) */}
@@ -465,13 +484,14 @@ export default function HomeworkDetailDialog({
                 {fileOpen.opening ? en("hwd.opening") : ""}
               </span>
             )}
-            {homework.body && (
+            {hasBody(homework) && (
               <div className="pt-1">
                 {/* a quiet outline button: the dialog's one primary is the hand-in at its foot (C1 STU-HW). C10 STU
                     (R13 A4): in the child's words, with no toast over the sheet's close button; a sheet that could
                     not be made is said under the button, with Try again */}
                 <HomeworkPdfDownload
                   homework={homework}
+                  studentId={studentId}
                   className={className}
                   teacherName={teacherName}
                   variant="pill-compact"

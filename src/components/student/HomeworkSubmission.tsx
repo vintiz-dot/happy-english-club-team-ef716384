@@ -20,7 +20,7 @@
  *
  * The writes are the ones this form always made, with the same columns and values: the upload under
  * submissions/<homework>/<student>/<time>-<name>, the homework_submissions upsert, and the early-bonus row (its +5 is
- * written by a database trigger). The one get_student_homeworks read inside the send stays because its `body` is the
+ * written by a database trigger). The one read of the homework inside the send (readHomeworkBody) stays because its `body` is the
  * upsert's assignment_instructions; the separate "homework-details" read that duplicated it is gone (its due date
  * and class now come from that same send-time read, or the list's copy of the homework when that read gave nothing).
  *
@@ -99,6 +99,7 @@ import { handedWhen } from "@/components/student/homework/handedWhen";
 import { FailPanel } from "@/components/student/homework/FailPanel";
 import { FileOpenFailed, FileOpening, useFileOpen } from "@/components/student/homework/FileOpen";
 import { CAPTION_VI, shortDate, shortDateVi } from "@/components/student/homework/homeworkLook";
+import { readHomeworkBody } from "@/lib/studentHomework";
 import VideoHomeworkSubmission, { useVideoHomework, type VideoHandInPhase } from "@/components/video-homework/VideoHomeworkSubmission";
 import LessonQuizPlayer, { useLessonQuiz } from "@/components/homework/LessonQuizPlayer";
 
@@ -467,11 +468,7 @@ function WrittenHomeworkSubmission({
       // the moment of the hand-in), so it cannot be dropped without changing what is written.
       let homeworkData: any;
       try {
-        const { data: rpcData } = await supabase.rpc("get_student_homeworks", {
-          p_student_id: studentId,
-        });
-        const hwList = (rpcData as any)?.homeworks || [];
-        homeworkData = hwList.find((h: any) => h.id === homeworkId);
+        homeworkData = await readHomeworkBody(supabase, studentId, homeworkId);
       } catch (readError: unknown) {
         throw stagedError(file ? "save" : "other", readError);
       }

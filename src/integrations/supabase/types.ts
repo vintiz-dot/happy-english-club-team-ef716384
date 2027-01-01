@@ -6737,6 +6737,8 @@ export type Database = {
         Args: { p_class: string; p_viewer_student?: string }
         Returns: Json
       }
+      get_homework_body: { Args: { p_student_id: string; p_homework_id: string }; Returns: Json }
+      get_student_homework_list: { Args: { p_student_id: string }; Returns: Json }
       get_student_homeworks: { Args: { p_student_id: string }; Returns: Json }
       get_student_weekly_stats: {
         Args: { p_student_id: string; p_week_end: string; p_week_start: string }
