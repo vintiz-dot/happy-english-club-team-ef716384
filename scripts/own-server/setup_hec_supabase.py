@@ -415,6 +415,37 @@ def install_functions(fn_dir: Path) -> None:
     new.rename(fn_dir)
 
 
+def start_functions(keys: dict) -> None:
+    fn_dir = OPT / "functions"
+    deno_cache = VAR / "deno-cache"
+    deno_cache.mkdir(parents=True, exist_ok=True)
+    extra_secrets = {**read_env_file(VAULT_ENV), **read_env_file(ETC / "functions.secrets.env")}
+
+    fn_env = {
+        **extra_secrets,
+        "JWT_SECRET": keys["jwt_secret"],
+        "HEC_DISABLE_OUTBOUND": "0" if read_state()["outbound"] else "1",
+        "SUPABASE_URL": INTERNAL_URL,
+        "SUPABASE_PUBLIC_URL": PUBLIC_URL,
+        "SUPABASE_ANON_KEY": keys["anon_key"],
+        "SUPABASE_SERVICE_ROLE_KEY": keys["service_role_key"],
+        "SUPABASE_DB_URL": f"postgresql://postgres:{keys['db_password']}@{DB_CONTAINER}:5432/postgres",
+        "HEC_FILES_URL": "https://hec-files.vintizfjes.workers.dev",
+    }
+    print("Starting hec-supa-functions...", flush=True)
+    start_container(
+        FUNCTIONS_CONTAINER,
+        EDGE_IMAGE,
+        fn_env,
+        extra_args=[
+            "-v", f"{fn_dir}:/home/deno/functions:ro",
+            "-v", f"{deno_cache}:/root/.cache/deno",
+            "--memory", "4g", "--cpus", "2",
+        ],
+        cmd_args=["start", "--main-service", "/home/deno/functions/_main", "--port", "9000"],
+    )
+
+
 def start_services(keys: dict) -> None:
     # 1. GoTrue Auth
     auth_env = {
@@ -501,36 +532,8 @@ def start_services(keys: dict) -> None:
         "DISABLE_HEALTHCHECK_LOGGING": "true",
     }, extra_args=["--memory", "1g", "--cpus", "1"])
 
-    # 4. Edge Functions Runtime
-    fn_dir = OPT / "functions"
-    deno_cache = VAR / "deno-cache"
-    deno_cache.mkdir(parents=True, exist_ok=True)
-    install_functions(fn_dir)
-    extra_secrets = {**read_env_file(VAULT_ENV), **read_env_file(ETC / "functions.secrets.env")}
-
-    fn_env = {
-        **extra_secrets,
-        "JWT_SECRET": keys["jwt_secret"],
-        "HEC_DISABLE_OUTBOUND": "0" if read_state()["outbound"] else "1",
-        "SUPABASE_URL": INTERNAL_URL,
-        "SUPABASE_PUBLIC_URL": PUBLIC_URL,
-        "SUPABASE_ANON_KEY": keys["anon_key"],
-        "SUPABASE_SERVICE_ROLE_KEY": keys["service_role_key"],
-        "SUPABASE_DB_URL": f"postgresql://postgres:{keys['db_password']}@{DB_CONTAINER}:5432/postgres",
-        "HEC_FILES_URL": "https://hec-files.vintizfjes.workers.dev",
-    }
-    print("Starting hec-supa-functions...", flush=True)
-    start_container(
-        FUNCTIONS_CONTAINER,
-        EDGE_IMAGE,
-        fn_env,
-        extra_args=[
-            "-v", f"{fn_dir}:/home/deno/functions:ro",
-            "-v", f"{deno_cache}:/root/.cache/deno",
-            "--memory", "4g", "--cpus", "2",
-        ],
-        cmd_args=["start", "--main-service", "/home/deno/functions/_main", "--port", "9000"],
-    )
+    install_functions(OPT / "functions")
+    start_functions(keys)
 
     # 5. Nginx gateway. 8000: this server only. 8001: what the tunnel points at, closed without the gate key.
     logs = LOG / "nginx"
