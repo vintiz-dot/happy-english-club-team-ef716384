@@ -35,6 +35,16 @@ Read this before changing `supabase/migrations/20261212030000_calendar_feeds.sql
 - **Opening a day again keeps its row** (`opened_at`), so the nightly run does not quietly put the lessons back. They are made only if the admin chose "Open and add those lessons"; a cancelled lesson stays cancelled either way.
 - Tests: suites "calendar feeds" (section 8) and "moved lesson preserved across rebuilds" (the real `schedule-sessions`), `scripts/closedDays.test.ts`, `scripts/calendarFeed.test.ts`. Pictures: preview screens `closed-days-schedule`, `closed-days-family`, `closed-days-card`.
 
+## A lesson cancelled, put back or moved; the reminder the evening before (2 Jan 2027)
+- Both START OFF and have their own Off / Test / On in Admin > Fix it > "Lesson changes and reminders" (`LessonNotices`, `lesson_notice_status` / `_set` / `_test_phone`, admin only). Turning them On for families is the owner's own press. Test writes to the phone chosen there and the Zalo the bot tests with, never to a family.
+- **Changes** (20270102061000): a trigger on `sessions` keeps one open `lesson_changes` row per lesson with what families were last told (`was_*`); it swallows its own errors, so a lesson is always saved. `lesson_notice_tick` (every minute) waits until 3 minutes after the last change, drops a lesson that is as it was, and writes ONE `lesson_notice_sends` row per child and channel with everything that changed. A change in the night stays open until the hour allows it, so it is still one message.
+- **Who**: active, `student_enrolled_on` the old or new day, not on a break (`pause_windows`). **When**: `lesson_notice__hours_ok` (08:00 to 22:00 Hanoi; a lesson within 12 hours at once, never 23:00 to 06:00), checked again when it is handed out. A message whose lesson has started is never sent.
+- **Reminder** (20270102062000): 19:30 to 21:00, phone alerts only, one per child per day with all of tomorrow's lessons.
+- Sent by `runLessonNotices` in `parent-push` (phones) and `zalo-bot` (Zalo; obeys `zalo_bot__may_send` and is counted in the month). Words: `_lib/lesson-notice-text.ts`; the Vietnamese is a draft.
+- The two timers that wake those functions are copied from the jobs that already do (`parent-push`, `zalo-bot-homework`), because their address and keys differ between servers. The card says so when a timer is missing.
+- **Not covered**: changing a class's weekly timetable. The rebuild deletes and makes lessons, which is not a change of a lesson, so nobody is written to; tell the class by hand.
+- Tests: suite "lesson notices" (`lesson-notices.test.mjs`, with the real functions bundled). Picture: preview screen `zalofold`.
+
 ## How it flows
 1. A signed-in person presses "Make my calendar link" (`CalendarSync` on Schedule and on the family's My classes) -> `calendar_feed_get(NULL, 'make', lang)`. A teacher or admin picks a class -> `calendar_feed_get(class, 'make')`, then "Copy the message for Zalo" (`classMessage`).
 2. The person taps a button (`CalendarAddButtons`): Apple gets `webcal://.../cal/<token>.ics`, Google its "add by address" page, Outlook its "subscribe from web" page. Inside Zalo's browser the page first offers to open itself in the phone's real browser (`browserHandover`).
@@ -55,5 +65,4 @@ Read this before changing `supabase/migrations/20261212030000_calendar_feeds.sql
 - The edge function itself runs on no test here (there is no Deno in CI). To run it for real: in a scratch folder outside the repo `npm install deno`, write a stand-in for supabase-js (`createClient` returning `{ rpc }`), map `https://esm.sh/@supabase/supabase-js@2.75.0` to it in an import map, `deno run --allow-net --allow-env --allow-read --import-map=... supabase/functions/calendar-feed/index.ts`, then `curl` it with `X-Calendar-Token` and call `functions/cal/[token].js` from node with `env.CALENDAR_FEED_URL` set to it. Done 11 Dec 2026: packed and plain give the same file, 304, HEAD, 404 marked, 503, and two independent parsers (`ical.js`, `node-ical`) read all 90 entries.
 
 ## Still to build
-- The 19:30 reminder and the cancelled or moved lesson alerts to parents (phone alert, Zalo): nothing is sent to parents for real without the owner's OK.
 - A button for the calendar on the parents' report page (`/r/<token>`), for families with no account.

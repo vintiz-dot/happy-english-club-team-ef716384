@@ -1,7 +1,7 @@
 // Fix it's Zalo parts folded (owner, 12 Dec 2026: "the zalo list collapsible. it's too long"). Made-up names only.
 //   zalofold   /admin?tab=fix-it   the three parts closed; &problems=1 puts a locked PIN, a bot Zalo cannot reach and
 //              two unsent messages on them, which must show while closed.
-import { iso, param } from "../helpers";
+import { day, iso, param } from "../helpers";
 import { adminWorld } from "./adminWorld";
 import type { DbPart, ScreenDef } from "./types";
 
@@ -32,6 +32,17 @@ function world(): DbPart {
         kid("k5", "Vũ Khánh Linh", "Vũ", [COMETS], false),
         kid("k6", "Đỗ Nhật Nam", "Đỗ", [STARS], false),
       ],
+      // Lesson changes and reminders (2 Jan 2027)
+      lesson_notice_status: () => {
+        const item = { what: "cancelled", class: COMETS.name, date: day(2), start: "18:00", end: "19:30", closed_en: "Lunar New Year", closed_vi: "Tết Nguyên đán" };
+        const row = (id: string, child: string, over = {}) => ({ id, kind: "change", channel: "phone", mode: "test", state: "sent", queued_at: iso(0), sent_at: iso(0), last_error: null, items: [item], child, ...over });
+        return {
+          change_mode: "test", reminder_mode: "off", test_phone: "ph-1", timers_ready: !P, zalo_mode: "test", zalo_test_ready: true, changes_waiting: 0,
+          phones: [{ id: "ph-1", device: "iPhone", since: iso(-2), child: "Ruby" }],
+          recent: [row("n1", "Ruby"), row("n2", "Ruby", { channel: "zalo", state: "failed", last_error: "This month's free messages are used up, or too many at once" }),
+            row("n3", "Leo", { kind: "reminder", items: [{ ...item, what: "tomorrow", date: day(1) }] })],
+        };
+      },
       parent_signup_status: () => ({ mode: "pin", max_phones: 4 }),
       zalo_bot_status: () => ({
         mode: "test", link_base: "", last_run_at: null, test_chat: { id: "chat-1", name: "Victor", bot: 1 },

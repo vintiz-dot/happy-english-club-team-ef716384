@@ -40,6 +40,7 @@ import { BankTransfers } from "@/components/admin/fixit/BankTransfers";
 import { PaymentGaps } from "@/components/admin/fixit/PaymentGaps";
 import { ZaloReports } from "@/components/admin/fixit/ZaloReports";
 import { ParentLinks } from "@/components/admin/fixit/ParentLinks";
+import { LessonNotices } from "@/components/admin/fixit/LessonNotices";
 import { ZaloBot } from "@/components/admin/fixit/ZaloBot";
 import { VoicePointsTries } from "@/components/admin/fixit/VoicePointsTries";
 import { RecordingChecks } from "@/components/admin/fixit/RecordingChecks";
@@ -247,6 +248,7 @@ export default function FixItTab() {
           messages (9 Dec; parked: needs the paid OA plan). */}
       <div className="mb-10">
         {linksFirst ? null : <ParentLinks />}
+        <LessonNotices />
         <ZaloBot />
         <ZaloReports />
       </div>
