@@ -621,6 +621,21 @@ def realtime_rules(keys: dict) -> None:
         raise RuntimeError(f"the recorder link has {n.strip()} rules, not 2")
 
 
+def rekey_jobs(keys: dict) -> None:
+    """A job carries its key in its text. After the server got other keys (vault.env), put today's in every job."""
+    pw = keys["db_password"]
+    jobs = json.loads(psql(pw, "SELECT coalesce(json_agg(json_build_object('id', jobid, 'command', command)), '[]') FROM cron.job;"))
+    sql = ""
+    for j in jobs:
+        new = rewrite_cron(j["command"], keys)
+        if new != j["command"]:
+            tag = "k" + secrets.token_hex(8)
+            sql += f"UPDATE cron.job SET command = ${tag}${new}${tag}$ WHERE jobid = {int(j['id'])};\n"
+    if sql:
+        psql(pw, f"BEGIN;\n{sql}COMMIT;")
+    print(f"Jobs given the current keys: {sql.count('UPDATE cron.job')} of {len(jobs)}", flush=True)
+
+
 def new_table_rules(keys: dict) -> None:
     """The old project switches row rules on by itself for every new table in public (event trigger ensure_rls). A
     backup carries its function but not the trigger, so it is made again here; otherwise a later table would be open."""
@@ -680,6 +695,7 @@ def main() -> int:
     verify_gate(keys)
     realtime_rules(keys)
     new_table_rules(keys)
+    rekey_jobs(keys)
     print("ALL SERVICES RUNNING AND VERIFIED ON 127.0.0.1:8000!", flush=True)
     return 0
 

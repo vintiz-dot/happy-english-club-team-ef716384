@@ -33,7 +33,7 @@ def main() -> int:
     if len(sys.argv) != 2 or not sys.argv[1].endswith("/sb"):
         print(__doc__, file=sys.stderr)
         return 2
-    if hec.read_state().get("messages"):
+    if hec.read_state()["outbound"]:
         print("messages to families are on: no rehearsal now", file=sys.stderr)
         return 1
     keys = hec.load_or_create_keys()
