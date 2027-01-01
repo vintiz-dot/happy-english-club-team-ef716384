@@ -2,20 +2,23 @@ name: deploy
 run-name: Deploy ${{ github.event.workflow_run.head_sha || github.sha }}
 
 # Puts main's code live without anyone running a command (owner, 8 Dec 2026: "i need every fix available through the
-# app"). It starts when the website checks (website.yml) pass on a push to main, and deploys that commit:
-#   - "File service": the hec-files Worker, when the running one's code fingerprint is not main's
-#     (scripts/ci/worker-needs-deploy.mjs). Needs the secret CLOUDFLARE_WORKERS_TOKEN (Workers Scripts: Edit), or
-#     CLOUDFLARE_API_TOKEN if that token also has it.
-#   - "Database updates": every file of supabase/migrations not in the record public.ops_migration_ledger, in name
-#     order, each once (scripts/ci/apply-migrations.mjs; owner, 8 Dec 2026: "Apply them on merge"). The first failure
-#     stops it. Needs the secret SUPABASE_DB_URL.
-#   - "Edge functions", after the database updates: only the Supabase functions whose code changed since the last
-#     deploy that worked (scripts/ci/deploy-base.mjs, scripts/ci/function-deploys.mjs), one at a time, each checked to
-#     start after; one that does not start is put back as it was. Needs the secret SUPABASE_ACCESS_TOKEN.
-# A missing secret turns the job red with the reason, which Admin > Fix it shows. docs/DEPLOYS.md says how to add them.
+# app"). Starts when the website checks (website.yml) pass on a push to main, and deploys that commit.
 #
-# Run workflow (Actions > deploy, branch main) deploys main's newest commit; type function names to deploy those too,
-# or database files that were pasted by hand to record them as in without running them.
+# ONE repository variable, HEC_DEPLOY_TARGET, decides where updates go (scripts/ci/deploy-target.mjs):
+#   - unset or "own-server" (default after the 1 Jan 2027 move): deploys to the school's own server through
+#     /usr/local/sbin/hec-deploy-gate over pinned-host-key SSH (or cloudflared access ssh), and never touches the old project.
+#   - "supabase": deploys to the old hosted project (SUPABASE_DB_URL + SUPABASE_ACCESS_TOKEN), keeping the way back open.
+# Never both: every target-specific step checks steps.target.outputs.target.
+#
+# Jobs:
+#   - "File service": the hec-files Worker when its code fingerprint differs from main's
+#     (scripts/ci/worker-needs-deploy.mjs).
+#   - "Database updates": waits while a lesson is recording, then runs scripts/ci/apply-migrations.mjs (as postgres,
+#     one migration at a time, each in one transaction, recorded in public.ops_migration_ledger). First failure stops.
+#   - "Edge functions", after the database updates: plans changed functions (scripts/ci/deploy-base.mjs,
+#     scripts/ci/function-deploys.mjs) and own-server config changes (edge_main_index.ts, nginx.conf,
+#     setup_hec_supabase.py, config.toml), waits while a lesson is recording, deploys only what changed, verifies start,
+#     and puts the last good version back if a function fails to start.
 on:
   workflow_run:
     workflows: [website]
@@ -102,31 +105,14 @@ jobs:
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
       || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    outputs:
-      hosted: ${{ steps.where.outputs.hosted }}
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.TARGET }}
-          fetch-depth: 2
           persist-credentials: false
-      # Since 1 Jan 2027 the app runs on the school's own server. Until this workflow can reach that server
-      # (scripts/own-server/deploy.own-server.yml), nothing goes to the hosted project any more: it would be lost there.
-      # A change that the server needs turns this job red, so that nobody thinks it is live.
-      - name: The app runs on our own server
-        id: where
-        run: |
-          echo "hosted=no" >> "$GITHUB_OUTPUT"
-          changed=$(git diff --name-only HEAD^ HEAD -- supabase/functions supabase/migrations supabase/config.toml)
-          if [ -n "$changed" ]; then
-            echo "$changed"
-            echo "::error title=Not on the server yet::This change has edge functions or database updates. They must be put on the school's own server: ask Claude to update it. docs/OWN_SERVER_SWITCH.md"
-            exit 1
-          fi
       - name: Still main's newest commit?
         id: newest
-        if: steps.where.outputs.hosted == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci/main-newest.sh >> "$GITHUB_OUTPUT"
@@ -134,13 +120,31 @@ jobs:
         if: steps.newest.outputs.go == 'yes'
         with:
           node-version: 22
+      - name: Where updates go
+        id: target
+        if: steps.newest.outputs.go == 'yes'
+        env:
+          HEC_DEPLOY_TARGET: ${{ vars.HEC_DEPLOY_TARGET || 'own-server' }}
+          SUPABASE_UPSTREAM_URL: ${{ vars.SUPABASE_UPSTREAM_URL }}
+        run: node scripts/ci/deploy-target.mjs >> "$GITHUB_OUTPUT"
       - name: Apply the database updates not in yet
         if: steps.newest.outputs.go == 'yes'
         env:
+          HEC_DEPLOY_TARGET: ${{ steps.target.outputs.target }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BWS_ACCESS_TOKEN: ${{ secrets.BWS_ACCESS_TOKEN }}
+          OWN_SERVER_SSH_HOST: ${{ secrets.OWN_SERVER_SSH_HOST }}
+          OWN_SERVER_SSH_USER: ${{ secrets.OWN_SERVER_SSH_USER }}
+          OWN_SERVER_SSH_KEY: ${{ secrets.OWN_SERVER_SSH_KEY }}
+          OWN_SERVER_SSH_KNOWN_HOSTS: ${{ secrets.OWN_SERVER_SSH_KNOWN_HOSTS }}
+          OWN_SERVER_CF_ACCESS_HOST: ${{ secrets.OWN_SERVER_CF_ACCESS_HOST }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           ALREADY_IN: ${{ inputs.already_in }}
         run: |
-          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          if [ "$HEC_DEPLOY_TARGET" = "supabase" ]; then
+            command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          fi
           node scripts/ci/apply-migrations.mjs --already-in "$ALREADY_IN"
 
   functions:
@@ -148,11 +152,10 @@ jobs:
     # After the database updates: a function may need what they add. If they fail, the functions wait too.
     needs: database
     if: >-
-      needs.database.outputs.hosted == 'yes'
-      && ((github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
-      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
@@ -169,6 +172,13 @@ jobs:
         if: steps.newest.outputs.go == 'yes'
         with:
           node-version: 22
+      - name: Where updates go
+        id: target
+        if: steps.newest.outputs.go == 'yes'
+        env:
+          HEC_DEPLOY_TARGET: ${{ vars.HEC_DEPLOY_TARGET || 'own-server' }}
+          SUPABASE_UPSTREAM_URL: ${{ vars.SUPABASE_UPSTREAM_URL }}
+        run: node scripts/ci/deploy-target.mjs >> "$GITHUB_OUTPUT"
       # scripts/ci/deploy-base.mjs checks this exact step name to ignore superseded runs where go=no skipped it.
       - name: Which functions changed since the last deploy
         id: plan
@@ -197,11 +207,16 @@ jobs:
             if [ "$code" != 0 ]; then refused=yes; fi
           fi
           sort -u names.txt -o names.txt
+          own_server_infra=no
+          if [ -n "$base" ] && ! git diff --quiet "$base" "$TARGET" -- scripts/own-server/edge_main_index.ts scripts/own-server/nginx.conf scripts/own-server/setup_hec_supabase.py supabase/config.toml supabase/functions 2>/dev/null; then
+            own_server_infra=yes
+          fi
           echo "count=$(grep -c . names.txt || true)" >> "$GITHUB_OUTPUT"
+          echo "own_server_infra=$own_server_infra" >> "$GITHUB_OUTPUT"
           echo "refused=$refused" >> "$GITHUB_OUTPUT"
-          if [ -s names.txt ]; then echo "To deploy:"; cat names.txt; else echo "No edge function changed."; fi
+          if [ -s names.txt ]; then echo "To deploy:"; cat names.txt; elif [ "$own_server_infra" = "yes" ]; then echo "Own-server router, nginx.conf, setup script or config.toml changed."; else echo "No edge function changed."; fi
       - name: Supabase token
-        if: steps.newest.outputs.go == 'yes' && steps.plan.outputs.count != '0'
+        if: steps.newest.outputs.go == 'yes' && steps.target.outputs.target == 'supabase' && steps.plan.outputs.count != '0'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
@@ -210,18 +225,34 @@ jobs:
             exit 1
           fi
       - uses: supabase/setup-cli@v1
-        if: steps.newest.outputs.go == 'yes' && steps.plan.outputs.count != '0'
+        if: steps.newest.outputs.go == 'yes' && steps.target.outputs.target == 'supabase' && steps.plan.outputs.count != '0'
         with:
           # A fixed version, not "latest": "latest" asks GitHub's API for the newest release on every run, and
           # shared runners hit its rate limit ("Failed to resolve latest Supabase CLI release", 9 Dec 2026: three
           # deploys in a row left edge functions undeployed). Raise it on purpose when a newer CLI is needed.
           version: 3.5.0
       - name: Deploy, one function at a time
-        if: steps.newest.outputs.go == 'yes' && steps.plan.outputs.count != '0'
+        if: steps.newest.outputs.go == 'yes' && steps.target.outputs.target == 'supabase' && steps.plan.outputs.count != '0'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           BASE: ${{ steps.plan.outputs.base }}
         run: bash scripts/ci/deploy-functions.sh names.txt
+      - name: Deploy to own server via hec-deploy-gate
+        if: >-
+          steps.newest.outputs.go == 'yes'
+          && steps.target.outputs.target == 'own-server'
+          && (steps.plan.outputs.count != '0' || steps.plan.outputs.own_server_infra == 'yes')
+        env:
+          BASE: ${{ steps.plan.outputs.base }}
+          BWS_ACCESS_TOKEN: ${{ secrets.BWS_ACCESS_TOKEN }}
+          OWN_SERVER_SSH_HOST: ${{ secrets.OWN_SERVER_SSH_HOST }}
+          OWN_SERVER_SSH_USER: ${{ secrets.OWN_SERVER_SSH_USER }}
+          OWN_SERVER_SSH_KEY: ${{ secrets.OWN_SERVER_SSH_KEY }}
+          OWN_SERVER_SSH_KNOWN_HOSTS: ${{ secrets.OWN_SERVER_SSH_KNOWN_HOSTS }}
+          OWN_SERVER_CF_ACCESS_HOST: ${{ secrets.OWN_SERVER_CF_ACCESS_HOST }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: node scripts/ci/deploy-own-server.mjs --base "$BASE" --target "$TARGET" --names names.txt
       - name: A function was left out
         if: steps.plan.outputs.refused == 'yes'
         run: |
