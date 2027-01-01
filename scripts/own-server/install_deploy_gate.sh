@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Installs the restricted deploy gate on the school's own server:
+# Installs the own-server deploy gate:
 #   - unprivileged account `hec-deploy`
 #   - /usr/local/sbin/hec-deploy-gate (root:root, 0755)
 #   - /etc/sudoers.d/hec-deploy       (root:root, 0440, checked with visudo -cf)
-#   - ~hec-deploy/.ssh/authorized_keys locked to /usr/local/sbin/hec-deploy-gate with all forwarding disabled
+#   - ~hec-deploy/.ssh/authorized_keys locked to /usr/local/sbin/hec-deploy-gate with forwarding disabled
+#   - migrates /opt/hec-supabase/code (when still a plain folder) once into /opt/hec-supabase/releases/<commit>
+#     with /opt/hec-supabase/code linked to releases/<commit> and /opt/hec-supabase/live-commit recorded.
 #
 # Usage (as root on the server):
 #   sudo bash scripts/own-server/install_deploy_gate.sh [--pubkey-file FILE | --pubkey "ssh-ed25519 ..."]
@@ -64,6 +66,7 @@ command -v "$PY_BIN" >/dev/null 2>&1 || PY_BIN="python"
 SBIN_DIR="${ROOT_DIR}/usr/local/sbin"
 SUDOERS_DIR="${ROOT_DIR}/etc/sudoers.d"
 LOCK_DIR="${ROOT_DIR}/run/lock"
+OPT_DIR="${ROOT_DIR}/opt/hec-supabase"
 mkdir -p "$SBIN_DIR" "$SUDOERS_DIR" "$LOCK_DIR"
 
 TMP_GATE="$(mktemp "$SBIN_DIR/.hec-deploy-gate.XXXXXX")"
@@ -93,7 +96,6 @@ if [ -n "$VISUDO_BIN" ]; then
     VISUDO_OK=0
     "$VISUDO_BIN" -cf "$TMP_SUDO" >/dev/null || VISUDO_OK=$?
   else
-    # In non-root staging mode (--root-dir), validate syntax via stdin so visudo does not require uid=0 ownership.
     VISUDO_OK=0
     "$VISUDO_BIN" -cf - < "$TMP_SUDO" >/dev/null || VISUDO_OK=$?
   fi
@@ -108,6 +110,29 @@ elif [ -z "$ROOT_DIR" ]; then
   exit 1
 fi
 mv -f "$TMP_SUDO" "$SUDOERS_DIR/hec-deploy"
+
+# Move /opt/hec-supabase/code (when still a real directory) once into /opt/hec-supabase/releases/<commit>
+# and replace /opt/hec-supabase/code with a symlink. Files outside code (nginx.conf, bin, functions) stay in place.
+if [ -d "$OPT_DIR/code" ] && [ ! -L "$OPT_DIR/code" ]; then
+  CODE_SHA="$(git -C "$OPT_DIR/code" rev-parse HEAD 2>/dev/null | tr -d '\r\n' || true)"
+  if ! printf '%s' "$CODE_SHA" | grep -qE '^[0-9a-f]{40}$'; then
+    echo "Could not resolve 40-hex commit SHA from $OPT_DIR/code" >&2
+    exit 1
+  fi
+  mkdir -p "$OPT_DIR/releases"
+  chmod 0755 "$OPT_DIR" "$OPT_DIR/releases"
+  if [ ! -e "$OPT_DIR/releases/$CODE_SHA" ]; then
+    mv "$OPT_DIR/code" "$OPT_DIR/releases/$CODE_SHA"
+  else
+    rm -rf "$OPT_DIR/code"
+  fi
+  chmod 0755 "$OPT_DIR/releases/$CODE_SHA"
+  (cd "$OPT_DIR" && ln -sfn "releases/$CODE_SHA" code)
+  if [ ! -s "$OPT_DIR/live-commit" ]; then
+    printf '%s\n' "$CODE_SHA" > "$OPT_DIR/live-commit"
+    chmod 0644 "$OPT_DIR/live-commit"
+  fi
+fi
 
 if [ -z "$ROOT_DIR" ]; then
   if ! id -u "$DEPLOY_USER" >/dev/null 2>&1; then

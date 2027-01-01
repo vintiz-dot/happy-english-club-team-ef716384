@@ -408,6 +408,12 @@ def install_functions(fn_dir: Path) -> None:
     (new / "_main").mkdir(exist_ok=True)
     shutil.copyfile(HERE / "edge_main_index.ts", new / "_main" / "index.ts")
     shutil.copyfile(src / "config.toml", new / "config.toml")
+    for dirpath, dirnames, filenames in os.walk(new):
+        os.chmod(dirpath, 0o755)
+        for d in dirnames:
+            os.chmod(os.path.join(dirpath, d), 0o755)
+        for f in filenames:
+            os.chmod(os.path.join(dirpath, f), 0o644)
     old = fn_dir.with_name("functions.old")
     shutil.rmtree(old, ignore_errors=True)
     if fn_dir.exists():

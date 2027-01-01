@@ -1,7 +1,7 @@
 // Single switch deciding where merged updates go (.github/workflows/deploy.yml):
-//   - HEC_DEPLOY_TARGET unset or "supabase" -> old hosted Supabase project (default; keeps rollback open)
-//   - HEC_DEPLOY_TARGET="own-server"        -> school's own server via hec-deploy-gate
-//   - anything else                         -> refuses immediately so neither target runs (never both).
+//   - HEC_DEPLOY_TARGET unset or "own-server" -> school's own server via hec-deploy-gate (default)
+//   - HEC_DEPLOY_TARGET="supabase"            -> old hosted Supabase project (explicit rollback only)
+//   - anything else                           -> refuses immediately so neither target runs (never both).
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,21 +10,21 @@ export const DEFAULT_SUPABASE_URL = "https://aswgmbefikhsnhogtryv.supabase.co";
 export function resolveDeployTarget(env = process.env) {
   const raw = String(env?.HEC_DEPLOY_TARGET ?? "").trim();
   const normalized = raw.toLowerCase();
-  if (raw === "" || normalized === "supabase") {
-    return {
-      target: "supabase",
-      upstreamUrl: DEFAULT_SUPABASE_URL,
-    };
-  }
-  if (normalized === "own-server") {
+  if (raw === "" || normalized === "own-server") {
     const configuredUpstream = String(env?.SUPABASE_UPSTREAM_URL ?? "").trim().replace(/\/+$/, "");
     return {
       target: "own-server",
       upstreamUrl: configuredUpstream,
     };
   }
+  if (normalized === "supabase") {
+    return {
+      target: "supabase",
+      upstreamUrl: DEFAULT_SUPABASE_URL,
+    };
+  }
   throw new Error(
-    `Unknown HEC_DEPLOY_TARGET "${raw.slice(0, 60)}": set repository variable HEC_DEPLOY_TARGET to "supabase" (or leave empty) or "own-server".`,
+    `Unknown HEC_DEPLOY_TARGET "${raw.slice(0, 60)}": set repository variable HEC_DEPLOY_TARGET to "own-server" (or leave empty) or "supabase".`,
   );
 }
 

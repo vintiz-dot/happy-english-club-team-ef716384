@@ -1,9 +1,25 @@
-// Deploys changed own-server infrastructure files (setup_hec_supabase.py, nginx.conf, edge_main_index.ts)
-// and changed edge functions as whole-or-nothing steps through hec-deploy-gate (.github/workflows/deploy.yml).
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+// Deploys a merged commit to the school's own server through /usr/local/sbin/hec-deploy-gate
+// (.github/workflows/deploy.yml).
+//
+// - Sends only the 40-hex commit SHA (`deploy <commit>`) and any manual `--already-in` migration names
+//   (`record-migration <file>`), with zero stdin data.
+// - Before automatic server deploys are installed (no SSH credentials configured yet), website-only merges stay green
+//   while changes touching supabase/migrations, supabase/functions, supabase/config.toml, or scripts/own-server fail
+//   red with a clear reminder to update the server by hand.
+import { execFileSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { openGateClient, ownServerInfraChanges, packFunctionsArchive, packInfraArchive } from "./own-server-gate.mjs";
+import { GateNotConfiguredError, openGateClient } from "./own-server-gate.mjs";
+
+const COMMIT_SHA_RE = /^[0-9a-f]{40}$/;
+const MIGRATION_FILE_RE = /^[0-9]{14}_[A-Za-z0-9_.-]+\.sql$/;
+export const OWN_SERVER_WATCH_PATHS = [
+  "supabase/migrations",
+  "supabase/functions",
+  "supabase/config.toml",
+  "scripts/own-server",
+];
 
 function annotate(kind, title, msg) {
   console.log(`::${kind} title=${title}::${String(msg).replace(/\r?\n/g, " ")}`);
@@ -14,24 +30,67 @@ function readArg(argv, flag) {
   return idx >= 0 ? String(argv[idx + 1] ?? "") : "";
 }
 
+/** Lists server-relevant files changed in `target` compared to `base` (or `target^`). */
+export function changedOwnServerPaths(repo, target, base = "") {
+  const before = base && COMMIT_SHA_RE.test(base) ? base : `${target}^`;
+  try {
+    return execFileSync("git", ["diff", "--name-only", before, target, "--", ...OWN_SERVER_WATCH_PATHS], {
+      cwd: repo,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 16 * 1024 * 1024,
+    })
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+  } catch {
+    // If parent commit is unavailable (e.g. shallow root commit), fail safe by treating server files as potentially changed.
+    return ["(parent commit unavailable)"];
+  }
+}
+
 export function runOwnServerDeploy({
   repo = process.cwd(),
-  base = "",
   target = "",
-  namesFile = "",
+  base = "",
+  alreadyIn = "",
+  askedFunctions = "",
   env = process.env,
 } = {}) {
-  const fnNames =
-    namesFile && existsSync(namesFile)
-      ? readFileSync(namesFile, "utf8")
-          .split(/\r?\n/)
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : [];
+  let commit = String(target || "").trim().toLowerCase();
+  if (!commit) {
+    try {
+      commit = execFileSync("git", ["rev-parse", "HEAD"], {
+        cwd: repo,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      })
+        .trim()
+        .toLowerCase();
+    } catch {
+      commit = "";
+    }
+  }
+  if (!COMMIT_SHA_RE.test(commit)) {
+    annotate("error", "Invalid deploy commit", `Expected a 40-character lowercase hex commit SHA, got "${commit.slice(0, 60)}".`);
+    return 1;
+  }
 
-  const infra = ownServerInfraChanges(repo, base, target);
-  const needInfraStep = infra.setup || infra.nginx || (infra.router && fnNames.length === 0 && !infra.configToml && infra.deletedFunctions.length === 0);
-  const needFunctionsStep = fnNames.length > 0 || infra.deletedFunctions.length > 0 || infra.configToml || (infra.router && !needInfraStep);
+  const alreadyInList = String(alreadyIn || "")
+    .split(/[\s,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const f of alreadyInList) {
+    if (f.includes("..") || !MIGRATION_FILE_RE.test(f)) {
+      annotate("error", "Not a database update", `"${f.slice(0, 80)}" is not a valid migration file name.`);
+      return 1;
+    }
+  }
+
+  const askedFnList = String(askedFunctions || "")
+    .split(/[\s,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
 
   const summary = [];
   const finishSummary = () => {
@@ -44,75 +103,78 @@ export function runOwnServerDeploy({
     }
   };
 
-  if (!needInfraStep && !needFunctionsStep) {
-    console.log("Nothing changed for own-server functions or gateway configuration.");
-    return 0;
-  }
-
   let gate;
   try {
     gate = openGateClient(env);
   } catch (e) {
+    if (e instanceof GateNotConfiguredError || (e && e.code === "GATE_NOT_CONFIGURED")) {
+      const touched = changedOwnServerPaths(repo, commit, base);
+      if (touched.length === 0 && alreadyInList.length === 0 && askedFnList.length === 0) {
+        annotate(
+          "notice",
+          "Own-server deploy not installed yet",
+          "No database updates, edge functions or server files changed in this commit.",
+        );
+        summary.push("- Own-server deploy not installed yet; no server files changed in this commit.");
+        finishSummary();
+        return 0;
+      }
+      if (touched.length > 0) {
+        console.log(touched.join("\n"));
+      }
+      annotate(
+        "error",
+        "Not on the server yet",
+        "This change has database updates, edge functions or server files. Put them on the server by hand until automatic server deploys are installed. docs/OWN_SERVER_SWITCH.md",
+      );
+      summary.push("- Not on the server yet: update the server by hand until automatic server deploys are installed.");
+      finishSummary();
+      return 1;
+    }
     annotate("error", "Missing own-server deploy credentials", e instanceof Error ? e.message : String(e));
     return 1;
   }
 
   try {
-    if (needInfraStep) {
-      const routerInInfra = infra.router && !needFunctionsStep;
-      const archive = packInfraArchive(repo, {
-        setup: infra.setup,
-        nginx: infra.nginx,
-        router: routerInInfra,
-        commit: target,
-      });
-      const r = gate.call(["deploy-infra"], archive);
-      if (r.stderr.trim()) console.error(r.stderr.trim());
-      if (r.status !== 0) {
-        const detail = (r.stderr || r.stdout || "Infra update failed").trim().slice(0, 360);
-        annotate("error", "Own-server configuration update failed", detail);
-        summary.push(`- Infra update: FAILED (${detail})`);
+    for (const migFile of alreadyInList) {
+      const rec = gate.call(["record-migration", migFile]);
+      if (rec.stderr.trim()) console.error(rec.stderr.trim());
+      if (rec.status !== 0) {
+        const detail = (rec.stderr || rec.stdout || "record-migration failed").replace(/^hec-deploy-gate:\s*/i, "").trim().slice(0, 380);
+        annotate("error", "Database update not recorded", `${migFile}: ${detail}`);
+        summary.push(`- ${migFile}: FAILED to record (${detail})`);
         finishSummary();
         return 1;
       }
-      const line = r.stdout.trim();
-      console.log(`Own-server configuration updated (${line}).`);
-      summary.push(`- Configuration updated: ${line.replace(/^updated:/, "")}`);
+      console.log(`${migFile}: recorded as already in.`);
+      summary.push(`- ${migFile}: recorded as already in (pasted by hand)`);
     }
 
-    if (needFunctionsStep) {
-      let archive;
-      try {
-        archive = packFunctionsArchive(repo, {
-          functions: fnNames,
-          deletedFunctions: infra.deletedFunctions,
-          routerChanged: infra.router,
-          configChanged: infra.configToml,
-          commit: target,
-          base,
-        });
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        annotate("error", "Edge function bundle failed", msg);
-        summary.push(`- Edge functions: FAILED (${msg})`);
-        finishSummary();
-        return 1;
+    const res = gate.call(["deploy", commit]);
+    if (res.stderr.trim()) console.error(res.stderr.trim());
+    if (res.status !== 0) {
+      const detail = (res.stderr || res.stdout || "Own-server deploy failed")
+        .replace(/^hec-deploy-gate:\s*/i, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 420);
+      let title = "Own-server deploy failed";
+      if (/a lesson is on, run again later/i.test(detail)) {
+        title = "Database busy with lesson recording";
+      } else if (/last good version was put back/i.test(detail)) {
+        title = "Edge function put back";
+      } else if (/Database update .* failed/i.test(detail) || /Hourly backup failed/i.test(detail)) {
+        title = "Database update failed";
       }
-
-      const r = gate.call(["deploy-functions"], archive);
-      if (r.stderr.trim()) console.error(r.stderr.trim());
-      if (r.status !== 0) {
-        const detail = (r.stderr || r.stdout || "Functions deploy failed").trim().slice(0, 360);
-        const title = /last good version was put back/i.test(detail) ? "Edge function put back" : "Edge function does not start";
-        annotate("error", title, detail);
-        summary.push(`- Edge functions: FAILED (${detail})`);
-        finishSummary();
-        return 1;
-      }
-      console.log(`Own-server edge functions deployed and started (${r.stdout.trim()}).`);
-      summary.push(`- Deployed and started: ${fnNames.length ? fnNames.join(" ") : "_main"}`);
+      annotate("error", title, detail);
+      summary.push(`- Deploy ${commit.slice(0, 12)}: FAILED (${detail})`);
+      finishSummary();
+      return 1;
     }
 
+    const outLine = res.stdout.trim() || `deployed:${commit}`;
+    console.log(`Own-server deploy succeeded: ${outLine}`);
+    summary.push(`- Deployed ${commit.slice(0, 12)} (${outLine})`);
     finishSummary();
     return 0;
   } finally {
@@ -126,7 +188,8 @@ if (isMain) {
     repo: process.cwd(),
     base: readArg(process.argv, "--base") || process.env.BASE || "",
     target: readArg(process.argv, "--target") || process.env.TARGET || "",
-    namesFile: readArg(process.argv, "--names") || "names.txt",
+    alreadyIn: readArg(process.argv, "--already-in") || process.env.ALREADY_IN || "",
+    askedFunctions: readArg(process.argv, "--asked-functions") || process.env.ASKED_FUNCTIONS || "",
     env: process.env,
   });
   process.exit(code);

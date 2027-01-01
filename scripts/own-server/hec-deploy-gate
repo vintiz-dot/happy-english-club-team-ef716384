@@ -1,28 +1,27 @@
 #!/usr/bin/env python3
-"""Restricted deploy gate for the school's own server (/usr/local/sbin/hec-deploy-gate).
+"""Release-based deploy gate for the school's own server (/usr/local/sbin/hec-deploy-gate).
 
 A deploy SSH key in ~hec-deploy/.ssh/authorized_keys is locked with:
     command="/usr/local/sbin/hec-deploy-gate",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty,no-user-rc
 
-Allowed actions (and nothing else):
+Allowed actions (zero stdin read):
     ping
-    wait-quiet
-    list-migrations
-    record-migration <file> <sha256> [run_url]
-    apply-migration  <file> <sha256> [run_url]      (reads SQL from stdin)
-    deploy-functions                                (reads changed-functions tar.gz from stdin)
-    deploy-infra                                    (reads changed-infra tar.gz from stdin)
+    status
+    deploy <40-hex commit>
+    record-migration <file>
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import importlib.util
 import io
 import json
 import os
-import py_compile
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -31,24 +30,23 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from types import ModuleType
 
 GATE_BIN = "/usr/local/sbin/hec-deploy-gate"
 SUDO_BIN = "/usr/bin/sudo"
 CLEAN_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+FIXED_REPO_URL = "https://github.com/vintiz-dot/happy-english-club-team-ef716384.git"
+LEDGER_BOOTSTRAP_FILE = "20261208200000_ops_migration_ledger.sql"
+KEEP_RELEASES = 3
+DEFAULT_BUSY_TIMEOUT_S = 18000.0  # 5 hours
 
-ACTIONS_NO_ARGS = {"ping", "wait-quiet", "list-migrations", "deploy-functions", "deploy-infra"}
-ACTIONS_MIGRATION = {"record-migration", "apply-migration"}
-
+ACTIONS_NO_ARGS = {"ping", "status"}
+COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 MIGRATION_FILE_RE = re.compile(r"^[0-9]{14}_[A-Za-z0-9_.-]+\.sql$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-RUN_URL_RE = re.compile(r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+$")
 FN_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
-SAFE_REL_RE = re.compile(r"^[A-Za-z0-9_./-]+$")
-
-MAX_SQL_BYTES = 32 * 1024 * 1024
-MAX_FUNCTIONS_TAR_BYTES = 64 * 1024 * 1024
-MAX_INFRA_TAR_BYTES = 8 * 1024 * 1024
-ALLOWED_INFRA_FILES = {"manifest.json", "setup_hec_supabase.py", "nginx.conf", "edge_main_index.ts"}
+BY_HAND_RE = re.compile(r"^\s*--\s*deploy:\s*by hand\b", re.IGNORECASE | re.MULTILINE)
+RELATIVE_IMPORT_RE = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'](\.{1,2}/[^"']+)["']""")
 
 CLASS_RECORDINGS_BUSY_SQL = """
 SELECT count(*) FROM public.class_recordings
@@ -62,13 +60,86 @@ SELECT count(*) FROM public.lark_raw_uploads
    AND updated_at > now() - interval '30 minutes';
 """.strip()
 
+_IDENT_START = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_") | {chr(c) for c in range(0x80, 0x100)}
+_IDENT_CONT = _IDENT_START | set("0123456789$")
+_TAG_START = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_") | {chr(c) for c in range(0x80, 0x100)}
+_TAG_CONT = _TAG_START | set("0123456789")
+
 
 class GateError(Exception):
-    """Safe error message returned to the deploy caller (never includes secret values)."""
+    """Error message returned to the deploy caller (never includes secret values)."""
 
     def __init__(self, message: str, code: int = 1) -> None:
         super().__init__(message)
         self.code = code
+
+
+def _silence_broken_stream(which: str) -> None:
+    try:
+        devnull = open(os.devnull, "w", encoding="utf-8")
+        target_fd = 1 if which == "stdout" else 2
+        try:
+            os.dup2(devnull.fileno(), target_fd)
+        except OSError:
+            pass
+        if which == "stdout":
+            sys.stdout = devnull
+        else:
+            sys.stderr = devnull
+    except OSError:
+        pass
+
+
+class _SafeStderrSink(io.TextIOBase):
+    def write(self, s: str) -> int:
+        if s:
+            gate_err(s.rstrip("\r\n"))
+        return len(s)
+
+    def flush(self) -> None:
+        pass
+
+
+def gate_out(msg: str) -> None:
+    try:
+        sys.stdout.write(msg + "\n")
+        sys.stdout.flush()
+    except (BrokenPipeError, OSError):
+        _silence_broken_stream("stdout")
+
+
+def gate_err(msg: str) -> None:
+    try:
+        sys.stderr.write(msg + "\n")
+        sys.stderr.flush()
+    except (BrokenPipeError, OSError):
+        _silence_broken_stream("stderr")
+
+
+def _redirect_stdin_devnull() -> None:
+    """Ensures neither this process, sudo, nor any child command ever reads caller stdin."""
+    try:
+        fd = os.open(os.devnull, os.O_RDONLY)
+        try:
+            if fd != 0:
+                os.dup2(fd, 0)
+        finally:
+            if fd != 0:
+                os.close(fd)
+        sys.stdin = open(os.devnull, "r", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _ignore_disconnect_signals() -> None:
+    """Keeps an active deploy or rollback running cleanly if the SSH session drops mid-run."""
+    for sig_name in ("SIGHUP", "SIGPIPE"):
+        sig = getattr(signal, sig_name, None)
+        if sig is not None:
+            try:
+                signal.signal(sig, signal.SIG_IGN)
+            except (OSError, ValueError):
+                pass
 
 
 def _is_posix_root() -> bool:
@@ -76,7 +147,7 @@ def _is_posix_root() -> bool:
 
 
 def _test_mode_allowed() -> bool:
-    """Test overrides are ignored whenever invoked via sudo (SUDO_USER set) or in production root mode."""
+    """Test overrides are ignored whenever invoked via sudo (SUDO_USER set) or outside test mode."""
     if os.environ.get("SUDO_USER"):
         return False
     return os.environ.get("HEC_GATE_TEST_MODE") == "1"
@@ -114,49 +185,58 @@ def parse_and_validate_args(raw_argv: list[str], ssh_original: str | None) -> li
             raise GateError(f"Action '{action}' takes no arguments", 2)
         return [action]
 
-    if action in ACTIONS_MIGRATION:
-        if len(rest) not in (2, 3):
-            raise GateError(f"Action '{action}' requires <file> <sha256> [run_url]", 2)
-        mig_file, sha256 = rest[0], rest[1]
-        if not MIGRATION_FILE_RE.fullmatch(mig_file):
+    if action == "deploy":
+        if len(rest) != 1 or not rest[0]:
+            raise GateError("Action 'deploy' requires exactly one 40-character lowercase hex commit SHA", 2)
+        commit = rest[0]
+        if not COMMIT_SHA_RE.fullmatch(commit):
+            raise GateError(f"Invalid commit SHA (expected 40 lowercase hex characters): {commit[:60]}", 2)
+        return ["deploy", commit]
+
+    if action == "record-migration":
+        if len(rest) != 1 or not rest[0]:
+            raise GateError("Action 'record-migration' requires exactly one migration file name", 2)
+        mig_file = rest[0]
+        if ".." in mig_file or not MIGRATION_FILE_RE.fullmatch(mig_file):
             raise GateError(f"Invalid migration file name: {mig_file[:80]}", 2)
-        if not SHA256_RE.fullmatch(sha256):
-            raise GateError("Invalid migration sha256", 2)
-        if len(rest) == 3 and rest[2]:
-            if not RUN_URL_RE.fullmatch(rest[2]):
-                raise GateError("Invalid GitHub Actions run URL", 2)
-            return [action, mig_file, sha256, rest[2]]
-        return [action, mig_file, sha256]
+        return ["record-migration", mig_file]
 
     raise GateError(f"Disallowed deploy action: {action[:40]}", 2)
 
 
 class RuntimeConfig:
-    """Server paths and hooks. Hardcoded in production; overridable only in local/CI tests outside sudo."""
+    """Server paths and settings. Hardcoded in production; overridable only in local/CI tests outside sudo."""
 
     def __init__(self) -> None:
         test = _test_mode_allowed()
         e = os.environ if test else {}
         self.test_mode = test
+        self.repo_url = (e.get("HEC_GIT_REPO_URL") or FIXED_REPO_URL) if test else FIXED_REPO_URL
         self.etc_dir = Path(e.get("HEC_ETC_DIR") or "/etc/hec-supabase")
         self.opt_dir = Path(e.get("HEC_OPT_DIR") or "/opt/hec-supabase")
+        self.var_dir = Path(e.get("HEC_VAR_DIR") or "/var/lib/hec-supabase")
+        self.log_dir = Path(e.get("HEC_LOG_DIR") or "/var/log/hec-supabase")
         self.lock_path = Path(e.get("HEC_LOCK_PATH") or "/run/lock/hec-deploy-gate.lock")
+        self.monitor_code_dir = Path(e.get("HEC_MONITOR_CODE_DIR") or "/opt/hec-monitor/code")
+        self.standby_python = Path(e.get("HEC_STANDBY_PYTHON") or "/opt/hec-standby/venv/bin/python")
+        self.installed_gate_path = Path(e.get("HEC_INSTALLED_GATE_PATH") or GATE_BIN)
+        self.installed_sudoers_path = Path(e.get("HEC_INSTALLED_SUDOERS_PATH") or "/etc/sudoers.d/hec-deploy")
         self.db_container = e.get("HEC_DB_CONTAINER") or "hec-supa-db"
         self.functions_container = e.get("HEC_FUNCTIONS_CONTAINER") or "hec-supa-functions"
         self.gateway_container = e.get("HEC_GATEWAY_CONTAINER") or "hec-supa-gateway"
         self.docker_net = e.get("HEC_DOCKER_NET") or "hec-supa-net"
+        self.edge_image = e.get("HEC_EDGE_IMAGE") or "public.ecr.aws/supabase/edge-runtime:v1.67.4"
         self.nginx_image = e.get("HEC_NGINX_IMAGE") or "nginx:1.27-alpine"
+        self.gateway_host_port = int(e.get("HEC_GATEWAY_PORT") or "8000")
+        self.gate_door_host_port = int(e.get("HEC_GATE_DOOR_PORT") or "8001")
+        self.gateway_url = (e.get("HEC_GATEWAY_URL") or f"http://127.0.0.1:{self.gateway_host_port}").rstrip("/")
+        self.gate_door_url = (e.get("HEC_GATE_DOOR_URL") or f"http://127.0.0.1:{self.gate_door_host_port}").rstrip("/")
+        self.functions_boot_url = (e.get("HEC_FUNCTIONS_BOOT_URL") or "").rstrip("/")
         self.db_url = e.get("HEC_DB_URL") or ""
         self.psql_bin = e.get("HEC_PSQL_BIN") or "psql"
-        self.gateway_url = (e.get("HEC_GATEWAY_URL") or "http://127.0.0.1:8000").rstrip("/")
-        self.gate_door_url = (e.get("HEC_GATE_DOOR_URL") or "http://127.0.0.1:8001").rstrip("/")
-        self.functions_boot_url = (e.get("HEC_FUNCTIONS_BOOT_URL") or "").rstrip("/")
-        self.restart_functions_cmd = e.get("HEC_RESTART_FUNCTIONS_CMD") or ""
-        self.reload_gateway_cmd = e.get("HEC_RELOAD_GATEWAY_CMD") or ""
-        self.validate_nginx_cmd = e.get("HEC_VALIDATE_NGINX_CMD") or ""
         self.busy_poll_s = float(e.get("HEC_BUSY_POLL_S") or "15")
-        self.busy_timeout_s = float(e.get("HEC_BUSY_TIMEOUT_S") or "7500")
-        self.boot_tries = int(e.get("HEC_BOOT_TRIES") or "6")
+        self.busy_timeout_s = float(e.get("HEC_BUSY_TIMEOUT_S") or str(DEFAULT_BUSY_TIMEOUT_S))
+        self.boot_tries = int(e.get("HEC_BOOT_TRIES") or "10")
         self.boot_wait_s = float(e.get("HEC_BOOT_WAIT_S") or "2")
 
 
@@ -172,11 +252,86 @@ def acquire_lock(lock_path: Path):
     return fh
 
 
+def is_lock_held(lock_path: Path) -> bool:
+    if not lock_path.exists():
+        return False
+    try:
+        import fcntl
+    except ImportError:
+        return False
+    fh = open(lock_path, "a+", encoding="utf-8")
+    try:
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        return False
+    finally:
+        fh.close()
+
+
+def write_file_atomic(target: Path, content: bytes, mode: int) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_s = tempfile.mkstemp(prefix=f".{target.name}.", dir=str(target.parent))
+    tmp = Path(tmp_s)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, mode)
+        os.replace(tmp, target)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def write_status_record(
+    cfg: RuntimeConfig,
+    *,
+    state: str,
+    live_commit: str | None,
+    last_attempt_commit: str | None,
+    last_result: str | None,
+    applied_migrations: list[str],
+    detail: str = "",
+) -> None:
+    payload = {
+        "state": state,
+        "live_commit": live_commit,
+        "last_attempt_commit": last_attempt_commit,
+        "last_result": last_result,
+        "applied_migrations": list(applied_migrations),
+        "detail": detail[:400],
+        "updated_at": int(time.time()),
+    }
+    try:
+        cfg.opt_dir.mkdir(parents=True, exist_ok=True)
+        write_file_atomic(
+            cfg.opt_dir / "deploy-status.json",
+            (json.dumps(payload, indent=2) + "\n").encode("utf-8"),
+            0o644,
+        )
+    except OSError:
+        pass
+
+
+def read_status_record(cfg: RuntimeConfig) -> dict:
+    p = cfg.opt_dir / "deploy-status.json"
+    if not p.is_file():
+        return {}
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 def read_keys(cfg: RuntimeConfig) -> dict:
     keys_file = cfg.etc_dir / "keys.json"
     if not keys_file.is_file():
         if cfg.test_mode and cfg.db_url:
-            return {"db_password": "", "anon_key": "test-anon", "gate": "test-gate"}
+            return {"db_password": "", "anon_key": "test-anon", "gate": "test-gate", "jwt_secret": "test-jwt", "service_role_key": "test-srv"}
         raise GateError(f"Missing server keys file at {keys_file}")
     try:
         return json.loads(keys_file.read_text(encoding="utf-8"))
@@ -193,6 +348,16 @@ def _split_cmd(cmd: str) -> list[str]:
     return shlex.split(cmd)
 
 
+def _subproc_env(cfg: RuntimeConfig, extra: dict[str, str] | None = None) -> dict[str, str]:
+    env = {"PATH": os.environ.get("PATH", CLEAN_PATH) if cfg.test_mode else CLEAN_PATH}
+    for key in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "HOME"):
+        if key in os.environ:
+            env[key] = os.environ[key]
+    if extra:
+        env.update(extra)
+    return env
+
+
 def run_psql(
     cfg: RuntimeConfig,
     psql_args: list[str],
@@ -206,13 +371,18 @@ def run_psql(
         full_args = [*psql_cmd, *base_flags, "-d", cfg.db_url, *psql_args]
         if sql_file_host is not None:
             full_args = [str(sql_file_host) if a == "__SQL_FILE__" else a for a in full_args]
-        env = {"PATH": os.environ.get("PATH", CLEAN_PATH), "PGCONNECT_TIMEOUT": "20", "PGAPPNAME": "hec-deploy-gate"}
-        for win_key in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP"):
-            if win_key in os.environ:
-                env[win_key] = os.environ[win_key]
+        extra_env = {"PGCONNECT_TIMEOUT": "20", "PGAPPNAME": "hec-deploy-gate"}
         if "PGPASSWORD" in os.environ:
-            env["PGPASSWORD"] = os.environ["PGPASSWORD"]
-        return subprocess.run(full_args, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+            extra_env["PGPASSWORD"] = os.environ["PGPASSWORD"]
+        return subprocess.run(
+            full_args,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=_subproc_env(cfg, extra_env),
+        )
 
     keys = read_keys(cfg)
     db_pw = str(keys.get("db_password") or "")
@@ -220,11 +390,12 @@ def run_psql(
         raise GateError("Database password is missing from server keys")
 
     inside_sql = f"/tmp/hec-mig-{os.getpid()}-{int(time.time() * 1000)}.sql"
-    env = {"PATH": CLEAN_PATH}
+    env = _subproc_env(cfg)
     try:
         if sql_file_host is not None:
             cp_proc = subprocess.run(
                 ["docker", "cp", str(sql_file_host), f"{cfg.db_container}:{inside_sql}"],
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 env=env,
@@ -233,6 +404,7 @@ def run_psql(
                 raise GateError(f"Could not stage migration into {cfg.db_container}: {cp_proc.stderr.strip()[:200]}")
             subprocess.run(
                 ["docker", "exec", "-u", "0", cfg.db_container, "chmod", "0644", inside_sql],
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 env=env,
@@ -258,11 +430,20 @@ def run_psql(
             *base_flags,
             *psql_args,
         ]
-        return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+        return subprocess.run(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+        )
     finally:
         if sql_file_host is not None:
             subprocess.run(
                 ["docker", "exec", "-u", "0", cfg.db_container, "rm", "-f", inside_sql],
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 env=env,
@@ -294,6 +475,24 @@ def query_scalar(cfg: RuntimeConfig, sql: str) -> str:
     return r.stdout.strip()
 
 
+def verify_db_role(cfg: RuntimeConfig) -> None:
+    """Refuses unless connected as role 'postgres' AND that role is not a superuser."""
+    raw = query_scalar(
+        cfg,
+        "SELECT current_user || '|' || current_setting('is_superuser') || '|' || "
+        "COALESCE((SELECT CASE WHEN rolsuper THEN 't' ELSE 'f' END FROM pg_roles WHERE rolname = current_user), 'f');",
+    )
+    first_line = (raw.splitlines() or [""])[0].strip()
+    parts = first_line.split("|")
+    if len(parts) != 3:
+        raise GateError(f"Unexpected database role check result: {first_line[:80]}")
+    user_now, is_super, rolsuper = parts
+    if user_now != "postgres":
+        raise GateError(f"Database updates must run as role 'postgres' (got '{user_now}')")
+    if is_super.lower() != "off" or rolsuper.lower() != "f":
+        raise GateError("Database role 'postgres' must not be a superuser")
+
+
 def active_recording_count(cfg: RuntimeConfig) -> int:
     flags = query_scalar(
         cfg,
@@ -317,226 +516,754 @@ def active_recording_count(cfg: RuntimeConfig) -> int:
     return total
 
 
-def wait_until_quiet(cfg: RuntimeConfig) -> None:
-    """Waits while a lesson is recording or a Lark upload is moving."""
-    started = time.monotonic()
+def wait_until_quiet(cfg: RuntimeConfig, deadline_monotonic: float | None = None) -> None:
+    """Waits up to deadline (default 5 hours) while a lesson is recording or a Lark upload is moving."""
+    deadline = (time.monotonic() + cfg.busy_timeout_s) if deadline_monotonic is None else deadline_monotonic
     announced = False
     while True:
         busy = active_recording_count(cfg)
         if busy <= 0:
             if announced:
-                print("Recording activity finished; continuing deploy.", file=sys.stderr, flush=True)
+                gate_err("Recording activity finished; continuing deploy.")
             return
-        elapsed = time.monotonic() - started
-        if elapsed >= cfg.busy_timeout_s:
-            raise GateError(
-                f"A lesson is still recording or uploading after waiting {int(elapsed)}s; stopping so nothing is interrupted.",
-                75,
-            )
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise GateError("a lesson is on, run again later", 75)
         if not announced:
-            print(f"Waiting while {busy} recording/upload job(s) finish...", file=sys.stderr, flush=True)
+            gate_err(f"Waiting while {busy} recording/upload job(s) finish...")
             announced = True
-        time.sleep(min(cfg.busy_poll_s, max(0.05, cfg.busy_timeout_s - elapsed)))
+        time.sleep(min(cfg.busy_poll_s, max(0.05, remaining)))
 
 
-def strip_sql_comments_and_whitespace(sql: str) -> list[str]:
-    """Splits top-level SQL tokens coarsely to detect whether a file wraps itself cleanly in BEGIN...COMMIT."""
-    # Strip -- line comments and /* */ block comments outside single-quoted/dollar-quoted literals coarsely for outer check.
-    cleaned = re.sub(r"/\*[\s\S]*?\*/", " ", sql)
-    out_lines = []
-    for line in cleaned.splitlines():
-        s = line.strip()
-        if not s or s.startswith("--"):
+# ---------------------------------------------------------------------------
+# PostgreSQL lexical SQL statement splitter & transaction planner
+# ---------------------------------------------------------------------------
+
+
+def split_sql_statements(sql: str) -> list[dict]:
+    """Lexically splits top-level PostgreSQL statements, tracking --, nested /* */, '...', E'...', "...", and $tag$...$tag$."""
+    n = len(sql)
+    i = 0
+    paren_depth = 0
+    cur_tokens: list[tuple[str, str, int, int, int]] = []
+    stmts: list[dict] = []
+    stmt_start = 0
+
+    while i < n:
+        ch = sql[i]
+        if ch.isspace():
+            i += 1
             continue
-        out_lines.append(s)
-    return out_lines
+        # Line comment --
+        if ch == "-" and i + 1 < n and sql[i + 1] == "-":
+            nl = sql.find("\n", i + 2)
+            i = n if nl == -1 else nl + 1
+            continue
+        # Nested block comment /* ... */
+        if ch == "/" and i + 1 < n and sql[i + 1] == "*":
+            depth = 1
+            i += 2
+            while i < n and depth > 0:
+                if sql[i] == "/" and i + 1 < n and sql[i + 1] == "*":
+                    depth += 1
+                    i += 2
+                elif sql[i] == "*" and i + 1 < n and sql[i + 1] == "/":
+                    depth -= 1
+                    i += 2
+                else:
+                    i += 1
+            if depth != 0:
+                raise GateError("Migration SQL has an unterminated /* block comment")
+            continue
+        # Single-quoted literal ('...', E'...', B'...', X'...', N'...', U&'...')
+        if (
+            ch == "'"
+            or (ch in ("E", "e", "B", "b", "X", "x", "N", "n") and i + 1 < n and sql[i + 1] == "'")
+            or (ch in ("U", "u") and i + 2 < n and sql[i + 1] == "&" and sql[i + 2] == "'")
+        ):
+            start = i
+            is_escape = ch in ("E", "e")
+            i += 3 if (ch in ("U", "u") and i + 1 < n and sql[i + 1] == "&") else (2 if ch != "'" else 1)
+            closed = False
+            while i < n:
+                c = sql[i]
+                if is_escape and c == "\\":
+                    i += 2
+                    continue
+                if c == "'":
+                    if i + 1 < n and sql[i + 1] == "'":
+                        i += 2
+                        continue
+                    i += 1
+                    closed = True
+                    break
+                i += 1
+            if not closed:
+                raise GateError("Migration SQL has an unterminated single-quoted string literal")
+            cur_tokens.append(("STR", sql[start:i], start, i, paren_depth))
+            continue
+        # Double-quoted identifier ("...", U&"...")
+        if ch == '"' or (ch in ("U", "u") and i + 2 < n and sql[i + 1] == "&" and sql[i + 2] == '"'):
+            start = i
+            i += 3 if ch != '"' else 1
+            closed = False
+            while i < n:
+                if sql[i] == '"':
+                    if i + 1 < n and sql[i + 1] == '"':
+                        i += 2
+                        continue
+                    i += 1
+                    closed = True
+                    break
+                i += 1
+            if not closed:
+                raise GateError("Migration SQL has an unterminated double-quoted identifier")
+            cur_tokens.append(("IDENT", sql[start:i], start, i, paren_depth))
+            continue
+        # Dollar-quoted literal $tag$...$tag$
+        if ch == "$":
+            j = i + 1
+            if j < n and (sql[j] == "$" or sql[j] in _TAG_START):
+                if sql[j] != "$":
+                    while j < n and sql[j] in _TAG_CONT:
+                        j += 1
+                if j < n and sql[j] == "$":
+                    delim = sql[i : j + 1]
+                    end_idx = sql.find(delim, j + 1)
+                    if end_idx == -1:
+                        raise GateError(f"Migration SQL has an unterminated dollar-quoted block {delim}")
+                    end_pos = end_idx + len(delim)
+                    cur_tokens.append(("DOLLAR", sql[i:end_pos], i, end_pos, paren_depth))
+                    i = end_pos
+                    continue
+        if ch == "(":
+            cur_tokens.append(("SYM", "(", i, i + 1, paren_depth))
+            paren_depth += 1
+            i += 1
+            continue
+        if ch == ")":
+            paren_depth = max(0, paren_depth - 1)
+            cur_tokens.append(("SYM", ")", i, i + 1, paren_depth))
+            i += 1
+            continue
+        if ch == ";" and paren_depth == 0:
+            if cur_tokens:
+                stmts.append({"tokens": cur_tokens, "start": stmt_start, "semi": i, "end": i + 1})
+            cur_tokens = []
+            i += 1
+            stmt_start = i
+            continue
+        if ch in _IDENT_START:
+            start = i
+            i += 1
+            while i < n and sql[i] in _IDENT_CONT:
+                i += 1
+            cur_tokens.append(("WORD", sql[start:i].upper(), start, i, paren_depth))
+            continue
+        cur_tokens.append(("SYM", ch, i, i + 1, paren_depth))
+        i += 1
+
+    if cur_tokens:
+        stmts.append({"tokens": cur_tokens, "start": stmt_start, "semi": None, "end": n})
+    return stmts
+
+
+def inspect_transaction_plan(sql: str) -> dict:
+    """Validates a migration's transaction structure and returns its execution plan.
+
+    Modes:
+      - 'single_wrap': 0 top-level BEGIN/COMMIT statements (run under psql -1).
+      - 'own_clean': 1 top-level BEGIN/START TRANSACTION and 1 top-level COMMIT/END, with optional
+        read-only pre-BEGIN checks (DO or SELECT) and optional read-only post-COMMIT SELECT checks.
+    """
+    stmts = split_sql_statements(sql)
+    if not stmts:
+        return {"mode": "single_wrap", "stmts": []}
+
+    begins: list[int] = []
+    commits: list[int] = []
+    for idx, st in enumerate(stmts):
+        top_words = [t[1] for t in st["tokens"] if t[0] == "WORD" and t[4] == 0]
+        all_words = [t[1] for t in st["tokens"] if t[0] == "WORD"]
+        if not all_words:
+            continue
+        w0 = all_words[0]
+        w1 = all_words[1] if len(all_words) > 1 else ""
+        if w0 == "VACUUM":
+            raise GateError("Migration uses VACUUM, which cannot run inside a transaction")
+        if w0 in ("CREATE", "DROP", "REINDEX") and "CONCURRENTLY" in top_words:
+            raise GateError(f"Migration uses {w0} ... CONCURRENTLY, which cannot run inside a transaction")
+        if w0 in ("ROLLBACK", "ABORT"):
+            raise GateError(f"Migration contains top-level {w0}")
+        if w0 == "BEGIN" or (w0 == "START" and w1 == "TRANSACTION"):
+            begins.append(idx)
+        elif w0 in ("COMMIT", "END"):
+            commits.append(idx)
+
+    if not begins and not commits:
+        return {"mode": "single_wrap", "stmts": stmts}
+
+    if len(begins) != 1 or len(commits) != 1 or begins[0] >= commits[0]:
+        raise GateError(
+            "Migration must use either zero outer BEGIN/COMMIT statements or a single BEGIN ... COMMIT transaction"
+        )
+
+    b_idx = begins[0]
+    c_idx = commits[0]
+    if stmts[b_idx]["semi"] is None:
+        raise GateError("Migration BEGIN statement is missing a terminating semicolon")
+
+    for pre in stmts[:b_idx]:
+        top_words = [t[1] for t in pre["tokens"] if t[0] == "WORD" and t[4] == 0]
+        w0 = top_words[0] if top_words else ""
+        if w0 not in ("DO", "SELECT"):
+            raise GateError(f"Statement before BEGIN starts with '{w0 or '?'}' (only read-only DO or SELECT checks are allowed)")
+        if w0 == "SELECT" and "INTO" in top_words:
+            raise GateError("SELECT ... INTO before BEGIN is not allowed")
+
+    for post in stmts[c_idx + 1 :]:
+        top_words = [t[1] for t in post["tokens"] if t[0] == "WORD" and t[4] == 0]
+        w0 = top_words[0] if top_words else ""
+        if w0 != "SELECT":
+            raise GateError(f"Statement after COMMIT starts with '{w0 or '?'}' (only SELECT verification queries are allowed)")
+        if "INTO" in top_words:
+            raise GateError("SELECT ... INTO after COMMIT is not allowed")
+
+    return {"mode": "own_clean", "stmts": stmts, "begin_idx": b_idx, "commit_idx": c_idx}
 
 
 def inspect_transaction_mode(sql: str) -> str:
-    """Returns 'single_wrap' (no outer BEGIN/COMMIT) or 'own_clean' (starts with BEGIN and ends with COMMIT).
+    return str(inspect_transaction_plan(sql)["mode"])
 
-    Raises GateError if BEGIN/COMMIT appear mid-file with statements outside the transaction block.
+
+def build_own_clean_sql(sql_text: str, plan: dict, insert_sql: str) -> str:
+    """Rewrites an own_clean migration using exact lexical token offsets so:
+      - any pre-BEGIN checks run inside BEGIN READ ONLY ... COMMIT;
+      - SET LOCAL lock_timeout = '15s' and the ops_migration_ledger INSERT run inside the real BEGIN ... COMMIT;
+      - any post-COMMIT SELECT checks run inside BEGIN READ ONLY ... COMMIT.
     """
-    has_begin = bool(re.search(r"^\s*(BEGIN|START\s+TRANSACTION)\s*;", sql, re.IGNORECASE | re.MULTILINE))
-    has_commit = bool(re.search(r"^\s*COMMIT\s*;", sql, re.IGNORECASE | re.MULTILINE))
-    if not has_begin and not has_commit:
-        return "single_wrap"
-    lines = strip_sql_comments_and_whitespace(sql)
-    if not lines:
-        return "single_wrap"
-    starts_tx = bool(re.match(r"^(BEGIN|START\s+TRANSACTION)\b", lines[0], re.IGNORECASE))
-    ends_tx = bool(re.search(r"\bCOMMIT\s*;\s*(--.*)?$", lines[-1], re.IGNORECASE))
-    begin_count = len(re.findall(r"^\s*(BEGIN|START\s+TRANSACTION)\s*;", sql, re.IGNORECASE | re.MULTILINE))
-    commit_count = len(re.findall(r"^\s*COMMIT\s*;", sql, re.IGNORECASE | re.MULTILINE))
-    if starts_tx and ends_tx and begin_count == 1 and commit_count == 1:
-        return "own_clean"
-    raise GateError(
-        "Migration file mixes transaction control with outer statements; wrap the entire file in one transaction or omit BEGIN/COMMIT"
-    )
+    stmts: list[dict] = plan["stmts"]
+    b_idx: int = plan["begin_idx"]
+    c_idx: int = plan["commit_idx"]
+
+    begin_tok_start = stmts[b_idx]["tokens"][0][2]
+    after_begin_semi = stmts[b_idx]["semi"] + 1
+    commit_tok_start = stmts[c_idx]["tokens"][0][2]
+    commit_last_tok_end = stmts[c_idx]["tokens"][-1][3]
+    commit_semi = stmts[c_idx]["semi"]
+    commit_end = (commit_semi + 1) if commit_semi is not None else commit_last_tok_end
+
+    parts: list[str] = []
+    if b_idx > 0:
+        pre_slice = sql_text[:begin_tok_start]
+        parts.append("BEGIN READ ONLY;\nSET LOCAL lock_timeout = '15s';\n")
+        parts.append(pre_slice)
+        parts.append("\nCOMMIT;\n")
+    else:
+        parts.append(sql_text[:begin_tok_start])
+
+    # Main transaction with lock_timeout right after BEGIN; and ledger row right before COMMIT token
+    parts.append(sql_text[begin_tok_start:after_begin_semi])
+    parts.append("\nSET LOCAL lock_timeout = '15s';\n")
+    parts.append(sql_text[after_begin_semi:commit_tok_start])
+    parts.append(f"\n{insert_sql};\n")
+    if commit_semi is not None:
+        parts.append(sql_text[commit_tok_start:commit_end])
+    else:
+        parts.append(sql_text[commit_tok_start:commit_last_tok_end] + ";")
+    parts.append("\n")
+
+    if c_idx + 1 < len(stmts):
+        last_st = stmts[-1]
+        if last_st["semi"] is not None:
+            post_slice = sql_text[commit_end:]
+        else:
+            last_tok_end = last_st["tokens"][-1][3]
+            post_slice = sql_text[commit_end:last_tok_end] + ";" + sql_text[last_tok_end:]
+        parts.append("BEGIN READ ONLY;\nSET LOCAL lock_timeout = '15s';\n")
+        parts.append(post_slice)
+        parts.append("\nCOMMIT;\n")
+    else:
+        parts.append(sql_text[commit_end:])
+
+    return "".join(parts)
 
 
-def ledger_insert_sql(mig_file: str, sha256: str, how: str, run_url: str | None) -> str:
-    if not MIGRATION_FILE_RE.fullmatch(mig_file):
+def is_by_hand_migration(sql_text: str) -> bool:
+    first_ten = "\n".join(sql_text.splitlines()[:10])
+    return bool(BY_HAND_RE.search(first_ten))
+
+
+def ledger_insert_sql(mig_file: str, sha256: str, how: str) -> str:
+    if ".." in mig_file or not MIGRATION_FILE_RE.fullmatch(mig_file):
         raise GateError("Invalid migration file name")
     if not SHA256_RE.fullmatch(sha256):
         raise GateError("Invalid migration sha256")
     if how not in ("deploy", "by hand"):
         raise GateError("Invalid ledger mode")
-    run_lit = f"'{run_url}'" if (run_url and RUN_URL_RE.fullmatch(run_url)) else "NULL"
     return (
         "INSERT INTO public.ops_migration_ledger (file, sha256, how, run_url) "
-        f"VALUES ('{mig_file}', '{sha256}', '{how}', {run_lit}) ON CONFLICT (file) DO NOTHING"
+        f"VALUES ('{mig_file}', '{sha256}', '{how}', NULL) ON CONFLICT (file) DO NOTHING"
     )
 
 
-def read_stdin_bounded(max_bytes: int, label: str) -> bytes:
-    data = sys.stdin.buffer.read(max_bytes + 1)
-    if len(data) > max_bytes:
-        raise GateError(f"{label} exceeds {max_bytes} bytes limit")
-    if not data:
-        raise GateError(f"Empty {label} on stdin")
-    return data
+# ---------------------------------------------------------------------------
+# Git cache, release extraction, and change detection
+# ---------------------------------------------------------------------------
 
 
-def action_ping(cfg: RuntimeConfig) -> int:
-    if query_scalar(cfg, "SELECT current_user || ':' || 1;") != "postgres:1":
-        # When HEC_DB_URL in local tests uses a different test user, still require ':1' unless production.
-        if not cfg.test_mode:
-            raise GateError("Database probe did not run as postgres")
-    print("ok")
-    return 0
+def run_git(cfg: RuntimeConfig, repo_dir: Path, git_args: list[str], *, check: bool = True) -> subprocess.CompletedProcess:
+    proc = subprocess.run(
+        ["git", "-C", str(repo_dir), *git_args],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=_subproc_env(cfg, {"GIT_TERMINAL_PROMPT": "0"}),
+    )
+    if check and proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).strip()[:240]
+        raise GateError(f"git {' '.join(git_args[:2])} failed: {detail}")
+    return proc
 
 
-def action_wait_quiet(cfg: RuntimeConfig) -> int:
-    wait_until_quiet(cfg)
-    print("quiet")
-    return 0
+def repo_cache_dir(cfg: RuntimeConfig) -> Path:
+    return cfg.opt_dir / "repo.git"
 
 
-def action_list_migrations(cfg: RuntimeConfig) -> int:
-    exists = query_scalar(cfg, "SELECT to_regclass('public.ops_migration_ledger') IS NOT NULL;")
-    if exists != "t":
-        print("NO_LEDGER")
-        return 0
-    print("LEDGER")
-    r = run_psql(cfg, ["-A", "-t", "-c", "SELECT file FROM public.ops_migration_ledger ORDER BY file;"])
-    if r.returncode != 0:
-        raise GateError(clean_psql_error(r.stderr))
-    for line in r.stdout.splitlines():
-        s = line.strip()
-        if s:
-            print(s)
-    return 0
-
-
-def action_record_migration(cfg: RuntimeConfig, mig_file: str, sha256: str, run_url: str | None) -> int:
-    insert_sql = ledger_insert_sql(mig_file, sha256, "by hand", run_url)
-    r = run_psql(cfg, ["-1", "-c", "SET lock_timeout = '15s'", "-c", insert_sql])
-    if r.returncode != 0:
-        raise GateError(clean_psql_error(r.stderr))
-    print(f"recorded:{mig_file}")
-    return 0
-
-
-def action_apply_migration(cfg: RuntimeConfig, mig_file: str, sha256: str, run_url: str | None) -> int:
-    raw_sql = read_stdin_bounded(MAX_SQL_BYTES, mig_file)
-    got_sha = hashlib.sha256(raw_sql).hexdigest()
-    if got_sha != sha256:
-        raise GateError(f"SHA-256 mismatch for {mig_file}: expected {sha256[:12]}, got {got_sha[:12]}")
-    sql_text = raw_sql.decode("utf-8")
-    tx_mode = inspect_transaction_mode(sql_text)
-
-    if not cfg.test_mode:
-        user_now = query_scalar(cfg, "SELECT current_user;")
-        if user_now != "postgres":
-            raise GateError(f"Database updates must run as postgres (got {user_now})")
-
-    wait_until_quiet(cfg)
-
-    insert_sql = ledger_insert_sql(mig_file, sha256, "deploy", run_url)
+def ensure_git_cache_and_fetch(cfg: RuntimeConfig) -> Path:
     cfg.opt_dir.mkdir(parents=True, exist_ok=True)
-    fd, tmp_path_str = tempfile.mkstemp(prefix=".mig-", suffix=".sql", dir=str(cfg.opt_dir))
-    tmp_path = Path(tmp_path_str)
     try:
-        if tx_mode == "own_clean":
-            # Inject lock_timeout after BEGIN and ledger insert right before final COMMIT so the whole migration
-            # AND its ops_migration_ledger record execute inside the exact same single transaction.
-            with_lock = re.sub(
-                r"^(\s*(?:BEGIN|START\s+TRANSACTION)\s*;)",
-                r"\1\nSET LOCAL lock_timeout = '15s';",
-                sql_text,
-                count=1,
-                flags=re.IGNORECASE | re.MULTILINE,
+        os.chmod(cfg.opt_dir, 0o755)
+    except OSError:
+        pass
+    repo_git = repo_cache_dir(cfg)
+    if not (repo_git / "HEAD").is_file():
+        repo_git.mkdir(parents=True, exist_ok=True)
+        run_git(cfg, repo_git, ["init", "--bare", "-q"])
+    rem = run_git(cfg, repo_git, ["remote", "get-url", "origin"], check=False)
+    if rem.returncode != 0:
+        run_git(cfg, repo_git, ["remote", "add", "origin", cfg.repo_url])
+    elif rem.stdout.strip() != cfg.repo_url:
+        run_git(cfg, repo_git, ["remote", "set-url", "origin", cfg.repo_url])
+    run_git(cfg, repo_git, ["fetch", "--prune", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main"])
+    return repo_git
+
+
+def read_live_commit(cfg: RuntimeConfig) -> str | None:
+    live_file = cfg.opt_dir / "live-commit"
+    if live_file.is_file():
+        val = live_file.read_text(encoding="utf-8").strip()
+        if not COMMIT_SHA_RE.fullmatch(val):
+            raise GateError(f"Invalid SHA in {live_file}")
+        return val
+    code_path = cfg.opt_dir / "code"
+    if code_path.is_symlink() or code_path.exists():
+        try:
+            resolved = code_path.resolve()
+            if resolved.parent == (cfg.opt_dir / "releases").resolve() and COMMIT_SHA_RE.fullmatch(resolved.name):
+                return resolved.name
+        except OSError:
+            pass
+        if (code_path / ".git").exists():
+            r = run_git(cfg, code_path, ["rev-parse", "HEAD"], check=False)
+            cand = r.stdout.strip()
+            if r.returncode == 0 and COMMIT_SHA_RE.fullmatch(cand):
+                return cand
+    return None
+
+
+def verify_commit_on_main(cfg: RuntimeConfig, commit: str, live_commit: str | None) -> str:
+    repo_git = repo_cache_dir(cfg)
+    if run_git(cfg, repo_git, ["cat-file", "-e", f"{commit}^{{commit}}"], check=False).returncode != 0:
+        raise GateError(f"Refusing commit {commit}: commit does not exist on origin/main")
+    if run_git(cfg, repo_git, ["merge-base", "--is-ancestor", commit, "refs/remotes/origin/main"], check=False).returncode != 0:
+        raise GateError(f"Refusing commit {commit}: commit is not on origin/main")
+    if live_commit:
+        if commit == live_commit:
+            return "same"
+        if run_git(cfg, repo_git, ["cat-file", "-e", f"{live_commit}^{{commit}}"], check=False).returncode != 0:
+            raise GateError(f"Live commit {live_commit} is not in origin/main history")
+        if run_git(cfg, repo_git, ["merge-base", "--is-ancestor", live_commit, commit], check=False).returncode != 0:
+            raise GateError(f"Refusing commit {commit}: older than or diverged from live commit {live_commit}")
+    return "advance"
+
+
+def materialize_release(cfg: RuntimeConfig, commit: str) -> Path:
+    releases_dir = cfg.opt_dir / "releases"
+    releases_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(releases_dir, 0o755)
+    except OSError:
+        pass
+    target_dir = releases_dir / commit
+    if target_dir.is_dir() and (target_dir / "scripts" / "own-server" / "setup_hec_supabase.py").is_file():
+        return target_dir
+
+    repo_git = repo_cache_dir(cfg)
+    proc = subprocess.run(
+        ["git", "-C", str(repo_git), "archive", "--format=tar", commit],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        env=_subproc_env(cfg, {"GIT_TERMINAL_PROMPT": "0"}),
+    )
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", "replace").strip()[:200]
+        raise GateError(f"Could not extract release {commit}: {err}")
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix=f".rel-{commit[:12]}-", dir=str(releases_dir)))
+    try:
+        tmp_resolved = tmp_dir.resolve()
+        with tarfile.open(fileobj=io.BytesIO(proc.stdout), mode="r:") as tf:
+            for member in tf.getmembers():
+                norm = member.name.replace("\\", "/").lstrip("./").rstrip("/")
+                if not norm or ".." in norm.split("/"):
+                    continue
+                dest = (tmp_dir / norm).resolve()
+                if dest != tmp_resolved and tmp_resolved not in dest.parents:
+                    raise GateError(f"Unsafe path in git archive: {norm[:80]}")
+                if member.isdir():
+                    dest.mkdir(parents=True, exist_ok=True)
+                    os.chmod(dest, 0o755)
+                elif member.isfile():
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    src_f = tf.extractfile(member)
+                    if src_f is None:
+                        continue
+                    with open(dest, "wb") as out_f:
+                        shutil.copyfileobj(src_f, out_f)
+                    fmode = 0o755 if (member.mode & 0o111) else 0o644
+                    os.chmod(dest, fmode)
+        for dirpath, dirnames, _ in os.walk(tmp_dir):
+            os.chmod(dirpath, 0o755)
+            for d in dirnames:
+                os.chmod(os.path.join(dirpath, d), 0o755)
+        os.chmod(tmp_dir, 0o755)
+        shutil.rmtree(target_dir, ignore_errors=True)
+        tmp_dir.rename(target_dir)
+    except BaseException:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise
+    return target_dir
+
+
+def warn_if_gate_files_differ(cfg: RuntimeConfig, release_dir: Path, old_release_dir: Path | None) -> None:
+    """The gate, its sudoers rule, and its installer never update themselves; warn if the commit differs."""
+    checks: list[tuple[Path, Path, str]] = [
+        (release_dir / "scripts" / "own-server" / "hec-deploy-gate", cfg.installed_gate_path, "hec-deploy-gate"),
+        (release_dir / "scripts" / "own-server" / "hec-deploy.sudoers", cfg.installed_sudoers_path, "hec-deploy.sudoers"),
+    ]
+    if old_release_dir is not None:
+        checks.append(
+            (
+                release_dir / "scripts" / "own-server" / "install_deploy_gate.sh",
+                old_release_dir / "scripts" / "own-server" / "install_deploy_gate.sh",
+                "install_deploy_gate.sh",
             )
-            pos = with_lock.upper().rfind("COMMIT")
-            combined = f"{with_lock[:pos]}\n{insert_sql};\n{with_lock[pos:]}"
-            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
-                f.write(combined)
-            os.chmod(tmp_path, 0o600)
-            r = run_psql(cfg, ["-f", "__SQL_FILE__"], sql_file_host=tmp_path)
+        )
+    for cand, installed, label in checks:
+        if not cand.is_file() or not installed.is_file():
+            continue
+        try:
+            a = cand.read_bytes().replace(b"\r\n", b"\n")
+            b = installed.read_bytes().replace(b"\r\n", b"\n")
+        except OSError:
+            continue
+        if a != b:
+            gate_err(
+                f"WARNING: scripts/own-server/{label} in this commit differs from the installed gate; "
+                "hec-deploy-gate never updates itself. Review and run install_deploy_gate.sh by hand if needed."
+            )
+
+
+def update_code_symlink_and_prune(cfg: RuntimeConfig, commit: str, prev_live: str | None) -> None:
+    code_link = cfg.opt_dir / "code"
+    rel_target = f"releases/{commit}"
+    tmp_link = cfg.opt_dir / f".code.link.{os.getpid()}"
+    tmp_link.unlink(missing_ok=True)
+    try:
+        os.symlink(rel_target, tmp_link)
+        if code_link.exists() and not code_link.is_symlink() and code_link.is_dir():
+            shutil.rmtree(code_link)
+        os.replace(tmp_link, code_link)
+    except OSError:
+        tmp_link.unlink(missing_ok=True)
+        if cfg.test_mode and os.name == "nt":
+            # Windows non-admin fallback for unit tests where SeCreateSymbolicLinkPrivilege is absent
+            write_file_atomic(cfg.opt_dir / ".code-target-win", rel_target.encode("utf-8"), 0o644)
         else:
-            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
-                f.write(sql_text)
-            os.chmod(tmp_path, 0o600)
-            r = run_psql(
-                cfg,
-                ["-1", "-c", "SET LOCAL lock_timeout = '15s'", "-f", "__SQL_FILE__", "-c", insert_sql],
-                sql_file_host=tmp_path,
-            )
-        if r.returncode != 0:
-            raise GateError(clean_psql_error(r.stderr))
+            raise
+
+    write_file_atomic(cfg.opt_dir / "live-commit", f"{commit}\n".encode("utf-8"), 0o644)
+
+    releases_dir = cfg.opt_dir / "releases"
+    if not releases_dir.is_dir():
+        return
+    entries = [
+        p
+        for p in releases_dir.iterdir()
+        if p.is_dir() and COMMIT_SHA_RE.fullmatch(p.name)
+    ]
+    if len(entries) <= KEEP_RELEASES:
+        return
+    keep: set[str] = {commit}
+    if prev_live and (releases_dir / prev_live).is_dir():
+        keep.add(prev_live)
+    by_mtime = sorted(entries, key=lambda p: p.stat().st_mtime, reverse=True)
+    for p in by_mtime:
+        if len(keep) >= KEEP_RELEASES:
+            break
+        keep.add(p.name)
+    for p in entries:
+        if p.name not in keep:
+            shutil.rmtree(p, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------
+# Edge function & nginx diffing between live_commit and target commit
+# ---------------------------------------------------------------------------
+
+
+def _is_empty_ts(path: Path) -> bool:
+    if not path.is_file():
+        return True
+    txt = path.read_text(encoding="utf-8", errors="replace")
+    txt = re.sub(r"/\*[\s\S]*?\*/", "", txt)
+    txt = re.sub(r"^\s*//.*$", "", txt, flags=re.MULTILINE)
+    return not txt.strip()
+
+
+def _parse_toml_function_settings(toml_text: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    cur: str | None = None
+    for raw in toml_text.splitlines():
+        h = re.match(r"^\s*\[([^\]]+)\]\s*(?:#.*)?$", raw)
+        if h:
+            m = re.match(r'^functions\.("?)([A-Za-z0-9_-]+)\1$', h.group(1).strip())
+            cur = m.group(2) if m else None
+            if cur is not None:
+                out[cur] = ""
+            continue
+        s = raw.strip()
+        if cur is not None and s and not s.startswith("#"):
+            out[cur] = out[cur] + s + "\n"
+    return out
+
+
+def _function_files_in_release(release_dir: Path, fn_name: str) -> set[str]:
+    fn_root = release_dir / "supabase" / "functions" / fn_name
+    if not fn_root.is_dir():
+        return set()
+    rel_root = release_dir.resolve()
+    seen: set[str] = set()
+    queue: list[str] = []
+    for p in fn_root.rglob("*"):
+        if p.is_file():
+            rel = p.resolve().relative_to(rel_root).as_posix()
+            seen.add(rel)
+            if re.search(r"\.(?:m?[jt]sx?)$", rel):
+                queue.append(rel)
+    while queue:
+        cur_rel = queue.pop(0)
+        cur_abs = release_dir / cur_rel
+        try:
+            text = cur_abs.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for m in RELATIVE_IMPORT_RE.finditer(text):
+            cand_abs = (cur_abs.parent / m.group(1)).resolve()
+            if rel_root not in cand_abs.parents or not cand_abs.is_file():
+                continue
+            cand_rel = cand_abs.relative_to(rel_root).as_posix()
+            if cand_rel not in seen:
+                seen.add(cand_rel)
+                if re.search(r"\.(?:m?[jt]sx?)$", cand_rel):
+                    queue.append(cand_rel)
+    return seen
+
+
+def pick_canary_function(fn_dir: Path) -> list[str]:
+    if not _is_empty_ts(fn_dir / "reception-feed" / "index.ts"):
+        return ["reception-feed"]
+    if fn_dir.is_dir():
+        for entry in sorted(fn_dir.iterdir()):
+            if entry.is_dir() and not entry.name.startswith("_") and FN_NAME_RE.fullmatch(entry.name):
+                if not _is_empty_ts(entry / "index.ts"):
+                    return [entry.name]
+    return []
+
+
+def plan_function_changes(cfg: RuntimeConfig, release_dir: Path, live_commit: str | None) -> tuple[bool, list[str]]:
+    """Returns (need_functions_deploy, non_empty_functions_to_probe)."""
+    fn_src_root = release_dir / "supabase" / "functions"
+    release_fns = sorted(
+        p.name
+        for p in (fn_src_root.iterdir() if fn_src_root.is_dir() else [])
+        if p.is_dir() and not p.name.startswith("_") and not p.name.startswith(".") and (p / "index.ts").is_file()
+    )
+    live_fn_dir = cfg.opt_dir / "functions"
+    if not live_commit or not (live_fn_dir / "_main" / "index.ts").is_file():
+        canaries = pick_canary_function(fn_src_root)
+        return True, canaries
+
+    repo_git = repo_cache_dir(cfg)
+    diff_proc = run_git(
+        cfg,
+        repo_git,
+        [
+            "diff",
+            "--name-only",
+            live_commit,
+            release_dir.name,
+            "--",
+            "supabase/functions",
+            "supabase/config.toml",
+            "scripts/own-server/edge_main_index.ts",
+            "scripts/own-server/setup_hec_supabase.py",
+        ],
+    )
+    changed_paths = {line.strip() for line in diff_proc.stdout.splitlines() if line.strip()}
+    if not changed_paths:
+        return False, []
+
+    old_toml_proc = run_git(cfg, repo_git, ["show", f"{live_commit}:supabase/config.toml"], check=False)
+    old_toml = old_toml_proc.stdout if old_toml_proc.returncode == 0 else ""
+    new_toml_path = release_dir / "supabase" / "config.toml"
+    new_toml = new_toml_path.read_text(encoding="utf-8") if new_toml_path.is_file() else ""
+    before_settings = _parse_toml_function_settings(old_toml)
+    after_settings = _parse_toml_function_settings(new_toml)
+
+    affected_fns: list[str] = []
+    for fn in release_fns:
+        fn_files = _function_files_in_release(release_dir, fn)
+        settings_diff = before_settings.get(fn) != after_settings.get(fn)
+        if settings_diff or (fn_files & changed_paths):
+            if not _is_empty_ts(fn_src_root / fn / "index.ts"):
+                affected_fns.append(fn)
+
+    infra_touched = bool(
+        changed_paths
+        & {
+            "supabase/config.toml",
+            "scripts/own-server/edge_main_index.ts",
+            "scripts/own-server/setup_hec_supabase.py",
+        }
+    )
+    any_fn_path = any(p.startswith("supabase/functions/") for p in changed_paths)
+    need = bool(affected_fns or infra_touched or any_fn_path)
+    if not need:
+        return False, []
+    to_probe = affected_fns if affected_fns else pick_canary_function(fn_src_root)
+    return True, to_probe
+
+
+def plan_nginx_change(cfg: RuntimeConfig, release_dir: Path, live_commit: str | None) -> bool:
+    cand = release_dir / "scripts" / "own-server" / "nginx.conf"
+    if not cand.is_file():
+        return False
+    live_nginx = cfg.opt_dir / "nginx.conf"
+    if not live_commit or not live_nginx.is_file():
+        return True
+    repo_git = repo_cache_dir(cfg)
+    diff_proc = run_git(cfg, repo_git, ["diff", "--name-only", live_commit, release_dir.name, "--", "scripts/own-server/nginx.conf"])
+    return bool(diff_proc.stdout.strip())
+
+
+# ---------------------------------------------------------------------------
+# Loading release setup_hec_supabase.py safely & running backup / services
+# ---------------------------------------------------------------------------
+
+
+def _forbidden_in_gate(*_args, **_kwargs):
+    raise GateError("Database restore and rebuild operations are disabled in hec-deploy-gate")
+
+
+def load_release_setup_module(cfg: RuntimeConfig, release_dir: Path) -> ModuleType:
+    """Loads <release>/scripts/own-server/setup_hec_supabase.py with its sibling ../lesson-monitor on sys.path.
+
+    Disables main(), start_and_restore_db(), and restore_archive() on the loaded module so only
+    install_functions() and start_functions() can run.
+    """
+    setup_py = release_dir / "scripts" / "own-server" / "setup_hec_supabase.py"
+    if not setup_py.is_file():
+        raise GateError(f"Release is missing {setup_py}")
+
+    monitor_dir = str((release_dir / "scripts" / "lesson-monitor").resolve())
+    saved_sys_path = list(sys.path)
+    for mod_key in [k for k in list(sys.modules) if k == "standby" or k.startswith("standby.")]:
+        sys.modules.pop(mod_key, None)
+
+    mod_name = f"_hec_release_setup_{release_dir.name[:12]}_{int(time.time() * 1000)}"
+    spec = importlib.util.spec_from_file_location(mod_name, str(setup_py))
+    if spec is None or spec.loader is None:
+        raise GateError(f"Could not create module spec for {setup_py}")
+    mod = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(mod)
     finally:
-        tmp_path.unlink(missing_ok=True)
+        sys.path[:] = saved_sys_path
 
-    print(f"applied:{mig_file}")
-    return 0
+    # Permanently disable CLI entrypoint and any database rebuild/restore helpers on this module instance.
+    mod.main = _forbidden_in_gate  # type: ignore[attr-defined]
+    mod.start_and_restore_db = _forbidden_in_gate  # type: ignore[attr-defined]
+    mod.restore_archive = _forbidden_in_gate  # type: ignore[attr-defined]
+
+    if cfg.test_mode:
+        mod.ETC = cfg.etc_dir  # type: ignore[attr-defined]
+        mod.STATE = cfg.etc_dir / "state.json"  # type: ignore[attr-defined]
+        mod.VAULT_ENV = cfg.etc_dir / "vault.env"  # type: ignore[attr-defined]
+        mod.OPT = cfg.opt_dir  # type: ignore[attr-defined]
+        mod.VAR = cfg.var_dir  # type: ignore[attr-defined]
+        mod.LOG = cfg.log_dir  # type: ignore[attr-defined]
+        mod.NET = cfg.docker_net  # type: ignore[attr-defined]
+        mod.DB_CONTAINER = cfg.db_container  # type: ignore[attr-defined]
+        mod.FUNCTIONS_CONTAINER = cfg.functions_container  # type: ignore[attr-defined]
+        mod.GATEWAY_CONTAINER = cfg.gateway_container  # type: ignore[attr-defined]
+        mod.EDGE_IMAGE = cfg.edge_image  # type: ignore[attr-defined]
+        mod.NGINX_IMAGE = cfg.nginx_image  # type: ignore[attr-defined]
+        if monitor_dir in sys.path:
+            sys.path.remove(monitor_dir)
+
+    return mod
 
 
-def safe_extract_tar_gz(raw_bytes: bytes, dest: Path) -> list[str]:
-    """Validates every member of a tar.gz archive in memory before writing any file to dest."""
-    members_seen: list[str] = []
-    with tarfile.open(fileobj=io.BytesIO(raw_bytes), mode="r:gz") as tf:
-        infos = tf.getmembers()
-        if not infos:
-            raise GateError("Archive is empty")
-        for m in infos:
-            norm = m.name.replace("\\", "/")
-            while norm.startswith("./"):
-                norm = norm[2:]
-            norm = norm.rstrip("/")
-            if not norm:
-                continue
-            if norm.startswith("/") or ".." in norm.split("/") or not SAFE_REL_RE.fullmatch(norm):
-                raise GateError(f"Unsafe archive entry path: {m.name[:80]}")
-            if not (m.isfile() or m.isdir()):
-                raise GateError(f"Unsupported archive entry type for {norm} (only plain files and directories allowed)")
-            members_seen.append(norm)
+def _read_env_file(path: Path) -> dict[str, str]:
+    out: dict[str, str] = {}
+    if path.is_file():
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            s = raw.strip()
+            if s and not s.startswith("#") and "=" in s:
+                k, v = s.split("=", 1)
+                out[k.strip()] = v.strip().strip('"').strip("'")
+    return out
 
-        for m in infos:
-            norm = m.name.replace("\\", "/")
-            while norm.startswith("./"):
-                norm = norm[2:]
-            norm = norm.rstrip("/")
-            if not norm:
-                continue
-            target = (dest / norm).resolve()
-            dest_resolved = dest.resolve()
-            if target != dest_resolved and dest_resolved not in target.parents:
-                raise GateError(f"Archive entry escapes staging directory: {norm}")
-            if m.isdir():
-                target.mkdir(parents=True, exist_ok=True)
-            elif m.isfile():
-                target.parent.mkdir(parents=True, exist_ok=True)
-                extracted = tf.extractfile(m)
-                if extracted is None:
-                    raise GateError(f"Could not read archive entry: {norm}")
-                with open(target, "wb") as out_f:
-                    shutil.copyfileobj(extracted, out_f)
-    return members_seen
+
+def run_hourly_backup(cfg: RuntimeConfig) -> None:
+    """Runs /opt/hec-monitor/code/scripts/lesson-monitor/standby/db_backup.py --hourly without modifying /opt/hec-monitor/code."""
+    backup_py = cfg.monitor_code_dir / "scripts" / "lesson-monitor" / "standby" / "db_backup.py"
+    if not backup_py.is_file():
+        raise GateError(f"Hourly backup script not found at {backup_py}; stopping before any database update")
+    py_bin = str(cfg.standby_python) if cfg.standby_python.is_file() else sys.executable
+    backup_env = _read_env_file(cfg.etc_dir / "backup.env")
+    proc = subprocess.run(
+        [py_bin, "-I", str(backup_py), "--hourly"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=_subproc_env(cfg, backup_env),
+    )
+    if proc.returncode != 0:
+        tail = re.sub(r"\s+", " ", (proc.stderr or proc.stdout).strip())[-280:]
+        raise GateError(f"Hourly backup failed (exit {proc.returncode}); no database updates were applied{': ' + tail if tail else ''}")
 
 
 def make_tree_world_readable(root: Path) -> None:
     """Edge Runtime mounts /opt/hec-supabase/functions read-only as user deno; files need 0644 / dirs 0755."""
+    if not root.exists():
+        return
     for dirpath, dirnames, filenames in os.walk(root):
         os.chmod(dirpath, 0o755)
         for d in dirnames:
@@ -556,41 +1283,15 @@ def resolve_functions_boot_url(cfg: RuntimeConfig) -> str:
             "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
             cfg.functions_container,
         ],
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
-        env={"PATH": CLEAN_PATH},
+        env=_subproc_env(cfg),
     )
     ip = proc.stdout.strip()
     if proc.returncode != 0 or not re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{1,3}){3}", ip):
         raise GateError(f"Could not resolve {cfg.functions_container} container IP")
     return f"http://{ip}:9000"
-
-
-def restart_functions_service(cfg: RuntimeConfig) -> None:
-    if cfg.test_mode and cfg.restart_functions_cmd:
-        r = subprocess.run(_split_cmd(cfg.restart_functions_cmd), capture_output=True, text=True)
-        if r.returncode != 0:
-            raise GateError(f"Functions service restart failed: {r.stderr.strip()[:200]}")
-        return
-
-    setup_py = cfg.opt_dir / "setup_hec_supabase.py"
-    if not setup_py.is_file():
-        raise GateError(f"Missing {setup_py}")
-    code = (
-        "import json, sys; "
-        f"sys.path.insert(0, {json.dumps(str(cfg.opt_dir))}); "
-        "import setup_hec_supabase as hec; "
-        "keys = json.loads((hec.ETC / 'keys.json').read_text(encoding='utf-8')); "
-        "hec.start_functions(keys)"
-    )
-    r = subprocess.run(
-        [sys.executable, "-I", "-c", code],
-        capture_output=True,
-        text=True,
-        env={"PATH": CLEAN_PATH},
-    )
-    if r.returncode != 0:
-        raise GateError(f"Could not start {cfg.functions_container}: {(r.stderr or r.stdout).strip()[-240:]}")
 
 
 def http_probe(url: str, *, method: str = "GET", headers: dict[str, str] | None = None, timeout_s: float = 15.0) -> tuple[int, str]:
@@ -617,7 +1318,6 @@ def verify_functions_started(cfg: RuntimeConfig, fn_names: list[str]) -> tuple[b
     except GateError as exc:
         return False, [str(exc)]
 
-    # 1. Wait for _main runtime /_internal/health to come up after container start.
     runtime_up = False
     for _ in range(cfg.boot_tries):
         status, _ = http_probe(f"{boot_base}/_internal/health", method="GET", timeout_s=10.0)
@@ -628,7 +1328,6 @@ def verify_functions_started(cfg: RuntimeConfig, fn_names: list[str]) -> tuple[b
     if not runtime_up:
         return False, ["edge-runtime (_main) did not answer /_internal/health"]
 
-    # 2. Check gateway /healthz.
     gw_ok = False
     for _ in range(cfg.boot_tries):
         status, _ = http_probe(f"{cfg.gateway_url}/healthz", method="GET", timeout_s=10.0)
@@ -639,13 +1338,11 @@ def verify_functions_started(cfg: RuntimeConfig, fn_names: list[str]) -> tuple[b
     if not gw_ok:
         return False, ["gateway did not answer /healthz"]
 
-    # 3. Boot-check every changed function directly on hec-supa-functions:9000 (bypassing nginx's OPTIONS->204 shortcut)
-    #    and verify gateway upstream routing (< 500 or 503 outbound-disabled) on 127.0.0.1:8000.
     for fn in fn_names:
         started = False
         last_status = 0
         last_body = ""
-        for attempt in range(max(1, min(3, cfg.boot_tries))):
+        for attempt in range(max(1, cfg.boot_tries)):
             if attempt > 0:
                 time.sleep(cfg.boot_wait_s)
             status, body = http_probe(
@@ -671,203 +1368,11 @@ def verify_functions_started(cfg: RuntimeConfig, fn_names: list[str]) -> tuple[b
     return len(failures) == 0, failures
 
 
-def pick_canary_function(fn_dir: Path) -> list[str]:
-    if (fn_dir / "reception-feed" / "index.ts").is_file():
-        return ["reception-feed"]
-    if fn_dir.is_dir():
-        for entry in sorted(fn_dir.iterdir()):
-            if entry.is_dir() and not entry.name.startswith("_") and FN_NAME_RE.fullmatch(entry.name):
-                idx = entry / "index.ts"
-                if idx.is_file() and idx.stat().st_size > 0:
-                    return [entry.name]
-    return []
-
-
-def swap_directory_atomic(live_dir: Path, next_dir: Path, prev_dir: Path) -> None:
-    shutil.rmtree(prev_dir, ignore_errors=True)
-    had_live = live_dir.exists()
-    if had_live:
-        live_dir.rename(prev_dir)
-    try:
-        next_dir.rename(live_dir)
-    except BaseException:
-        if had_live and prev_dir.exists() and not live_dir.exists():
-            prev_dir.rename(live_dir)
-        raise
-
-
-def rollback_directory(live_dir: Path, prev_dir: Path) -> None:
-    failed_dir = live_dir.with_name(f".functions.failed.{os.getpid()}")
-    shutil.rmtree(failed_dir, ignore_errors=True)
-    if live_dir.exists():
-        live_dir.rename(failed_dir)
-    try:
-        if prev_dir.exists():
-            prev_dir.rename(live_dir)
-    finally:
-        shutil.rmtree(failed_dir, ignore_errors=True)
-
-
-def write_file_atomic(target: Path, content: bytes, mode: int) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_s = tempfile.mkstemp(prefix=f".{target.name}.", dir=str(target.parent))
-    tmp = Path(tmp_s)
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(content)
-            f.flush()
-            os.fsync(f.fileno())
-        os.chmod(tmp, mode)
-        os.replace(tmp, target)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
-
-
-def action_deploy_functions(cfg: RuntimeConfig) -> int:
-    raw_tar = read_stdin_bounded(MAX_FUNCTIONS_TAR_BYTES, "functions bundle")
-    cfg.opt_dir.mkdir(parents=True, exist_ok=True)
-    live_dir = cfg.opt_dir / "functions"
-    if not live_dir.is_dir():
-        raise GateError(f"Live functions folder {live_dir} does not exist yet")
-
-    stage_extract = Path(tempfile.mkdtemp(prefix=".fn-extract-", dir=str(cfg.opt_dir)))
-    next_dir = cfg.opt_dir / f".functions.next.{os.getpid()}"
-    prev_dir = cfg.opt_dir / "functions.prev"
-    router_host = cfg.opt_dir / "edge_main_index.ts"
-    router_prev = cfg.opt_dir / "edge_main_index.ts.prev"
-    had_router_host = router_host.is_file()
-
-    try:
-        safe_extract_tar_gz(raw_tar, stage_extract)
-        manifest_path = stage_extract / "manifest.json"
-        if not manifest_path.is_file():
-            raise GateError("Functions bundle is missing manifest.json")
-        try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except ValueError as exc:
-            raise GateError("Invalid manifest.json in functions bundle") from exc
-
-        changed_fns = manifest.get("functions") or []
-        deleted_fns = manifest.get("deleted_functions") or []
-        router_changed = bool(manifest.get("router_changed"))
-        config_changed = bool(manifest.get("config_changed"))
-
-        if not isinstance(changed_fns, list) or not isinstance(deleted_fns, list):
-            raise GateError("Invalid functions list in manifest.json")
-
-        for fn in changed_fns:
-            if not isinstance(fn, str) or not FN_NAME_RE.fullmatch(fn):
-                raise GateError(f"Invalid function name in manifest: {str(fn)[:60]}")
-            entry = stage_extract / fn / "index.ts"
-            if not entry.is_file() or entry.stat().st_size == 0:
-                raise GateError(f"Bundle is missing non-empty {fn}/index.ts")
-
-        for fn in deleted_fns:
-            if not isinstance(fn, str) or not FN_NAME_RE.fullmatch(fn):
-                raise GateError(f"Invalid deleted function name in manifest: {str(fn)[:60]}")
-
-        if router_changed and not (stage_extract / "_main" / "index.ts").is_file():
-            raise GateError("manifest specifies router_changed but _main/index.ts is missing")
-        if config_changed and not (stage_extract / "config.toml").is_file():
-            raise GateError("manifest specifies config_changed but config.toml is missing")
-        if not changed_fns and not deleted_fns and not router_changed and not config_changed:
-            print("nothing-changed")
-            return 0
-
-        # Build the complete next functions tree from the live one before touching live_dir (whole or not there).
-        shutil.rmtree(next_dir, ignore_errors=True)
-        shutil.copytree(live_dir, next_dir)
-
-        for fn in deleted_fns:
-            shutil.rmtree(next_dir / fn, ignore_errors=True)
-
-        for fn in changed_fns:
-            shutil.rmtree(next_dir / fn, ignore_errors=True)
-            shutil.copytree(stage_extract / fn, next_dir / fn)
-
-        if (stage_extract / "_lib").is_dir():
-            for src_file in (stage_extract / "_lib").rglob("*"):
-                if src_file.is_file():
-                    rel = src_file.relative_to(stage_extract)
-                    dst = next_dir / rel
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(src_file, dst)
-
-        if router_changed:
-            (next_dir / "_main").mkdir(parents=True, exist_ok=True)
-            shutil.copy2(stage_extract / "_main" / "index.ts", next_dir / "_main" / "index.ts")
-
-        if config_changed:
-            shutil.copy2(stage_extract / "config.toml", next_dir / "config.toml")
-
-        if not (next_dir / "_main" / "index.ts").is_file():
-            raise GateError("Refusing to swap functions tree without _main/index.ts")
-
-        make_tree_world_readable(next_dir)
-
-        # Wait while any lesson is being recorded right before swapping & restarting the functions service.
-        wait_until_quiet(cfg)
-
-        if router_changed:
-            if had_router_host:
-                shutil.copy2(router_host, router_prev)
-            write_file_atomic(router_host, (stage_extract / "_main" / "index.ts").read_bytes(), 0o644)
-
-        swap_directory_atomic(live_dir, next_dir, prev_dir)
-        to_probe = list(changed_fns) if changed_fns else pick_canary_function(live_dir)
-
-        restart_err: str | None = None
-        try:
-            restart_functions_service(cfg)
-        except GateError as exc:
-            restart_err = str(exc)
-
-        if restart_err is None:
-            ok, failures = verify_functions_started(cfg, to_probe)
-        else:
-            ok, failures = False, [restart_err]
-
-        if ok:
-            print(f"deployed:{','.join(changed_fns) if changed_fns else '_main'}")
-            return 0
-
-        # Roll back the entire batch to functions.prev and restart hec-supa-functions.
-        rollback_directory(live_dir, prev_dir)
-        if router_changed:
-            if had_router_host and router_prev.is_file():
-                write_file_atomic(router_host, router_prev.read_bytes(), 0o644)
-            elif not had_router_host:
-                router_host.unlink(missing_ok=True)
-
-        rollback_ok = False
-        try:
-            restart_functions_service(cfg)
-            canary = [fn for fn in changed_fns if (live_dir / fn / "index.ts").is_file()] or pick_canary_function(live_dir)
-            rollback_ok, _ = verify_functions_started(cfg, canary)
-        except GateError:
-            rollback_ok = False
-
-        detail = "; ".join(failures)
-        if rollback_ok:
-            raise GateError(f"Functions did not start ({detail}); last good version was put back.")
-        raise GateError(f"Functions did not start ({detail}); rollback restart also reported errors.")
-    finally:
-        shutil.rmtree(stage_extract, ignore_errors=True)
-        shutil.rmtree(next_dir, ignore_errors=True)
-
-
 def validate_nginx_conf(cfg: RuntimeConfig, candidate: Path) -> None:
-    if cfg.test_mode and cfg.validate_nginx_cmd:
-        r = subprocess.run([*_split_cmd(cfg.validate_nginx_cmd), str(candidate)], capture_output=True, text=True)
-        if r.returncode != 0:
-            raise GateError(f"nginx.conf validation failed: {(r.stderr or r.stdout).strip()[:200]}")
-        return
-
     gate_conf = cfg.etc_dir / "gate.conf"
     if not gate_conf.is_file():
         raise GateError(f"Missing {gate_conf} required by nginx.conf")
-    logs_dir = Path("/var/log/hec-supabase/nginx")
+    logs_dir = cfg.log_dir / "nginx"
     logs_dir.mkdir(parents=True, exist_ok=True)
     r = subprocess.run(
         [
@@ -886,27 +1391,28 @@ def validate_nginx_conf(cfg: RuntimeConfig, candidate: Path) -> None:
             "nginx",
             "-t",
         ],
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
-        env={"PATH": CLEAN_PATH},
+        env=_subproc_env(cfg),
     )
     if r.returncode != 0:
         raise GateError(f"nginx.conf failed nginx -t: {(r.stderr or r.stdout).strip()[-240:]}")
 
 
 def reload_gateway_service(cfg: RuntimeConfig, nginx_conf_path: Path) -> None:
-    if cfg.test_mode and cfg.reload_gateway_cmd:
-        r = subprocess.run([*_split_cmd(cfg.reload_gateway_cmd), str(nginx_conf_path)], capture_output=True, text=True)
-        if r.returncode != 0:
-            raise GateError(f"Gateway reload failed: {(r.stderr or r.stdout).strip()[:200]}")
-        return
-
-    # Single-file bind mounts track the host inode created at container start: recreate or reload cleanly.
-    # First check if hec-supa-gateway is running; recreating with the exact gateway flags picks up the new file inode.
     gate_conf = cfg.etc_dir / "gate.conf"
-    logs_dir = Path("/var/log/hec-supabase/nginx")
+    logs_dir = cfg.log_dir / "nginx"
     logs_dir.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["docker", "rm", "-f", cfg.gateway_container], capture_output=True, text=True, env={"PATH": CLEAN_PATH}, check=False)
+    env = _subproc_env(cfg)
+    subprocess.run(
+        ["docker", "rm", "-f", cfg.gateway_container],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
     r = subprocess.run(
         [
             "docker",
@@ -923,9 +1429,9 @@ def reload_gateway_service(cfg: RuntimeConfig, nginx_conf_path: Path) -> None:
             "--log-opt",
             "max-file=5",
             "-p",
-            "127.0.0.1:8000:8000",
+            f"127.0.0.1:{cfg.gateway_host_port}:8000",
             "-p",
-            "127.0.0.1:8001:8001",
+            f"127.0.0.1:{cfg.gate_door_host_port}:8001",
             "-v",
             f"{nginx_conf_path}:/etc/nginx/nginx.conf:ro",
             "-v",
@@ -936,9 +1442,10 @@ def reload_gateway_service(cfg: RuntimeConfig, nginx_conf_path: Path) -> None:
             "256m",
             cfg.nginx_image,
         ],
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
-        env={"PATH": CLEAN_PATH},
+        env=env,
     )
     if r.returncode != 0:
         raise GateError(f"Could not start {cfg.gateway_container}: {(r.stderr or r.stdout).strip()[-240:]}")
@@ -970,120 +1477,440 @@ def verify_gateway_and_door(cfg: RuntimeConfig) -> None:
             raise GateError(f"Tunnel gate check on 8001 expected [403, 403, 200], got {statuses}")
 
 
-def action_deploy_infra(cfg: RuntimeConfig) -> int:
-    raw_tar = read_stdin_bounded(MAX_INFRA_TAR_BYTES, "infra bundle")
-    cfg.opt_dir.mkdir(parents=True, exist_ok=True)
-    stage = Path(tempfile.mkdtemp(prefix=".infra-extract-", dir=str(cfg.opt_dir)))
-    try:
-        entries = safe_extract_tar_gz(raw_tar, stage)
-        for name in entries:
-            if name not in ALLOWED_INFRA_FILES:
-                raise GateError(f"Disallowed file in infra bundle: {name}")
+# ---------------------------------------------------------------------------
+# Migration ledger helpers & single-migration execution
+# ---------------------------------------------------------------------------
 
-        has_setup = (stage / "setup_hec_supabase.py").is_file()
-        has_nginx = (stage / "nginx.conf").is_file()
-        has_router = (stage / "edge_main_index.ts").is_file()
-        if not (has_setup or has_nginx or has_router):
-            print("nothing-changed")
+
+def _read_ledger_set(cfg: RuntimeConfig) -> tuple[bool, set[str]]:
+    exists = query_scalar(cfg, "SELECT to_regclass('public.ops_migration_ledger') IS NOT NULL;") == "t"
+    if not exists:
+        return False, set()
+    r = run_psql(cfg, ["-A", "-t", "-c", "SELECT file FROM public.ops_migration_ledger ORDER BY file;"])
+    if r.returncode != 0:
+        raise GateError(clean_psql_error(r.stderr))
+    return True, {line.strip() for line in r.stdout.splitlines() if line.strip()}
+
+
+def _apply_one_migration_file(cfg: RuntimeConfig, mig_path: Path) -> None:
+    mig_file = mig_path.name
+    raw_bytes = mig_path.read_bytes()
+    sha256 = hashlib.sha256(raw_bytes).hexdigest()
+    sql_text = raw_bytes.decode("utf-8")
+    plan = inspect_transaction_plan(sql_text)
+    insert_sql = ledger_insert_sql(mig_file, sha256, "deploy")
+
+    cfg.opt_dir.mkdir(parents=True, exist_ok=True)
+    fd, tmp_path_s = tempfile.mkstemp(prefix=".mig-", suffix=".sql", dir=str(cfg.opt_dir))
+    tmp_path = Path(tmp_path_s)
+    try:
+        if plan["mode"] == "own_clean":
+            combined = build_own_clean_sql(sql_text, plan, insert_sql)
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+                f.write(combined)
+            os.chmod(tmp_path, 0o600)
+            r = run_psql(cfg, ["-f", "__SQL_FILE__"], sql_file_host=tmp_path)
+        else:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+                f.write(sql_text)
+            os.chmod(tmp_path, 0o600)
+            r = run_psql(
+                cfg,
+                ["-1", "-c", "SET LOCAL lock_timeout = '15s'", "-f", "__SQL_FILE__", "-c", insert_sql],
+                sql_file_host=tmp_path,
+            )
+        if r.returncode != 0:
+            raise GateError(clean_psql_error(r.stderr))
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------------------
+# Gate actions: ping, status, record-migration, deploy
+# ---------------------------------------------------------------------------
+
+
+def action_ping(cfg: RuntimeConfig) -> int:
+    verify_db_role(cfg)
+    gate_out("ok")
+    return 0
+
+
+def action_status(cfg: RuntimeConfig) -> int:
+    active = is_lock_held(cfg.lock_path)
+    live = None
+    try:
+        live = read_live_commit(cfg)
+    except GateError:
+        live = None
+
+    code_path = cfg.opt_dir / "code"
+    code_target: str | None = None
+    if code_path.is_symlink():
+        try:
+            code_target = os.readlink(code_path)
+        except OSError:
+            code_target = None
+    elif (cfg.opt_dir / ".code-target-win").is_file():
+        code_target = (cfg.opt_dir / ".code-target-win").read_text(encoding="utf-8").strip()
+
+    rec = read_status_record(cfg)
+    payload = {
+        "ok": True,
+        "state": "deploying" if active else str(rec.get("state") or "idle"),
+        "live_commit": live,
+        "code_target": code_target,
+        "last_attempt_commit": rec.get("last_attempt_commit"),
+        "last_result": "in_progress" if active else rec.get("last_result"),
+        "applied_migrations": rec.get("applied_migrations") or [],
+        "detail": rec.get("detail") or "",
+    }
+    gate_out(json.dumps(payload))
+    return 0
+
+
+def action_record_migration(cfg: RuntimeConfig, mig_file: str) -> int:
+    verify_db_role(cfg)
+    rel_mig = f"supabase/migrations/{mig_file}"
+    raw_bytes: bytes | None = None
+
+    live = read_live_commit(cfg)
+    if live:
+        live_mig = cfg.opt_dir / "releases" / live / "supabase" / "migrations" / mig_file
+        if live_mig.is_file():
+            raw_bytes = live_mig.read_bytes()
+
+    if raw_bytes is None:
+        repo_git = ensure_git_cache_and_fetch(cfg)
+        if live and raw_bytes is None:
+            show_live = subprocess.run(
+                ["git", "-C", str(repo_git), "show", f"{live}:{rel_mig}"],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                env=_subproc_env(cfg),
+            )
+            if show_live.returncode == 0:
+                raw_bytes = show_live.stdout
+        if raw_bytes is None:
+            show_main = subprocess.run(
+                ["git", "-C", str(repo_git), "show", f"refs/remotes/origin/main:{rel_mig}"],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                env=_subproc_env(cfg),
+            )
+            if show_main.returncode == 0:
+                raw_bytes = show_main.stdout
+
+    if raw_bytes is None:
+        raise GateError(f"Migration {mig_file} does not exist in the live commit or origin/main")
+
+    ledger_there, _ = _read_ledger_set(cfg)
+    if not ledger_there:
+        raise GateError("public.ops_migration_ledger does not exist yet; run deploy first")
+
+    sha256 = hashlib.sha256(raw_bytes).hexdigest()
+    insert_sql = ledger_insert_sql(mig_file, sha256, "by hand")
+    r = run_psql(cfg, ["-1", "-c", "SET LOCAL lock_timeout = '15s'", "-c", insert_sql])
+    if r.returncode != 0:
+        raise GateError(clean_psql_error(r.stderr))
+    gate_out(f"recorded:{mig_file}")
+    return 0
+
+
+def _collect_pending_migrations(release_dir: Path, in_ledger: set[str]) -> tuple[list[Path], list[str]]:
+    migs_dir = release_dir / "supabase" / "migrations"
+    if not migs_dir.is_dir():
+        return [], []
+    apply_paths: list[Path] = []
+    by_hand_names: list[str] = []
+    for p in sorted(migs_dir.glob("*.sql")):
+        if not MIGRATION_FILE_RE.fullmatch(p.name):
+            continue
+        if p.name in in_ledger:
+            continue
+        txt = p.read_text(encoding="utf-8")
+        if is_by_hand_migration(txt):
+            by_hand_names.append(p.name)
+        else:
+            inspect_transaction_plan(txt)
+            apply_paths.append(p)
+    return apply_paths, by_hand_names
+
+
+def action_deploy(cfg: RuntimeConfig, commit: str) -> int:
+    prev_live = read_live_commit(cfg)
+    applied_migrations: list[str] = []
+    write_status_record(
+        cfg,
+        state="deploying",
+        live_commit=prev_live,
+        last_attempt_commit=commit,
+        last_result="in_progress",
+        applied_migrations=applied_migrations,
+        detail="starting deploy",
+    )
+
+    try:
+        # Step 1: Verify database role, fetch origin/main, validate commit ancestry, and materialize release.
+        verify_db_role(cfg)
+        ensure_git_cache_and_fetch(cfg)
+        prev_live = read_live_commit(cfg)
+        relation = verify_commit_on_main(cfg, commit, prev_live)
+        if relation == "same":
+            write_status_record(
+                cfg,
+                state="idle",
+                live_commit=prev_live,
+                last_attempt_commit=commit,
+                last_result="ok",
+                applied_migrations=[],
+                detail="already at commit",
+            )
+            gate_out("ok")
             return 0
 
-        if has_setup:
-            try:
-                py_compile.compile(str(stage / "setup_hec_supabase.py"), doraise=True)
-            except py_compile.PyCompileError as exc:
-                raise GateError(f"setup_hec_supabase.py has a Python syntax error: {str(exc)[:200]}") from None
+        release_dir = materialize_release(cfg, commit)
+        old_release_dir = materialize_release(cfg, prev_live) if prev_live else None
+        warn_if_gate_files_differ(cfg, release_dir, old_release_dir)
 
-        if has_nginx:
-            validate_nginx_conf(cfg, stage / "nginx.conf")
+        ledger_there, in_ledger = _read_ledger_set(cfg)
+        migs_dir = release_dir / "supabase" / "migrations"
+        if not ledger_there:
+            bootstrap_path = migs_dir / LEDGER_BOOTSTRAP_FILE
+            if not bootstrap_path.is_file():
+                raise GateError(f"Missing {LEDGER_BOOTSTRAP_FILE} needed to initialize public.ops_migration_ledger")
+            inspect_transaction_plan(bootstrap_path.read_text(encoding="utf-8"))
+            # Pre-validate any migration strictly newer than LEDGER_BOOTSTRAP_FILE before starting backup
+            for p in sorted(migs_dir.glob("*.sql")):
+                if p.name > LEDGER_BOOTSTRAP_FILE and MIGRATION_FILE_RE.fullmatch(p.name):
+                    txt = p.read_text(encoding="utf-8")
+                    if not is_by_hand_migration(txt):
+                        inspect_transaction_plan(txt)
+            pending_migs: list[Path] = [bootstrap_path]
+            by_hand_migs: list[str] = []
+        else:
+            pending_migs, by_hand_migs = _collect_pending_migrations(release_dir, in_ledger)
 
-        if has_router and (stage / "edge_main_index.ts").stat().st_size == 0:
-            raise GateError("edge_main_index.ts is empty")
+        for bh in by_hand_migs:
+            gate_err(f"WARNING: leaving {bh} for pasting by hand (-- deploy: by hand)")
 
-        wait_until_quiet(cfg)
+        need_functions, fns_to_probe = plan_function_changes(cfg, release_dir, prev_live)
+        need_nginx = plan_nginx_change(cfg, release_dir, prev_live)
+        has_db_updates = (not ledger_there) or len(pending_migs) > 0
 
-        backups: list[tuple[Path, bytes | None, int]] = []
-        targets: list[tuple[Path, bytes, int]] = []
+        # Step 2: Wait up to 5 hours while a lesson is recorded or a Lark file is moving.
+        busy_deadline = time.monotonic() + cfg.busy_timeout_s
+        wait_until_quiet(cfg, busy_deadline)
 
-        if has_setup:
-            t = cfg.opt_dir / "setup_hec_supabase.py"
-            backups.append((t, t.read_bytes() if t.is_file() else None, 0o755))
-            targets.append((t, (stage / "setup_hec_supabase.py").read_bytes(), 0o755))
+        # Step 3: If there are database updates to apply, run the existing hourly backup first.
+        if has_db_updates:
+            gate_err("Running pre-migration hourly database backup...")
+            run_hourly_backup(cfg)
 
-        if has_nginx:
-            t = cfg.opt_dir / "nginx.conf"
-            backups.append((t, t.read_bytes() if t.is_file() else None, 0o644))
-            targets.append((t, (stage / "nginx.conf").read_bytes(), 0o644))
+            # Step 4: Check again that no lesson has started, then apply pending database updates one at a time.
+            wait_until_quiet(cfg, busy_deadline)
+            verify_db_role(cfg)
 
-        if has_router:
-            new_bytes = (stage / "edge_main_index.ts").read_bytes()
-            t_host = cfg.opt_dir / "edge_main_index.ts"
-            backups.append((t_host, t_host.read_bytes() if t_host.is_file() else None, 0o644))
-            targets.append((t_host, new_bytes, 0o644))
-            fn_main = cfg.opt_dir / "functions" / "_main" / "index.ts"
-            if (cfg.opt_dir / "functions").is_dir():
-                backups.append((fn_main, fn_main.read_bytes() if fn_main.is_file() else None, 0o644))
-                targets.append((fn_main, new_bytes, 0o644))
+            if not ledger_there:
+                bootstrap_path = migs_dir / LEDGER_BOOTSTRAP_FILE
+                _apply_one_migration_file(cfg, bootstrap_path)
+                applied_migrations.append(LEDGER_BOOTSTRAP_FILE)
+                write_status_record(
+                    cfg,
+                    state="deploying",
+                    live_commit=prev_live,
+                    last_attempt_commit=commit,
+                    last_result="in_progress",
+                    applied_migrations=applied_migrations,
+                    detail=f"applied {LEDGER_BOOTSTRAP_FILE}",
+                )
+                _, in_ledger = _read_ledger_set(cfg)
+                pending_migs, by_hand_migs = _collect_pending_migrations(release_dir, in_ledger)
+                for bh in by_hand_migs:
+                    gate_err(f"WARNING: leaving {bh} for pasting by hand (-- deploy: by hand)")
 
+            for mig_path in pending_migs:
+                try:
+                    _apply_one_migration_file(cfg, mig_path)
+                except GateError as exc:
+                    earlier_note = (
+                        f" Earlier updates already applied and kept: {', '.join(applied_migrations)}."
+                        if applied_migrations
+                        else " No database updates from this run were applied."
+                    )
+                    raise GateError(f"Database update {mig_path.name} failed: {exc}.{earlier_note}") from None
+                applied_migrations.append(mig_path.name)
+                gate_err(f"Applied database update: {mig_path.name}")
+                write_status_record(
+                    cfg,
+                    state="deploying",
+                    live_commit=prev_live,
+                    last_attempt_commit=commit,
+                    last_result="in_progress",
+                    applied_migrations=applied_migrations,
+                    detail=f"applied {mig_path.name}",
+                )
+
+        # Steps 5 & 6: Functions (router, config.toml, functions) via release's setup_hec_supabase.py, and nginx.conf.
+        live_fn_dir = cfg.opt_dir / "functions"
+        backup_fn_dir = cfg.opt_dir / f".functions.rollback.{os.getpid()}"
+        had_live_fn = live_fn_dir.is_dir()
+        functions_touched = False
+
+        live_nginx = cfg.opt_dir / "nginx.conf"
+        had_live_nginx = live_nginx.is_file()
+        backup_nginx_bytes = live_nginx.read_bytes() if had_live_nginx else None
+        backup_nginx_mode = (live_nginx.stat().st_mode & 0o777) if had_live_nginx else 0o644
+        nginx_touched = False
+
+        new_hec: ModuleType | None = None
         try:
-            for path, content, mode in targets:
-                write_file_atomic(path, content, mode)
+            if need_functions:
+                if had_live_fn:
+                    shutil.rmtree(backup_fn_dir, ignore_errors=True)
+                    shutil.copytree(live_fn_dir, backup_fn_dir, symlinks=True)
+                new_hec = load_release_setup_module(cfg, release_dir)
+                keys = read_keys(cfg)
+                functions_touched = True
+                with contextlib.redirect_stdout(_SafeStderrSink()):
+                    new_hec.install_functions(live_fn_dir)
+                shutil.rmtree(cfg.opt_dir / "functions.old", ignore_errors=True)
+                make_tree_world_readable(live_fn_dir)
+                with contextlib.redirect_stdout(_SafeStderrSink()):
+                    new_hec.start_functions(keys)
+                probe_list = fns_to_probe or pick_canary_function(live_fn_dir)
+                ok, failures = verify_functions_started(cfg, probe_list)
+                if not ok:
+                    raise GateError(f"Functions did not start ({'; '.join(failures)})")
 
-            if has_nginx:
-                reload_gateway_service(cfg, cfg.opt_dir / "nginx.conf")
+            if need_nginx:
+                cand_nginx = release_dir / "scripts" / "own-server" / "nginx.conf"
+                validate_nginx_conf(cfg, cand_nginx)
+                nginx_touched = True
+                write_file_atomic(live_nginx, cand_nginx.read_bytes(), 0o644)
+                reload_gateway_service(cfg, live_nginx)
                 verify_gateway_and_door(cfg)
 
-            if has_router and (cfg.opt_dir / "functions").is_dir():
-                restart_functions_service(cfg)
-                canary = pick_canary_function(cfg.opt_dir / "functions")
-                ok, failures = verify_functions_started(cfg, canary)
-                if not ok:
-                    raise GateError(f"Edge router failed start check ({'; '.join(failures)})")
-        except GateError as exc:
-            for path, prev_bytes, mode in reversed(backups):
-                if prev_bytes is None:
-                    path.unlink(missing_ok=True)
-                else:
-                    write_file_atomic(path, prev_bytes, mode)
-            if has_nginx and (cfg.opt_dir / "nginx.conf").is_file():
-                try:
-                    reload_gateway_service(cfg, cfg.opt_dir / "nginx.conf")
-                    verify_gateway_and_door(cfg)
-                except GateError:
-                    pass
-            if has_router and (cfg.opt_dir / "functions" / "_main" / "index.ts").is_file():
-                try:
-                    restart_functions_service(cfg)
-                except GateError:
-                    pass
-            raise GateError(f"{exc}; previous infra files restored.") from None
+        except Exception as step_exc:
+            err_text = str(step_exc) if isinstance(step_exc, GateError) else f"{type(step_exc).__name__}: {step_exc}"
+            rb_errors: list[str] = []
 
-        updated = [
-            name
-            for name, cond in (
-                ("setup_hec_supabase.py", has_setup),
-                ("nginx.conf", has_nginx),
-                ("edge_main_index.ts", has_router),
+            if functions_touched:
+                failed_tmp = cfg.opt_dir / f".functions.failed.{os.getpid()}"
+                shutil.rmtree(failed_tmp, ignore_errors=True)
+                if live_fn_dir.exists():
+                    live_fn_dir.rename(failed_tmp)
+                try:
+                    if had_live_fn and backup_fn_dir.exists():
+                        backup_fn_dir.rename(live_fn_dir)
+                finally:
+                    shutil.rmtree(failed_tmp, ignore_errors=True)
+
+            if nginx_touched:
+                if had_live_nginx and backup_nginx_bytes is not None:
+                    write_file_atomic(live_nginx, backup_nginx_bytes, backup_nginx_mode)
+                elif not had_live_nginx:
+                    live_nginx.unlink(missing_ok=True)
+
+            if functions_touched and had_live_fn:
+                try:
+                    rb_hec = (
+                        load_release_setup_module(cfg, old_release_dir)
+                        if old_release_dir is not None
+                        else (new_hec or load_release_setup_module(cfg, release_dir))
+                    )
+                    with contextlib.redirect_stdout(_SafeStderrSink()):
+                        rb_hec.start_functions(read_keys(cfg))
+                    old_canaries = [fn for fn in fns_to_probe if not _is_empty_ts(live_fn_dir / fn / "index.ts")] or pick_canary_function(live_fn_dir)
+                    rb_ok, rb_fail = verify_functions_started(cfg, old_canaries)
+                    if not rb_ok:
+                        rb_errors.append(f"functions rollback check failed ({'; '.join(rb_fail)})")
+                except Exception as rb_exc:
+                    rb_errors.append(f"functions rollback error ({rb_exc})")
+
+            if nginx_touched and had_live_nginx:
+                try:
+                    reload_gateway_service(cfg, live_nginx)
+                    verify_gateway_and_door(cfg)
+                except Exception as rb_exc:
+                    rb_errors.append(f"gateway rollback error ({rb_exc})")
+
+            db_note = (
+                f"Database updates in: {', '.join(applied_migrations)}."
+                if applied_migrations
+                else "Database updates in: none."
             )
-            if cond
-        ]
-        print(f"updated:{','.join(updated)}")
+            rb_note = (
+                "last good version was put back and verified."
+                if not rb_errors
+                else f"rollback reported errors ({'; '.join(rb_errors)})."
+            )
+            full_msg = f"{err_text}; {rb_note} {db_note}"
+            write_status_record(
+                cfg,
+                state="idle",
+                live_commit=prev_live,
+                last_attempt_commit=commit,
+                last_result="rolled_back" if not rb_errors else "failed",
+                applied_migrations=applied_migrations,
+                detail=full_msg,
+            )
+            raise GateError(full_msg) from None
+        finally:
+            shutil.rmtree(backup_fn_dir, ignore_errors=True)
+            shutil.rmtree(cfg.opt_dir / "functions.old", ignore_errors=True)
+
+        # Step 7: Atomically update /opt/hec-supabase/code -> releases/<commit>, write live-commit, prune to last 3.
+        update_code_symlink_and_prune(cfg, commit, prev_live)
+        detail_parts = [f"commit={commit[:12]}"]
+        if applied_migrations:
+            detail_parts.append(f"migrations={','.join(applied_migrations)}")
+        if need_functions:
+            detail_parts.append(f"functions={','.join(fns_to_probe) if fns_to_probe else '_main'}")
+        if need_nginx:
+            detail_parts.append("nginx=reloaded")
+        detail_str = " ".join(detail_parts)
+        write_status_record(
+            cfg,
+            state="idle",
+            live_commit=commit,
+            last_attempt_commit=commit,
+            last_result="ok",
+            applied_migrations=applied_migrations,
+            detail=detail_str,
+        )
+        gate_out(f"deployed:{commit} ({detail_str})")
         return 0
-    finally:
-        shutil.rmtree(stage, ignore_errors=True)
+    except GateError as exc:
+        cur_rec = read_status_record(cfg)
+        if cur_rec.get("state") == "deploying":
+            write_status_record(
+                cfg,
+                state="idle",
+                live_commit=prev_live,
+                last_attempt_commit=commit,
+                last_result="failed",
+                applied_migrations=applied_migrations,
+                detail=str(exc),
+            )
+        raise
 
 
 def main(raw_argv: list[str] | None = None) -> int:
     os.umask(0o077)
+    _redirect_stdin_devnull()
+    _ignore_disconnect_signals()
+
     argv = sys.argv[1:] if raw_argv is None else raw_argv
     try:
         validated = parse_and_validate_args(argv, os.environ.get("SSH_ORIGINAL_COMMAND"))
     except GateError as exc:
-        print(f"hec-deploy-gate: {exc}", file=sys.stderr)
+        gate_err(f"hec-deploy-gate: {exc}")
         return exc.code
 
     if not _is_posix_root() and not _test_mode_allowed():
         if not os.path.exists(SUDO_BIN):
-            print("hec-deploy-gate: must run as root via sudo", file=sys.stderr)
+            gate_err("hec-deploy-gate: must run as root via sudo")
             return 1
         os.execv(SUDO_BIN, [SUDO_BIN, "-n", GATE_BIN, "--", *validated])
 
@@ -1091,28 +1918,22 @@ def main(raw_argv: list[str] | None = None) -> int:
     action = validated[0]
     rest = validated[1:]
 
-    need_lock = action in ("record-migration", "apply-migration", "deploy-functions", "deploy-infra")
+    need_lock = action in ("deploy", "record-migration")
     lock_fh = None
     try:
         if need_lock:
             lock_fh = acquire_lock(cfg.lock_path)
         if action == "ping":
             return action_ping(cfg)
-        if action == "wait-quiet":
-            return action_wait_quiet(cfg)
-        if action == "list-migrations":
-            return action_list_migrations(cfg)
+        if action == "status":
+            return action_status(cfg)
         if action == "record-migration":
-            return action_record_migration(cfg, rest[0], rest[1], rest[2] if len(rest) == 3 else None)
-        if action == "apply-migration":
-            return action_apply_migration(cfg, rest[0], rest[1], rest[2] if len(rest) == 3 else None)
-        if action == "deploy-functions":
-            return action_deploy_functions(cfg)
-        if action == "deploy-infra":
-            return action_deploy_infra(cfg)
+            return action_record_migration(cfg, rest[0])
+        if action == "deploy":
+            return action_deploy(cfg, rest[0])
         raise GateError(f"Unhandled action: {action}", 2)
     except GateError as exc:
-        print(f"hec-deploy-gate: {exc}", file=sys.stderr)
+        gate_err(f"hec-deploy-gate: {exc}")
         return exc.code
     finally:
         if lock_fh is not None:
