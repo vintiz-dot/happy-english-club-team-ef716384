@@ -299,3 +299,24 @@ def test_a_part_that_lands_carries_the_same_numbers():
 def test_an_activity_without_levels_adds_nothing():
     assert rollcall.part_evidence({"child": {"mic1": np.zeros(10, dtype=bool)}}, 0.0, 0.2) == {}
     assert rollcall.part_evidence({}, 0.0, 5.0) == {}
+
+
+def test_a_part_says_where_its_speech_was_lost():
+    F = S.FRAME_S
+    n = int(round(10 / F))
+    k = n // 10                                             # one second of frames
+    child = {m: np.zeros(n, bool) for m in ("mic1", "mic2")}
+    db = {m: np.full(n, -60.0) for m in child}
+    child["mic1"][: 6 * k] = True                           # 0-4 s clearly mic1, 4-6 s as loud at both mics
+    db["mic1"][: 6 * k] = -20.0
+    db["mic2"][4 * k: 6 * k] = -21.0
+    child["mic2"][6 * k: 7 * k] = True                      # 6-7 s a classmate at mic2
+    db["mic2"][6 * k: 7 * k] = -20.0
+    teacher = np.zeros(n, bool)
+    teacher[:k] = True                                      # the teacher speaks over the first second
+    act = {"child": child, "db": db, "teacher": teacher}
+    got = rollcall.speech_loss(act, "mic1", 0.0, 10.0)
+    assert np.allclose([got["own_s"], got["even_s"], got["mate_s"]], [3.0, 2.0, 1.0], atol=0.1)
+    heard = enrol.turn_mic_detail(act, 0.0, 10.0)["heard_s"]
+    assert abs(sum(got.values()) - heard) <= 0.2
+    assert rollcall.speech_loss(act, "mic9", 0.0, 10.0) == {} and rollcall.speech_loss(act, "mic1", 50.0, 60.0) == {}
