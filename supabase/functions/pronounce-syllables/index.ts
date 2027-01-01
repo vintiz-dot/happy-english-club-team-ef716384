@@ -24,7 +24,7 @@
  */
 
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
-import { isGeminiStandinEnabled } from "../_lib/llm-router.ts";
+import { isGeminiStandinEnabled } from "../_lib/ai-standin.ts";
 
 // A signed-in account holding a role, and no more than 60 calls per
 // account in each window: Azure TTS per word.

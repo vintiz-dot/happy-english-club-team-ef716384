@@ -1,5 +1,5 @@
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
-import { isGeminiStandinEnabled } from "../_lib/llm-router.ts";
+import { isGeminiStandinEnabled } from "../_lib/ai-standin.ts";
 
 // A signed-in account holding a role, and no more than 30 calls per
 // account in each window: a 10-minute Azure Speech token; the recorder asks once per take.

@@ -433,7 +433,7 @@ describe("Callers: reception-tv/config.js, index.html, public/_headers, and draf
   });
 
   test("draft deploy.yml deploys over pinned-host-key loopback SSH without opening ports and passes SUPABASE_UPSTREAM_URL to hec-files", () => {
-    const yml = readFileSync(join(repoRoot, ".github", "workflows", "deploy.yml"), "utf8");
+    const yml = readFileSync(join(repoRoot, "scripts", "own-server", "deploy.own-server.yml"), "utf8");
     expect(yml).toContain("StrictHostKeyChecking=yes");
     expect(yml).not.toContain("StrictHostKeyChecking=no");
     expect(yml).toContain("-L 127.0.0.1:15432:127.0.0.1:54323");

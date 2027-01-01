@@ -28,6 +28,7 @@
  *   6. Appends exact token, audio/image unit, latency, and USD cost records to `public.llm_usage_events`.
  */
 
+import { isGeminiStandinEnabled } from "./ai-standin.ts";
 import { formatErrorMessage, formatProviderError } from "./llm-model-guardian.ts";
 
 export type LlmProvider = "anthropic" | "openai" | "google" | "deepseek" | "xai" | "openrouter";
@@ -215,13 +216,7 @@ function getEnv(key: string): string | undefined {
   }
 }
 
-/**
- * True ONLY when `AI_STANDIN=gemini` is explicitly set.
- * Off by default: unset or any other value preserves 100% of existing behaviour.
- */
-export function isGeminiStandinEnabled(): boolean {
-  return (getEnv("AI_STANDIN") ?? "").trim().toLowerCase() === "gemini";
-}
+export { isGeminiStandinEnabled };
 
 export function getGeminiStandinModels(): {
   cheap: string;
@@ -976,7 +971,7 @@ export class LlmKeyMissingError extends Error {
 function isNonRetryableProviderError(err: unknown): boolean {
   if (err instanceof StandinDailyLimitError || err instanceof LlmKeyMissingError) return true;
   const msg = String((err as Error)?.message ?? err);
-  return /\bHTTP\s*(?:401|403)\b|API_KEY_INVALID|PERMISSION_DENIED|key was rejected|invalid x-api-key/i.test(msg);
+  return /\b(?:HTTP|anthropic|openai|google|deepseek|xai|openrouter)\s*(?:401|403)\b|API key not valid|API_KEY_INVALID|PERMISSION_DENIED|key was rejected|invalid x-api-key/i.test(msg);
 }
 
 export async function callProviderChat(req: ProviderCallRequest): Promise<ProviderCallResult> {
@@ -1166,7 +1161,7 @@ export async function callProviderChat(req: ProviderCallRequest): Promise<Provid
       }
       const out = await res.json();
       const cand = out?.candidates?.[0];
-      if (cand?.finishReason === "MAX_TOKENS") {
+      if (cand?.finishReason === "MAX_TOKENS" && (wantJson || isGeminiStandinEnabled())) {
         throw new Error("The model ran out of room before finishing");
       }
       if (cand?.finishReason === "SAFETY" || cand?.finishReason === "PROHIBITED_CONTENT" || cand?.finishReason === "BLOCKLIST") {

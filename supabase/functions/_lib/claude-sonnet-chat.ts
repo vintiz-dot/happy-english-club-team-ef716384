@@ -10,6 +10,7 @@
  * Imports nothing, so a node test can load it. Needs ANTHROPIC_API_KEY; ANALYSIS_CLAUDE_MODEL
  * overrides the model. No temperature is sent: the newest Claude models refuse it.
  */
+import { enforceStandinDailyLimit, isGeminiStandinEnabled, recordLlmUsage } from "./llm-router.ts";
 export const ANALYSIS_CLAUDE_MODEL_DEFAULT = "claude-sonnet-5-5";
 
 export class SonnetUnavailable extends Error {}
@@ -51,7 +52,7 @@ export async function sonnetJsonFromChat(
   opts: { apiKey?: string; model?: string; fetchImpl?: typeof fetch } = {},
 ): Promise<any> {
   const env = (globalThis as any).Deno?.env;
-  const standinOn = !opts.apiKey && String(env?.get("AI_STANDIN") ?? "").trim().toLowerCase() === "gemini";
+  const standinOn = !opts.apiKey && isGeminiStandinEnabled();
   if (standinOn) {
     const gemKey = String(env?.get("GEMINI_API_KEY") ?? "").trim();
     if (!gemKey) throw new SonnetUnavailable("GEMINI_API_KEY is not set");
@@ -69,7 +70,9 @@ export async function sonnetJsonFromChat(
     }));
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
+    const t0 = Date.now();
     try {
+      await enforceStandinDailyLimit({ fetchImpl: opts.fetchImpl });
       const res = await (opts.fetchImpl ?? fetch)(`${gemBase}/models/${encodeURIComponent(gemModel)}:generateContent`, {
         method: "POST",
         headers: { "x-goog-api-key": gemKey, "content-type": "application/json" },
@@ -85,6 +88,16 @@ export async function sonnetJsonFromChat(
       });
       if (!res.ok) throw new Error(`Gemini ${label} error (${res.status})`);
       const data = await res.json();
+      recordLlmUsage({
+        taskKey: label,
+        provider: "google",
+        modelId: gemModel,
+        mode: isReport ? "balanced" : "fast",
+        inputTokens: Number(data?.usageMetadata?.promptTokenCount ?? 0),
+        outputTokens: Number(data?.usageMetadata?.candidatesTokenCount ?? 0) + Number(data?.usageMetadata?.thoughtsTokenCount ?? 0),
+        latencyMs: Date.now() - t0,
+        status: "ok",
+      });
       const cand = data?.candidates?.[0];
       if (cand?.finishReason === "SAFETY" || cand?.finishReason === "PROHIBITED_CONTENT") {
         throw new Error(`Gemini ${label} declined the request`);

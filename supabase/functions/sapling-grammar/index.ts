@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
-import { isGeminiStandinEnabled } from "../_lib/llm-router.ts";
+import { isGeminiStandinEnabled } from "../_lib/ai-standin.ts";
 
 // A signed-in account holding a role, and no more than 90 calls per
 // account in each window: Sapling per checked sentence.
