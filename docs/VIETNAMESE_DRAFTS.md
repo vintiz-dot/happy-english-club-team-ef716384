@@ -47,8 +47,8 @@ Every line below was drafted by the developer and has not been read by a Vietnam
 | `moving.line` | A new school year. Your space has grown with you. | Năm học mới. Không gian của con đã lớn lên cùng con. |
 | `nav.home` | Home | Trang chủ |
 | `nav.homework` | Homework | Bài tập |
-| `nav.lessons` | Lessons | Bài học |
-| `nav.classReports` | Class Reports | Báo cáo lớp |
+| `nav.lessons` | Lessons and reports | Buổi học và báo cáo |
+| `nav.lessons.bar` | Lessons | Buổi học |
 | `nav.record` | Record | Quay video |
 | `nav.schedule` | My Classes | Lớp của con |
 | `nav.reports` | Reports | Báo cáo |
@@ -178,11 +178,19 @@ Every line below was drafted by the developer and has not been read by a Vietnam
 
 | Key | English | Vietnamese draft |
 |---|---|---|
-| `lessons.title` | My Lessons | Bài học của con |
-| `lessons.subtitle` | Every lesson — what we covered, your feedback, and your work. | Mỗi buổi học: con đã học gì, nhận xét và bài làm của con. |
+| `lessons.title` | Lessons and reports | Buổi học và báo cáo |
+| `lessons.subtitle` | Every lesson: what we covered, your class report and your work. | Mỗi buổi học: con đã học gì, báo cáo của cô/thầy và bài làm của con. |
 | `lessons.subtitleShort` | What we did in class. | Con đã học gì ở lớp. |
-| `lessons.reports` | Daily class reports | Báo cáo buổi học |
-| `lessons.reportsShort` | Class reports | Báo cáo lớp |
+| `lessons.reports` | Class reports of the student chosen above | Báo cáo buổi học của bạn đang chọn ở trên |
+| `lessons.report` | Report | Báo cáo |
+| `lessons.photos` | {n} photos | {n} ảnh |
+| `lessons.videos` | {n} videos | {n} video |
+| `lessons.older` | Show older lessons | Xem các buổi học cũ hơn |
+| `lessons.noReports` | The class reports did not load, so they are missing here. | Chưa tải được báo cáo buổi học nên ở đây còn thiếu. |
+| `lessons.noLessons` | Some lessons did not load. Here are the class reports. | Có buổi học chưa tải được. Đây là các báo cáo buổi học. |
+| `lessons.olderFailed` | The older lessons did not load. | Chưa tải được các buổi học cũ hơn. |
+| `lessons.tryAgain` | Try again | Thử lại |
+| `lesson.noReport` | The class report of this lesson did not load. | Chưa tải được báo cáo của buổi học này. |
 | `lessons.homework` | Homework | Bài tập |
 | `lessons.empty` | No lessons yet | Chưa có bài học nào |
 | `lessons.emptyHelp` | After each class, your teacher's lesson summary and your personal breakdown will appear here. | Sau mỗi buổi học, phần tóm tắt của cô/thầy và nhận xét riêng cho con sẽ hiện ở đây. |

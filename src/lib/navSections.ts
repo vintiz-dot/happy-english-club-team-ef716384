@@ -467,6 +467,8 @@ export type StudentNavBand = "early" | "young" | "junior" | "teen";
 export interface StudentNavEntry {
   id: string;
   copy: StudentCopyKey;
+  /** A shorter name for the phone's bottom bar. */
+  barCopy?: StudentCopyKey;
   path: string;
 }
 
@@ -474,8 +476,8 @@ export interface StudentNavEntry {
 export const STUDENT_NAV: StudentNavEntry[] = [
   { id: "dashboard", copy: "nav.home", path: "/student/dashboard" },
   { id: "homework", copy: "nav.homework", path: "/student/assignments" },
-  { id: "lessons", copy: "nav.lessons", path: "/student/lessons" },
-  { id: "class-reports", copy: "nav.classReports", path: "/student/lesson-reports" },
+  // Lessons and class reports are one page for a student (owner, 2 Jan 2027: "put lessons and class reports together").
+  { id: "lessons", copy: "nav.lessons", barCopy: "nav.lessons.bar", path: "/student/lessons" },
   { id: "record", copy: "nav.record", path: "/student/record" },
   { id: "schedule", copy: "nav.schedule", path: "/student/dashboard?tab=schedule" },
   { id: "reports", copy: "nav.reports", path: "/student/dashboard?tab=reports" },
@@ -521,10 +523,10 @@ export const STUDENT_RAIL: StudentRailSlot[] = [
   { kind: "link", id: "dashboard" },
   { kind: "link", id: "homework" },
   // Round 2 (R1-STUDENT-HOME minor 17): My Classes (schedule) sits under Me on the desktop as it does on the phone
-  // (STUDENT_UNDER_ME); Class Reports joins the class's gallery under Class; the "My work" group is "Make".
+  // (STUDENT_UNDER_ME); class reports are in Lessons since 2 Jan 2027; the "My work" group is "Make".
   { kind: "group", id: "learn", copy: "student.group.learn", ids: ["games", "lessons", "vocabulary", "resources", "picture-reader", "defend"] },
   { kind: "group", id: "make", copy: "student.group.make", ids: ["record", "mywork", "videos", "journal"] },
-  { kind: "group", id: "class", copy: "student.group.class", ids: ["class-reports", "class-gallery"] },
+  { kind: "group", id: "class", copy: "student.group.class", ids: ["class-gallery"] },
   { kind: "group", id: "me", copy: "student.group.me", ids: ["journey", "achievements", "reports", "schedule"] },
   { kind: "link", id: "tuition" },
   { kind: "link", id: "grownups" },
