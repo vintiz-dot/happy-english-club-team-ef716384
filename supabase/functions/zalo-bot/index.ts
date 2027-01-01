@@ -1065,7 +1065,8 @@ async function connect(sb: SupabaseClient, body: any) {
   }).eq("id", id);
   if (saveErr) throw saveErr;
 
-  const url = `${Deno.env.get("SUPABASE_URL")}/functions/v1/zalo-bot`;
+  // Zalo calls from outside: on our own server SUPABASE_URL is an address only the server itself can reach.
+  const url = `${Deno.env.get("SUPABASE_PUBLIC_URL") || Deno.env.get("SUPABASE_URL")}/functions/v1/zalo-bot`;
   const hook = await zalo(token, "setWebhook", { url, secret_token: secret });
   const v = hook.result?.verification;
   const okHook = hook.ok && (v ? v.ok === true : true);

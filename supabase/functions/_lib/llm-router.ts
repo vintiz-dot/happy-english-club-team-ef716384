@@ -86,11 +86,11 @@ export interface ModelPricing {
  * (verified against Google's official `ai.google.dev/gemini-api/docs/models`,
  * `ai.google.dev/gemini-api/docs/pricing`, and `ai.google.dev/gemini-api/docs/image-generation`, Jan 2027).
  * Note: `gemini-2.5-pro` and `gemini-2.5-flash` are deprecated on Google's docs;
- * `gemini-2.5-flash-lite`, `gemini-3.5-flash-lite`, `gemini-3.8-flash`, and `gemini-2.5-flash-image` are active.
+ * `gemini-2.5-flash-lite` refuses new accounts (seen live 1 Jan 2027: our new key could not use it).
  */
 export const GEMINI_STANDIN_MODELS = {
-  /** Cheapest active model ($0.10 / 1M text+image input, $0.30 / 1M audio input, $0.40 / 1M output). */
-  cheap: "gemini-2.5-flash-lite",
+  /** Cheapest model a new account may use ($0.30 / 1M input, $2.50 / 1M output). */
+  cheap: "gemini-3.5-flash-lite",
   /** Current Flash-Lite audio transcription model ($0.30 / 1M audio input at 32 tok/s, $2.50 / 1M output). */
   audio: "gemini-3.5-flash-lite",
   /** Stronger high-intelligence Flash model ($1.50 / 1M input, $7.50 / 1M output) for reports, grading, and tool loops. */

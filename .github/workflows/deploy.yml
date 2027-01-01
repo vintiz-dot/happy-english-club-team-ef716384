@@ -103,13 +103,30 @@ jobs:
       || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      hosted: ${{ steps.where.outputs.hosted }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.TARGET }}
+          fetch-depth: 2
           persist-credentials: false
+      # Since 1 Jan 2027 the app runs on the school's own server. Until this workflow can reach that server
+      # (scripts/own-server/deploy.own-server.yml), nothing goes to the hosted project any more: it would be lost there.
+      # A change that the server needs turns this job red, so that nobody thinks it is live.
+      - name: The app runs on our own server
+        id: where
+        run: |
+          echo "hosted=no" >> "$GITHUB_OUTPUT"
+          changed=$(git diff --name-only HEAD^ HEAD -- supabase/functions supabase/migrations supabase/config.toml)
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            echo "::error title=Not on the server yet::This change has edge functions or database updates. They must be put on the school's own server: ask Claude to update it. docs/OWN_SERVER_SWITCH.md"
+            exit 1
+          fi
       - name: Still main's newest commit?
         id: newest
+        if: steps.where.outputs.hosted == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci/main-newest.sh >> "$GITHUB_OUTPUT"
@@ -131,8 +148,9 @@ jobs:
     # After the database updates: a function may need what they add. If they fail, the functions wait too.
     needs: database
     if: >-
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
-      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      needs.database.outputs.hosted == 'yes'
+      && ((github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:

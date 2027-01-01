@@ -393,7 +393,7 @@ describe("Callers: reception-tv/config.js, index.html, public/_headers, and draf
     // Must contain no ES6+ constructs that fail on Chromium 38 (webOS 3.0)
     expect(code).not.toMatch(/=>|\blet\b|\bconst\b|`/);
     // Must preserve scripts/reception-tv.mjs regexes for publicConfig() and pkg()
-    expect(code.match(/feedUrl:\s*"([^"]+)"/)?.[1]).toBe("https://aswgmbefikhsnhogtryv.supabase.co/functions/v1/reception-feed");
+    expect(code.match(/feedUrl:\s*"([^"]+)"/)?.[1]).toBe("https://user.hanoienglish.com/sb/functions/v1/reception-feed");
     expect(/token:\s*""/.test(code)).toBe(true);
     expect(/screen:\s*""/.test(code)).toBe(true);
 
@@ -404,9 +404,9 @@ describe("Callers: reception-tv/config.js, index.html, public/_headers, and draf
       return box.window.HEC_RECEPTION;
     };
 
-    // Packaged LG TV app (file:// protocol, no hostname): stays on today's default until TV cutover
+    // Packaged LG TV app (file:// protocol, no hostname): the same door as the website (since the switch of 1 Jan 2027)
     expect(evalConfig({ origin: "", hostname: "" }).feedUrl).toBe(
-      "https://aswgmbefikhsnhogtryv.supabase.co/functions/v1/reception-feed",
+      "https://user.hanoienglish.com/sb/functions/v1/reception-feed",
     );
     // Browser preview on production or Cloudflare Pages preview: routes through /sb (follows SUPABASE_UPSTREAM_URL)
     expect(evalConfig({ origin: "https://user.hanoienglish.com", hostname: "user.hanoienglish.com" }).feedUrl).toBe(
