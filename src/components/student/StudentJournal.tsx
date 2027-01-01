@@ -106,6 +106,7 @@ export function StudentJournal({ studentId }: StudentJournalProps) {
     return (
       <JournalEditor
         type={isCreating ? journalType : undefined}
+        studentId={studentId}
         entryId={editingId || undefined}
         onSave={handleSave}
         onCancel={() => {

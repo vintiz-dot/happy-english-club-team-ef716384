@@ -257,6 +257,7 @@ const SUITES = [
   { name: "csp headers", file: "csp-headers.test.mjs", migrations: [] },
   // Who may change a journal membership, which account is the lesson server, how many wrong Zalo codes a day.
   { name: "access gaps", file: "access-gaps.test.mjs", migrations: ["20261231160000_close_access_gaps.sql"] },
+  { name: "journal create", file: "journal-create.test.mjs", migrations: ["20251101045236_004626b2-c170-49ef-84f9-20b957389e14.sql", "20270102052000_journal_create.sql"] },
   { name: "ai gate", file: "ai-gate.test.mjs", migrations: [] },
   { name: "journal invitation", file: "journal-invitation.test.mjs", migrations: ["20261202130100_journal_invitation_names_its_journal.sql"] },
   { name: "schedule grid c5adm", file: "schedule-grid-c5adm.test.mjs", migrations: [] },
@@ -483,6 +484,9 @@ const SUITES = [
     migrations: [
       "20261023090000_homework_grading_integrity.sql",
       "20261109090000_video_homework.sql",
+      "20261110120000_video_parent_links.sql",
+      "20261117160200_video_analysis_claim.sql",
+      "20270102051000_video_rows_own.sql",
     ],
   },
   // Audit clips: admin-only store of children's clips, consent before upload.

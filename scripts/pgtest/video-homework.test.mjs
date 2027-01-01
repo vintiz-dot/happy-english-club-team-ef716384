@@ -146,6 +146,9 @@ const PRELUDE = `
                          AND s.linked_user_id = can_view_student.user_id) $f$;
 
   GRANT USAGE ON SCHEMA storage TO authenticated, service_role;
+  CREATE SCHEMA extensions; GRANT USAGE ON SCHEMA extensions TO authenticated, service_role;
+  CREATE FUNCTION extensions.gen_random_bytes(n int) RETURNS bytea LANGUAGE sql VOLATILE AS
+    $f$ SELECT substring(decode(string_agg(replace(gen_random_uuid()::text, '-', ''), ''), 'hex') FROM 1 FOR n) FROM generate_series(1, 1 + n / 16) $f$;
   GRANT USAGE ON SCHEMA auth TO authenticated, service_role;
   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
   GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
@@ -375,6 +378,59 @@ console.log("=== re-recording ===");
   eq("the upsert re-record starts again", v.status, "uploaded");
   eq("  as attempt 2", v.attempt, 2);
   eq("  and the old analysis is gone", (await one(`SELECT count(*)::int c FROM public.video_analyses WHERE video_submission_id=$1`, [anVs])).c, 0);
+}
+
+// ------------------------------------------- a row stays with its own child (20270102051000)
+console.log("=== a row stays with its own child ===");
+{
+  const bao = (await one(`INSERT INTO public.students (full_name, linked_user_id) VALUES ('Leo', gen_random_uuid()) RETURNING id, linked_user_id u`));
+  await db.query(`INSERT INTO public.enrollments (student_id, class_id) VALUES ($1,$2)`, [bao.id, cls]);
+  const vlog2 = (await one(`INSERT INTO public.homeworks (class_id, title, submission_type) VALUES ($1, 'A second vlog', 'video') RETURNING id`, [cls])).id;
+  const put = (video, audio = null, frames = [], sub = null) => db.query(
+    `INSERT INTO public.video_submissions (homework_id, student_id, class_id, video_path, audio_path, frame_paths, homework_submission_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
+     ON CONFLICT (homework_id, student_id) DO UPDATE SET video_path = EXCLUDED.video_path, audio_path = EXCLUDED.audio_path,
+       frame_paths = EXCLUDED.frame_paths, homework_submission_id = EXCLUDED.homework_submission_id RETURNING id, homework_submission_id hs`,
+    [vlog2, bao.id, cls, video, audio, frames, sub]);
+  const own = (f) => path(bao.id, vlog2, f), refused = async (n, ...a) => {
+    const err = await tryAs(bao.u, "student", () => put(...a)); ok(n, /own child's files/.test(err ?? ""), err ?? "saved"); };
+  const every = async (when) => {
+    await refused(`${when}: not another child's video`, path(minh, vlog2));
+    await refused(`${when}: not another homework's video`, path(bao.id, vlog));
+    for (const bad of ["x", "", `${bao.id}/${vlog2}/../../${minh}/${vlog}/video.webm`, `${bao.id}/${vlog2}//video.webm`, `/${bao.id}/${vlog2}/v.webm`])
+      await refused(`${when}: not the malformed path ${JSON.stringify(bad.replaceAll(bao.id, "c").replaceAll(vlog2, "h").replaceAll(minh, "m").replaceAll(vlog, "h2"))}`, bad);
+    await refused(`${when}: not another child's sound`, own("a.webm"), path(minh, vlog2, "audio.webm"));
+    await refused(`${when}: nor one picture among good ones`, own("a.webm"), null, [own("1.jpg"), path(minh, vlog2, "2.jpg")]);
+  };
+  await every("a first video");
+  const minhSub = (await one(`INSERT INTO public.homework_submissions (homework_id, student_id) VALUES ($1,$2) RETURNING id`, [vlog2, minh])).id;
+  const mySub = (await one(`INSERT INTO public.homework_submissions (homework_id, student_id) VALUES ($1,$2) RETURNING id`, [vlog2, bao.id])).id;
+  const first = (await as(bao.u, "student", () => put(own("video.webm"), own("audio.webm"), [own("1.jpg"), own("2.jpg")], mySub))).rows[0];
+  eq("the child's own video, sound, pictures and hand-in are saved", first.hs, mySub);
+  await every("a new take");
+  const again = (await as(bao.u, "student", () => put(own("v2.webm"), null, [], minhSub))).rows[0];
+  eq("another child's hand-in is never tied to this video", again.hs, null);
+  await as(U.teacher, "teacher", () => put(path(bao.id, vlog, "from-teacher.webm"), null, [], null));
+  ok("the class's teacher still uploads and corrects for a child", true);
+  // an older row with a path of another shape (the teacher's, above)
+  eq("an old row is saved by the family without touching its path",
+    await tryAs(bao.u, "student", () => db.query(`UPDATE public.video_submissions SET share_with_class = false WHERE id = $1`, [first.id])), null);
+  await db.query(`UPDATE public.video_submissions SET video_path = 'moved/by/the/service' WHERE id = $1`, [first.id]);
+  eq("the service role is not asked", (await one(`SELECT video_path p FROM public.video_submissions WHERE id=$1`, [first.id])).p, "moved/by/the/service");
+
+  console.log("=== a parent's video link ===");
+  const link = (await as(bao.u, "student", () => db.query(`INSERT INTO public.video_parent_links (student_id, token, created_by) VALUES ($1,'easy',$2) RETURNING *`, [bao.id, U.teacher]))).rows[0];
+  ok("the secret is made here, whatever was sent", /^[0-9a-f]{48}$/.test(link.token), link.token);
+  eq("  and the row says who made it", link.created_by, bao.u);
+  const t = (await as(U.teacher, "teacher", () => db.query(`INSERT INTO public.video_parent_links (student_id, created_by) VALUES ($1,$2) RETURNING token`, [bao.id, U.teacher]))).rows[0].token;
+  ok("a teacher's link reads back its secret, another one", /^[0-9a-f]{48}$/.test(t) && t !== link.token);
+  for (const [n, sql] of [["the secret", "token = 'easy'"], ["the child", `student_id = '${an}'`]]) {
+    const err = await tryAs(bao.u, "student", () => db.query(`UPDATE public.video_parent_links SET ${sql} WHERE id = $1`, [link.id]));
+    ok(`${n} of a link cannot be changed`, err !== null, err ?? "changed");
+  }
+  eq("taking a link back works", await tryAs(bao.u, "student", () => db.query(`UPDATE public.video_parent_links SET revoked_at = now() WHERE id = $1`, [link.id])), null);
+  await db.query(`INSERT INTO public.video_parent_links (student_id, token) VALUES ($1,'restored-from-a-backup')`, [bao.id]);
+  eq("the service role keeps the secret it brings", (await one(`SELECT count(*)::int c FROM public.video_parent_links WHERE token='restored-from-a-backup'`)).c, 1);
+  eq("nobody signed in calls the new functions", (await one(`SELECT has_function_privilege('authenticated','public.video_submissions__own_file(text,uuid,uuid)','EXECUTE') a, has_function_privilege('anon','public.video_parent_links__guard()','EXECUTE') b`)), { a: false, b: false });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
