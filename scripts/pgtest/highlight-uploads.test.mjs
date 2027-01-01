@@ -343,6 +343,30 @@ console.log("\n=== a reload loses nothing ===");
   ok("but it works on a clip added in itself", b.pend.prepare.length === 1 && item(b, id).busy === "prepare");
 }
 {
+  // 2 Jan 2027: signed out and in again. One lock for the whole browser, as the real one.
+  const store = memoryClipStore();
+  let by = null;
+  const locks = (who) => ({ tryLock: async () => { if (by && by !== who) return false; by = who; return true; }, deps: { unlock: () => { if (by === who) by = null; } } });
+  const a = rig({ store, ...locks("a") });
+  await a.q.start(ME);
+  await a.q.add({ file: clip(), name: "mine.mov", ext: "mov", classId: CLASS_A });
+  const b = rig({ store, ...locks("b") });
+  a.q.stop();
+  await b.q.start(ME);
+  ok("signed out in one tab: another tab goes on with the clips", b.q.snapshot().length === 1);
+}
+for (const [what, size, again] of [["the same size", "same", false], ["another size", 1, true], ["a size that cannot be told", null, true]]) {
+  let asked = null;
+  const r = rig({ deps: { sizeAt: async (p) => { asked = p; return size === "same" ? r.pend.upload0size : size; } } });
+  await r.q.start(ME);
+  await r.q.add({ file: clip(), name: "lost-answer.mov", ext: "mov", classId: CLASS_A });
+  await r.done("prepare", r.prepared());
+  r.pend.upload0size = r.pend.upload[0].args.blob.size;
+  await r.fail("upload", "A file with that name is already there");
+  await r.advance(60_000);
+  ok(`"already there" with ${what}: ${again ? "sent under a new name" : "it is this clip, done"}`, asked === r.log.upload[0] && (again ? r.log.upload.length === 2 && r.log.upload[1] !== r.log.upload[0] : r.log.upload.length === 1));
+}
+{
   // a clip too big to keep as it came, lost in a reload before it was shrunk
   const store = memoryClipStore();
   const a = rig({ store });

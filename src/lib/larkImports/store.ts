@@ -80,7 +80,12 @@ function openNow(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(JOBS)) db.createObjectStore(JOBS, { keyPath: "id" }).createIndex("userId", "userId");
       if (!db.objectStoreNames.contains(FILES)) db.createObjectStore(FILES, { keyPath: ["jobId", "key"] }).createIndex("jobId", "jobId");
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      // Another window makes the database again: let go at once (its next use here opens the new one).
+      db.onversionchange = () => { opened = null; db.close(); };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error ?? new Error("IndexedDB could not open"));
   });
 }
@@ -249,10 +254,12 @@ export async function indexedDbBytes(): Promise<number | null> {
  *
  * So: read every record (plain data, and how each file is found again), delete the database, make it again, and put
  * the records back. Only when nothing here still needs a kept COPY of a file (a copy cannot be carried across), and
- * the caller says no upload is running. Refused, with the reason, when another window holds the database open.
- * Until it ends every other call of this file waits, so nothing is written into the database being deleted.
+ * the caller says no upload is running. When another window (an older page) holds the database open, the
+ * deletion cannot be taken back: it happens when that window lets go, and the records are put back THEN, each one
+ * only where nothing newer was saved meanwhile (2 Jan 2027: until then they were lost). Only for the window that
+ * runs the uploads (index.ts). Until it ends every other call of this file waits, so nothing is written into the database being deleted.
  */
-export async function rebuildLarkStore(): Promise<{ done: boolean; why?: string; jobs: number; files: number }> {
+export async function rebuildLarkStore(waitMs = 8000): Promise<{ done: boolean; why?: string; jobs: number; files: number }> {
   const none = { done: false, jobs: 0, files: 0 };
   if (typeof indexedDB === "undefined") return { ...none, why: "no IndexedDB" };
   if (rebuilding) return { ...none, why: "already under way" };
@@ -261,24 +268,34 @@ export async function rebuildLarkStore(): Promise<{ done: boolean; why?: string;
   const jobs = ((await wrap(tx.objectStore(JOBS).getAll())) as LarkJobRecord[]).map((r) => plainData(r));
   const rows = (await wrap(tx.objectStore(FILES).getAll())) as FileRow[];
   if (rows.some((r) => r.blob)) return { ...none, why: "an unfinished upload still needs its kept copies" };
-  const run = (async () => {
-    db.close();
-    opened = null;
-    await new Promise<void>((resolve, reject) => {
-      const req = indexedDB.deleteDatabase(DB_NAME);
-      const late = setTimeout(() => reject(new Error("another window has the Lark uploads open")), 8000);
-      req.onsuccess = () => { clearTimeout(late); resolve(); };
-      req.onerror = () => { clearTimeout(late); reject(req.error ?? new Error("the database could not be deleted")); };
-      // Blocked: another window holds it. The delete goes through when that window lets go; the records are put back
-      // only if that happens within the wait above (otherwise they are written by whoever saves next).
-    });
+  const putBack = async () => {
     const fresh = await openNow();
     try {
       const w = fresh.transaction([JOBS, FILES], "readwrite");
-      for (const j of jobs) w.objectStore(JOBS).put(j);
-      for (const r of rows) w.objectStore(FILES).put(r);
+      const keep = async (store: string, key: IDBValidKey, row: unknown) => {
+        const s = w.objectStore(store);
+        if ((await wrap(s.getKey(key))) === undefined) s.put(row);
+      };
+      for (const j of jobs) await keep(JOBS, j.id, j);
+      for (const r of rows) await keep(FILES, [r.jobId, r.key], r);
       await finished(w);
     } finally { fresh.close(); }
+  };
+  const run = (async () => {
+    db.close();
+    opened = null;
+    let late = false;
+    const gone = new Promise<void>((resolve, reject) => {
+      const req = indexedDB.deleteDatabase(DB_NAME);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error ?? new Error("the database could not be deleted"));
+    });
+    const back = gone.then(putBack);
+    back.catch((e) => { if (late) console.warn("lark import: the saved uploads could not be put back", e); });
+    await Promise.race([
+      back,
+      new Promise<void>((_, reject) => setTimeout(() => { late = true; reject(new Error("another window has the Lark uploads open")); }, waitMs)),
+    ]);
   })();
   rebuilding = run;
   try { await run; return { done: true, jobs: jobs.length, files: rows.length }; }

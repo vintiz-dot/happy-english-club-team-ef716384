@@ -87,6 +87,8 @@ export function LarkDrivesUpload({ getLessons, onLines }: {
       const hk = (f: { rel: string; bytes: number; lastModified: number }) => `${d.tag?.id ?? d.root}|${f.rel}|${f.bytes}|${f.lastModified}`;
       const need = d.files.filter((f) => !headers.current.has(hk(f)));
       const unread = new Map<string, string>();
+      // Only good reads are remembered: a fault is read again the next time Read is pressed.
+      const faults = new Map<string, Header>();
       if (need.length) {
         try {
           const files = await openDriveFiles(bridge, d.root, need);
@@ -94,14 +96,14 @@ export function LarkDrivesUpload({ getLessons, onLines }: {
             const file = files[i];
             if (!file) { unread.set(hk(f), "it changed on the transmitter while it was read"); continue; }
             try { headers.current.set(hk(f), { info: await headerOf(file) }); }
-            catch (e) { headers.current.set(hk(f), { error: { code: (e as { code?: string } | null)?.code ?? null, message: errText(e) } }); }
+            catch (e) { faults.set(hk(f), { error: { code: (e as { code?: string } | null)?.code ?? null, message: errText(e) } }); }
           }
         } catch (e) { for (const f of need) unread.set(hk(f), errText(e)); }
       }
       reads.push({
         root: d.root, tag: d.tag,
         files: d.files.map((f): ReadFile => {
-          const h = headers.current.get(hk(f));
+          const h = headers.current.get(hk(f)) ?? faults.get(hk(f));
           if (!h) return { ...f, error: { code: null, message: unread.get(hk(f)) ?? "it could not be read" } };
           return "info" in h ? { ...f, info: h.info } : { ...f, error: h.error };
         }),

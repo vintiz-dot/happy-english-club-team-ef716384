@@ -18,18 +18,25 @@ export interface LockManagerLike {
 
 export function makeTabLock(locks: () => LockManagerLike | null | undefined, name: (userId: string) => string) {
   /** The people whose lock THIS page holds (until it closes). */
-  const held = new Set<string>();
-  return async function tryLock(userId: string): Promise<boolean> {
+  const held = new Map<string, () => void>();
+  async function tryLock(userId: string): Promise<boolean> {
     if (held.has(userId)) return true;
     const mgr = locks();
     // A browser without Web Locks: this page runs the queue (as before).
     if (!mgr?.request) return true;
     return new Promise<boolean>((resolve) => {
       void mgr.request(name(userId), { ifAvailable: true }, (lock) => {
-        if (lock) held.add(userId);
+        // Held until this tab closes, or `release` gives it back.
+        const kept = lock ? new Promise<void>((free) => held.set(userId, free)) : undefined;
         resolve(!!lock);
-        return lock ? new Promise<void>(() => { /* held until this tab closes */ }) : undefined;
+        return kept;
       }).catch(() => resolve(true));
     });
+  }
+  /** Signed out here: another tab may run this person's queue now. */
+  const release = (userId: string) => {
+    held.get(userId)?.();
+    held.delete(userId);
   };
+  return Object.assign(tryLock, { release });
 }

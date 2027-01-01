@@ -34,7 +34,7 @@ import { SpeakerTapPanel } from "@/components/speakers/SpeakerTapPanel";
 import { MicMapBoard } from "./MicMapBoard";
 import { dailyReadingHref, readReadingToday, rollCallReminderWords } from "@/lib/voiceRollCall";
 import { readingTodayKey } from "@/components/voiceRollCall/useVoiceReadingToday";
-import { adopt, askNotifications, attachScreen, CAPTURING_STATES, detachScreen, pressReady, readCachedLessons, readyFor, resendHeld, sessionFor, sessionState, setLessonLabel, setPrepared, startDay, startRecordingNow, writeCachedLessons } from "./session";
+import { adopt, askNotifications, attachScreen, CAPTURING_STATES, detachScreen, pressReady, readCachedLessons, readyFor, resendHeld, sessionFor, sessionState, setLessonLabel, setPrepared, startDay, startRecordingNow, waitForRecover, writeCachedLessons } from "./session";
 
 // `stalled` is a capturing state: Stop stays, the screen must not be left (C2 review 2, item 1).
 const CAPTURING: RecorderState[] = CAPTURING_STATES;   // one list, shared with the floating bar (tested)
@@ -239,7 +239,7 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
       setPrepared({ contextRunning: p.contextRunning, devicesOk: p.devices.status === "ok" });
       setNotDurable(r.durable === false);
       // 23 Nov 2026: a lesson that was capturing when the page reloaded carries on in the same recording.
-      await r.recover({ resume: true });
+      await waitForRecover(r.recover({ resume: true }));
       startDay(dayDeps(client, userId, now));
       await refreshStuck(r);
       if (r.state === "ready" || r.state === "idle") setState(r.state);
