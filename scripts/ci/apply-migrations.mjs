@@ -74,11 +74,44 @@ export function ledgerInsert(file, sha256, how, runUrl) {
   return `INSERT INTO public.ops_migration_ledger (file, sha256, how, run_url) VALUES ('${file}', ${sha256 ? `'${sha256}'` : "NULL"}, '${how}', ${run}) ON CONFLICT (file) DO NOTHING`;
 }
 
-/** The useful part of psql's error output: "ERROR: ..." lines without the file path, at most 400 characters. */
+const PG_OBJECT_KIND_RE =
+  /\b(?:relation|table|column|constraint|index|function|procedure|type|domain|schema|role|user|trigger|policy|sequence|view|database|extension)\s+$/i;
+
+function scrubPsqlLine(line) {
+  const noSingle = line.replace(/'(?:''|[^'])*'/g, "'…'");
+  let out = "";
+  let last = 0;
+  const dq = /"(?:""|[^"])*"/g;
+  for (const m of noSingle.matchAll(dq)) {
+    const idx = m.index ?? 0;
+    const before = noSingle.slice(0, idx);
+    out += noSingle.slice(last, idx);
+    out += PG_OBJECT_KIND_RE.test(before) ? m[0] : '"…"';
+    last = idx + m[0].length;
+  }
+  out += noSingle.slice(last);
+  return out;
+}
+
+/** The useful part of psql's error output: ERROR/FATAL/HINT/LINE number without file paths, DETAIL/CONTEXT, or literal values. */
 export function psqlError(stderr) {
-  const lines = String(stderr ?? "").split("\n").map((l) => l.replace(/^psql:[^:]*:\d+:\s*/, "").trim()).filter(Boolean);
-  const keep = lines.filter((l) => /^(ERROR|DETAIL|HINT|CONTEXT|FATAL|LINE \d+):/.test(l) || /could not|connection|timeout/i.test(l));
-  return (keep.length ? keep : lines).join(" ").replace(/\s+/g, " ").slice(0, 400) || "psql failed without saying why";
+  const lines = [];
+  for (const raw of String(stderr ?? "").split(/\r?\n/)) {
+    const s = raw.replace(/^psql:[^:]*:\d+:\s*/, "").trim();
+    if (!s) continue;
+    if (/^(?:DETAIL|CONTEXT|STATEMENT|QUERY|LOCATION|SCHEMA NAME|TABLE NAME|COLUMN NAME|CONSTRAINT NAME|DATATYPE NAME):/i.test(s)) {
+      continue;
+    }
+    if (/^\^+$/.test(s)) continue;
+    const lineMatch = /^LINE\s+(\d+):/i.exec(s);
+    if (lineMatch) {
+      lines.push(`LINE ${lineMatch[1]}`);
+      continue;
+    }
+    lines.push(scrubPsqlLine(s));
+  }
+  const keep = lines.filter((l) => /^(ERROR|FATAL|HINT|LINE \d+\b)/i.test(l) || /could not|connection|timeout/i.test(l));
+  return keep.join(" ").replace(/\s+/g, " ").slice(0, 400) || "psql failed without saying why";
 }
 
 function annotate(kind, title, msg) {

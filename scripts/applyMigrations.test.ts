@@ -45,8 +45,16 @@ describe("the rules", () => {
     expect(() => ledgerInsert("20261208210000_x.sql", sha, "catch-up", null)).toThrow();
   });
 
-  test("psql's error, without the file path", () => {
+  test("psql's error, without the file path or row values from DETAIL/CONTEXT", () => {
     expect(psqlError('psql:/tmp/x/20261208_a.sql:3: ERROR:  relation "t1" already exists\n')).toBe('ERROR: relation "t1" already exists');
+    expect(
+      psqlError(
+        'psql:/tmp/x/20261208_a.sql:4: ERROR:  duplicate key value violates unique constraint "students_full_name_uq"\nDETAIL:  Key (full_name)=(Made Up Child) already exists.\nCONTEXT:  SQL statement ...\n',
+      ),
+    ).toBe('ERROR: duplicate key value violates unique constraint "students_full_name_uq"');
+    expect(
+      psqlError('psql:/tmp/x/20261208_a.sql:5: ERROR:  invalid input syntax for type integer: "Made Up Child"\nLINE 5: SELECT \'Made Up Child\'::int;\n'),
+    ).not.toContain("Made Up Child");
     expect(psqlError("")).toBe("psql failed without saying why");
   });
 });

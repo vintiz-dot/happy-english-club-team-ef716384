@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       functions:
-        description: "Also deploy these edge functions (names, separated by spaces). Leave empty for only what changed."
+        description: "Old hosted project only (HEC_DEPLOY_TARGET=supabase): also deploy these edge functions (names, separated by spaces). Ignored on our own server, which always compares with the live commit."
         required: false
         default: ""
       already_in:

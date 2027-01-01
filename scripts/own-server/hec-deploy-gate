@@ -27,6 +27,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import traceback
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -327,6 +328,25 @@ def read_status_record(cfg: RuntimeConfig) -> dict:
         return {}
 
 
+def append_deploy_log(cfg: RuntimeConfig, commit: str | None, section: str, raw_text: str) -> None:
+    """Appends full diagnostic output to <log_dir>/deploy.log with mode 0600 (root-only)."""
+    try:
+        cfg.log_dir.mkdir(parents=True, exist_ok=True)
+        log_path = cfg.log_dir / "deploy.log"
+        ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        header = f"[{ts}] commit={commit or '-'} {section}\n"
+        body = (raw_text or "").rstrip("\r\n")
+        entry = (header + (body + "\n" if body else "") + "\n").encode("utf-8", "replace")
+        fd = os.open(str(log_path), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        try:
+            os.write(fd, entry)
+        finally:
+            os.close(fd)
+        os.chmod(log_path, 0o600)
+    except OSError:
+        pass
+
+
 def read_keys(cfg: RuntimeConfig) -> dict:
     keys_file = cfg.etc_dir / "keys.json"
     if not keys_file.is_file():
@@ -365,7 +385,7 @@ def run_psql(
     sql_file_host: Path | None = None,
 ) -> subprocess.CompletedProcess:
     """Runs psql as database user 'postgres' either directly (HEC_DB_URL in tests) or inside hec-supa-db."""
-    base_flags = ["-X", "-q", "-w", "-v", "ON_ERROR_STOP=1"]
+    base_flags = ["-X", "-q", "-w", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"]
     if cfg.test_mode and cfg.db_url:
         psql_cmd = _split_cmd(cfg.psql_bin)
         full_args = [*psql_cmd, *base_flags, "-d", cfg.db_url, *psql_args]
@@ -391,19 +411,21 @@ def run_psql(
 
     inside_sql = f"/tmp/hec-mig-{os.getpid()}-{int(time.time() * 1000)}.sql"
     env = _subproc_env(cfg)
+    docker_bin = shutil.which("docker", path=env.get("PATH")) or "docker"
     try:
         if sql_file_host is not None:
             cp_proc = subprocess.run(
-                ["docker", "cp", str(sql_file_host), f"{cfg.db_container}:{inside_sql}"],
+                [docker_bin, "cp", str(sql_file_host), f"{cfg.db_container}:{inside_sql}"],
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 env=env,
             )
             if cp_proc.returncode != 0:
-                raise GateError(f"Could not stage migration into {cfg.db_container}: {cp_proc.stderr.strip()[:200]}")
+                append_deploy_log(cfg, None, f"docker cp (exit {cp_proc.returncode})", (cp_proc.stdout or "") + "\n" + (cp_proc.stderr or ""))
+                raise GateError(f"Could not stage migration into {cfg.db_container} (exit {cp_proc.returncode}); full text in the server's deploy log")
             subprocess.run(
-                ["docker", "exec", "-u", "0", cfg.db_container, "chmod", "0644", inside_sql],
+                [docker_bin, "exec", "-u", "0", cfg.db_container, "chmod", "0644", inside_sql],
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
@@ -413,10 +435,10 @@ def run_psql(
             psql_args = [inside_sql if a == "__SQL_FILE__" else a for a in psql_args]
 
         cmd = [
-            "docker",
+            docker_bin,
             "exec",
             "-e",
-            f"PGPASSWORD={db_pw}",
+            "PGPASSWORD",
             "-e",
             "PGAPPNAME=hec-deploy-gate",
             cfg.db_container,
@@ -430,6 +452,7 @@ def run_psql(
             *base_flags,
             *psql_args,
         ]
+        psql_env = _subproc_env(cfg, {"PGPASSWORD": db_pw})
         return subprocess.run(
             cmd,
             stdin=subprocess.DEVNULL,
@@ -437,12 +460,12 @@ def run_psql(
             text=True,
             encoding="utf-8",
             errors="replace",
-            env=env,
+            env=psql_env,
         )
     finally:
         if sql_file_host is not None:
             subprocess.run(
-                ["docker", "exec", "-u", "0", cfg.db_container, "rm", "-f", inside_sql],
+                [docker_bin, "exec", "-u", "0", cfg.db_container, "rm", "-f", inside_sql],
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
@@ -451,27 +474,62 @@ def run_psql(
             )
 
 
+_PG_OBJECT_KIND_RE = re.compile(
+    r"\b(?:relation|table|column|constraint|index|function|procedure|type|domain|schema|role|user|trigger|policy|sequence|view|database|extension)\s+$",
+    re.IGNORECASE,
+)
+
+
+def _scrub_psql_line(line: str) -> str:
+    no_single = re.sub(r"'(?:''|[^'])*'", "'…'", line)
+    parts: list[str] = []
+    last = 0
+    for m in re.finditer(r'"(?:""|[^"])*"', no_single):
+        idx = m.start()
+        before = no_single[:idx]
+        parts.append(no_single[last:idx])
+        parts.append(m.group(0) if _PG_OBJECT_KIND_RE.search(before) else '"…"')
+        last = m.end()
+    parts.append(no_single[last:])
+    return "".join(parts)
+
+
 def clean_psql_error(stderr: str) -> str:
-    lines = []
+    """Formats a concise psql error without file paths, DETAIL/CONTEXT lines, or quoted literal values."""
+    lines: list[str] = []
     for raw in (stderr or "").splitlines():
         s = re.sub(r"^psql:[^:]*:\d+:\s*", "", raw).strip()
-        if s:
-            lines.append(s)
+        if not s:
+            continue
+        if re.match(
+            r"^(?:DETAIL|CONTEXT|STATEMENT|QUERY|LOCATION|SCHEMA NAME|TABLE NAME|COLUMN NAME|CONSTRAINT NAME|INDEX NAME|DATATYPE NAME):",
+            s,
+            re.IGNORECASE,
+        ):
+            continue
+        if re.fullmatch(r"\^+", s):
+            continue
+        m_line = re.match(r"^LINE\s+(\d+):", s, re.IGNORECASE)
+        if m_line:
+            lines.append(f"LINE {m_line.group(1)}")
+            continue
+        lines.append(_scrub_psql_line(s))
+
     important = [
         l
         for l in lines
-        if re.match(r"^(ERROR|DETAIL|HINT|CONTEXT|FATAL|LINE \d+):", l)
+        if re.match(r"^(?:ERROR|FATAL|HINT|LINE \d+\b)", l, re.IGNORECASE)
         or re.search(r"could not|connection|timeout", l, re.IGNORECASE)
     ]
-    chosen = important if important else lines
-    msg = re.sub(r"\s+", " ", " ".join(chosen))[:400]
+    msg = re.sub(r"\s+", " ", " ".join(important))[:360]
     return msg or "psql failed without error text"
 
 
 def query_scalar(cfg: RuntimeConfig, sql: str) -> str:
     r = run_psql(cfg, ["-A", "-t", "-c", sql])
     if r.returncode != 0:
-        raise GateError(clean_psql_error(r.stderr))
+        append_deploy_log(cfg, None, f"psql query failed (exit {r.returncode})", r.stderr or r.stdout or "")
+        raise GateError(f"{clean_psql_error(r.stderr)}; full text in the server's deploy log")
     return r.stdout.strip()
 
 
@@ -823,8 +881,8 @@ def run_git(cfg: RuntimeConfig, repo_dir: Path, git_args: list[str], *, check: b
         env=_subproc_env(cfg, {"GIT_TERMINAL_PROMPT": "0"}),
     )
     if check and proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout).strip()[:240]
-        raise GateError(f"git {' '.join(git_args[:2])} failed: {detail}")
+        append_deploy_log(cfg, None, f"git {' '.join(git_args[:2])} (exit {proc.returncode})", (proc.stdout or "") + "\n" + (proc.stderr or ""))
+        raise GateError(f"git {' '.join(git_args[:2])} failed (exit {proc.returncode}); full text in the server's deploy log")
     return proc
 
 
@@ -909,8 +967,9 @@ def materialize_release(cfg: RuntimeConfig, commit: str) -> Path:
         env=_subproc_env(cfg, {"GIT_TERMINAL_PROMPT": "0"}),
     )
     if proc.returncode != 0:
-        err = proc.stderr.decode("utf-8", "replace").strip()[:200]
-        raise GateError(f"Could not extract release {commit}: {err}")
+        err = proc.stderr.decode("utf-8", "replace")
+        append_deploy_log(cfg, commit, f"git archive (exit {proc.returncode})", err)
+        raise GateError(f"Could not extract release {commit} (exit {proc.returncode}); full text in the server's deploy log")
 
     tmp_dir = Path(tempfile.mkdtemp(prefix=f".rel-{commit[:12]}-", dir=str(releases_dir)))
     try:
@@ -1239,7 +1298,7 @@ def _read_env_file(path: Path) -> dict[str, str]:
     return out
 
 
-def run_hourly_backup(cfg: RuntimeConfig) -> None:
+def run_hourly_backup(cfg: RuntimeConfig, commit: str | None = None) -> None:
     """Runs /opt/hec-monitor/code/scripts/lesson-monitor/standby/db_backup.py --hourly without modifying /opt/hec-monitor/code."""
     backup_py = cfg.monitor_code_dir / "scripts" / "lesson-monitor" / "standby" / "db_backup.py"
     if not backup_py.is_file():
@@ -1256,8 +1315,15 @@ def run_hourly_backup(cfg: RuntimeConfig) -> None:
         env=_subproc_env(cfg, backup_env),
     )
     if proc.returncode != 0:
-        tail = re.sub(r"\s+", " ", (proc.stderr or proc.stdout).strip())[-280:]
-        raise GateError(f"Hourly backup failed (exit {proc.returncode}); no database updates were applied{': ' + tail if tail else ''}")
+        append_deploy_log(
+            cfg,
+            commit,
+            f"db_backup.py --hourly (exit {proc.returncode})",
+            (proc.stdout or "") + "\n" + (proc.stderr or ""),
+        )
+        raise GateError(
+            f"Hourly backup failed (exit {proc.returncode}); no database updates were applied; full text in the server's deploy log"
+        )
 
 
 def make_tree_world_readable(root: Path) -> None:
@@ -1275,9 +1341,11 @@ def make_tree_world_readable(root: Path) -> None:
 def resolve_functions_boot_url(cfg: RuntimeConfig) -> str:
     if cfg.functions_boot_url:
         return cfg.functions_boot_url
+    env = _subproc_env(cfg)
+    docker_bin = shutil.which("docker", path=env.get("PATH")) or "docker"
     proc = subprocess.run(
         [
-            "docker",
+            docker_bin,
             "inspect",
             "-f",
             "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
@@ -1286,11 +1354,12 @@ def resolve_functions_boot_url(cfg: RuntimeConfig) -> str:
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
-        env=_subproc_env(cfg),
+        env=env,
     )
     ip = proc.stdout.strip()
     if proc.returncode != 0 or not re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{1,3}){3}", ip):
-        raise GateError(f"Could not resolve {cfg.functions_container} container IP")
+        append_deploy_log(cfg, None, f"docker inspect {cfg.functions_container} (exit {proc.returncode})", (proc.stdout or "") + "\n" + (proc.stderr or ""))
+        raise GateError(f"Could not resolve {cfg.functions_container} container IP; full text in the server's deploy log")
     return f"http://{ip}:9000"
 
 
@@ -1310,7 +1379,7 @@ def http_probe(url: str, *, method: str = "GET", headers: dict[str, str] | None 
         return 0, str(exc)[:200]
 
 
-def verify_functions_started(cfg: RuntimeConfig, fn_names: list[str]) -> tuple[bool, list[str]]:
+def verify_functions_started(cfg: RuntimeConfig, fn_names: list[str], commit: str | None = None) -> tuple[bool, list[str]]:
     """Checks runtime health, gateway health, and direct OPTIONS boot on every named function."""
     failures: list[str] = []
     try:
@@ -1363,20 +1432,22 @@ def verify_functions_started(cfg: RuntimeConfig, fn_names: list[str]) -> tuple[b
                 last_status = gw_status
                 last_body = "gateway upstream error"
         if not started:
-            snippet = re.sub(r"\s+", " ", last_body).strip()[:120]
-            failures.append(f"{fn} (HTTP {last_status or '000'}{': ' + snippet if snippet else ''})")
+            append_deploy_log(cfg, commit, f"function start check failed: {fn} (HTTP {last_status or 0})", last_body)
+            failures.append(f"{fn} (HTTP {last_status or '000'})")
     return len(failures) == 0, failures
 
 
-def validate_nginx_conf(cfg: RuntimeConfig, candidate: Path) -> None:
+def validate_nginx_conf(cfg: RuntimeConfig, candidate: Path, commit: str | None = None) -> None:
     gate_conf = cfg.etc_dir / "gate.conf"
     if not gate_conf.is_file():
         raise GateError(f"Missing {gate_conf} required by nginx.conf")
     logs_dir = cfg.log_dir / "nginx"
     logs_dir.mkdir(parents=True, exist_ok=True)
+    env = _subproc_env(cfg)
+    docker_bin = shutil.which("docker", path=env.get("PATH")) or "docker"
     r = subprocess.run(
         [
-            "docker",
+            docker_bin,
             "run",
             "--rm",
             "--network",
@@ -1394,19 +1465,21 @@ def validate_nginx_conf(cfg: RuntimeConfig, candidate: Path) -> None:
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
-        env=_subproc_env(cfg),
+        env=env,
     )
     if r.returncode != 0:
-        raise GateError(f"nginx.conf failed nginx -t: {(r.stderr or r.stdout).strip()[-240:]}")
+        append_deploy_log(cfg, commit, f"nginx -t (exit {r.returncode})", (r.stdout or "") + "\n" + (r.stderr or ""))
+        raise GateError(f"nginx.conf failed nginx -t (exit {r.returncode}); full text in the server's deploy log")
 
 
-def reload_gateway_service(cfg: RuntimeConfig, nginx_conf_path: Path) -> None:
+def reload_gateway_service(cfg: RuntimeConfig, nginx_conf_path: Path, commit: str | None = None) -> None:
     gate_conf = cfg.etc_dir / "gate.conf"
     logs_dir = cfg.log_dir / "nginx"
     logs_dir.mkdir(parents=True, exist_ok=True)
     env = _subproc_env(cfg)
+    docker_bin = shutil.which("docker", path=env.get("PATH")) or "docker"
     subprocess.run(
-        ["docker", "rm", "-f", cfg.gateway_container],
+        [docker_bin, "rm", "-f", cfg.gateway_container],
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
@@ -1415,7 +1488,7 @@ def reload_gateway_service(cfg: RuntimeConfig, nginx_conf_path: Path) -> None:
     )
     r = subprocess.run(
         [
-            "docker",
+            docker_bin,
             "run",
             "-d",
             "--name",
@@ -1448,7 +1521,8 @@ def reload_gateway_service(cfg: RuntimeConfig, nginx_conf_path: Path) -> None:
         env=env,
     )
     if r.returncode != 0:
-        raise GateError(f"Could not start {cfg.gateway_container}: {(r.stderr or r.stdout).strip()[-240:]}")
+        append_deploy_log(cfg, commit, f"docker run {cfg.gateway_container} (exit {r.returncode})", (r.stdout or "") + "\n" + (r.stderr or ""))
+        raise GateError(f"Could not start {cfg.gateway_container} (exit {r.returncode}); full text in the server's deploy log")
 
 
 def verify_gateway_and_door(cfg: RuntimeConfig) -> None:
@@ -1482,17 +1556,18 @@ def verify_gateway_and_door(cfg: RuntimeConfig) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _read_ledger_set(cfg: RuntimeConfig) -> tuple[bool, set[str]]:
+def _read_ledger_set(cfg: RuntimeConfig, commit: str | None = None) -> tuple[bool, set[str]]:
     exists = query_scalar(cfg, "SELECT to_regclass('public.ops_migration_ledger') IS NOT NULL;") == "t"
     if not exists:
         return False, set()
     r = run_psql(cfg, ["-A", "-t", "-c", "SELECT file FROM public.ops_migration_ledger ORDER BY file;"])
     if r.returncode != 0:
-        raise GateError(clean_psql_error(r.stderr))
+        append_deploy_log(cfg, commit, f"psql read ledger (exit {r.returncode})", r.stderr or r.stdout or "")
+        raise GateError(f"{clean_psql_error(r.stderr)}; full text in the server's deploy log")
     return True, {line.strip() for line in r.stdout.splitlines() if line.strip()}
 
 
-def _apply_one_migration_file(cfg: RuntimeConfig, mig_path: Path) -> None:
+def _apply_one_migration_file(cfg: RuntimeConfig, mig_path: Path, commit: str | None = None) -> None:
     mig_file = mig_path.name
     raw_bytes = mig_path.read_bytes()
     sha256 = hashlib.sha256(raw_bytes).hexdigest()
@@ -1520,7 +1595,8 @@ def _apply_one_migration_file(cfg: RuntimeConfig, mig_path: Path) -> None:
                 sql_file_host=tmp_path,
             )
         if r.returncode != 0:
-            raise GateError(clean_psql_error(r.stderr))
+            append_deploy_log(cfg, commit, f"migration {mig_file} failed (exit {r.returncode})", r.stderr or r.stdout or "")
+            raise GateError(f"{clean_psql_error(r.stderr)}; full text in the server's deploy log")
     finally:
         tmp_path.unlink(missing_ok=True)
 
@@ -1555,13 +1631,24 @@ def action_status(cfg: RuntimeConfig) -> int:
         code_target = (cfg.opt_dir / ".code-target-win").read_text(encoding="utf-8").strip()
 
     rec = read_status_record(cfg)
+    rec_state = str(rec.get("state") or "idle")
+    if active:
+        state_out = "deploying"
+        result_out: str | None = "in_progress"
+    elif rec_state == "deploying":
+        state_out = "interrupted"
+        result_out = "interrupted"
+    else:
+        state_out = rec_state
+        result_out = rec.get("last_result")
+
     payload = {
         "ok": True,
-        "state": "deploying" if active else str(rec.get("state") or "idle"),
+        "state": state_out,
         "live_commit": live,
         "code_target": code_target,
         "last_attempt_commit": rec.get("last_attempt_commit"),
-        "last_result": "in_progress" if active else rec.get("last_result"),
+        "last_result": result_out,
         "applied_migrations": rec.get("applied_migrations") or [],
         "detail": rec.get("detail") or "",
     }
@@ -1604,7 +1691,7 @@ def action_record_migration(cfg: RuntimeConfig, mig_file: str) -> int:
     if raw_bytes is None:
         raise GateError(f"Migration {mig_file} does not exist in the live commit or origin/main")
 
-    ledger_there, _ = _read_ledger_set(cfg)
+    ledger_there, _ = _read_ledger_set(cfg, live)
     if not ledger_there:
         raise GateError("public.ops_migration_ledger does not exist yet; run deploy first")
 
@@ -1612,7 +1699,8 @@ def action_record_migration(cfg: RuntimeConfig, mig_file: str) -> int:
     insert_sql = ledger_insert_sql(mig_file, sha256, "by hand")
     r = run_psql(cfg, ["-1", "-c", "SET LOCAL lock_timeout = '15s'", "-c", insert_sql])
     if r.returncode != 0:
-        raise GateError(clean_psql_error(r.stderr))
+        append_deploy_log(cfg, live, f"record-migration {mig_file} failed (exit {r.returncode})", r.stderr or r.stdout or "")
+        raise GateError(f"{clean_psql_error(r.stderr)}; full text in the server's deploy log")
     gate_out(f"recorded:{mig_file}")
     return 0
 
@@ -1673,7 +1761,7 @@ def action_deploy(cfg: RuntimeConfig, commit: str) -> int:
         old_release_dir = materialize_release(cfg, prev_live) if prev_live else None
         warn_if_gate_files_differ(cfg, release_dir, old_release_dir)
 
-        ledger_there, in_ledger = _read_ledger_set(cfg)
+        ledger_there, in_ledger = _read_ledger_set(cfg, commit)
         migs_dir = release_dir / "supabase" / "migrations"
         if not ledger_there:
             bootstrap_path = migs_dir / LEDGER_BOOTSTRAP_FILE
@@ -1705,7 +1793,7 @@ def action_deploy(cfg: RuntimeConfig, commit: str) -> int:
         # Step 3: If there are database updates to apply, run the existing hourly backup first.
         if has_db_updates:
             gate_err("Running pre-migration hourly database backup...")
-            run_hourly_backup(cfg)
+            run_hourly_backup(cfg, commit)
 
             # Step 4: Check again that no lesson has started, then apply pending database updates one at a time.
             wait_until_quiet(cfg, busy_deadline)
@@ -1713,7 +1801,7 @@ def action_deploy(cfg: RuntimeConfig, commit: str) -> int:
 
             if not ledger_there:
                 bootstrap_path = migs_dir / LEDGER_BOOTSTRAP_FILE
-                _apply_one_migration_file(cfg, bootstrap_path)
+                _apply_one_migration_file(cfg, bootstrap_path, commit)
                 applied_migrations.append(LEDGER_BOOTSTRAP_FILE)
                 write_status_record(
                     cfg,
@@ -1724,14 +1812,14 @@ def action_deploy(cfg: RuntimeConfig, commit: str) -> int:
                     applied_migrations=applied_migrations,
                     detail=f"applied {LEDGER_BOOTSTRAP_FILE}",
                 )
-                _, in_ledger = _read_ledger_set(cfg)
+                _, in_ledger = _read_ledger_set(cfg, commit)
                 pending_migs, by_hand_migs = _collect_pending_migrations(release_dir, in_ledger)
                 for bh in by_hand_migs:
                     gate_err(f"WARNING: leaving {bh} for pasting by hand (-- deploy: by hand)")
 
             for mig_path in pending_migs:
                 try:
-                    _apply_one_migration_file(cfg, mig_path)
+                    _apply_one_migration_file(cfg, mig_path, commit)
                 except GateError as exc:
                     earlier_note = (
                         f" Earlier updates already applied and kept: {', '.join(applied_migrations)}."
@@ -1779,20 +1867,30 @@ def action_deploy(cfg: RuntimeConfig, commit: str) -> int:
                 with contextlib.redirect_stdout(_SafeStderrSink()):
                     new_hec.start_functions(keys)
                 probe_list = fns_to_probe or pick_canary_function(live_fn_dir)
-                ok, failures = verify_functions_started(cfg, probe_list)
+                ok, failures = verify_functions_started(cfg, probe_list, commit)
                 if not ok:
-                    raise GateError(f"Functions did not start ({'; '.join(failures)})")
+                    raise GateError(f"Functions did not start ({'; '.join(failures)}); full text in the server's deploy log")
 
             if need_nginx:
                 cand_nginx = release_dir / "scripts" / "own-server" / "nginx.conf"
-                validate_nginx_conf(cfg, cand_nginx)
+                validate_nginx_conf(cfg, cand_nginx, commit)
                 nginx_touched = True
                 write_file_atomic(live_nginx, cand_nginx.read_bytes(), 0o644)
-                reload_gateway_service(cfg, live_nginx)
+                reload_gateway_service(cfg, live_nginx, commit)
                 verify_gateway_and_door(cfg)
 
         except Exception as step_exc:
-            err_text = str(step_exc) if isinstance(step_exc, GateError) else f"{type(step_exc).__name__}: {step_exc}"
+            if isinstance(step_exc, GateError):
+                err_text = str(step_exc)
+            else:
+                extra_out = ""
+                if isinstance(step_exc, subprocess.CalledProcessError):
+                    out_b = step_exc.stdout.decode("utf-8", "replace") if isinstance(step_exc.stdout, bytes) else str(step_exc.stdout or "")
+                    err_b = step_exc.stderr.decode("utf-8", "replace") if isinstance(step_exc.stderr, bytes) else str(step_exc.stderr or "")
+                    extra_out = f"\nstdout:\n{out_b}\nstderr:\n{err_b}"
+                append_deploy_log(cfg, commit, f"service step error ({type(step_exc).__name__})", traceback.format_exc() + extra_out)
+                code_note = f", exit {step_exc.returncode}" if isinstance(step_exc, subprocess.CalledProcessError) else ""
+                err_text = f"Service update failed ({type(step_exc).__name__}{code_note}); full text in the server's deploy log"
             rb_errors: list[str] = []
 
             if functions_touched:
@@ -1822,18 +1920,20 @@ def action_deploy(cfg: RuntimeConfig, commit: str) -> int:
                     with contextlib.redirect_stdout(_SafeStderrSink()):
                         rb_hec.start_functions(read_keys(cfg))
                     old_canaries = [fn for fn in fns_to_probe if not _is_empty_ts(live_fn_dir / fn / "index.ts")] or pick_canary_function(live_fn_dir)
-                    rb_ok, rb_fail = verify_functions_started(cfg, old_canaries)
+                    rb_ok, rb_fail = verify_functions_started(cfg, old_canaries, prev_live)
                     if not rb_ok:
                         rb_errors.append(f"functions rollback check failed ({'; '.join(rb_fail)})")
                 except Exception as rb_exc:
-                    rb_errors.append(f"functions rollback error ({rb_exc})")
+                    append_deploy_log(cfg, commit, f"functions rollback error ({type(rb_exc).__name__})", traceback.format_exc())
+                    rb_errors.append(f"functions rollback error ({type(rb_exc).__name__})")
 
             if nginx_touched and had_live_nginx:
                 try:
-                    reload_gateway_service(cfg, live_nginx)
+                    reload_gateway_service(cfg, live_nginx, prev_live)
                     verify_gateway_and_door(cfg)
                 except Exception as rb_exc:
-                    rb_errors.append(f"gateway rollback error ({rb_exc})")
+                    append_deploy_log(cfg, commit, f"gateway rollback error ({type(rb_exc).__name__})", traceback.format_exc())
+                    rb_errors.append(f"gateway rollback error ({type(rb_exc).__name__})")
 
             db_note = (
                 f"Database updates in: {', '.join(applied_migrations)}."
@@ -1894,6 +1994,24 @@ def action_deploy(cfg: RuntimeConfig, commit: str) -> int:
                 detail=str(exc),
             )
         raise
+    except Exception as exc:
+        append_deploy_log(cfg, commit, f"unexpected deploy error ({type(exc).__name__})", traceback.format_exc())
+        earlier_note = (
+            f" Earlier updates already applied and kept: {', '.join(applied_migrations)}."
+            if applied_migrations
+            else ""
+        )
+        short_msg = f"Unexpected deploy error ({type(exc).__name__}); full text in the server's deploy log.{earlier_note}"
+        write_status_record(
+            cfg,
+            state="idle",
+            live_commit=prev_live,
+            last_attempt_commit=commit,
+            last_result="failed",
+            applied_migrations=applied_migrations,
+            detail=short_msg,
+        )
+        raise GateError(short_msg, 1) from None
 
 
 def main(raw_argv: list[str] | None = None) -> int:
@@ -1935,6 +2053,10 @@ def main(raw_argv: list[str] | None = None) -> int:
     except GateError as exc:
         gate_err(f"hec-deploy-gate: {exc}")
         return exc.code
+    except Exception as exc:
+        append_deploy_log(cfg, None, f"unexpected error in {action} ({type(exc).__name__})", traceback.format_exc())
+        gate_err(f"hec-deploy-gate: Unexpected error ({type(exc).__name__}); full text in the server's deploy log")
+        return 1
     finally:
         if lock_fh is not None:
             lock_fh.close()

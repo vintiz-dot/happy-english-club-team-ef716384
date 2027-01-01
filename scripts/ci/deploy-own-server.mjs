@@ -30,6 +30,26 @@ function readArg(argv, flag) {
   return idx >= 0 ? String(argv[idx + 1] ?? "") : "";
 }
 
+/**
+ * Extracts the final error reported by hec-deploy-gate so earlier warnings or progress lines never truncate it.
+ * Prefers the last `hec-deploy-gate: ...` line; falls back to the tail (last 420 chars) of stderr/stdout.
+ */
+export function extractGateErrorDetail(stderr, stdout, fallback = "Own-server deploy failed") {
+  const lines = `${String(stderr || "")}\n${String(stdout || "")}`
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = /^hec-deploy-gate:\s*(.+)$/i.exec(lines[i]);
+    if (m && m[1].trim()) {
+      return m[1].replace(/\s+/g, " ").trim().slice(0, 420);
+    }
+  }
+  const rawTail = String(stderr || stdout || fallback).replace(/\s+/g, " ").trim();
+  if (!rawTail) return fallback;
+  return rawTail.length > 420 ? rawTail.slice(-420).trim() : rawTail;
+}
+
 /** Lists server-relevant files changed in `target` compared to `base` (or `target^`). */
 export function changedOwnServerPaths(repo, target, base = "") {
   const before = base && COMMIT_SHA_RE.test(base) ? base : `${target}^`;
@@ -44,7 +64,6 @@ export function changedOwnServerPaths(repo, target, base = "") {
       .map((l) => l.trim())
       .filter(Boolean);
   } catch {
-    // If parent commit is unavailable (e.g. shallow root commit), fail safe by treating server files as potentially changed.
     return ["(parent commit unavailable)"];
   }
 }
@@ -136,11 +155,20 @@ export function runOwnServerDeploy({
   }
 
   try {
+    if (askedFnList.length > 0) {
+      annotate(
+        "warning",
+        "Functions input ignored on own server",
+        `The "functions" workflow input (${askedFnList.join(", ")}) applies only to the old hosted project (HEC_DEPLOY_TARGET=supabase); own-server deploy compares main with the server's live commit.`,
+      );
+      summary.push(`- Ignored "functions" input (${askedFnList.join(" ")}): own-server deploy compares with the live commit`);
+    }
+
     for (const migFile of alreadyInList) {
       const rec = gate.call(["record-migration", migFile]);
       if (rec.stderr.trim()) console.error(rec.stderr.trim());
       if (rec.status !== 0) {
-        const detail = (rec.stderr || rec.stdout || "record-migration failed").replace(/^hec-deploy-gate:\s*/i, "").trim().slice(0, 380);
+        const detail = extractGateErrorDetail(rec.stderr, rec.stdout, "record-migration failed");
         annotate("error", "Database update not recorded", `${migFile}: ${detail}`);
         summary.push(`- ${migFile}: FAILED to record (${detail})`);
         finishSummary();
@@ -153,11 +181,7 @@ export function runOwnServerDeploy({
     const res = gate.call(["deploy", commit]);
     if (res.stderr.trim()) console.error(res.stderr.trim());
     if (res.status !== 0) {
-      const detail = (res.stderr || res.stdout || "Own-server deploy failed")
-        .replace(/^hec-deploy-gate:\s*/i, "")
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, 420);
+      const detail = extractGateErrorDetail(res.stderr, res.stdout, "Own-server deploy failed");
       let title = "Own-server deploy failed";
       if (/a lesson is on, run again later/i.test(detail)) {
         title = "Database busy with lesson recording";

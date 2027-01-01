@@ -278,6 +278,77 @@ describe("Single setting routing (HEC_DEPLOY_TARGET), pinned downloads, and pre-
     const partialEnv = { PATH: process.env.PATH || "", OWN_SERVER_SSH_HOST: "example.invalid" };
     expect(runOwnServerDeploy({ repo, target: webSha, env: partialEnv })).toBe(1);
   });
+
+  test("Review 1 & 4b: deploy-own-server.mjs extracts the final hec-deploy-gate: error past long warnings, and warns when workflow_dispatch functions input is set", () => {
+    const dir = makeTempDir("hec-pretend-gate-");
+    const pretendGate = join(dir, "pretend_gate.py");
+    writeFileSync(
+      pretendGate,
+      [
+        "import os, sys",
+        "cmd = os.environ.get('SSH_ORIGINAL_COMMAND', '')",
+        "if cmd.startswith('deploy '):",
+        "    if os.environ.get('PRETEND_OK') == '1':",
+        "        print('deployed:' + cmd.split()[1])",
+        "        sys.exit(0)",
+        "    sys.stderr.write('WARNING: scripts/own-server/hec-deploy-gate in this commit differs from the installed gate; hec-deploy-gate never updates itself. Review and run install_deploy_gate.sh by hand if needed.\\n')",
+        "    sys.stderr.write('WARNING: scripts/own-server/hec-deploy.sudoers in this commit differs from the installed gate; hec-deploy-gate never updates itself. Review and run install_deploy_gate.sh by hand if needed.\\n')",
+        "    sys.stderr.write('Running pre-migration hourly database backup...\\n')",
+        "    sys.stderr.write(\"hec-deploy-gate: Database update 20270105010000_sample.sql failed: ERROR: relation \\\"t1\\\" already exists; full text in the server's deploy log. No database updates from this run were applied.\\n\")",
+        "    sys.exit(1)",
+        "if cmd.startswith('record-migration '):",
+        "    sys.stderr.write('WARNING: noisy preamble before record error ' + ('x' * 450) + '\\n')",
+        "    sys.stderr.write('hec-deploy-gate: Migration 20270105010000_missing.sql does not exist in the live commit or origin/main\\n')",
+        "    sys.exit(1)",
+      ].join("\n") + "\n",
+      "utf8",
+    );
+
+    const q = (s: string) => `"${s}"`;
+    const sha = "b".repeat(40);
+    const rFail = spawnSync("node", [deployOwnServerScript, "--target", sha], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        HEC_GATE_LOCAL_CMD: `${q(PYTHON)} ${q(pretendGate)}`,
+      },
+    });
+    expect(rFail.status).toBe(1);
+    const errLine = rFail.stdout.split(/\r?\n/).find((l) => l.startsWith("::error ")) || "";
+    expect(errLine).toContain("::error title=Database update failed::");
+    expect(errLine).toContain("20270105010000_sample.sql");
+    expect(errLine).toContain("ERROR:");
+    expect(errLine).not.toContain("WARNING");
+
+    const rRecFail = spawnSync("node", [deployOwnServerScript, "--target", sha, "--already-in", "20270105010000_missing.sql"], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        HEC_GATE_LOCAL_CMD: `${q(PYTHON)} ${q(pretendGate)}`,
+      },
+    });
+    expect(rRecFail.status).toBe(1);
+    const recErrLine = rRecFail.stdout.split(/\r?\n/).find((l) => l.startsWith("::error ")) || "";
+    expect(recErrLine).toContain("20270105010000_missing.sql does not exist");
+    expect(recErrLine).not.toContain("WARNING");
+
+    // 4b: workflow_dispatch `functions` input emits ::warning naming it on own-server, and deploy.yml documents old-project-only scope
+    const rWarn = spawnSync("node", [deployOwnServerScript, "--target", sha, "--asked-functions", "mark-attendance"], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        HEC_GATE_LOCAL_CMD: `${q(PYTHON)} ${q(pretendGate)}`,
+        PRETEND_OK: "1",
+      },
+    });
+    expect(rWarn.status).toBe(0);
+    const warnLine = rWarn.stdout.split(/\r?\n/).find((l) => l.startsWith("::warning ")) || "";
+    expect(warnLine).toContain("functions");
+    expect(warnLine).toContain("mark-attendance");
+
+    const liveYml = readFileSync(join(repoRoot, ".github", "workflows", "deploy.yml"), "utf8");
+    expect(liveYml).toMatch(/functions:\s*\n\s*description:.*(?:old|supabase)/i);
+  });
 });
 
 describe("hec-deploy-gate: commit-only protocol, zero stdin, sudoers, and real folder layout", () => {
@@ -494,6 +565,215 @@ describe("hec-deploy-gate: commit-only protocol, zero stdin, sudoers, and real f
     expect(r.status).toBe(0);
     expect(r.stdout.trim()).toBe("LOADED_OK");
   });
+
+  test("Review 2, 3, & 4a: scrubs row values & subprocess output into 0600 deploy.log, catches non-UTF-8 errors without tracebacks, reports interrupted status, and never passes PGPASSWORD value in docker argv", () => {
+    const root = makeTempDir("hec-review-checks-");
+    const etcDir = join(root, "etc");
+    const optDir = join(root, "opt");
+    const logDir = join(root, "log");
+    const binDir = join(root, "bin");
+    const monitorDir = join(root, "monitor");
+    const originBare = join(root, "origin.git");
+    const authorRepo = join(root, "author");
+    for (const d of [etcDir, optDir, logDir, binDir, join(monitorDir, "scripts", "lesson-monitor", "standby"), originBare, authorRepo]) {
+      mkdirSync(d, { recursive: true });
+    }
+
+    const secretPw = "SYNTHETIC_DB_SECRET_VALUE_99";
+    writeFileSync(join(etcDir, "keys.json"), JSON.stringify({ db_password: secretPw }), "utf8");
+
+    // 4a: pretend docker first in PATH records sys.argv[1:] on every invocation
+    const argvLog = join(root, "docker-argv.jsonl");
+    writeFileSync(argvLog, "", "utf8");
+    const fakeDockerPy = join(binDir, "fake_docker.py");
+    writeFileSync(
+      fakeDockerPy,
+      [
+        "import json, os, pathlib, sys",
+        `with open(${JSON.stringify(argvLog)}, 'a', encoding='utf-8') as f:`,
+        "    f.write(json.dumps(sys.argv[1:]) + '\\n')",
+        "assert os.environ.get('PGPASSWORD') == 'SYNTHETIC_DB_SECRET_VALUE_99', 'PGPASSWORD missing from docker process env'",
+        "print('postgres|off|f')",
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    if (process.platform === "win32") {
+      writeFileSync(join(binDir, "docker.cmd"), `@"${PYTHON}" "${fakeDockerPy}" %*\r\n`, "utf8");
+    } else {
+      const shPath = join(binDir, "docker");
+      writeFileSync(shPath, `#!/bin/sh\nexec "${PYTHON}" "${fakeDockerPy}" "$@"\n`, { mode: 0o755 });
+      chmodSync(shPath, 0o755);
+    }
+
+    const pathSep = process.platform === "win32" ? ";" : ":";
+    const rPing = spawnSync(PYTHON, [gateScript, "--", "ping"], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${binDir}${pathSep}${process.env.PATH || ""}`,
+        HEC_GATE_TEST_MODE: "1",
+        HEC_ETC_DIR: etcDir,
+        HEC_OPT_DIR: optDir,
+        HEC_LOG_DIR: logDir,
+        HEC_LOCK_PATH: join(root, "gate.lock"),
+      },
+    });
+    expect(rPing.status).toBe(0);
+    const recordedDockerArgv = readFileSync(argvLog, "utf8");
+    expect(recordedDockerArgv).toContain('"PGPASSWORD"');
+    expect(recordedDockerArgv).not.toContain(secretPw);
+
+    // 2: clean_psql_error scrubs both DETAIL/CONTEXT and quoted values in ERROR lines
+    const pyScrub = spawnSync(
+      PYTHON,
+      [
+        "-c",
+        [
+          "import importlib.machinery, importlib.util",
+          `loader = importlib.machinery.SourceFileLoader('hec_deploy_gate', ${JSON.stringify(gateScript)})`,
+          "spec = importlib.util.spec_from_loader('hec_deploy_gate', loader)",
+          "gate = importlib.util.module_from_spec(spec)",
+          "loader.exec_module(gate)",
+          "e1 = 'psql:/tmp/m.sql:2: ERROR:  23505: could not create unique index \"students_name_uq\"\\nDETAIL:  Key (full_name)=(Made Up Child) is duplicated.\\nCONTEXT:  SQL statement ...\\n'",
+          "e2 = 'psql:/tmp/m.sql:3: ERROR:  22P02: invalid input syntax for type integer: \"Made Up Child\"\\nLINE 3: SELECT \\'Made Up Child\\'::int;\\n'",
+          "c1 = gate.clean_psql_error(e1)",
+          "c2 = gate.clean_psql_error(e2)",
+          "assert 'Made Up Child' not in c1, c1",
+          "assert 'students_name_uq' in c1, c1",
+          "assert 'Made Up Child' not in c2, c2",
+          "assert 'invalid input syntax for type integer' in c2, c2",
+          "print('SCRUB_OK')",
+        ].join("\n"),
+      ],
+      { encoding: "utf8" },
+    );
+    expect(pyScrub.status).toBe(0);
+    expect(pyScrub.stdout.trim()).toBe("SCRUB_OK");
+
+    // 3b: deploy-status.json with state="deploying" and no active lock reports state="interrupted"
+    writeFileSync(
+      join(optDir, "deploy-status.json"),
+      JSON.stringify({ state: "deploying", live_commit: "a".repeat(40), last_attempt_commit: "b".repeat(40), last_result: "in_progress" }),
+      "utf8",
+    );
+    const rInterrupted = spawnSync(PYTHON, [gateScript, "--", "status"], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        HEC_GATE_TEST_MODE: "1",
+        HEC_OPT_DIR: optDir,
+        HEC_LOG_DIR: logDir,
+        HEC_LOCK_PATH: join(root, "unlocked.lock"),
+      },
+    });
+    expect(rInterrupted.status).toBe(0);
+    expect(JSON.parse(rInterrupted.stdout.trim()).state).toBe("interrupted");
+
+    // 2c & 3a: failing backup output ('SECRET-LOOKING-TEXT') and non-UTF-8 byte (\xff) go to deploy.log and record status="failed"
+    writeFileSync(
+      join(monitorDir, "scripts", "lesson-monitor", "standby", "db_backup.py"),
+      "import sys\nsys.stderr.write('SECRET-LOOKING-TEXT in backup stderr\\n')\nsys.exit(7)\n",
+      "utf8",
+    );
+    gitIn(originBare, "init", "--bare", "-q", "-b", "main");
+    writeFiles(authorRepo, {
+      "supabase/config.toml": 'project_id = "hec"\n',
+      [`supabase/migrations/${LEDGER_FILE}`]: readFileSync(join(repoRoot, "supabase", "migrations", LEDGER_FILE)),
+    });
+    gitIn(authorRepo, "init", "-q", "-b", "main");
+    gitIn(authorRepo, "remote", "add", "origin", originBare);
+    gitIn(authorRepo, "add", "-A");
+    gitIn(authorRepo, "commit", "-qm", "c0");
+    gitIn(authorRepo, "push", "-q", "origin", "main");
+    const c0 = gitIn(authorRepo, "rev-parse", "HEAD");
+    writeFileSync(join(optDir, "live-commit"), `${c0}\n`, "utf8");
+
+    const fakePsqlOk = join(binDir, "fake_psql_ok.py");
+    writeFileSync(
+      fakePsqlOk,
+      [
+        "import sys",
+        "sql = ' '.join(sys.argv[1:])",
+        "if 'current_setting' in sql: print('postgres|off|f')",
+        "elif 'ops_migration_ledger' in sql and 'IS NOT NULL' in sql: print('t')",
+        `elif 'SELECT file FROM public.ops_migration_ledger' in sql: print(${JSON.stringify(LEDGER_FILE)})`,
+        "elif 'to_regclass' in sql: print('0,0')",
+        "else: print('')",
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    mkdirSync(join(optDir, "functions", "_main"), { recursive: true });
+    writeFileSync(join(optDir, "functions", "_main", "index.ts"), "export {};\n", "utf8");
+    const q = (s: string) => `"${s}"`;
+    const gateEnv = {
+      ...process.env,
+      HEC_GATE_TEST_MODE: "1",
+      HEC_GIT_REPO_URL: originBare,
+      HEC_ETC_DIR: etcDir,
+      HEC_OPT_DIR: optDir,
+      HEC_LOG_DIR: logDir,
+      HEC_MONITOR_CODE_DIR: monitorDir,
+      HEC_LOCK_PATH: join(root, "deploy.lock"),
+      HEC_DB_URL: "postgresql://postgres@127.0.0.1/postgres",
+      HEC_PSQL_BIN: `${q(PYTHON)} ${q(fakePsqlOk)}`,
+    };
+
+    // 2c: backup prints SECRET-LOOKING-TEXT -> must NOT be in stdout/stderr/status, MUST be in deploy.log
+    writeFileSync(join(authorRepo, "supabase", "migrations", "20270106010000_plain.sql"), "CREATE TABLE public.x (id int);\n", "utf8");
+    gitIn(authorRepo, "add", "-A");
+    gitIn(authorRepo, "commit", "-qm", "c1 backup fail");
+    gitIn(authorRepo, "push", "-q", "origin", "main");
+    const c1 = gitIn(authorRepo, "rev-parse", "HEAD");
+
+    const rBackup = spawnSync(PYTHON, [gateScript, "--", "deploy", c1], { encoding: "utf8", env: gateEnv });
+    expect(rBackup.status).toBe(1);
+    expect(rBackup.stdout + rBackup.stderr).not.toContain("SECRET-LOOKING-TEXT");
+    expect(rBackup.stderr).toContain("full text in the server's deploy log");
+    const stAfterBackup = JSON.parse(spawnSync(PYTHON, [gateScript, "--", "status"], { encoding: "utf8", env: gateEnv }).stdout.trim());
+    expect(JSON.stringify(stAfterBackup)).not.toContain("SECRET-LOOKING-TEXT");
+    expect(readFileSync(join(logDir, "deploy.log"), "utf8")).toContain("SECRET-LOOKING-TEXT");
+
+    // 3a: migration file with non-UTF-8 byte (\xff) -> exit 1, no "Traceback", status last_result="failed" & state="idle", old live-commit
+    writeFileSync(
+      join(authorRepo, "supabase", "migrations", "20270106020000_bad_utf8.sql"),
+      Buffer.from([0x53, 0x45, 0x4c, 0x45, 0x43, 0x54, 0x20, 0xff, 0x3b, 0x0a]),
+    );
+    gitIn(authorRepo, "add", "-A");
+    gitIn(authorRepo, "commit", "-qm", "c2 bad utf8");
+    gitIn(authorRepo, "push", "-q", "origin", "main");
+    const c2 = gitIn(authorRepo, "rev-parse", "HEAD");
+
+    const rBadUtf8 = spawnSync(PYTHON, [gateScript, "--", "deploy", c2], { encoding: "utf8", env: gateEnv });
+    expect(rBadUtf8.status).toBe(1);
+    expect(rBadUtf8.stdout + rBadUtf8.stderr).not.toContain("Traceback");
+    expect(rBadUtf8.stderr).toContain("UnicodeDecodeError");
+    expect(readFileSync(join(optDir, "live-commit"), "utf8").trim()).toBe(c0);
+    const stAfterUtf8 = JSON.parse(spawnSync(PYTHON, [gateScript, "--", "status"], { encoding: "utf8", env: gateEnv }).stdout.trim());
+    expect(stAfterUtf8.state).toBe("idle");
+    expect(stAfterUtf8.last_result).toBe("failed");
+    expect(readFileSync(join(logDir, "deploy.log"), "utf8")).toContain("Traceback");
+
+    // 3c: after an interrupted status record, fixing backup and removing the bad file allows the next deploy to succeed
+    writeFileSync(
+      join(optDir, "deploy-status.json"),
+      JSON.stringify({ state: "deploying", live_commit: c0, last_attempt_commit: c2, last_result: "in_progress" }),
+      "utf8",
+    );
+    expect(JSON.parse(spawnSync(PYTHON, [gateScript, "--", "status"], { encoding: "utf8", env: gateEnv }).stdout.trim()).state).toBe("interrupted");
+    writeFileSync(join(monitorDir, "scripts", "lesson-monitor", "standby", "db_backup.py"), "import sys\nsys.exit(0)\n", "utf8");
+    rmSync(join(authorRepo, "supabase", "migrations", "20270106020000_bad_utf8.sql"), { force: true });
+    gitIn(authorRepo, "add", "-A");
+    gitIn(authorRepo, "commit", "-qm", "c3 clean after interrupted");
+    gitIn(authorRepo, "push", "-q", "origin", "main");
+    const c3 = gitIn(authorRepo, "rev-parse", "HEAD");
+
+    const rAfterInt = spawnSync(PYTHON, [gateScript, "--", "deploy", c3], { encoding: "utf8", env: gateEnv });
+    expect(rAfterInt.status).toBe(0);
+    expect(readFileSync(join(optDir, "live-commit"), "utf8").trim()).toBe(c3);
+    const stAfterRecovery = JSON.parse(spawnSync(PYTHON, [gateScript, "--", "status"], { encoding: "utf8", env: gateEnv }).stdout.trim());
+    expect(stAfterRecovery.state).toBe("idle");
+    expect(stAfterRecovery.last_result).toBe("ok");
+  }, 30_000);
 
   test(
     "install_deploy_gate.sh migrates a real /opt/hec-supabase/code folder once into releases/<commit> + code link, keeping nginx.conf and bin outside releases/",
@@ -986,7 +1266,7 @@ describe.skipIf(!dockerReady)("Real Docker stack: all 12 mandatory tests with re
   const dbContainer = `hec-gate-db-${runTag}`;
   const fnContainer = `hec-gate-fn-${runTag}`;
   const gwContainer = `hec-gate-gw-${runTag}`;
-  const edgeImage = `hec-test-edge-runtime:${runTag}`;
+  const edgeImage = `hec-standin-edge-runtime:${runTag}`;
   const dbPassword = `pw_${createHash("sha256").update(runTag).digest("hex").slice(0, 24)}`;
   const gateSecret = `gate_${createHash("sha256").update(`gate:${runTag}`).digest("hex")}`;
   const anonKey = "synthetic-anon-jwt";
@@ -1084,7 +1364,7 @@ describe.skipIf(!dockerReady)("Real Docker stack: all 12 mandatory tests with re
     gwPort = reserveEphemeralPort();
     doorPort = reserveEphemeralPort();
 
-    // 1. Build small real edge-runtime container image running as non-root USER deno on port 9000
+    // 1. Build small Python stand-in container image for the function runtime (running as non-root USER deno on port 9000)
     const imgBuildDir = join(rootDir, "edge-image");
     mkdirSync(imgBuildDir, { recursive: true });
     writeFileSync(
@@ -1940,6 +2220,136 @@ describe.skipIf(!dockerReady)("Real Docker stack: all 12 mandatory tests with re
       );
       expect(releaseDirs.length).toBeLessThanOrEqual(3);
       expect(releaseDirs).toContain(c11Good);
+    },
+    90_000,
+  );
+
+  test(
+    "Review 2 & 3 (Docker stack): scrubs duplicate-key & cast-to-int row values ('Made Up Child') and backup stderr ('SECRET-LOOKING-TEXT') into 0600 deploy.log, handles non-UTF-8 bytes without tracebacks, and recovers from interrupted status",
+    async () => {
+      const installedGate = baseEnv.HEC_INSTALLED_GATE_PATH;
+      const deployLogPath = join(logDir, "deploy.log");
+      const prevLive = readFileSync(join(optDir, "live-commit"), "utf8").trim();
+
+      // Seed two rows with 'Made Up Child' in public.students
+      dockerExecSql(
+        "INSERT INTO public.students (id, full_name, notes) VALUES (101, 'Made Up Child', 'dup-1'), (102, 'Made Up Child', 'dup-2') ON CONFLICT (id) DO NOTHING;",
+      );
+
+      // 2(a): Unique index on a column containing 'Made Up Child' twice
+      writeFileSync(
+        join(authorRepo, "supabase", "migrations", "20270102120000_dup_unique_idx.sql"),
+        "CREATE UNIQUE INDEX students_full_name_dup_uq ON public.students (full_name);\n",
+        "utf8",
+      );
+      gitIn(authorRepo, "add", "-A");
+      gitIn(authorRepo, "commit", "-qm", "c12a: duplicate unique index");
+      gitIn(authorRepo, "push", "-q", "origin", "main");
+      const c12a = gitIn(authorRepo, "rev-parse", "HEAD");
+
+      const res2a = await runNodeAsync([deployOwnServerScript, "--target", c12a], baseEnv, authorRepo);
+      expect(res2a.code).toBe(1);
+      expect(res2a.combined).toContain("20270102120000_dup_unique_idx.sql");
+      expect(res2a.combined).not.toContain("Made Up Child");
+      const st2a = spawnSync(PYTHON, [installedGate, "--", "status"], { encoding: "utf8", env: baseEnv }).stdout.trim();
+      expect(st2a).not.toContain("Made Up Child");
+      expect(statSync(deployLogPath).mode & 0o777).toBe(0o600);
+      expect(readFileSync(deployLogPath, "utf8")).toContain("Made Up Child");
+
+      // 2(b): Migration casting 'Made Up Child' from a row to int
+      rmSync(join(authorRepo, "supabase", "migrations", "20270102120000_dup_unique_idx.sql"), { force: true });
+      writeFileSync(
+        join(authorRepo, "supabase", "migrations", "20270102120100_cast_row_to_int.sql"),
+        "SELECT full_name::int FROM public.students WHERE id = 101;\n",
+        "utf8",
+      );
+      gitIn(authorRepo, "add", "-A");
+      gitIn(authorRepo, "commit", "-qm", "c12b: cast row text to int");
+      gitIn(authorRepo, "push", "-q", "origin", "main");
+      const c12b = gitIn(authorRepo, "rev-parse", "HEAD");
+
+      // Clear deploy.log first so we verify 2(b) itself writes 'Made Up Child' to deploy.log with 0600
+      rmSync(deployLogPath, { force: true });
+      const res2b = await runNodeAsync([deployOwnServerScript, "--target", c12b], baseEnv, authorRepo);
+      expect(res2b.code).toBe(1);
+      expect(res2b.combined).toContain("20270102120100_cast_row_to_int.sql");
+      expect(res2b.combined).not.toContain("Made Up Child");
+      const st2b = spawnSync(PYTHON, [installedGate, "--", "status"], { encoding: "utf8", env: baseEnv }).stdout.trim();
+      expect(st2b).not.toContain("Made Up Child");
+      expect(statSync(deployLogPath).mode & 0o777).toBe(0o600);
+      expect(readFileSync(deployLogPath, "utf8")).toContain("Made Up Child");
+
+      // 2(c): Failing backup prints 'SECRET-LOOKING-TEXT' -> in 0600 deploy.log and nowhere else
+      rmSync(join(authorRepo, "supabase", "migrations", "20270102120100_cast_row_to_int.sql"), { force: true });
+      writeFileSync(
+        join(authorRepo, "supabase", "migrations", "20270102120200_clean_after_checks.sql"),
+        "CREATE TABLE public.docker_t12_ok (id int PRIMARY KEY);\nINSERT INTO public.docker_t12_ok VALUES (12);\n",
+        "utf8",
+      );
+      gitIn(authorRepo, "add", "-A");
+      gitIn(authorRepo, "commit", "-qm", "c12c: clean migration");
+      gitIn(authorRepo, "push", "-q", "origin", "main");
+      const c12c = gitIn(authorRepo, "rev-parse", "HEAD");
+
+      const origBackupScript = readFileSync(join(monitorCodeDir, "scripts", "lesson-monitor", "standby", "db_backup.py"), "utf8");
+      writeFileSync(
+        join(monitorCodeDir, "scripts", "lesson-monitor", "standby", "db_backup.py"),
+        "import sys\nsys.stderr.write('SECRET-LOOKING-TEXT from hourly backup\\n')\nsys.exit(9)\n",
+        "utf8",
+      );
+      try {
+        const res2c = await runNodeAsync([deployOwnServerScript, "--target", c12c], baseEnv, authorRepo);
+        expect(res2c.code).toBe(1);
+        expect(res2c.combined).not.toContain("SECRET-LOOKING-TEXT");
+        const st2c = spawnSync(PYTHON, [installedGate, "--", "status"], { encoding: "utf8", env: baseEnv }).stdout.trim();
+        expect(st2c).not.toContain("SECRET-LOOKING-TEXT");
+        expect(statSync(deployLogPath).mode & 0o777).toBe(0o600);
+        expect(readFileSync(deployLogPath, "utf8")).toContain("SECRET-LOOKING-TEXT");
+      } finally {
+        writeFileSync(join(monitorCodeDir, "scripts", "lesson-monitor", "standby", "db_backup.py"), origBackupScript, "utf8");
+      }
+
+      // 3(a): Migration file with non-UTF-8 byte (\xff) -> exit 1, no "Traceback", status failed, old live-commit
+      writeFileSync(
+        join(authorRepo, "supabase", "migrations", "20270102120300_non_utf8.sql"),
+        Buffer.from([0x2d, 0x2d, 0x20, 0xff, 0x0a, 0x53, 0x45, 0x4c, 0x45, 0x43, 0x54, 0x20, 0x31, 0x3b, 0x0a]),
+      );
+      gitIn(authorRepo, "add", "-A");
+      gitIn(authorRepo, "commit", "-qm", "c12d: non-utf8 migration");
+      gitIn(authorRepo, "push", "-q", "origin", "main");
+      const c12d = gitIn(authorRepo, "rev-parse", "HEAD");
+
+      const res3a = await runNodeAsync([deployOwnServerScript, "--target", c12d], baseEnv, authorRepo);
+      expect(res3a.code).toBe(1);
+      expect(res3a.combined).not.toContain("Traceback");
+      expect(readFileSync(join(optDir, "live-commit"), "utf8").trim()).toBe(prevLive);
+      const st3a = JSON.parse(spawnSync(PYTHON, [installedGate, "--", "status"], { encoding: "utf8", env: baseEnv }).stdout.trim());
+      expect(st3a.state).toBe("idle");
+      expect(st3a.last_result).toBe("failed");
+
+      // 3(b): Record with state="deploying" and no lock held -> status reports state="interrupted"
+      writeFileSync(
+        join(optDir, "deploy-status.json"),
+        JSON.stringify({ state: "deploying", live_commit: prevLive, last_attempt_commit: c12d, last_result: "in_progress" }),
+        "utf8",
+      );
+      const st3b = JSON.parse(spawnSync(PYTHON, [installedGate, "--", "status"], { encoding: "utf8", env: baseEnv }).stdout.trim());
+      expect(st3b.state).toBe("interrupted");
+
+      // 3(c): After interrupted record, removing the bad non-UTF-8 file and deploying next commit succeeds cleanly
+      rmSync(join(authorRepo, "supabase", "migrations", "20270102120300_non_utf8.sql"), { force: true });
+      gitIn(authorRepo, "add", "-A");
+      gitIn(authorRepo, "commit", "-qm", "c12e: clean deploy after interrupted state");
+      gitIn(authorRepo, "push", "-q", "origin", "main");
+      const c12e = gitIn(authorRepo, "rev-parse", "HEAD");
+
+      const res3c = await runNodeAsync([deployOwnServerScript, "--target", c12e], baseEnv, authorRepo);
+      expect(res3c.code).toBe(0);
+      expect(readFileSync(join(optDir, "live-commit"), "utf8").trim()).toBe(c12e);
+      const st3c = JSON.parse(spawnSync(PYTHON, [installedGate, "--", "status"], { encoding: "utf8", env: baseEnv }).stdout.trim());
+      expect(st3c.state).toBe("idle");
+      expect(st3c.last_result).toBe("ok");
+      expect(dockerExecSql("SELECT id FROM public.docker_t12_ok;")).toBe("12");
     },
     90_000,
   );

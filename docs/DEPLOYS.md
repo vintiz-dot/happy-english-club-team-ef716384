@@ -79,7 +79,10 @@ All repository secrets go in GitHub: **Settings**, **Secrets and variables**, **
 Actions, **deploy**, **Run workflow**, branch `main`. It deploys `main`'s newest commit. To record database update files
 that were pasted by hand so they are not applied again, type their file names in `already_in` (separated by spaces): on
 `own-server`, `hec-deploy-gate record-migration <file>` checks that the file exists in the live release or `origin/main`
-and records its SHA-256 as `'by hand'` without running it.
+and records its SHA-256 as `'by hand'` without running it. The `functions` box applies only when `HEC_DEPLOY_TARGET` is
+set to `supabase` (on `own-server`, `deploy` always compares `main` with the server's live commit and logs a warning if
+names were typed in `functions`). Full diagnostic logs on the server are appended to `/var/log/hec-supabase/deploy.log`
+(`0600`, root only).
 
 ## When it goes red
 
