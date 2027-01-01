@@ -34,7 +34,8 @@ import {
   type ReportFixTarget,
 } from "@/lib/lessonWorkspace";
 import {
-  approvalProblems, buildApproval, isApprovalChanged, readDraft, type ApprovalSent, type Draft, type Met, type QuizKind,
+  applyRegisterToDraft, approvalProblems, buildApproval, canonicalAttendance, diffDraftAttendance, isApprovalChanged,
+  isAttendanceChanged, readDraft, type ApprovalSent, type Draft, type Met, type QuizKind,
   type QuizQuestion, type Review,
 } from "@/lib/lessonReportApproval";
 import { quizPicture } from "@/lib/lessonQuizPictures";
@@ -349,6 +350,8 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   // C11 (R14-LI-AUTH, process note): when the DATABASE refused it (the guard's APPROVAL_CHANGED), its own message, for
   // "Details" under the notice while the stop is said; none when the page's own check stopped it before sending.
   const [stopDetail, setStopDetail] = useState<string | null>(null);
+  const [stoppedForAttendance, setStoppedForAttendance] = useState(false);
+  const [attendanceStopDetail, setAttendanceStopDetail] = useState<string | null>(null);
 
   // C8 (R11 Major 1): whether the report was approved is read again before any approve dialog opens, and whenever the
   // page comes back into view (useApprovedReport). An approval made somewhere else while the page was open (an admin, a
@@ -434,7 +437,9 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     setApproveFailure(null);
     setStoppedForApproval(false);
     setStopping(false);
-    setReview((r) => ({ ...r, comments: {}, excluded: d.students.filter((s) => s.attendance === "Absent").map((s) => s.student_id) }));
+    setStoppedForAttendance(false);
+    setAttendanceStopDetail(null);
+    setReview((r) => ({ ...r, comments: {}, excluded: d.students.filter((s) => canonicalAttendance(s.attendance) === "absent").map((s) => s.student_id) }));
     // Load a run's draft once; a refetch of the same run must not wipe the teacher's edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadedRun]);
@@ -490,6 +495,30 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   const refusedNow = refusedFor(approvedAtNow);
   const L = lesson.data;
   const lessonRegisterHref = `/teacher/attendance?session=${sessionId}`;
+  const liveAttendance = (records.data as { attendance?: { student_id: string; status: string }[] | null } | undefined)?.attendance ?? null;
+  const attendanceDiff = useMemo(() => {
+    if (!draft || !liveAttendance) return [];
+    if (L && L.status !== "Held") return [];
+    return diffDraftAttendance(draft, review, liveAttendance, records.data?.enrolled);
+  }, [draft, review, liveAttendance, L, records.data?.enrolled]);
+  const ATTENDANCE_DIFF_ID = "lr-attendance-diff";
+  function showAttendanceDiff() {
+    const box = document.getElementById(ATTENDANCE_DIFF_ID);
+    if (!box) return;
+    box.scrollIntoView({ block: "start", behavior: level === "full" ? "smooth" : "auto" });
+    const btn = box.querySelector<HTMLElement>("button:not([disabled])");
+    (btn ?? box).focus({ preventScroll: true });
+  }
+  const useTheRegister = () => {
+    if (!draft || !liveAttendance) return;
+    const next = applyRegisterToDraft(draft, review, liveAttendance, records.data?.enrolled);
+    setTouched(true);
+    setDraft(next.draft);
+    setReview(next.review);
+    setStoppedForAttendance(false);
+    setAttendanceStopDetail(null);
+    setApproveFailure(null);
+  };
   // Everything the decision reads but the approval itself, so the check before Approve decides from the same inputs (it
   // passes `refused` for the approval it has just read).
   const readinessIn = {
@@ -569,6 +598,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     if (nothingNew || !approvalKnown || checking) return;
     if (problems.length) { jumpTo(problems[0]); return; }
     if (L && L.status !== "Held") return;
+    if (attendanceDiff.length) { showAttendanceDiff(); return; }
     // C8 (R11 Major 1): read the approval again NOW and decide the dialog from that answer, never from the one the page
     // opened with: an approval made elsewhere while this page was open must never be replaced behind the first-time
     // dialog. A check that fails opens no dialog and says so (approval_failed, with Check again).
@@ -694,6 +724,24 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
         await stopForApproval(reread && againAt && !sameMoment(againAt, latestAt) ? { at: againAt, by: again?.approved_by ?? null } : null, serverDetail(e));
         return;
       }
+      if (isAttendanceChanged(e)) {
+        const detail = serverDetail(e);
+        let refreshed = false;
+        try {
+          const readNow = (records as { readAttendanceNow?: () => Promise<unknown> }).readAttendanceNow;
+          if (readNow) await readNow();
+          else await records.refetch();
+          refreshed = true;
+        } catch { /* fall through to refusal state if register could not be re-read */ }
+        if (refreshed) {
+          setStoppedForAttendance(true);
+          setAttendanceStopDetail(detail);
+          afterDialogClosed(() => {
+            showAttendanceDiff();
+          });
+          return;
+        }
+      }
       // The refusal is kept with the approval it was sent against (C9, R12 Minor 8).
       setApproveFailure({ detail: serverDetail(e), approvedAt: latestAt });
       throw new Error(WORDS.approveRefused);
@@ -714,6 +762,8 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     setMeanwhile(null);
     setStoppedForApproval(false);
     setStopping(false);
+    setStoppedForAttendance(false);
+    setAttendanceStopDetail(null);
     setApproveFailure(null);
     // As soon as it is approved, fetch every child's PDF in one zip.
     void download.run(sessionId);
@@ -843,6 +893,37 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           the first screen in every state, and still settles at the draft's end (the block ends after Approve and share). */}
       <div className="space-y-8" data-approval-scope="">
       {draft ? <ReadinessStrip readiness={readiness} action={readinessAction} notice={stripNotice} noticeDetail={stoppedForApproval ? stopDetail : null} /> : setup}
+
+      {draft && attendanceDiff.length > 0 && (
+        <div id={ATTENDANCE_DIFF_ID} role="alert" tabIndex={-1}
+          className="flex flex-wrap items-start justify-between gap-4 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small text-hec-ink">
+          <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
+            <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" />
+            <div className="min-w-0 space-y-1.5">
+              <p className="font-medium">
+                {attendanceDiff.length === 1
+                  ? "1 child's attendance changed on the register since this draft."
+                  : `${attendanceDiff.length} children's attendance changed on the register since this draft.`}
+                {stoppedForAttendance ? ` ${WORDS.nothingSent}` : ""}
+              </p>
+              <ul className="space-y-0.5">
+                {attendanceDiff.map((item) => (
+                  <li key={item.student_id}>
+                    <span className={cn(NAME, "font-medium")}>{names[item.student_id] || "Child"}</span>{": "}
+                    <span>{item.from}</span>{" to "}<span>{item.to}</span>
+                  </li>
+                ))}
+              </ul>
+              {stoppedForAttendance && <ServerDetails detail={attendanceStopDetail} />}
+            </div>
+          </div>
+          {canEdit && (
+            <Button type="button" variant="outline" size="sm" onClick={useTheRegister} disabled={approve.isPending}>
+              Use the register
+            </Button>
+          )}
+        </div>
+      )}
 
       {buildFailure && (
         <ErrorState title={WORDS.buildFailedTitle}
@@ -1079,7 +1160,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
               {draft.students.map((s, i) => {
                 const included = !review.excluded.includes(s.student_id);
                 const name = names[s.student_id] || "Child";
-                const absent = /^absent$/i.test(s.attendance ?? "");
+                const absent = /^absent$/i.test(s.attendance ?? "") || canonicalAttendance(s.attendance) === "absent";
                 const undecided = s.name_moments.filter((m) => !m.decision).length;
                 return (
                   <li key={s.student_id} className="space-y-3 py-4">
