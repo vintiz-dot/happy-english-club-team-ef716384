@@ -34,7 +34,7 @@ function Star({ on, at }: { on: boolean; at: number }) {
     <svg viewBox="0 0 24 24" width="64" height="64" style={{ transform: `scale(${s}) rotate(${(1 - s) * -40}deg)` }}>
       <path
         d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z"
-        className={on ? "fill-hec-brass stroke-hec-brass" : "fill-transparent stroke-hec-line-strong"} strokeWidth="1.5" strokeLinejoin="round"
+        className={on ? "fill-hec-gold stroke-hec-gold" : "fill-transparent stroke-hec-line-strong"} strokeWidth="1.5" strokeLinejoin="round"
       />
     </svg>
   );
@@ -60,7 +60,7 @@ export function WinScene({ score, rights, tasks, coins, label, line }: WinSceneP
         return (
           <span
             key={c.i}
-            className="absolute rounded-full border-2 border-hec-brass bg-hec-brass-fill"
+            className="absolute rounded-full border-2 border-hec-gold bg-hec-brass-fill"
             style={{ left: c.x, top: -30, width: c.size, height: c.size, opacity: t <= 0 || t >= 1 ? 0 : 0.85, transform: `translateY(${t * t * (WIN_H + 60)}px)` }}
           />
         );
@@ -75,7 +75,7 @@ export function WinScene({ score, rights, tasks, coins, label, line }: WinSceneP
             {[1, 2, 3].map((n) => <Star key={n} on={n <= stars} at={50 + n * 7} />)}
           </div>
           <p className="text-[22px] font-medium uppercase tracking-[0.2em] text-hec-ink-soft">{label}</p>
-          <p className="font-display text-[104px] font-semibold leading-none tabular-nums text-hec-brass" style={{ transform: `scale(${1 + (land > 0 ? (1 - land) * 0.12 : 0)})` }}>
+          <p className="font-display text-[104px] font-semibold leading-none tabular-nums text-hec-gold" style={{ transform: `scale(${1 + (land > 0 ? (1 - land) * 0.12 : 0)})` }}>
             {counted}
           </p>
           <p className="text-[26px] text-hec-ink" style={{ opacity: lineIn, transform: `translateY(${(1 - lineIn) * 12}px)` }}>{line}</p>

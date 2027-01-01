@@ -28,7 +28,7 @@ function Chest({ open }: { open: boolean }) {
       <rect x="22" y="36" width="6" height="36" className="fill-hec-ink/25" />
       <rect x="68" y="36" width="6" height="36" className="fill-hec-ink/25" />
       <g style={{ transformOrigin: "48px 36px", transform: open ? "rotate(-28deg) translateY(-6px)" : "none", transition: "transform 320ms cubic-bezier(0.22,1,0.36,1)" }}>
-        <path d="M10 36 V26 a16 16 0 0 1 16 -16 h44 a16 16 0 0 1 16 16 V36 Z" className="fill-hec-brass" />
+        <path d="M10 36 V26 a16 16 0 0 1 16 -16 h44 a16 16 0 0 1 16 16 V36 Z" className="fill-hec-gold" />
         <path d="M10 36 V26 a16 16 0 0 1 16 -16 h44 a16 16 0 0 1 16 16 V36 Z" className="fill-none stroke-hec-ink/40" strokeWidth="2" />
       </g>
       <rect x="42" y="40" width="12" height="14" rx="3" className="fill-hec-paper" />
@@ -70,14 +70,14 @@ export function Chests({ hand, golden = null, onPicked }: { hand: [number, numbe
               whileTap={still || shown ? undefined : { scale: 0.94 }}
               className={cn(
                 "relative flex flex-col items-center gap-1 rounded-hec-lg border p-2 sm:p-3", FOCUS,
-                gold ? "border-hec-brass bg-hec-brass/10 shadow-hec-2" : "border-transparent",
+                gold ? "border-hec-gold bg-hec-gold/10 shadow-hec-2" : "border-transparent",
                 !shown && !gold && "hover:border-hec-line-strong hover:bg-hec-raised",
               )}
               data-speak-golden={gold || undefined}
             >
               {gold && (
                 <motion.span
-                  aria-hidden="true" className="absolute -top-3 inline-flex text-hec-brass"
+                  aria-hidden="true" className="absolute -top-3 inline-flex text-hec-gold"
                   animate={still || shown ? undefined : { scale: [1, 1.25, 1], rotate: [0, 12, 0] }}
                   transition={{ duration: 1.1, repeat: still || shown ? 0 : Infinity, ease: "easeInOut" }}
                 >
@@ -85,7 +85,7 @@ export function Chests({ hand, golden = null, onPicked }: { hand: [number, numbe
                 </motion.span>
               )}
               <Chest open={shown} />
-              <span className={cn("min-h-[1.75rem] text-hec-h3 font-semibold tabular-nums", mine ? "text-hec-brass" : "text-hec-ink-soft")}>
+              <span className={cn("min-h-[1.75rem] text-hec-h3 font-semibold tabular-nums", mine ? "text-hec-gold" : "text-hec-ink-soft")}>
                 {shown ? (mine ? <T k={gold ? "golden.won" : "chest.won"} vars={{ n: coins }} noVi /> : coins) : ""}
               </span>
             </motion.button>

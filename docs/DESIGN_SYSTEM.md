@@ -4,10 +4,22 @@ Status: tokens exist and are inert. Nothing uses them until an element carries `
 
 Sources of truth: the values are in `src/index.css` (the block headed `"Ivory" design system`), the class names in `tailwind.config.ts` (`hec` colours, `font-display`, `text-hec-*`, `shadow-hec-*`, `rounded-hec-*`, `duration-hec-*`, `ease-hec`, `min-h-hec-target`). `node scripts/design-tokens-check.mjs` checks both and prints the tables in section 3. If this document and the CSS disagree, the CSS and the script are right and this document is out of date.
 
+## 0. The look of January 2027
+
+The owner asked for a look that pops while staying elegant (2 January 2027). The token names, the scope, the contrast rules and the component props did not change; the values and five materials did. Where a later section disagrees with this one, this one is right.
+
+- **Palette.** A cool, near-white page with pure white cards and midnight ink. One vivid blue carries every link, selection and primary button (`hec-brass`, `hec-action`: the names stay, the colour is blue). Gold is for rewards only: `hec-brass-fill` as a fill, `hec-gold` for gold text and icons (stars, trophies, points, level reached).
+- **Headings** are bold sans with tight spacing: the system face on Apple, the self-hosted Inter display cut ("HEC Display", `public/fonts/inter`, OFL, Vietnamese included) elsewhere. `.font-display` sets the weight, so `font-medium` beside it has no effect.
+- **The page's light** (`.hec-sky`): a soft blue and violet glow behind the top of a shell. Still, never animated.
+- **Glass** (`.hec-glass`, `.hec-glass-bar`): the headers and the phone's bottom bar only. The blur is on `::before`, because a `backdrop-filter` on the bar itself would trap the fixed bottom bar inside the sticky header. Solid when the device asks for less transparency or more contrast. Cards are never glass.
+- **Icon tiles** (`src/components/NavTile.tsx`, `.hec-tile`; the bare form is `.hec-tone`): a white glyph on the place's own colour, in the sidebar, menus and sheets. The colour belongs to the place, always with its label. Every tone keeps the glyph at 3:1 or more.
+- **The hero card** (`.hec-hero`): the one thing a screen leads with, white on deep blue: the student's next thing, the teacher's lesson now, the admin's "Start here", the parent's child, sign-in's brand side. At most one per screen. It re-declares the tokens, so what is inside needs no edit.
+- A selected place in a rail is a filled capsule; in a sidebar or menu it is a blue wash. The 2 px line remains for tabs inside a page.
+
 ## 1. Principles
 
-1. Calm before clever. One thing per screen asks for attention; everything else is quiet ink on ivory.
-2. Ink and ivory carry the interface. Brass is the one accent and marks only what can be acted on or what is selected.
+1. Calm before clever. One thing per screen asks for attention; everything else is quiet ink on white.
+2. Ink and white carry the interface. Blue is the one accent and marks only what can be acted on or what is selected.
 3. Colour means something or it is not there. Leaf is growth, amber is caution, red is loss or a thing that cannot be undone. No decoration in those three.
 4. The child's name, the amount of money and the destructive button are never cut off, never ambiguous, never styled for effect.
 5. Phone first, 375 px wide, one thumb. Motion is slow, small, and switches off when the device asks.
@@ -45,9 +57,10 @@ Names are Tailwind names: `bg-hec-paper`, `text-hec-ink-soft`, `border-hec-line`
 | Ink | `hec-ink` / `hec-ink-soft` / `hec-ink-faint` | text: primary / secondary / captions and placeholders |
 | Hairline | `hec-line` | 1 px separators and card edges. Decoration: never the only thing that shows where a control is |
 | Control edge | `hec-line-strong` | borders of inputs, outline buttons, checkboxes (3:1) |
-| Brass | `hec-brass` | links, the active-tab mark, progress fill, accent icons, focus ring |
-| Brass fill | `hec-brass-fill` + `hec-on-brass` | the single hero action of a screen, at most one |
-| Action | `hec-action` + `hec-on-action` | the primary button (ink in light, ivory in dark), tooltips |
+| Accent (blue) | `hec-brass` | links, the active-tab mark, progress fill, accent icons, focus ring |
+| Gold fill | `hec-brass-fill` + `hec-on-brass` | rewards and celebrations; the family's single hero action |
+| Gold | `hec-gold` | gold text and icons on any surface: stars, trophies, points |
+| Action | `hec-action` + `hec-on-action` | the primary button (blue); tooltips are ink |
 | Leaf | `hec-leaf` / `hec-leaf-tint` | success, growth, "done" |
 | Warn | `hec-warn` / `hec-warn-tint` | caution, due soon, needs attention |
 | Danger | `hec-danger` / `hec-danger-fill` + `hec-on-danger` / `hec-danger-tint` | errors, overdue, cancellation, anything that cannot be undone |
@@ -63,33 +76,42 @@ Printed by `node scripts/design-tokens-check.mjs` from `src/index.css`; paste ag
 
 | Token | Light HSL | Light hex | Dark HSL | Dark hex |
 |---|---|---|---|---|
-| `--hec-paper` | 42 45% 94% | #F7F2E9 | 220 49% 8% | #0A111E |
-| `--hec-surface` | 43 64% 98% | #FDFBF7 | 220 44% 12% | #111A2C |
-| `--hec-raised` | 45 100% 99% | #FFFEFA | 221 41% 16% | #18233A |
-| `--hec-sunken` | 41 37% 90% | #EFE9DC | 221 53% 6% | #070C17 |
-| `--hec-honey` | 42 78% 91% | #FAEFD6 | 39 38% 10% | #231C10 |
-| `--hec-ink` | 222 48% 14% | #131D35 | 42 42% 89% | #EFE8D7 |
-| `--hec-ink-soft` | 223 19% 33% | #444D64 | 45 11% 71% | #BDB9AD |
-| `--hec-ink-faint` | 223 12% 40% | #5A6172 | 44 6% 61% | #A29E96 |
-| `--hec-line` | 41 28% 84% | #E2DACB | 221 30% 20% | #242D42 |
-| `--hec-line-strong` | 43 9% 46% | #807A6B | 224 13% 50% | #6F7890 |
-| `--hec-brass` | 40 63% 28% | #74561A | 41 58% 65% | #DAB972 |
-| `--hec-brass-fill` | 41 58% 40% | #A17C2B | 40 50% 57% | #C8A45B |
-| `--hec-on-brass` | 222 55% 9% | #0A1224 | 220 49% 8% | #0A111E |
-| `--hec-action` | 222 48% 14% | #131D35 | 42 42% 89% | #EFE8D7 |
-| `--hec-on-action` | 42 45% 94% | #F7F2E9 | 220 49% 8% | #0A111E |
-| `--hec-leaf` | 101 60% 26% | #346A1B | 87 55% 59% | #9CD05D |
-| `--hec-leaf-tint` | 85 41% 89% | #E5EED7 | 102 46% 11% | #17290F |
-| `--hec-warn` | 29 100% 28% | #8F4500 | 31 90% 61% | #F59F42 |
-| `--hec-warn-tint` | 35 88% 90% | #FCE9CF | 33 70% 11% | #301E08 |
-| `--hec-danger` | 358 76% 36% | #A2161B | 5 100% 75% | #FF8A80 |
-| `--hec-danger-fill` | 3 71% 41% | #B3261E | 3 66% 50% | #D4342B |
+| `--hec-paper` | 224 40% 97% | #F4F6FA | 228 32% 7% | #0C0E18 |
+| `--hec-surface` | 0 0% 100% | #FFFFFF | 228 24% 12% | #171A26 |
+| `--hec-raised` | 0 0% 100% | #FFFFFF | 228 21% 16% | #202431 |
+| `--hec-sunken` | 224 32% 94% | #EBEDF5 | 228 38% 5% | #080A12 |
+| `--hec-honey` | 45 100% 94% | #FFF7E0 | 41 44% 11% | #282110 |
+| `--hec-ink` | 226 47% 11% | #0F1529 | 225 40% 96% | #F1F3F9 |
+| `--hec-ink-soft` | 225 17% 32% | #444B5F | 225 16% 74% | #B2B7C7 |
+| `--hec-ink-faint` | 225 12% 40% | #5A6072 | 225 12% 63% | #959BAC |
+| `--hec-line` | 224 28% 90% | #DEE2ED | 228 18% 21% | #2C303F |
+| `--hec-line-strong` | 224 12% 52% | #767E93 | 226 12% 51% | #737A91 |
+| `--hec-brass` | 225 84% 48% | #1447E1 | 219 100% 74% | #7AA9FF |
+| `--hec-brass-fill` | 43 100% 52% | #FFBA0A | 44 100% 60% | #FFC933 |
+| `--hec-on-brass` | 226 60% 12% | #0C1531 | 226 60% 10% | #0A1129 |
+| `--hec-gold` | 36 100% 28% | #8F5600 | 44 100% 66% | #FFD152 |
+| `--hec-action` | 225 88% 50% | #0F47F0 | 223 88% 58% | #366BF2 |
+| `--hec-on-action` | 0 0% 100% | #FFFFFF | 0 0% 100% | #FFFFFF |
+| `--hec-leaf` | 146 78% 25% | #0E7139 | 142 62% 58% | #51D682 |
+| `--hec-leaf-tint` | 140 62% 92% | #DEF7E6 | 150 48% 11% | #0F2A1C |
+| `--hec-warn` | 24 96% 33% | #A54403 | 33 100% 64% | #FFAC47 |
+| `--hec-warn-tint` | 36 100% 91% | #FFEDD1 | 31 66% 12% | #331F0A |
+| `--hec-danger` | 350 82% 40% | #BA122E | 352 100% 76% | #FF8595 |
+| `--hec-danger-fill` | 350 80% 46% | #D31737 | 351 68% 50% | #D62943 |
 | `--hec-on-danger` | 0 0% 100% | #FFFFFF | 0 0% 100% | #FFFFFF |
-| `--hec-danger-tint` | 7 76% 93% | #FBE3E0 | 3 55% 13% | #33110F |
-| `--hec-ring` | 40 63% 28% | #74561A | 41 58% 65% | #DAB972 |
+| `--hec-danger-tint` | 350 100% 95% | #FFE5EA | 350 50% 14% | #361218 |
+| `--hec-ring` | 225 84% 48% | #1447E1 | 219 100% 74% | #7AA9FF |
 | `--hec-logo` | 86 54% 51% | #8BC63F | 86 54% 51% | #8BC63F |
-| `--hec-scrim` | 222 48% 10% | #0D1526 | 220 60% 3% | #03060C |
-| `--hec-shadow-tint` | 222 48% 14% | #131D35 | 220 60% 2% | #020408 |
+| `--hec-scrim` | 226 50% 9% | #0B1122 | 228 60% 3% | #03050C |
+| `--hec-shadow-tint` | 226 52% 22% | #1B2955 | 228 60% 2% | #020308 |
+| `--hec-chart-1` | 225 84% 42% | #113EC5 | 216 100% 76% | #85B6FF |
+| `--hec-chart-2` | 34 94% 43% | #D57B07 | 44 100% 62% | #FFCB3D |
+| `--hec-chart-3` | 152 84% 15% | #064628 | 146 62% 42% | #29AE62 |
+| `--hec-chart-4` | 348 76% 44% | #C51B3D | 350 74% 59% | #E44963 |
+| `--hec-chart-5` | 222 14% 51% | #717B94 | 222 14% 46% | #656F86 |
+| `--hec-chart-grid` | 224 28% 90% | #DEE2ED | 228 18% 21% | #2C303F |
+| `--hec-chart-axis` | 225 12% 40% | #5A6072 | 225 12% 63% | #959BAC |
+| `--hec-chart-track` | 224 32% 94% | #EBEDF5 | 228 38% 5% | #080A12 |
 
 ### Contrast
 
@@ -97,76 +119,87 @@ WCAG 2.x relative luminance, computed from the token values after rounding to 8-
 
 | Foreground | Background | Use | Min | Light | Dark |
 |---|---|---|---|---|---|
-| `ink` | `paper` | text | 4.5 | 15.00 | 15.46 |
-| `ink` | `surface` | text | 4.5 | 16.19 | 14.23 |
-| `ink` | `raised` | text | 4.5 | 16.58 | 12.82 |
-| `ink` | `sunken` | text | 4.5 | 13.83 | 16.00 |
-| `ink` | `honey` | text | 4.5 | 14.64 | 13.80 |
-| `ink-soft` | `paper` | text | 4.5 | 7.55 | 9.62 |
-| `ink-soft` | `surface` | text | 4.5 | 8.15 | 8.86 |
-| `ink-soft` | `raised` | text | 4.5 | 8.35 | 7.98 |
-| `ink-soft` | `sunken` | text | 4.5 | 6.96 | 9.96 |
-| `ink-soft` | `honey` | text | 4.5 | 7.37 | 8.59 |
-| `ink-faint` | `paper` | text | 4.5 | 5.55 | 7.07 |
-| `ink-faint` | `surface` | text | 4.5 | 5.99 | 6.51 |
-| `ink-faint` | `raised` | text | 4.5 | 6.14 | 5.86 |
-| `ink-faint` | `sunken` | text | 4.5 | 5.12 | 7.32 |
-| `ink-faint` | `honey` | text | 4.5 | 5.42 | 6.31 |
-| `brass` | `paper` | text | 4.5 | 6.09 | 10.04 |
-| `brass` | `surface` | text | 4.5 | 6.57 | 9.24 |
-| `brass` | `raised` | text | 4.5 | 6.73 | 8.32 |
-| `brass` | `sunken` | text | 4.5 | 5.62 | 10.39 |
-| `brass` | `honey` | text | 4.5 | 5.95 | 8.96 |
-| `leaf` | `paper` | text | 4.5 | 5.84 | 10.42 |
-| `leaf` | `surface` | text | 4.5 | 6.30 | 9.59 |
-| `leaf` | `raised` | text | 4.5 | 6.45 | 8.64 |
-| `leaf` | `sunken` | text | 4.5 | 5.38 | 10.79 |
-| `leaf` | `honey` | text | 4.5 | 5.70 | 9.31 |
-| `warn` | `paper` | text | 4.5 | 6.23 | 8.92 |
-| `warn` | `surface` | text | 4.5 | 6.72 | 8.21 |
-| `warn` | `raised` | text | 4.5 | 6.89 | 7.40 |
-| `warn` | `sunken` | text | 4.5 | 5.74 | 9.23 |
-| `warn` | `honey` | text | 4.5 | 6.08 | 7.96 |
-| `danger` | `paper` | text | 4.5 | 7.06 | 8.27 |
-| `danger` | `surface` | text | 4.5 | 7.61 | 7.61 |
-| `danger` | `raised` | text | 4.5 | 7.80 | 6.86 |
-| `danger` | `sunken` | text | 4.5 | 6.50 | 8.56 |
-| `danger` | `honey` | text | 4.5 | 6.89 | 7.38 |
-| `on-action` | `action` | label on the primary button | 4.5 | 15.00 | 15.46 |
-| `on-brass` | `brass-fill` | label on the brass button | 4.5 | 4.83 | 8.02 |
-| `on-danger` | `danger-fill` | label on the destructive button | 4.5 | 6.53 | 4.85 |
-| `leaf` | `leaf-tint` | text on a success panel | 4.5 | 5.44 | 8.52 |
-| `warn` | `warn-tint` | text on a warning panel | 4.5 | 5.86 | 7.54 |
-| `danger` | `danger-tint` | text on a danger panel | 4.5 | 6.43 | 7.49 |
-| `ink` | `leaf-tint` | body text on a success panel | 4.5 | 13.97 | 12.63 |
-| `ink` | `warn-tint` | body text on a warning panel | 4.5 | 14.10 | 13.07 |
-| `ink` | `danger-tint` | body text on a danger panel | 4.5 | 13.67 | 14.00 |
-| `ink-soft` | `leaf-tint` | secondary text on a success panel | 4.5 | 7.04 | 7.86 |
-| `ink-soft` | `warn-tint` | secondary text on a warning panel | 4.5 | 7.10 | 8.14 |
-| `ink-soft` | `danger-tint` | secondary text on a danger panel | 4.5 | 6.89 | 8.72 |
-| `line-strong` | `paper` | control border | 3 | 3.83 | 4.28 |
-| `line-strong` | `surface` | control border | 3 | 4.13 | 3.94 |
-| `line-strong` | `raised` | control border | 3 | 4.23 | 3.55 |
-| `line-strong` | `sunken` | control border | 3 | 3.53 | 4.43 |
-| `line-strong` | `honey` | control border | 3 | 3.74 | 3.82 |
-| `ring` | `paper` | focus ring | 3 | 6.09 | 10.04 |
-| `ring` | `surface` | focus ring | 3 | 6.57 | 9.24 |
-| `ring` | `raised` | focus ring | 3 | 6.73 | 8.32 |
-| `ring` | `sunken` | focus ring | 3 | 5.62 | 10.39 |
-| `ring` | `honey` | focus ring | 3 | 5.95 | 8.96 |
-| `action` | `paper` | primary button edge | 3 | 15.00 | 15.46 |
-| `brass-fill` | `paper` | brass button edge | 3 | 3.46 | 8.02 |
-| `danger-fill` | `paper` | destructive button edge | 3 | 5.86 | 3.89 |
-| `action` | `surface` | primary button edge | 3 | 16.19 | 14.23 |
-| `brass-fill` | `surface` | brass button edge | 3 | 3.73 | 7.38 |
-| `danger-fill` | `surface` | destructive button edge | 3 | 6.32 | 3.58 |
-| `action` | `raised` | primary button edge | 3 | 16.58 | 12.82 |
-| `brass-fill` | `raised` | brass button edge | 3 | 3.82 | 6.65 |
-| `danger-fill` | `raised` | destructive button edge | 3 | 6.47 | 3.22 |
-| `action` | `honey` | primary button edge | 3 | 14.64 | 13.80 |
-| `brass-fill` | `honey` | brass button edge | 3 | 3.38 | 7.16 |
-| `danger-fill` | `honey` | destructive button edge | 3 | 5.72 | 3.47 |
-| `brass` | `sunken` | progress fill on its track | 3 | 5.62 | 10.39 |
+| `ink` | `paper` | text | 4.5 | 16.73 | 17.33 |
+| `ink` | `surface` | text | 4.5 | 18.10 | 15.61 |
+| `ink` | `raised` | text | 4.5 | 18.10 | 13.93 |
+| `ink` | `sunken` | text | 4.5 | 15.49 | 17.81 |
+| `ink` | `honey` | text | 4.5 | 16.93 | 14.39 |
+| `ink-soft` | `paper` | text | 4.5 | 8.02 | 9.61 |
+| `ink-soft` | `surface` | text | 4.5 | 8.68 | 8.65 |
+| `ink-soft` | `raised` | text | 4.5 | 8.68 | 7.72 |
+| `ink-soft` | `sunken` | text | 4.5 | 7.43 | 9.87 |
+| `ink-soft` | `honey` | text | 4.5 | 8.12 | 7.97 |
+| `ink-faint` | `paper` | text | 4.5 | 5.79 | 6.92 |
+| `ink-faint` | `surface` | text | 4.5 | 6.26 | 6.23 |
+| `ink-faint` | `raised` | text | 4.5 | 6.26 | 5.56 |
+| `ink-faint` | `sunken` | text | 4.5 | 5.36 | 7.11 |
+| `ink-faint` | `honey` | text | 4.5 | 5.85 | 5.74 |
+| `brass` | `paper` | text | 4.5 | 6.43 | 8.19 |
+| `brass` | `surface` | text | 4.5 | 6.95 | 7.38 |
+| `brass` | `raised` | text | 4.5 | 6.95 | 6.58 |
+| `brass` | `sunken` | text | 4.5 | 5.95 | 8.42 |
+| `brass` | `honey` | text | 4.5 | 6.50 | 6.80 |
+| `gold` | `paper` | text | 4.5 | 5.54 | 13.27 |
+| `gold` | `surface` | text | 4.5 | 6.00 | 11.95 |
+| `gold` | `raised` | text | 4.5 | 6.00 | 10.67 |
+| `gold` | `sunken` | text | 4.5 | 5.13 | 13.64 |
+| `gold` | `honey` | text | 4.5 | 5.61 | 11.01 |
+| `leaf` | `paper` | text | 4.5 | 5.64 | 10.34 |
+| `leaf` | `surface` | text | 4.5 | 6.10 | 9.31 |
+| `leaf` | `raised` | text | 4.5 | 6.10 | 8.31 |
+| `leaf` | `sunken` | text | 4.5 | 5.22 | 10.62 |
+| `leaf` | `honey` | text | 4.5 | 5.70 | 8.58 |
+| `warn` | `paper` | text | 4.5 | 5.66 | 10.30 |
+| `warn` | `surface` | text | 4.5 | 6.12 | 9.27 |
+| `warn` | `raised` | text | 4.5 | 6.12 | 8.27 |
+| `warn` | `sunken` | text | 4.5 | 5.24 | 10.58 |
+| `warn` | `honey` | text | 4.5 | 5.72 | 8.54 |
+| `danger` | `paper` | text | 4.5 | 6.03 | 8.28 |
+| `danger` | `surface` | text | 4.5 | 6.53 | 7.45 |
+| `danger` | `raised` | text | 4.5 | 6.53 | 6.65 |
+| `danger` | `sunken` | text | 4.5 | 5.58 | 8.50 |
+| `danger` | `honey` | text | 4.5 | 6.10 | 6.87 |
+| `on-action` | `action` | label on the primary button | 4.5 | 6.60 | 4.62 |
+| `on-brass` | `brass-fill` | label on the brass button | 4.5 | 10.52 | 12.13 |
+| `on-danger` | `danger-fill` | label on the destructive button | 4.5 | 5.31 | 4.93 |
+| `leaf` | `leaf-tint` | text on a success panel | 4.5 | 5.39 | 8.25 |
+| `warn` | `warn-tint` | text on a warning panel | 4.5 | 5.33 | 8.38 |
+| `danger` | `danger-tint` | text on a danger panel | 4.5 | 5.49 | 7.19 |
+| `ink` | `leaf-tint` | body text on a success panel | 4.5 | 15.99 | 13.83 |
+| `ink` | `warn-tint` | body text on a warning panel | 4.5 | 15.76 | 14.11 |
+| `ink` | `danger-tint` | body text on a danger panel | 4.5 | 15.21 | 15.06 |
+| `ink-soft` | `leaf-tint` | secondary text on a success panel | 4.5 | 7.67 | 7.66 |
+| `ink-soft` | `warn-tint` | secondary text on a warning panel | 4.5 | 7.56 | 7.82 |
+| `ink-soft` | `danger-tint` | secondary text on a danger panel | 4.5 | 7.30 | 8.34 |
+| `line-strong` | `paper` | control border | 3 | 3.74 | 4.50 |
+| `line-strong` | `surface` | control border | 3 | 4.05 | 4.06 |
+| `line-strong` | `raised` | control border | 3 | 4.05 | 3.62 |
+| `line-strong` | `sunken` | control border | 3 | 3.47 | 4.63 |
+| `line-strong` | `honey` | control border | 3 | 3.79 | 3.74 |
+| `ring` | `paper` | focus ring | 3 | 6.43 | 8.19 |
+| `ring` | `surface` | focus ring | 3 | 6.95 | 7.38 |
+| `ring` | `raised` | focus ring | 3 | 6.95 | 6.58 |
+| `ring` | `sunken` | focus ring | 3 | 5.95 | 8.42 |
+| `ring` | `honey` | focus ring | 3 | 6.50 | 6.80 |
+| `action` | `paper` | primary button edge | 3 | 6.10 | 4.16 |
+| `danger-fill` | `paper` | destructive button edge | 3 | 4.91 | 3.90 |
+| `action` | `surface` | primary button edge | 3 | 6.60 | 3.74 |
+| `danger-fill` | `surface` | destructive button edge | 3 | 5.31 | 3.51 |
+| `action` | `raised` | primary button edge | 3 | 6.60 | 3.34 |
+| `danger-fill` | `raised` | destructive button edge | 3 | 5.31 | 3.13 |
+| `action` | `honey` | primary button edge | 3 | 6.17 | 3.45 |
+| `danger-fill` | `honey` | destructive button edge | 3 | 4.97 | 3.23 |
+| `brass` | `sunken` | progress fill on its track | 3 | 5.95 | 8.42 |
+| `chart-1` | `surface` | chart series | 3 | 8.33 | 8.35 |
+| `chart-1` | `raised` | chart series | 3 | 8.33 | 7.46 |
+| `chart-2` | `surface` | chart series | 3 | 3.15 | 11.43 |
+| `chart-2` | `raised` | chart series | 3 | 3.15 | 10.20 |
+| `chart-3` | `surface` | chart series | 3 | 10.96 | 6.04 |
+| `chart-3` | `raised` | chart series | 3 | 10.96 | 5.39 |
+| `chart-4` | `surface` | chart series | 3 | 5.83 | 4.48 |
+| `chart-4` | `raised` | chart series | 3 | 5.83 | 3.99 |
+| `chart-5` | `surface` | chart series | 3 | 4.23 | 3.44 |
+| `chart-5` | `raised` | chart series | 3 | 4.23 | 3.07 |
 
 Raw logo green on light surfaces (must stay under 3, it is not a text colour): `paper` 1.83, `surface` 1.98, `raised` 2.03, `sunken` 1.69, `honey` 1.79.
 Lowest text pair: `on-brass` on `brass-fill` (light) 4.83:1.
@@ -177,8 +210,8 @@ Lowest text pair: `on-brass` on `brass-fill` (light) 4.83:1.
 
 | Context | light | dark | missing in dark | missing in light | dark spellings differ |
 |---|---|---|---|---|---|
-| (top level) | 110 | 110 | 0 | 0 | 0 |
-| @media (prefers-reduced-motion: reduce) | 3 | 3 | 0 | 0 | 0 |
+| (top level) | 139 | 139 | 0 | 0 | 0 |
+| @media (prefers-reduced-motion: reduce) | 14 | 14 | 0 | 0 | 0 |
 
 55 `--hec-*` tokens (27 colours) and 55 remapped legacy tokens per theme; young scale overrides 13.
 `var(--hec-*)` references checked: 24 in index.css, 53 in tailwind.config.ts.
@@ -189,7 +222,7 @@ Hover states written as `/90` or `/80` of a fill keep the label above 4.5:1 in b
 
 ## 4. Type
 
-Two families, both system fonts. No web font, no network request, no bytes.
+(The serif described in this section was replaced in January 2027; see section 0. The sans, the scale and the Vietnamese rules stand.)
 
 | Role | Class | Stack |
 |---|---|---|
@@ -249,9 +282,9 @@ Whitespace is the luxury: when a screen feels crowded, remove a thing; do not sh
 
 | Class | Standard | Young | Use |
 |---|---|---|---|
-| `rounded-hec-sm` | 6 px | 10 px | tooltip, checkbox, small chip |
-| `rounded-hec-md` | 10 px | 14 px | button, input, popover |
-| `rounded-hec-lg` | 14 px | 20 px | card, dialog, sheet |
+| `rounded-hec-sm` | 8 px | 12 px | tooltip, checkbox, small chip |
+| `rounded-hec-md` | 12 px | 16 px | button, input, popover |
+| `rounded-hec-lg` | 20 px | 28 px | card, dialog, sheet |
 | `rounded-full` | - | - | avatar, badge, the active-tab mark |
 
 Nested corners: the inner radius is one step smaller than the outer.
@@ -305,7 +338,7 @@ Everything moves as one of four materials. If an effect cannot be described as o
 | Brass | `hec-brass`, `hec-brass-fill` | Is light. A sheen that travels along an edge, a ring that closes, a dot that breathes. The only thing allowed to glow, and only as a 1 px to 2 px edge, never a halo. |
 | Leaf | `hec-leaf` | Grows. Progress fills, sprouts, climbs. Used for growth only (principle 3). |
 
-Forbidden materials: glass, blur behind content, gradients as decoration, neon, aurora, coloured shadows, 3D tilt on cards, particles on staff and parent screens. `node scripts/design-rollout-inventory.mjs` counts the legacy utilities (`glass*`, `backdrop-blur*`, `animate-float*`, `hover:scale-*`); that count must not rise.
+Forbidden materials outside section 0: glass, blur behind content, gradients as decoration, neon, aurora, coloured shadows, 3D tilt on cards, particles on staff and parent screens. `node scripts/design-rollout-inventory.mjs` counts the legacy utilities (`glass*`, `backdrop-blur*`, `animate-float*`, `hover:scale-*`); that count must not rise.
 
 ### Tokens
 
@@ -554,9 +587,9 @@ A badge is a label, not a button; it has no hover. A state badge carries a word,
 
 | Do | Don't |
 |---|---|
-| One brass thing in view: a link, the active tab, a progress fill | Brass headings, brass borders on cards, brass and a brass-fill button together in one card |
-| Solid ivory surfaces with a hairline and `shadow-hec-1` | Gradients, glass, `backdrop-blur`, glows, coloured shadows |
-| Serif for the few headings, sans for everything read or counted | Serif body text, serif numbers, serif in buttons or inputs |
+| Blue for what can be pressed or is selected, gold for what was earned | Blue headings, gold links, two hero cards on one screen |
+| Solid white cards with a hairline and `shadow-hec-1`; the five materials of section 0 where it says | Any other gradient, glass or glow; `backdrop-blur` utilities |
+| Bold display face for the few headings | Bold body text |
 | Let a name wrap to two or three lines | `truncate`, `line-clamp`, initials instead of the name |
 | Say it in words and add the colour | Rely on red or green alone |
 | "Keep the lesson" / "Cancel the lesson" | "Cancel" / "OK" |

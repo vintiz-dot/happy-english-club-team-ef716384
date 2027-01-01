@@ -36,7 +36,7 @@ export function MicRing({ level, listening, size = 88 }: { level: () => number; 
       <span
         className={cn(
           "relative inline-flex items-center justify-center rounded-full border transition-colors duration-hec-2 ease-hec",
-          listening ? "border-hec-brass bg-hec-brass-fill text-hec-on-brass" : "border-hec-line-strong bg-hec-raised text-hec-ink-faint",
+          listening ? "border-hec-gold bg-hec-brass-fill text-hec-on-brass" : "border-hec-line-strong bg-hec-raised text-hec-ink-faint",
         )}
         style={{ width: size * 0.68, height: size * 0.68 }}
       >

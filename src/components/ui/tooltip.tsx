@@ -145,7 +145,7 @@ const TooltipContent = React.forwardRef<
         collisionPadding={collisionPadding}
         className={cn(
           ivory
-            ? "compositing-group z-[9999] max-w-[calc(100vw-2rem)] rounded-hec-sm bg-hec-action px-3 py-2 text-hec-caption font-medium text-hec-on-action shadow-hec-action [transform-origin:var(--radix-tooltip-content-transform-origin)] data-[state=delayed-open]:animate-hec-menu-in data-[state=instant-open]:animate-hec-menu-in data-[state=closed]:animate-hec-menu-out"
+            ? "compositing-group z-[9999] max-w-[calc(100vw-2rem)] rounded-hec-sm bg-hec-ink px-3 py-2 text-hec-caption font-medium text-hec-paper shadow-hec-2 [transform-origin:var(--radix-tooltip-content-transform-origin)] data-[state=delayed-open]:animate-hec-menu-in data-[state=instant-open]:animate-hec-menu-in data-[state=closed]:animate-hec-menu-out"
             : cn(
                 "compositing-group nova-tip z-[9999] rounded-xl px-3 py-1.5 text-xs font-medium",
                 "bg-popover/85 backdrop-blur-2xl text-popover-foreground",

@@ -223,7 +223,7 @@ export default function ReceptionFeedback() {
                     )}>
                     <input type="radio" name="fb-rating" value={n} checked={rating === n} className="sr-only" onChange={() => { haptics.tap(); setRating(n); }} />
                     <span className="sr-only">{n} {n === 1 ? "star" : "stars"}, <span lang="vi">{n} sao</span></span>
-                    <Star className={`h-9 w-9 transition-colors duration-hec-hover ease-hec ${n <= rating ? "fill-hec-brass text-hec-brass" : "text-hec-line-strong"}`} aria-hidden />
+                    <Star className={`h-9 w-9 transition-colors duration-hec-hover ease-hec ${n <= rating ? "fill-hec-gold text-hec-gold" : "text-hec-line-strong"}`} aria-hidden />
                   </label>
                 ))}
               </div>

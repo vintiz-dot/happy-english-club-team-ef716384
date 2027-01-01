@@ -456,8 +456,7 @@ export function ChildPortrait({
   const band = (
     // Round 5 (R4 Minor 9): no aria-label here; the article around the portrait carries the child's name and the
     // band's own heading names it, so two regions no longer share one name.
-    <section className={cn(surfaceClass("raised", "lg"), "relative overflow-hidden")}>
-      <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-hec-brass" />
+    <section className={cn(surfaceClass("raised", "lg"), "hec-hero relative overflow-hidden")}>
       <div className="lg:grid lg:grid-cols-12 lg:gap-12">
         {/* Welcome: on the day's first arrival the avatar settles and the name rises once; every other visit it is there. */}
         <Welcome

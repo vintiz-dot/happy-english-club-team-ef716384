@@ -182,7 +182,7 @@ export function ProfilePictureUpload({
           <AvatarImage src={getAvatarUrl(currentAvatarUrl) || undefined} alt={studentName} className="object-cover" />
           <AvatarFallback className="bg-hec-sunken text-hec-h1 text-hec-ink">{initials}</AvatarFallback>
         </Avatar>
-        <div className="absolute inset-0 bg-hec-action/60 rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-hec-1 flex items-center justify-center">
+        <div className="absolute inset-0 bg-black/60 rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-hec-1 flex items-center justify-center">
           <Camera className="h-8 w-8 text-hec-on-action" />
         </div>
       </div>

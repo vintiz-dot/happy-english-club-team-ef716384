@@ -49,7 +49,7 @@ export function HecHeardBurst() {
         {tick > 0 && (
           <motion.div
             key={tick}
-            className="flex items-center gap-3.5 rounded-hec-lg border border-hec-brass bg-hec-raised px-5 py-3.5 text-hec-ink shadow-hec-3"
+            className="flex items-center gap-3.5 rounded-hec-lg border border-hec-gold bg-hec-raised px-5 py-3.5 text-hec-ink shadow-hec-3"
             initial={off ? false : full ? { opacity: 0, y: -8 } : { opacity: 0 }}
             animate={{ opacity: 1, y: 0 }}
             exit={

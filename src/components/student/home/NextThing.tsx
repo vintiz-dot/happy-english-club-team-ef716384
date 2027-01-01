@@ -130,7 +130,7 @@ export function NextThing({ data, band, gameWaiting = false }: { data: HomeData;
     const title = next.title || en("path.homework");
     const others = Math.max(0, hw.todo - 1);
     return (
-      <section aria-labelledby="next-thing-title" className={cn(CARD, "space-y-5 sm:p-8")}>
+      <section aria-labelledby="next-thing-title" className={cn(CARD, "hec-hero space-y-5 sm:p-8")}>
         <p className={EYEBROW}>
           <Bi k="next.label" />
         </p>
@@ -192,7 +192,7 @@ export function NextThing({ data, band, gameWaiting = false }: { data: HomeData;
   const today = data.sessions.find((s) => dayjs(s.date).isSame(dayjs(), "day") && s.status === "Scheduled");
   if (today) {
     return (
-      <section aria-labelledby="next-thing-title" className={cn(CARD, "space-y-2 sm:p-8")}>
+      <section aria-labelledby="next-thing-title" className={cn(CARD, "hec-hero space-y-2 sm:p-8")}>
         <p className={EYEBROW}>
           <Bi k="next.class" />
         </p>

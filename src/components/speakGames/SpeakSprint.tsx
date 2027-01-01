@@ -42,7 +42,7 @@ function cheerKey(run: number): { k: SpeakCopyKey; vars?: Record<string, number>
 
 function TrackLaneGlyph() {
   return (
-    <svg viewBox="0 0 36 24" className="h-5 w-7 shrink-0 text-hec-brass" fill="none" aria-hidden="true">
+    <svg viewBox="0 0 36 24" className="h-5 w-7 shrink-0 text-hec-gold" fill="none" aria-hidden="true">
       <path d="M2 20 C12 20 20 15 28 4" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
       <path d="M2 14 C10 14 17 10 23 4" stroke="currentColor" strokeWidth="1.6" strokeDasharray="3 2.5" strokeLinecap="round" />
       <path d="M2 8 C8 8 13 6 17 4" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
@@ -54,7 +54,7 @@ function FinishFlagGlyph({ lit }: { lit: boolean }) {
   return (
     <svg
       viewBox="0 0 28 28"
-      className={cn("h-6 w-6 shrink-0 transition-colors duration-hec-1 ease-hec", lit ? "text-hec-leaf" : "text-hec-brass")}
+      className={cn("h-6 w-6 shrink-0 transition-colors duration-hec-1 ease-hec", lit ? "text-hec-leaf" : "text-hec-gold")}
       fill="none"
       aria-hidden="true"
     >
@@ -72,7 +72,7 @@ function MedalGlyph({ won }: { won: boolean }) {
   return (
     <svg
       viewBox="0 0 24 24"
-      className={cn("h-4 w-4 shrink-0", won ? "text-hec-leaf" : "text-hec-brass")}
+      className={cn("h-4 w-4 shrink-0", won ? "text-hec-leaf" : "text-hec-gold")}
       fill="none"
       aria-hidden="true"
     >
@@ -242,7 +242,7 @@ export function SpeakSprint({
         /* Starting-Blocks Stopwatch Dial */
         <div className="flex flex-col items-center gap-5" data-speak-sprint-start>
           <div className="relative flex h-52 w-52 items-center justify-center">
-            <svg viewBox="0 0 180 180" className="absolute inset-0 h-full w-full text-hec-brass" fill="none" aria-hidden="true">
+            <svg viewBox="0 0 180 180" className="absolute inset-0 h-full w-full text-hec-gold" fill="none" aria-hidden="true">
               <rect x="78" y="4" width="24" height="10" rx="3" fill="currentColor" />
               <path d="M90 14v8M136 28l9-9" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
               <circle cx="90" cy="98" r="74" className="fill-hec-surface" stroke="currentColor" strokeWidth="4" />
@@ -253,7 +253,7 @@ export function SpeakSprint({
                 key={count}
                 initial={still ? false : { scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={still ? undefined : { scale: 1.4, opacity: 0 }}
                 transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                className="relative top-2 font-display text-[5.5rem] font-semibold leading-none tabular-nums text-hec-brass" aria-live="assertive"
+                className="relative top-2 font-display text-[5.5rem] font-semibold leading-none tabular-nums text-hec-gold" aria-live="assertive"
               >
                 {count}
               </motion.p>
@@ -265,7 +265,7 @@ export function SpeakSprint({
                 key={light}
                 className={cn(
                   "h-3.5 w-10 rounded-full border transition-colors duration-hec-1 ease-hec",
-                  count <= light ? "border-hec-brass bg-hec-brass-fill" : "border-hec-line-strong bg-hec-sunken",
+                  count <= light ? "border-hec-gold bg-hec-brass-fill" : "border-hec-line-strong bg-hec-sunken",
                 )}
               />
             ))}
@@ -276,7 +276,7 @@ export function SpeakSprint({
           {/* Segmented Athletic Lap-Track Progress Ribbon & Split-Timer Header */}
           <div
             data-speak-sprint-track
-            className="w-full rounded-hec-lg border-2 border-hec-brass/45 bg-hec-surface p-3.5 shadow-hec-1 sm:p-4"
+            className="w-full rounded-hec-lg border-2 border-hec-gold/45 bg-hec-surface p-3.5 shadow-hec-1 sm:p-4"
           >
             {/* Stadium clock lane bar */}
             <div className="flex items-center gap-3">
@@ -322,7 +322,7 @@ export function SpeakSprint({
                         className={cn(
                           "h-2.5 w-5 -skew-x-12 rounded-hec-sm border transition-colors duration-hec-1 ease-hec",
                           seg < lapFilled
-                            ? "border-hec-brass bg-hec-brass-fill"
+                            ? "border-hec-gold bg-hec-brass-fill"
                             : "border-hec-line-strong bg-hec-sunken",
                         )}
                       />
@@ -335,7 +335,7 @@ export function SpeakSprint({
           </div>
 
           {/* Brisk Relay-Card Framing */}
-          <div className="relative w-full rounded-hec-lg border border-hec-line-strong border-l-4 border-l-hec-brass bg-hec-raised/35 p-4 shadow-hec-1 sm:p-6">
+          <div className="relative w-full rounded-hec-lg border border-hec-line-strong border-l-4 border-l-hec-gold bg-hec-raised/35 p-4 shadow-hec-1 sm:p-6">
             <TaskTurn
               key={item.id} item={item} ear={ear} readAloud={readAloud} timeUp={timeUp}
               onPhase={(p) => { live.current.phase = p; }} onVerdict={onVerdict}

@@ -42,6 +42,7 @@ import { useAgeBand } from "@/hooks/useAgeBand";
 import { useMotionLevel } from "@/components/fx/motion";
 import { Bi } from "@/components/student/band/Bi";
 import { useBottomBarHeight } from "@/components/bottomBar";
+import { NavTile, tileTone } from "@/components/NavTile";
 import type { AgeBand } from "@/lib/ageBand";
 import type { StudentCopyKey } from "@/lib/copy/student";
 import { navCopy, type NavCopyKey } from "@/lib/copy/navigation";
@@ -64,6 +65,14 @@ const ICONS: Record<string, React.ElementType> = {
   "picture-reader": Languages, defend: Scale, me: UserRound, grownups: Users, journey: Sprout, games: Mic,
 };
 const withIcon = (e: StudentNavEntry): NavItem => ({ ...e, icon: ICONS[e.id] ?? Home });
+
+/** The rail's group names carry one mark of their own (the group is not its first page). */
+const GROUP_ICON: Record<string, { icon: React.ElementType; tone: string }> = {
+  learn: { icon: BookOpenCheck, tone: "lessons" },
+  make: { icon: Mic, tone: "games" },
+  class: { icon: Users, tone: "journey" },
+  me: { icon: UserRound, tone: "me" },
+};
 
 /** Every destination, in the order the Grown-ups page lists them. */
 export const studentNavItems: NavItem[] = STUDENT_NAV.map(withIcon);
@@ -239,11 +248,11 @@ export function StudentNavBar() {
                             aria-current={active ? "page" : undefined}
                             className={cn(
                               "flex min-h-hec-target w-full items-center gap-3 rounded-hec-sm px-3 py-1 text-left text-hec-body transition-colors duration-hec-1 ease-hec",
-                              active ? "bg-hec-sunken font-medium text-hec-ink" : "text-hec-ink hover:bg-hec-sunken",
+                              active ? "bg-hec-brass/10 font-semibold text-hec-ink" : "text-hec-ink hover:bg-hec-sunken",
                               IVORY_FOCUS,
                             )}
                           >
-                            <Icon className="h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
+                            <NavTile icon={Icon} tone={item.id} />
                             <Bi k={item.copy} />
                           </button>
                         </li>
@@ -256,12 +265,12 @@ export function StudentNavBar() {
           </Sheet>
         )}
 
-        {/* Bottom tab bar: solid surface, hairline top, the active item marked by a brass line */}
+        {/* Bottom tab bar: glass over the page, the active item in the accent with its icon on a soft capsule */}
         <nav
           ref={barRef}
           data-hec-theme="ivory"
           aria-label="Student"
-          className="fixed inset-x-0 bottom-0 z-[45] border-t border-hec-line bg-hec-surface pb-[env(safe-area-inset-bottom)] shadow-hec-2 md:hidden"
+          className="hec-glass hec-glass-bar fixed inset-x-0 bottom-0 z-[45] pb-[env(safe-area-inset-bottom)] md:hidden"
         >
           <div className="flex items-stretch">
             {bar.map((item) => {
@@ -278,14 +287,15 @@ export function StudentNavBar() {
                   className={cn(
                     // R14 B2: the icons start on one line whatever the label below holds (justify-start), and below
                     // 370 px the cell's side padding goes so a label is never broken (BAR_LABEL)
-                    "relative flex min-w-0 flex-col items-center gap-1 px-1 pb-2 pt-3 text-hec-caption text-hec-ink-soft transition-colors duration-hec-1 ease-hec max-[369px]:px-0",
+                    "relative flex min-w-0 flex-col items-center gap-1 px-1 pb-2 pt-2 text-hec-caption text-hec-ink-soft transition-colors duration-hec-1 ease-hec max-[369px]:px-0",
                     small ? "min-h-hec-target flex-[0.8] justify-center" : cn(BUTTON_HEIGHT[band], "flex-1 justify-start"),
-                    "aria-[current=page]:font-medium aria-[current=page]:text-hec-ink",
+                    "aria-[current=page]:font-semibold aria-[current=page]:text-hec-brass",
                     IVORY_FOCUS,
                   )}
                 >
-                  {active && <span aria-hidden className="absolute left-1/2 top-0 h-[2.5px] w-7 -translate-x-1/2 rounded-full bg-hec-brass" />}
-                  <Icon className={cn("shrink-0", early && !small ? "h-8 w-8" : "h-5 w-5")} aria-hidden />
+                  <span aria-hidden className={cn("flex items-center justify-center rounded-full transition-colors duration-hec-1 ease-hec", early && !small ? "h-10 w-16" : "h-7 w-12", active && "bg-hec-brass/[0.14]")}>
+                    <Icon className={cn("shrink-0", early && !small ? "h-8 w-8" : "h-[22px] w-[22px]")} strokeWidth={active ? 2.4 : 2} />
+                  </span>
                   <span className={BAR_LABEL}><Bi k={item.copy} viClassName={BAR_VI} /></span>
                 </button>
               );
@@ -298,14 +308,15 @@ export function StudentNavBar() {
                 aria-haspopup="dialog"
                 aria-current={isMoreActive ? "page" : undefined}
                 className={cn(
-                  "relative flex min-w-0 flex-1 flex-col items-center justify-start gap-1 px-1 pb-2 pt-3 text-hec-caption transition-colors duration-hec-1 ease-hec max-[369px]:px-0",
+                  "relative flex min-w-0 flex-1 flex-col items-center justify-start gap-1 px-1 pb-2 pt-2 text-hec-caption transition-colors duration-hec-1 ease-hec max-[369px]:px-0",
                   BUTTON_HEIGHT[band],
-                  isMoreActive || moreOpen ? "font-medium text-hec-ink" : "text-hec-ink-soft",
+                  isMoreActive || moreOpen ? "font-semibold text-hec-brass" : "text-hec-ink-soft",
                   IVORY_FOCUS,
                 )}
               >
-                {isMoreActive && <span aria-hidden className="absolute left-1/2 top-0 h-[2.5px] w-7 -translate-x-1/2 rounded-full bg-hec-brass" />}
-                <MoreHorizontal className="h-5 w-5 shrink-0" aria-hidden />
+                <span aria-hidden className={cn("flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-hec-1 ease-hec", (isMoreActive || moreOpen) && "bg-hec-brass/[0.14]")}>
+                  <MoreHorizontal className="h-[22px] w-[22px] shrink-0" />
+                </span>
                 <span className={BAR_LABEL}><Bi k="nav.more" viClassName={BAR_VI} /></span>
               </button>
             )}
@@ -315,22 +326,26 @@ export function StudentNavBar() {
     );
   }
 
-  // Desktop: a quiet grouped rail on the paper, labels only (no emoji in navigation), the current item or
-  // group marked by a 2 px brass line, 44 px targets. A group opens a menu of its pages (keyboard: Enter or
+  // Desktop: a grouped rail of capsules on the glass header (no emoji in navigation), the current item or
+  // group filled with the accent, each place's own colour on its icon from `lg`, 44 px targets. A group opens a menu of its pages (keyboard: Enter or
   // Space opens it, arrows move, Escape closes); links, group names and menu items all carry the Vietnamese
   // beneath when the band reads it. The rail sits inside the shell's sticky header block (Layout).
   const slots = studentRail(all);
   const ITEM = cn(
-    "relative inline-flex min-h-hec-target shrink-0 items-center gap-1 whitespace-nowrap px-3 py-1 text-left text-hec-small text-hec-ink-soft transition-colors duration-hec-1 ease-hec hover:text-hec-ink",
-    "aria-[current=page]:font-medium aria-[current=page]:text-hec-ink",
+    "group/rail relative inline-flex min-h-hec-target shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 py-1 text-left text-hec-small font-semibold text-hec-ink transition-colors duration-hec-1 ease-hec hover:bg-hec-brass/10 data-[state=open]:bg-hec-brass/10 motion-safe:active:scale-[0.97] [[data-hec-motion=off]_&]:active:scale-100",
+    "aria-[current=page]:bg-hec-action aria-[current=page]:text-hec-on-action aria-[current=page]:shadow-hec-action aria-[current=page]:hover:bg-hec-action/90",
     IVORY_FOCUS,
   );
-  const MARK = <span aria-hidden className="absolute inset-x-3 bottom-0 h-[2.5px] rounded-full bg-hec-brass" />;
+  const RAIL_VI = "text-hec-caption group-aria-[current=page]/rail:text-hec-on-action/85";
+  // The place's own colour on the rail; on the filled capsule the icon is white with its words.
+  const railIcon = (Icon: React.ElementType, tone: string) => (
+    <Icon aria-hidden data-tone={tileTone(tone)} strokeWidth={2.25} className="hec-tone hidden h-[18px] w-[18px] shrink-0 lg:block" />
+  );
   return (
     <nav
       data-hec-theme="ivory"
       aria-label="Student"
-      className="border-b border-hec-line bg-hec-paper"
+      className="pb-2"
     >
       <div className="container relative mx-auto px-4">
         {canScrollLeft && (
@@ -350,13 +365,13 @@ export function StudentNavBar() {
           </div>
         )}
 
-        {/* C5 STU (R8-STUDENT V9): the rail reaches 12 px past the page's edge on each side, so the first item's WORDS
-            (not its box, which keeps its 12 px inner space and 44 px target) start on the edge the logo and the page
+        {/* C5 STU (R8-STUDENT V9): the rail reaches past the page's edge on each side, so the first capsule sits
+            near the edge the logo and the page
             title share. A negative margin on the item itself would be clipped by this scroller. */}
         <div
           ref={railRef}
           onScroll={updateScrollState}
-          className="-mx-3 flex items-stretch gap-1 overflow-x-auto overscroll-x-contain scrollbar-hide"
+          className="-mx-4 flex items-stretch gap-1 overflow-x-auto overscroll-x-contain px-1 pb-2 pt-0.5 scrollbar-hide"
         >
           {slots.map((slot) => {
             if (slot.kind === "link") {
@@ -372,8 +387,8 @@ export function StudentNavBar() {
                   aria-current={active ? "page" : undefined}
                   className={ITEM}
                 >
-                  <Bi k={item.copy} viClassName="text-hec-caption" />
-                  {active && MARK}
+                  {railIcon(item.icon, item.id)}
+                  <Bi k={item.copy} viClassName={RAIL_VI} />
                 </button>
               );
             }
@@ -386,9 +401,9 @@ export function StudentNavBar() {
                   aria-current={groupActive ? "page" : undefined}
                   className={ITEM}
                 >
-                  <NavBi k={slot.copy} viClassName="text-hec-caption" />
-                  <ChevronDown className="h-4 w-4 shrink-0" aria-hidden />
-                  {groupActive && MARK}
+                  {items[0] && railIcon(GROUP_ICON[slot.id]?.icon ?? items[0].icon, GROUP_ICON[slot.id]?.tone ?? items[0].id)}
+                  <NavBi k={slot.copy} viClassName={RAIL_VI} />
+                  <ChevronDown className="h-4 w-4 shrink-0 opacity-70" aria-hidden />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-72 max-w-[calc(100vw-2rem)]">
                   {items.map((item) => {
@@ -399,9 +414,9 @@ export function StudentNavBar() {
                         key={item.id}
                         onSelect={() => go(item)}
                         aria-current={active ? "page" : undefined}
-                        className={cn("flex min-h-hec-target items-start gap-3 py-2", active && "bg-hec-sunken font-medium")}
+                        className={cn("flex min-h-hec-target items-center gap-3 rounded-hec-md py-2", active && "bg-hec-brass/10 font-semibold")}
                       >
-                        <Icon className="mt-0.5 h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
+                        <NavTile icon={Icon} tone={item.id} />
                         <Bi k={item.copy} />
                       </DropdownMenuItem>
                     );

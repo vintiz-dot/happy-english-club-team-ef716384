@@ -671,7 +671,7 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
                   <div className="space-y-1.5">
                     <p className="text-hec-caption font-medium text-hec-ink-soft"><BiText entry={P["sched.xp"]} always={family} viClassName="text-hec-caption" /></p>
                     <div className="rounded-hec-md border border-hec-line bg-hec-raised p-2.5">
-                      <p className="text-hec-h3 font-semibold tabular-nums text-hec-brass">+{info!.totalPoints} XP</p>
+                      <p className="text-hec-h3 font-semibold tabular-nums text-hec-gold">+{info!.totalPoints} XP</p>
                       <div className="mt-1 space-y-0.5">
                         {info!.points.map((p, i) => (
                           <div key={i} className="flex justify-between text-hec-caption">
