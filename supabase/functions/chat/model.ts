@@ -19,8 +19,10 @@
 import Anthropic from "npm:@anthropic-ai/sdk@0.136.0";
 import {
   defaultProviderBaseUrl,
+  enforceStandinDailyLimit,
   getProviderApiKey,
   getProviderBaseUrl,
+  isGeminiStandinEnabled,
   modeToEffort,
   providerSecretName,
   recordLlmUsage,
@@ -84,6 +86,8 @@ export interface RunOptions {
   effort: "low" | "medium";
   /** Wall-clock time (ms since epoch) by which the reply must be on its way. */
   deadline: number;
+  /** Optional custom fetch implementation for pretend-provider unit tests. */
+  fetchImpl?: typeof fetch;
 }
 
 export interface RunResult {
@@ -135,11 +139,14 @@ export async function runClaude(o: RunOptions): Promise<RunResult> {
   });
 
   if (cfg.hasOverride && cfg.provider !== "anthropic") {
+    const standinTierModel =
+      isGeminiStandinEnabled() && o.model && o.model.startsWith("gemini-") ? o.model : cfg.modelId;
     return await runOpenAICompatible(o, {
       provider: cfg.provider,
-      modelId: cfg.modelId,
+      modelId: standinTierModel,
       mode: cfg.mode,
       isFallback: false,
+      allowEscalation: isGeminiStandinEnabled(),
     });
   }
 
@@ -287,11 +294,12 @@ async function openaiChat(
   body: Record<string, unknown>,
   timeoutMs: number,
   endpoint = "https://api.openai.com/v1/chat/completions",
+  fetchImpl?: typeof fetch,
 ): Promise<any> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    const res = await fetch(endpoint, {
+    const res = await (fetchImpl ?? fetch)(endpoint, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -309,12 +317,18 @@ async function openaiChat(
 
 async function runOpenAICompatible(
   o: RunOptions,
-  target: { provider: LlmProvider; modelId: string; mode: LlmMode; isFallback: boolean },
+  target: {
+    provider: LlmProvider;
+    modelId: string;
+    mode: LlmMode;
+    isFallback: boolean;
+    allowEscalation?: boolean;
+  },
 ): Promise<RunResult> {
   const key = getProviderApiKey(target.provider);
   if (!key) throw new ModelUnavailable(`${providerSecretName(target.provider)} is not set`);
   const endpoint = chatEndpointFor(target.provider);
-  const reasoning = /^(o1|o3|o4|gpt-5|astra)/i.test(target.modelId);
+  let activeModelId = target.modelId;
   const toolSchemas = o.tools.map((t) => ({
     type: "function",
     function: { name: t.name, description: t.description, parameters: t.parameters },
@@ -333,7 +347,7 @@ async function runOpenAICompatible(
     recordLlmUsage({
       taskKey: "chat",
       provider: target.provider,
-      modelId: target.modelId,
+      modelId: activeModelId,
       mode: target.mode,
       inputTokens: usage.input_tokens,
       outputTokens: usage.output_tokens,
@@ -346,9 +360,13 @@ async function runOpenAICompatible(
   for (let round = 0; round <= maxRounds; round++) {
     const remaining = o.deadline - Date.now();
     if (remaining < 5_000) throw new Error("The assistant timed out — try again.");
+    if (target.provider === "google" && isGeminiStandinEnabled()) {
+      await enforceStandinDailyLimit({ fetchImpl: o.fetchImpl });
+    }
+    const reasoning = /^(o1|o3|o4|gpt-5|astra)/i.test(activeModelId);
     const lastRound = round === maxRounds;
     const reqBody: Record<string, unknown> = {
-      model: target.modelId,
+      model: activeModelId,
       messages,
       ...(lastRound ? {} : { tools: toolSchemas }),
     };
@@ -362,7 +380,7 @@ async function runOpenAICompatible(
     if (target.provider === "openrouter") {
       reqBody.provider = { sort: "latency", allow_fallbacks: true };
     }
-    const data = await openaiChat(key, reqBody, Math.min(OPENAI_TIMEOUT_MS, remaining), endpoint);
+    const data = await openaiChat(key, reqBody, Math.min(OPENAI_TIMEOUT_MS, remaining), endpoint, o.fetchImpl);
     if (data?.usage) {
       usage.input_tokens += Number(data.usage.prompt_tokens ?? 0);
       usage.output_tokens += Number(data.usage.completion_tokens ?? 0);
@@ -373,10 +391,11 @@ async function runOpenAICompatible(
     const calls: any[] = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
     if (!calls.length) {
       logCompatUsage();
-      return { reply: String(msg.content || "").trim(), model: target.modelId, rounds: round + 1, usage };
+      return { reply: String(msg.content || "").trim(), model: activeModelId, rounds: round + 1, usage };
     }
 
     messages.push(msg);
+    const calledNames: string[] = [];
     for (const call of calls) {
       let args: unknown = {};
       try {
@@ -384,15 +403,23 @@ async function runOpenAICompatible(
       } catch {
         args = {};
       }
-      const out = await o.runTool(String(call.function?.name || "unknown"), args);
+      const toolName = String(call.function?.name || "unknown");
+      calledNames.push(toolName);
+      const out = await o.runTool(toolName, args);
       messages.push({ role: "tool", tool_call_id: call.id, content: out.text });
     }
     if (o.finished()) {
       logCompatUsage();
-      return { reply: "", model: target.modelId, rounds: round + 1, usage };
+      return { reply: "", model: activeModelId, rounds: round + 1, usage };
+    }
+    if (target.allowEscalation && o.checkEscalation) {
+      const upgraded = o.checkEscalation(round, calledNames);
+      if (upgraded && upgraded.model) {
+        activeModelId = upgraded.model;
+      }
     }
   }
-  return { reply: "", model: target.modelId, rounds: maxRounds + 1, usage };
+  return { reply: "", model: activeModelId, rounds: maxRounds + 1, usage };
 }
 
 /** The assistant as it ran before 5 Dec 2026, kept for when the primary model cannot be reached. */

@@ -77,7 +77,15 @@ function formatVttTimestamp(totalSeconds: number): string {
   return `${pad(h)}:${pad(m)}:${pad(s)}.${pad(ms, 3)}`;
 }
 
-import { recordLlmUsage, resolveTaskConfig, runLlmJson } from "../_lib/llm-router.ts";
+import {
+  getProviderApiKey,
+  isGeminiStandinEnabled,
+  providerSecretName,
+  recordLlmUsage,
+  resolveTaskConfig,
+  runLlmJson,
+  transcribeAudioWithGeminiStandin,
+} from "../_lib/llm-router.ts";
 
 async function transcribeWithWhisper(
   key: string,
@@ -86,6 +94,16 @@ async function transcribeWithWhisper(
   fileName: string,
   recognitionPrompt: string,
 ): Promise<{ text: string; duration: number; segments: WhisperSegment[] }> {
+  if (isGeminiStandinEnabled()) {
+    const gem = await transcribeAudioWithGeminiStandin({
+      taskKey: "transcribe-lesson-audio:stt",
+      functionName: "transcribe-lesson-audio",
+      audioBytes,
+      mimeType: mimeType || "audio/mpeg",
+      prompt: recognitionPrompt,
+    });
+    return { text: gem.text, duration: gem.duration, segments: gem.segments };
+  }
   const sttCfg = await resolveTaskConfig("transcribe-lesson-audio:stt", {
     provider: "openai",
     modelId: "whisper-1",
@@ -537,8 +555,14 @@ Deno.serve(async (req) => {
       given = read;
     }
 
-    const key = Deno.env.get("OPENAI_API_KEY");
-    if (!key) return respond({ success: false, error: "OPENAI_API_KEY is not configured" }, 500);
+    const standin = isGeminiStandinEnabled();
+    const key = standin ? getProviderApiKey("google") : Deno.env.get("OPENAI_API_KEY");
+    if (!key) {
+      return respond(
+        { success: false, error: `${standin ? providerSecretName("google") : "OPENAI_API_KEY"} is not configured` },
+        500,
+      );
+    }
 
     // Stamp the run and answer immediately — the client polls the row.
     await sb

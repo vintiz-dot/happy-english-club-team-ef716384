@@ -24,6 +24,7 @@
  */
 
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
+import { isGeminiStandinEnabled } from "../_lib/llm-router.ts";
 
 // A signed-in account holding a role, and no more than 60 calls per
 // account in each window: Azure TTS per word.
@@ -172,6 +173,12 @@ Deno.serve(async (req) => {
     const syllables = syllabify(cleanWord);
 
     const azureKey = Deno.env.get("azure_key");
+    if (isGeminiStandinEnabled() && !azureKey) {
+      return new Response(
+        JSON.stringify({ error: "Speech playback is not available for now.", unavailable: true, syllables }),
+        { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
     if (!azureKey) {
       return new Response(
         JSON.stringify({ error: "Azure Speech not configured", fallback: true }),
