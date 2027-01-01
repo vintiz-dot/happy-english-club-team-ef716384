@@ -29,7 +29,7 @@ import { updatePinkyPrefs, usePinkyPrefs } from "@/lib/pinky/prefs";
 import { menuText } from "@/lib/voiceAward/alwaysOn";
 
 export function VoiceMenuSection({ onSetUp }: { onSetUp: () => void }) {
-  const { allowed, profileState, pref, setPref, forgetVoice, pill, start } = useVoiceAward();
+  const { allowed, profileState, pref, setPref, forgetVoice, pill, start, wrongMic } = useVoiceAward();
   const prefs = usePinkyPrefs();
   const copy = pinkyCopy(prefs.lang, PINKY_CONFIG);
   const vi = prefs.lang === "vi";
@@ -67,6 +67,13 @@ export function VoiceMenuSection({ onSetUp }: { onSetUp: () => void }) {
             </DropdownMenuItem>
           ) : null}
         </>
+      )}
+      {pref && wrongMic && (
+        <p data-voice-wrong-mic className="whitespace-normal px-3 pb-2 text-hec-caption font-medium text-hec-danger">
+          {vi
+            ? `Đang nghe bằng “${wrongMic.used}”, không phải “${wrongMic.wanted}”. Hãy cắm lại micro của thầy cô.`
+            : `Listening with “${wrongMic.used}”, not “${wrongMic.wanted}”. Plug your microphone back in.`}
+        </p>
       )}
       <DropdownMenuItem
         onSelect={(e) => {

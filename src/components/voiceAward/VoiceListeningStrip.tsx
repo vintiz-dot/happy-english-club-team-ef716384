@@ -47,7 +47,7 @@ function LiveVoiceBars({ still }: { still: boolean }) {
 }
 
 export function VoiceListeningStrip() {
-  const { allowed, phase, holdingTalk, card, classId, classes, finishTalk, cancelTalk } = useVoiceAward();
+  const { allowed, phase, holdingTalk, wrongMic, card, classId, classes, finishTalk, cancelTalk } = useVoiceAward();
   const prefs = usePinkyPrefs();
   const motionLevel = useMotionLevel();
   const live = useSyncExternalStore(subscribeLiveWords, getLiveWordsSnapshot, getLiveWordsSnapshot);
@@ -137,6 +137,13 @@ export function VoiceListeningStrip() {
               ) : (
                 <p className="whitespace-normal break-words text-hec-small font-semibold leading-snug text-hec-ink">
                   {headline}
+                </p>
+              )}
+              {wrongMic && (
+                <p data-voice-wrong-mic className="whitespace-normal break-words text-hec-caption font-medium text-hec-danger">
+                  {vi
+                    ? `Đang nghe bằng “${wrongMic.used}”, không phải “${wrongMic.wanted}”. Hãy cắm lại micro của thầy cô.`
+                    : `Listening with “${wrongMic.used}”, not “${wrongMic.wanted}”. Plug your microphone back in.`}
                 </p>
               )}
             </div>

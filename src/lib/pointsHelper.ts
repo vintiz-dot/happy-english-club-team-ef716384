@@ -102,7 +102,8 @@ export async function awardPoints(params: AwardPointsParams): Promise<AwardPoint
     class_id: classId,
     session_id: resolvedSessionId || null,
     skill: skill,
-    score: points,
+    // A skill score is 0 to 100 (the table refuses more); the points row below keeps the whole award.
+    score: points > 100 ? 100 : points,
     date: today,
     created_by: userId,
     teacher_comment: subTag || null,

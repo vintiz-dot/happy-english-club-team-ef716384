@@ -15,13 +15,15 @@
  * Owner's rules: only children marked Present or Late in the lesson running now (a register nobody
  * has saved yet holds every enrolled child as Present; a point for a child marked Absent or Excused
  * waits for the register, 11 Dec 2026);
- * at most 100 points up or down per command; a sure command saves after a
+ * at most 500 points up or down per command; a sure command saves after a
  * 3-second cancel, an unsure one waits for "HEC yes" or a tap.
  *
  * Pure: no imports.
  */
 
-export const VOICE_AWARD_MAX_POINTS = 100;
+export const VOICE_AWARD_MAX_POINTS = 500;
+/** A command over this many points (up or down) always waits for the teacher's yes, however sure it was. */
+export const VOICE_AWARD_ASK_OVER = 100;
 export const VOICE_AWARD_CANCEL_MS = 3000;
 export const VOICE_AWARD_HOLD_MS = 5000;
 /** Prefix of point_transactions.notes for an award made by voice. */

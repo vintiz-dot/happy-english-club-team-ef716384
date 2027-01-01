@@ -22,7 +22,7 @@
  * Pure: imports only ./types and ./flow's words. VoiceAwardContext does the reads and the award.
  */
 import { cardTitle } from "./flow";
-import type { VoiceAwardSkill } from "./types";
+import { VOICE_AWARD_MAX_POINTS, type VoiceAwardSkill } from "./types";
 
 export type AwayMark = "Absent" | "Excused";
 
@@ -129,7 +129,7 @@ const isWaiting = (v: unknown): v is WaitingAward => {
     typeof w.id === "string" && !!w.id && typeof w.at === "number" && Number.isFinite(w.at) &&
     typeof w.classId === "string" && typeof w.sessionId === "string" && typeof w.studentId === "string" &&
     typeof w.studentName === "string" && typeof w.points === "number" && Number.isInteger(w.points) && w.points !== 0 &&
-    Math.abs(w.points) <= 100 && (w.mark === "Absent" || w.mark === "Excused")
+    Math.abs(w.points) <= VOICE_AWARD_MAX_POINTS && (w.mark === "Absent" || w.mark === "Excused")
   );
 };
 

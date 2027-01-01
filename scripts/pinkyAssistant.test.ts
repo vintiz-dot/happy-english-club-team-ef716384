@@ -29,18 +29,21 @@ import {
   extractNormalizedContext,
   getRawPinkyPromptYaml,
   hasExplicitPointsOrStarsWord,
+  honestPinkySay,
   normalizePinkyPlan,
   normalizePinkySkill,
   scanPinkyInboundPayloads,
   validatePinkyPromptYaml,
 } from "../supabase/functions/_lib/pinky-prompt";
-import { matchRosterStudents, spellRosterNames, type PinkyRosterStudent } from "../src/lib/pinky/names";
+import { closeRosterName, matchRosterStudents, spellRosterNames, type PinkyRosterStudent } from "../src/lib/pinky/names";
 import {
   adaptiveSilenceFrames,
   isCommandOpenAtEnd,
   parseQuickCommand,
+  parseSpokenInt,
   recommendedPauseHoldMs,
 } from "../src/lib/pinky/quick";
+import { planSimilarName } from "../src/lib/pinky/planner";
 import { needsCrossScreenCatalog, needsScreenDomContext } from "../src/lib/pinky/screenMap";
 import {
   clearPinkyUndoState,
@@ -1437,3 +1440,68 @@ describe("Pinky command safety: non-command speech produces 0 awards and 0 regis
   });
 });
 
+describe("1 Jan 2027: what the lessons of 31 Dec showed", () => {
+  const roster: PinkyRosterStudent[] = ["Comet", "Rune", "Holly", "Maple", "Pebble"].map((name, i) => ({ id: `k${i + 1}`, ref: `s${i + 1}`, name, nicknames: [] }));
+
+  test("up to 500 points in one command, in digits or words; more is not read", () => {
+    const pts = (t: string) => parseQuickCommand(t, { roster })?.steps[0]?.points;
+    expect(pts("give Comet 500 points")).toBe(500);
+    expect(pts("give Comet two hundred points")).toBe(200);
+    expect(pts("take 300 points from Comet")).toBe(-300);
+    expect(pts("give Comet 501 points")).toBeUndefined();
+    expect(["one hundred and fifty", "hai trăm điểm", "một trăm năm mươi", "năm trăm sao", "a hundred stars", "five points"].map(parseSpokenInt)).toEqual([150, 200, 150, 500, 100, 5]);
+  });
+
+  test("more than 30 points still asks the teacher first", () => {
+    const steps = parseQuickCommand("give Comet 500 points", { roster })!.steps;
+    expect(evaluatePinkyHitlBounds(steps, { roster }).hitlRequired).toBe(true);
+  });
+
+  test("a name heard nearly right is offered with the child's real name", () => {
+    const near = (t: string) => planSimilarName(t, roster);
+    expect(near("give Roon 5 points")).toMatchObject({ steps: [{ do: "points", to: { students: ["s2"] }, points: 5 }], confirmHint: "I heard “Roon”. Did you mean Rune?" });
+    expect(near("100 starts to Roon")).toMatchObject({ steps: [{ to: { students: ["s2"] }, points: 100 }] });
+    expect(near("give Ollie 10 stars")).toMatchObject({ steps: [{ to: { students: ["s3"] }, points: 10 }] });
+    expect(near("take 5 points from Roon")).toMatchObject({ steps: [{ to: { students: ["s2"] }, points: -5 }] });
+    expect(near("cộng Roon 5 điểm")).toMatchObject({ steps: [{ to: { students: ["s2"] }, points: 5 }] });
+  });
+
+  test("no guess where it is not a command, not close, or a child was named outright", () => {
+    for (const t of ["the roon has 5 points", "don't give Roon 5 points", "give Zorro 5 points", "give Comet and Roon 5 points", "50 stars from Roon", "give everyone 5 points", "look at the roon"]) {
+      expect(planSimilarName(t, roster)).toBeNull();
+    }
+    expect(closeRosterName("give Comet 5 points", roster)).toBeNull();
+  });
+
+  test("two children who sound alike: ask which, give nothing", () => {
+    const two = [...roster, { id: "k9", ref: "s9", name: "Roone", nicknames: [] }];
+    const r = planSimilarName("give Roon 5 points", two);
+    expect(r?.steps).toEqual([]);
+    expect(r?.ask).toBe("I heard “Roon”. Did you mean Rune or Roone?");
+  });
+
+  test("nothing saved: Pinky never says it was noted, remembered or given", () => {
+    for (const t of ["Okay, I have noted those stars.", "I will remember that Comet is the class monitor.", "Got it, I've noted that!"]) {
+      expect(honestPinkySay(t)).toContain("I can't keep notes, so nothing was saved.");
+      expect(honestPinkySay(t)).not.toMatch(/noted|remember/i);
+    }
+    expect(honestPinkySay("Done! I gave Comet 5 points.")).toBe("Nothing was saved. Please say it again.");
+    expect(honestPinkySay("Tôi đã ghi nhớ rồi.")).toBe("Tôi không ghi nhớ được, nên chưa có gì được lưu.");
+    expect(honestPinkySay("Đã cộng 5 điểm cho Comet.")).toBe("Chưa có gì được lưu. Thầy cô nói lại nhé.");
+  });
+
+  test("true sentences are left alone", () => {
+    for (const t of ["Comet has 5 points today.", "I can add points for you.", "Who should get the 5 points?", "I have not saved anything.", "A noun is a naming word. Remember to add an s.", "Comet đã được 5 điểm hôm nay."]) {
+      expect(honestPinkySay(t)).toBe(t);
+    }
+    expect(honestPinkySay("I gave Comet 5 points.", "what did you just do?")).toBe("I gave Comet 5 points.");
+  });
+
+  test("the server says it too, and only when the plan does nothing", () => {
+    const ctx = extractNormalizedContext({ students: [{ ref: "s1", name: "Comet" }], classes: [] });
+    expect(normalizePinkyPlan({ say: "I have noted those stars.", steps: [] }, ctx, { instruction: "yes your kids got 100 stars" }).say).toBe("I can't keep notes, so nothing was saved.");
+    const did = normalizePinkyPlan({ say: "Done, 5 points for Comet.", steps: [{ do: "points", to: { students: ["s1"] }, points: 5 }] }, ctx, { instruction: "give Comet 5 points" });
+    expect(did.steps.length).toBe(1);
+    expect(did.say).toBe("Done, 5 points for Comet.");
+  });
+});

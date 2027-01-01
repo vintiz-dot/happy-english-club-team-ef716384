@@ -24,6 +24,7 @@ import {
   matchRosterStudents,
   type PinkyRosterStudent,
 } from "./names";
+import { VOICE_AWARD_MAX_POINTS } from "../voiceAward/types";
 
 export type PinkyQuickStep =
   | {
@@ -152,6 +153,17 @@ export function parseSpokenInt(segment: string): number | null {
     .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .split(/\s+/)
     .filter(Boolean);
+
+  // Hundreds first ("two hundred", "one hundred and fifty", "hai trăm", "một trăm năm mươi")
+  for (let i = 1; i < tokens.length; i++) {
+    if (tokens[i] !== "hundred" && !/^tr[aă]m$/.test(tokens[i])) continue;
+    const before = tokens[i - 1];
+    const many = before === "a" ? 1 : EN_SMALL_NUMS[before] ?? VI_DIGITS[foldVi(before)];
+    if (!many || many > 9) continue;
+    const rest = tokens[i + 1] === "and" ? tokens.slice(i + 2) : tokens.slice(i + 1);
+    const isNumber = rest[0] && (EN_TENS[rest[0]] || (rest[0] !== "a" && rest[0] !== "an" && EN_SMALL_NUMS[rest[0]]) || (foldVi(rest[0]) !== "nam" || rest[0] === "năm") && VI_DIGITS[foldVi(rest[0])]);
+    return many * 100 + (isNumber ? parseSpokenInt(rest.slice(0, 3).join(" ")) ?? 0 : 0);
+  }
 
   // English compound numbers ("hundred", "twenty five", "fifteen")
   for (let i = 0; i < tokens.length; i++) {
@@ -690,7 +702,7 @@ function parseSingleQuickClause(
             /(?:^|\s)-\s*\d+/.test(segLow) ||
             (isDeduct && !/\b(give|add|award|plus|grant|bonus)\b/i.test(segLow) && !uRe("cộng|thưởng|cho|tặng").test(segLow));
           const segAmt = parseSpokenInt(stripNonPointNumbers(segLow));
-          if (!segAmt || segAmt <= 0 || segAmt > 100) return null;
+          if (!segAmt || segAmt <= 0 || segAmt > VOICE_AWARD_MAX_POINTS) return null;
           const segMatch = matchRosterStudents(seg, ctx.roster);
           if (segMatch.ambiguous && segMatch.candidates) {
             return {
@@ -722,7 +734,7 @@ function parseSingleQuickClause(
     // Strip team/page/time numbers before parsing points amount so "give team 2 ten points" reads 10, not 2, and "2 minutes" / "page 5" never become points
     const amountSource = stripNonPointNumbers(low);
     const rawAmt = parseSpokenInt(amountSource);
-    if (!rawAmt || rawAmt <= 0 || rawAmt > 100) {
+    if (!rawAmt || rawAmt <= 0 || rawAmt > VOICE_AWARD_MAX_POINTS) {
       return null;
     }
     const signedPts = isDeduct ? -rawAmt : rawAmt;

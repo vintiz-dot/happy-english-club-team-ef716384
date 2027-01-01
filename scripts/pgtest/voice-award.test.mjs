@@ -76,11 +76,11 @@ console.log('\n2. index');
 }
 
 console.log('\n3. points');
-for (const [pts, bad] of [[0, true], [150, true], [-150, true], [2.5, true], [null, true], [-30, false], [100, false], [-100, false], [1, false]]) {
+for (const [pts, bad] of [[0, true], [501, true], [-501, true], [150, false], [500, false], [2.5, true], [null, true], [-30, false], [100, false], [-100, false], [1, false]]) {
   const p = V.checkAnswer(ans({ points: pts }), R);
   ok(`points ${pts}: ${bad ? 'low with a reason' : 'high'}`, bad ? p.confidence === 'low' && !!p.reason : p.confidence === 'high' && p.points === pts, p);
 }
-ok('150 is reported as heard, never clamped', V.checkAnswer(ans({ points: 150 }), R).points === 150);
+ok('800 is reported as heard, never clamped', V.checkAnswer(ans({ points: 800 }), R).points === 800);
 ok('points as a string are not a number', V.checkAnswer(ans({ points: '10' }), R).confidence === 'low');
 
 console.log('\n4. confidence');

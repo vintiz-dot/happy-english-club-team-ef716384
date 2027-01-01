@@ -38,8 +38,16 @@ ok("unsure with no reason still says why", a.type === "show" && typeof a.award.r
 // 2. limits
 eq("100 is allowed", F.decide(P({ points: 100 }), null).type, "show");
 eq("-100 is allowed", F.decide(P({ points: -100 }), null).type, "show");
-eq("101 is refused", F.decide(P({ points: 101 }), null).type, "say");
-eq("-101 is refused", F.decide(P({ points: -101 }), null).type, "say");
+// The owner raised the limit from 100 to 500 on 1 Jan 2027; a big award always waits for a yes.
+eq("500 is allowed", F.decide(P({ points: 500 }), null).type, "show");
+eq("501 is refused", F.decide(P({ points: 501 }), null).type, "say");
+eq("-501 is refused", F.decide(P({ points: -501 }), null).type, "say");
+a = F.decide(P({ points: 300 }), null);
+ok("a sure 300 still waits for a yes, and says why", a.type === "show" && a.award.sure === false && /big award/.test(a.award.reason));
+ok("so does taking 300 away", F.decide(P({ points: -300 }), null).award.sure === false);
+ok("a sure 100 is saved as before", F.decide(P({ points: 100 }), null).award.sure === true);
+eq("the skill score beside a 300 award is 100, the most its table takes", F.skillScoreFor(300), 100);
+eq("and the real number below that", F.skillScoreFor(30), 30);
 eq("zero is refused", F.decide(P({ points: 0 }), null).type, "say");
 eq("no points is refused", F.decide(P({ points: null }), null).type, "say");
 eq("fractions are refused", F.decide(P({ points: 2.5 }), null).type, "say");

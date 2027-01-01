@@ -69,6 +69,7 @@ import {
   saveKey,
   cardTitle,
   undoSentence,
+  skillScoreFor,
   writesSkillRow,
   type PendingAward,
   type SavedAward,
@@ -132,7 +133,7 @@ import {
 } from "@/lib/voiceAward/device";
 import { deleteProfile, loadProfileStatus, saveProfile } from "@/lib/voiceAward/listener/profileStore";
 import { learnFromConfirmed } from "@/lib/voiceAward/listener/adapt";
-import { looksLikeClipOn, sameMicLabel } from "@/lib/voiceAward/listener/closeMic";
+import { findMicByLabel, looksLikeClipOn, sameMicLabel } from "@/lib/voiceAward/listener/closeMic";
 import { loadProfile as loadRecorderMics } from "@/lib/recorder/devices";
 import { teacherSideFor } from "@/lib/voiceAward/teacherSide";
 import { PHONE_NO_AUDIO_MS, ScreenKeeper } from "@/lib/recorder/phoneWake";
@@ -337,6 +338,8 @@ interface VoiceAwardValue {
   setPickingTalkKey(on: boolean): void;
   /** How the wake word is heard now: phrase (any voice), samples (the old way), key (only the talk key), or null (not listening). */
   listenMode: "phrase" | "samples" | "key" | null;
+  /** Listening with another microphone than the teacher's own: both names. Null while it is the right one. */
+  wrongMic: WrongMic | null;
   /* ------------------------------ points that wait for the register (11 Dec 2026) */
   /** Points said for a child the register has as Absent or Excused: kept on this device, given when the register has the child in the lesson. */
   waiting: WaitingAward[];
@@ -387,6 +390,7 @@ const Ctx = createContext<VoiceAwardValue>({
   talkReach: "page",
   setPickingTalkKey: noop,
   listenMode: null,
+  wrongMic: null,
   waiting: [],
   dropWaiting: noop,
 });
@@ -448,12 +452,21 @@ async function importListener(): Promise<ListenerModule> {
   return (await import("@/lib/voiceAward/listener")) as unknown as ListenerModule;
 }
 
+export interface WrongMic {
+  used: string;
+  wanted: string;
+}
+
+/** A microphone's name as a person knows it: without Windows' prefix and the USB id. */
+const micName = (label: string): string =>
+  label.replace(/^(?:default|communications) - /i, "").replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, "").trim();
+
 /** The deviceId of the microphone the voiceprint was recorded with, when it is still plugged in. */
 async function deviceIdForLabel(label: string | null): Promise<string | undefined> {
   if (!label || !navigator.mediaDevices?.enumerateDevices) return undefined;
   try {
     const devs = await navigator.mediaDevices.enumerateDevices();
-    return devs.find((d) => d.kind === "audioinput" && d.label === label)?.deviceId;
+    return findMicByLabel(devs, label)?.deviceId;
   } catch {
     return undefined;
   }
@@ -561,6 +574,11 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const [tick, setTick] = useState(() => Date.now());
   const [teachVersion, setTeachVersion] = useState(0);
   const [talkKey, setTalkKeyState] = useState<string>(() => readTalkKey(userId));
+  const [wrongMic, setWrongMic] = useState<WrongMic | null>(null);
+  /** Kept on screen until the right microphone is back (1 Jan 2027: the old line was gone after 5 s). */
+  const noteMic = useCallback((used: string | null, wanted: string | null) => {
+    setWrongMic(used && wanted && !sameMicLabel(used, wanted) ? { used: micName(used), wanted: micName(wanted) } : null);
+  }, []);
   const [listenMode, setListenMode] = useState<"phrase" | "samples" | "key" | null>(null);
   const [holdingTalk, setHoldingTalk] = useState(false);
 
@@ -1433,7 +1451,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
               .eq("class_id", found.classId)
               .eq("session_id", found.sessionId)
               .eq("skill", found.skill)
-              .eq("score", found.points)
+              .eq("score", skillScoreFor(found.points))
               .eq("created_by", userId)
               .order("created_at", { ascending: false })
               .limit(5);
@@ -2046,7 +2064,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
                 skill: only.skill ?? null,
                 confidence: autoConfirmSingle ? "high" : "low",
                 heard: planned.cleanedText,
-                reason: autoConfirmSingle ? null : copy.waitingConfirmHint,
+                reason: autoConfirmSingle ? null : planned.confirmHint ?? copy.waitingConfirmHint,
                 ...(waitingMark ? { waiting: waitingMark } : {}),
               },
               ms: planned.ms,
@@ -2431,7 +2449,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       const fig = parts ? ` (${parts})` : "";
       const p = profileRef.current.profile;
       const now = handleRef.current?.stats().label ?? null;
-      const otherMic = !!(p?.micLabel && now && p.micLabel !== now);
+      const otherMic = !!(p?.micLabel && now && !sameMicLabel(p.micLabel, now));
       log("ignored", `Heard ${wakeDisp}, but it did not sound like you${fig}.${otherMic ? " Your voice was set up with another microphone: set it up again with this one." : ""}`);
     }
     else if (reason === "too_long") log("ignored", "That was too long for a command");
@@ -2528,6 +2546,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     handleRef.current = null;
     h?.stop();
     setListenMode(null);
+    setWrongMic(null);
     setLevel(0);
     listenerStateRef.current = "loading";
     setListenerState("loading");
@@ -2638,14 +2657,18 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       const used = h.stats().label;
       // Its own id, never the try in hand: a command may be on its way to the listening service.
       track("listening", { mode: h.mode ?? "phrase", mic: used ?? undefined, clipOn: isClipOnFor(userId)(used), voiceprint: !!p, wanted: wantLabel ?? undefined, v: TRY_RULES }, { id: newTryId(), trigger: null, classId: null, sessionId: null });
-      if (wantLabel && used && used !== wantLabel) {
+      noteMic(used, wantLabel);
+      if (wantLabel && used && !sameMicLabel(used, wantLabel)) {
         const id = await deviceIdForLabel(wantLabel);
         if (id && token === startToken.current) {
           // A recovery of its own: the watchdog and recoverCapture keep away while it opens.
           recovering.current = true;
           try {
             await h.restartMic({ deviceId: id });
-            if (token === startToken.current) standAsideIfClaimed(h);
+            if (token === startToken.current) {
+              standAsideIfClaimed(h);
+              noteMic(h.stats().label, wantLabel);
+            }
           } catch (e) {
             // The old microphone was let go first: get the sound back as after an interruption.
             if (token === startToken.current && failWhy(e) !== "aborted") dispatch({ type: "TRACK", state: "ended" });
@@ -2666,7 +2689,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     } finally {
       if (token === startToken.current) startBusy.current = false;
     }
-  }, [dispatch, makeEvents, unlockAudio, say, standAsideIfClaimed, userId, track]);
+  }, [dispatch, makeEvents, unlockAudio, say, standAsideIfClaimed, userId, track, noteMic]);
 
   /** Get the capture back after the phone took it (or after a pause on an iPhone). */
   const recoveredAt = useRef<number[]>([]);
@@ -2698,7 +2721,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       }
       dispatch({ type: "MIC_OPEN_OK" });
       const used = h.stats().label;
-      if (micLabel && used && used !== micLabel) {
+      noteMic(used, micLabel);
+      if (micLabel && used && !sameMicLabel(used, micLabel)) {
         say(`Your usual microphone is not plugged in, so I am listening with "${used}". I may miss your commands.`);
       }
     } catch (e) {
@@ -2709,7 +2733,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     } finally {
       if (token === startToken.current) recovering.current = false;
     }
-  }, [dispatch, unlockAudio, say, userId]);
+  }, [dispatch, unlockAudio, say, userId, noteMic]);
 
   /**
    * A microphone was plugged in while listening with another one (the lapel dropped for a moment and
@@ -2720,7 +2744,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     const label = preferredMicLabel(userId, profileRef.current.profile);
     if (!h || !label || recovering.current || aoRef.current.claim || aoRef.current.run.kind !== "running") return;
     const before = h.stats();
-    if (before.restarting || !before.label || before.label === label) return;
+    if (before.restarting || !before.label || sameMicLabel(before.label, label)) return;
     const id = await deviceIdForLabel(label);
     if (!id || handleRef.current !== h || recovering.current || aoRef.current.run.kind !== "running") return;
     recovering.current = true;
@@ -2729,6 +2753,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       await h.restartMic({ deviceId: id });
       if (token === startToken.current) {
         standAsideIfClaimed(h);
+        noteMic(h.stats().label, label);
         say(`Listening with "${label}" again.`);
       }
     } catch (e) {
@@ -2737,7 +2762,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     } finally {
       if (token === startToken.current) recovering.current = false;
     }
-  }, [dispatch, say, standAsideIfClaimed, userId]);
+  }, [dispatch, say, standAsideIfClaimed, userId, noteMic]);
   takeBackRef.current = takeBackMic;
 
   // The voiceprint was made again (or replaced): open the listener again with the new one.
@@ -3422,6 +3447,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     waiting,
     dropWaiting,
     listenMode,
+    wrongMic,
   };
 
   return (

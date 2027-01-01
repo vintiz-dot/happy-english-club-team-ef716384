@@ -136,7 +136,10 @@ async function startListener(
         return { on: !!opts.isCloseMic?.(label), sameMicAsProfile: !!profile && sameMicLabel(label, profile.micLabel) };
       },
       appSpeaking: () => isAppSpeaking(),
-      endSilenceFrames: () => adaptiveSilenceFrames(getLiveWordsSnapshot().text, getActiveLiveRoster()),
+      endSilenceFrames: () => {
+        const words = getLiveWordsSnapshot().text;
+        return words.trim() ? adaptiveSilenceFrames(words, getActiveLiveRoster()) : null;
+      },
     });
   } catch (e) {
     teardown();
