@@ -472,6 +472,32 @@ console.log("classroom upgrades: relative-peak silence, hold-to-talk, and app TT
     ok("wake-phrase command also trims trailing background chatter cleanly", ev.commands.length === 1 && c && c.durationMs >= 2000 && c.durationMs <= 2950, String(c?.durationMs));
   }
 
+  // 1b. No live words to go by (1 Jan 2027): in the lessons of 31 Dec 21 of 63 commands ran to the 7 s limit.
+  {
+    const run = async (...sound) => {
+      const lead = quiet(1.5);
+      const { ev, feed, at } = rig(null, { spot: fakeSpot([{ at: lead.length + 1600 }]), endSilenceFrames: () => null });
+      await feed(lead);
+      let sentAt = null;
+      const all = join2(...sound);
+      for (let o = 0; o < all.length; o += 1600) {
+        await feed(all.subarray(o, o + 1600));
+        if (sentAt === null && ev.commands.length) sentAt = (at() - lead.length) / RATE;
+      }
+      return { ev, sentAt };
+    };
+    // amp 0.2 against 0.038 = the class 14 dB under the teacher: inside the 17 dB that kept the clip open.
+    let r = await run(talkSound(2.2, 0.2), talkSound(7, 0.038));
+    ok("a whole command in a noisy class ends about 1 s after the teacher stops", r.ev.commands.length === 1 && r.sentAt >= 3 && r.sentAt <= 3.7, String(r.sentAt));
+    r = await run(talkSound(1.0, 0.2), talkSound(1.4, 0.038), talkSound(1.2, 0.2), talkSound(5, 0.038));
+    ok("little said yet: a 1.4 s look for the name does not cut the command, noise or not", r.ev.commands.length === 1 && r.sentAt > 4.3 && r.sentAt <= 5.3, String(r.sentAt));
+    r = await run(talkSound(2.2, 0.2), quiet(0.7), talkSound(1.0, 0.2), quiet(4));
+    ok("a 0.7 s breath in a longer command does not cut it", r.ev.commands.length === 1 && r.ev.commands[0].durationMs >= 3900, String(r.ev.commands[0]?.durationMs));
+    r = await run(talkSound(2.2, 0.2), talkSound(0.5, 0.038), quiet(4));
+    ok("a last word said 14 dB softer stays in the clip", r.ev.commands.length === 1 && r.ev.commands[0].durationMs >= 2700, String(r.ev.commands[0]?.durationMs));
+    ok("live words still decide when there are some", readFileSync(resolve(repo, "src/lib/voiceAward/listener/index.ts"), "utf8").includes("words.trim() ? adaptiveSilenceFrames(words, getActiveLiveRoster()) : null"));
+  }
+
   // 2. Hold-to-talk: stays open across long pauses while held, sends immediately on release (or cancels if silent)
   {
     const { ev, eng, feed } = rig(null, {});

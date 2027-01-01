@@ -3,7 +3,7 @@
 // a command about as loud as the wearer usually is counts as the teacher; a quieter one (a
 // child further away) goes to the voiceprint check as before. Synthetic sound only.
 import { build } from "esbuild";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -33,6 +33,27 @@ console.log("labels");
 {
   ok("Windows' USB id is ignored", K.sameMicLabel("Microphone (GCK) (301a:2021)", "Microphone (GCK)"));
   ok("'Default - ' is ignored", K.sameMicLabel("Default - Microphone (GCK)", "microphone (gck)"));
+  // The lessons of 31 Dec 2026: the voiceprint was made on "Communications - ...", so the plugged-in microphone was not found.
+  const ANKER = "Communications - Speakerphone (Anker PowerConf S500) (291a:3305)";
+  ok("'Communications - ' is ignored", K.sameMicLabel(ANKER, "Speakerphone (Anker PowerConf S500) (291a:3305)"));
+  const mics = [
+    { kind: "audioinput", deviceId: "default", label: "Default - Microphone Array (Laptop)" },
+    { kind: "audioinput", deviceId: "communications", label: "Communications - Microphone Array (Laptop)" },
+    { kind: "audiooutput", deviceId: "o", label: "Speakerphone (Anker PowerConf S500) (291a:3305)" },
+    { kind: "audioinput", deviceId: "lap", label: "Microphone Array (Laptop)" },
+    { kind: "audioinput", deviceId: "ank", label: "Speakerphone (Anker PowerConf S500) (291a:3305)" },
+  ];
+  ok("the plugged-in microphone is found under its plain name", K.findMicByLabel(mics, ANKER)?.deviceId === "ank");
+  ok("the device itself is chosen before Windows' stand-ins for it", K.findMicByLabel(mics, "Microphone Array (Laptop)")?.deviceId === "lap");
+  ok("a stand-in is used when it is all there is", K.findMicByLabel(mics.slice(0, 2), "Microphone Array (Laptop)")?.deviceId === "default");
+  ok("not plugged in: not found", K.findMicByLabel(mics.slice(0, 4), ANKER) === undefined && K.findMicByLabel(mics, null) === undefined);
+  {
+    const ctx = readFileSync(resolve(repo, "src/contexts/VoiceAwardContext.tsx"), "utf8");
+    ok("a wrong microphone is shown until the right one is back", (ctx.match(/noteMic\(/g) ?? []).length >= 4 && ctx.includes("setWrongMic(null);"));
+    for (const f of ["classroom-tools/VoiceAwardTool", "voiceAward/VoiceListeningStrip", "voiceAward/VoiceMenuSection"]) {
+      ok(`${f} says which microphone is wrong`, readFileSync(resolve(repo, `src/components/${f}.tsx`), "utf8").includes("data-voice-wrong-mic"));
+    }
+  }
   ok("two different microphones differ", !K.sameMicLabel("Microphone (GCK)", "Microphone (Anker PowerConf S500)"));
   ok("no label is never the same", !K.sameMicLabel(null, null));
   ok("a lapel receiver's name reads as clip-on", K.looksLikeClipOn("Wireless Lavalier Receiver") && K.looksLikeClipOn("Microphone (GCK)"));

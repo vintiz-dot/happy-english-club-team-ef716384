@@ -84,6 +84,17 @@ export const TALK_SHORT_END_FRAMES = 180;
  */
 export const CMD_PEAK_DROP_DB = 17;
 const CMD_PEAK_HANGOVER = 8;
+/**
+ * With no live words to go by (1 Jan 2027, the record of 31 Dec: 21 of 63 commands ran to the 7 s limit,
+ * because 1.8 s of quiet never came in a busy room). "Quiet" here is anything
+ * BLIND_DROP_DB under the teacher's own voice: the children. Little said so far: 1.8 s of it, the teacher
+ * may be looking for the name. A whole command's worth said (BLIND_SAID_FRAMES of the teacher's own
+ * loudness, the wake phrase included): 1 s. What is cut off
+ * the END of the clip still goes by CMD_PEAK_DROP_DB, so a softly spoken last word is kept.
+ */
+export const BLIND_SAID_FRAMES = 140;
+export const BLIND_END_FRAMES = 100;
+export const BLIND_DROP_DB = 12;
 /** Maximum recording length while actively holding down push-to-talk. */
 export const HOLD_MAX_CLIP_S = 15;
 /** On the clip-on with no voiceprint: a command this much quieter than the wearer is somebody else. */
@@ -157,8 +168,11 @@ export interface EngineHooks {
   closeMic?(): { on: boolean; sameMicAsProfile: boolean };
   /** True while the app's own TTS / game audio is playing (plus acoustic tail): mutes wake spotting. */
   appSpeaking?(): boolean;
-  /** Optional dynamic silence threshold (in 10 ms frames) so unfinished mid-sentence pauses are waited out. */
-  endSilenceFrames?(): number;
+  /**
+   * Optional dynamic silence threshold (in 10 ms frames) so unfinished mid-sentence pauses are waited out.
+   * Null: no live words, so the engine goes by the sound alone (BLIND_*).
+   */
+  endSilenceFrames?(): number | null;
   /** Diagnostics only. */
   onWakeCheck?(info: { score: number; dists: number[]; heard: boolean; ms: number }): void;
 }
@@ -208,6 +222,8 @@ export class ListenerEngine {
   private cmdP2 = -Infinity;
   private cmdHang = 0;
   private cmdQuietRun = 0;
+  private cmdFarRun = 0; // frames since something was nearly as loud as the teacher
+  private cmdNear = 0; // frames nearly as loud as the teacher
 
   // what was heard while listening, for the record of tries (counts only, never sound)
   private heardSpeechFrames = 0;
@@ -311,6 +327,8 @@ export class ListenerEngine {
     this.cmdP2 = -Infinity;
     this.cmdHang = 0;
     this.cmdQuietRun = 0;
+    this.cmdFarRun = 0;
+    this.cmdNear = 0;
   }
 
   private pushCmdPeak(db: number): void {
@@ -492,6 +510,7 @@ export class ListenerEngine {
           this.waitingSpeech = false;
           this.cmdSpeech = this.speechRun;
           this.resetCmdPeak();
+          this.cmdNear = this.speechRun;
           const firstF = Math.max(this.talkFrame, f - this.speechRun + 1);
           for (let k = firstF; k <= f; k++) {
             const ko = k * MFCC_HOP;
@@ -517,6 +536,13 @@ export class ListenerEngine {
       } else {
         this.cmdQuietRun++;
       }
+      // Nothing near the teacher's own loudness: the children, or quiet.
+      if (speech && db >= this.cmdP2 - BLIND_DROP_DB) {
+        this.cmdFarRun = 0;
+        this.cmdNear++;
+      } else {
+        this.cmdFarRun++;
+      }
       const elapsed = (f * MFCC_HOP + MFCC_FRAME - this.wakeFrame * MFCC_HOP) / RATE;
       if (this.holding) {
         if (elapsed >= HOLD_MAX_CLIP_S) this.finishClip();
@@ -539,6 +565,12 @@ export class ListenerEngine {
         }
         // Little said so far: the teacher may be looking for the name.
         if (this.cmdSpeech < TALK_SHORT_FRAMES && this.cmdQuietRun < TALK_SHORT_END_FRAMES) return;
+      }
+      const blind = !!this.hooks.endSilenceFrames && customEndFrames === null;
+      if (blind) {
+        const need = this.cmdNear >= BLIND_SAID_FRAMES ? BLIND_END_FRAMES : TALK_SHORT_END_FRAMES;
+        if (this.cmdFarRun >= need || elapsed >= MAX_CLIP_S) this.finishClip();
+        return;
       }
       const endFrames =
         customEndFrames !== null ? Math.max(34, customEndFrames) : END_SILENCE_FRAMES;
@@ -665,6 +697,7 @@ export class ListenerEngine {
     this.resetCmdPeak();
     const firstF = Math.max(0, onset);
     const lastF = Math.min(this.nextFrame - 1, Math.max(firstF, wakeEnd));
+    this.cmdNear = this.cmdSpeech;
     for (let k = firstF; k <= lastF; k++) {
       const ko = k * MFCC_HOP;
       if (ko >= 0 && this.total - ko <= this.cap && ko + MFCC_FRAME <= this.total) {

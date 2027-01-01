@@ -40,10 +40,22 @@ export function looksLikeClipOn(label: string | null | undefined): boolean {
   return !!label && CLIP_ON.test(label);
 }
 
-/** Lower-case, without the "(1234:abcd)" USB id Windows adds, so "Microphone (GCK) (301a:2021)" = "Microphone (GCK)". */
+/**
+ * Lower-case, without the "(1234:abcd)" USB id and without the "Default - " / "Communications - " that
+ * Chrome puts before the SAME microphone when Windows uses it for that (1 Jan 2027: a voiceprint made on
+ * "Communications - Anker" looked for that exact name), so "Microphone (GCK) (301a:2021)" = "Microphone (GCK)". */
 export function sameMicLabel(a: string | null | undefined, b: string | null | undefined): boolean {
-  const n = (s: string) => s.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, "").replace(/^default - /i, "").trim().toLowerCase();
+  const n = (s: string) => s.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, "").replace(/^(?:default|communications) - /i, "").trim().toLowerCase();
   return !!a && !!b && n(a) === n(b);
+}
+
+/**
+ * The plugged-in microphone a saved name means: the device itself first, then Windows' "Default" or
+ * "Communications" stand-in for it. Undefined when it is not plugged in.
+ */
+export function findMicByLabel<T extends { deviceId: string; kind: string; label: string }>(devices: readonly T[], label: string | null): T | undefined {
+  const same = devices.filter((d) => d.kind === "audioinput" && sameMicLabel(d.label, label));
+  return same.find((d) => d.deviceId !== "default" && d.deviceId !== "communications") ?? same[0];
 }
 
 export function percentileOf(values: ArrayLike<number>, p: number): number | null {
