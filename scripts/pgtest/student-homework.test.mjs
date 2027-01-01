@@ -50,9 +50,19 @@ console.log("fetch");
   const calls = [];
   const good = { rpc: async (fn, args) => { calls.push([fn, args]); return { data: rpcData, error: null }; } };
   const list = await m.fetchStudentHomework(good, "stu-1");
-  ok("calls get_student_homeworks for the student", calls[0][0] === "get_student_homeworks" && calls[0][1].p_student_id === "stu-1");
+  ok("asks for the light list of the student, once", calls.length === 1 && calls[0][0] === "get_student_homework_list" && calls[0][1].p_student_id === "stu-1");
   ok("merges submission into its homework", list.find((h) => h.id === "h9").submission?.status === "submitted" && list.find((h) => h.id === "h1").submission === null);
   ok("keeps every homework", list.length === 10);
+
+  // The website is live some minutes before the database: only then the old, heavy call.
+  const old = []; const before = { rpc: async (fn) => { old.push(fn); return fn === "get_student_homeworks" ? { data: { homeworks: [{ id: "h1", body: "<p>Read</p>", due_date: null, class_id: "c" }], submissions: [] }, error: null } : { data: null, error: { code: "PGRST202", message: "Could not find the function" } }; } };
+  ok("a database without the new function: the old list answers", (await m.fetchStudentHomework(before, "s"))[0].id === "h1" && old.join() === "get_student_homework_list,get_student_homeworks");
+  ok("and the text of one homework too", (await m.readHomeworkBody(before, "s", "h1")).body === "<p>Read</p>");
+  let why = null; await m.readHomeworkBody(before, "s", "nope").catch((e) => { why = e.message; });
+  ok("a homework that is not the child's: an error, never an empty text", why !== null, why);
+  why = null; await m.readHomeworkBody({ rpc: async () => ({ data: null, error: { code: "P0001", message: "Access denied" } }) }, "s", "h1").catch((e) => { why = e.message; });
+  ok("refused by the server: said, and the old call is not tried", why === "Access denied");
+  ok("known from the list whether there is a text", m.hasBody({ has_body: true }) && !m.hasBody({ has_body: false }) && m.hasBody({ body: "x" }) && !m.hasBody({ body: null, has_body: true }));
 
   const bad = { rpc: async () => ({ data: null, error: { message: "boom" } }) };
   let threw = null;

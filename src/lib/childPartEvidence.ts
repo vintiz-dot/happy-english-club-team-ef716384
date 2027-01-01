@@ -70,8 +70,8 @@ export function childPartsRefusal(said: string): string {
 
 /** How many parts quote the child's own words, in one or two sentences. */
 export function partsSummary(m: ChildrenMeta): string {
-  if (m.lines === "none") return "No recording transcript was read for this lesson, so each child's part comes from their records (points, work, attendance).";
-  if (m.lines === "failed") return "The children's lines could not be read this time, so each child's part comes from their records. Write the children's parts again.";
+  if (m.lines === "none") return "No recording transcript was read for this lesson, so each child's part comes from your taps and the child's written work.";
+  if (m.lines === "failed") return "The children's lines could not be read this time, so each child's part comes from your taps and the child's written work. Write the children's parts again.";
   const own = m.byModel + m.byRules, without = m.recordsOnly + m.nothing;
   if (!own) return "No line of this recording is tied to a child yet, so no part quotes a child's own words. Each child says why below.";
   const first = `${own} ${plural(own, "child's part quotes", "children's parts quote")} their own words from the recording.`;
@@ -261,7 +261,8 @@ export function writtenBy(e: { by: string; level: string }): string {
   if (e.level === "absent") return "Marked absent or excused for this lesson, so no part was written.";
   if (e.by === "model") return "The AI wrote this from the lines below. The app copied each quote from the recording.";
   if (e.by === "rules") return "The app copied the clearest lines tied to this child. Add what was going on if you like.";
-  if (e.by === "records") return "From this child's records only (points, work, attendance).";
+  if (e.by === "records") return "Typed by hand, or kept from the saved report.";
+  if (e.by === "tap") return "Written from what you tapped for this child.";
   return "No part was written for this child.";
 }
 

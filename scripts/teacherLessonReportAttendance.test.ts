@@ -149,6 +149,8 @@ async function buildPageBundle() {
         return { data: photos };
       };
     `,
+    "@/hooks/useLessonChildTaps":
+      "const data = {}; export const useLessonChildTaps = () => ({ taps: { data, isError: false, isFetching: false, refetch: async () => ({ data }) }, save: { mutate: () => {} } });",
     "@/hooks/useAuth": "export const useAuth = () => ({ user: { id: 'teacher-1' }, role: 'teacher' });",
     "@/components/Layout": "export default ({ children }) => children;",
     "@/components/lessonReports/ClassReportDownload":

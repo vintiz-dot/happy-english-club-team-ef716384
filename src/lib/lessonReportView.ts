@@ -46,7 +46,9 @@ export interface LessonReportView {
 
 export interface ChildPart {
   highlight: Bilingual | null;
+  progress: Bilingual | null;
   focusNext: Bilingual | null;
+  home: Bilingual | null;
   attendance: Attendance | null;
   points: number | null;
   workIds: string[];
@@ -90,9 +92,12 @@ export function toChildPart(raw: unknown): ChildPart | null {
     : typeof p.points === "string" && p.points.trim() !== "" && Number.isFinite(Number(p.points)) ? Number(p.points) : null;
   return {
     highlight: bilingual(p.highlight, p.highlight_vi),
+    progress: bilingual(p.progress, p.progress_vi),
     focusNext: bilingual(p.focus_next, p.focus_next_vi),
+    home: bilingual(p.home, p.home_vi),
     attendance: (ATT as readonly string[]).includes(att) ? (att as Attendance) : null,
-    points,
+    // Points taken away are between the teacher and the child: a family never reads a minus.
+    points: points !== null && points < 0 ? null : points,
     workIds: [...new Set(arr(p.work_ids).map(str).filter((id) => UUID.test(id)))],
     teacherComment: bilingual(p.teacher_comment, p.teacher_comment_vi),
   };

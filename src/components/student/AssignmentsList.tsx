@@ -92,7 +92,7 @@ export default function AssignmentsList({ studentId }: AssignmentsListProps) {
                 </div>
               </div>
 
-              {assignment.body && <RichText html={assignment.body} size="sm" />}
+              {assignment.body ? <RichText html={assignment.body} size="sm" /> : assignment.body_preview ? <p className="text-hec-small text-hec-ink-soft">{assignment.body_preview}</p> : null}
 
               <CollapsibleTrigger asChild>
                 <Button variant="outline" size="sm" className="min-h-hec-target w-full">
@@ -116,7 +116,7 @@ export default function AssignmentsList({ studentId }: AssignmentsListProps) {
                   studentId={studentId}
                   existingSubmission={assignment.submission}
                   // The task is printed above, so a video hand-in's cue card does not print it a second time (R9-STUDENT W2).
-                  taskShown={assignment.body ?? null}
+                  taskShown={assignment.body === undefined ? undefined : assignment.body}
                 />
               </CollapsibleContent>
             </article>

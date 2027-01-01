@@ -2466,6 +2466,36 @@ export type Database = {
           },
         ]
       }
+      lesson_child_taps: {
+        Row: {
+          chip: string
+          position: number
+          session_id: string
+          student_id: string
+          tapped_at: string
+          tapped_by: string | null
+          target: string
+        }
+        Insert: {
+          chip: string
+          position: number
+          session_id: string
+          student_id: string
+          tapped_at?: string
+          tapped_by?: string | null
+          target?: string
+        }
+        Update: {
+          chip?: string
+          position?: number
+          session_id?: string
+          student_id?: string
+          tapped_at?: string
+          tapped_by?: string | null
+          target?: string
+        }
+        Relationships: []
+      }
       lesson_highlight_cards: {
         Row: {
           class_id: string
@@ -6737,6 +6767,8 @@ export type Database = {
         Args: { p_class: string; p_viewer_student?: string }
         Returns: Json
       }
+      get_homework_body: { Args: { p_student_id: string; p_homework_id: string }; Returns: Json }
+      get_student_homework_list: { Args: { p_student_id: string }; Returns: Json }
       get_student_homeworks: { Args: { p_student_id: string }; Returns: Json }
       get_student_weekly_stats: {
         Args: { p_student_id: string; p_week_end: string; p_week_start: string }
@@ -6872,6 +6904,10 @@ export type Database = {
       }
       revert_invalid_held_sessions: {
         Args: { p_month: string; p_now: string; p_today: string }
+        Returns: Json
+      }
+      set_lesson_child_taps: {
+        Args: { p_session: string; p_student: string; p_taps: Json }
         Returns: Json
       }
       stars_sync__acting_teacher: {

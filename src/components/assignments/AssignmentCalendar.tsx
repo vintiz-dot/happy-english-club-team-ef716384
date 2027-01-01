@@ -1,6 +1,7 @@
 import { useMemo, useState, useContext, useRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { readHomeworkList } from "@/lib/studentHomework";
 import { buildMonthGrid, todayKey, dayjs } from "@/lib/date";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -64,9 +65,7 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
     queryFn: async () => {
       if (role === "student" && studentId) {
         // Use RPC to bypass RLS
-        const { data, error } = await supabase.rpc("get_student_homeworks", {
-          p_student_id: studentId,
-        });
+        const { data, error } = await readHomeworkList(supabase, studentId);
 
         // A failed read is an error on screen, never an empty month.
         if (error) throw error;

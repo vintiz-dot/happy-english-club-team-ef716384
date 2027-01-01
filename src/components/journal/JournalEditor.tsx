@@ -144,6 +144,9 @@ export function JournalEditor({ type: initialType, studentId: initialStudentId, 
           insertData.student_id = selectedStudentId;
         } else if (journalType === "class") {
           insertData.class_id = selectedClassId;
+        } else if (journalType === "collab_student_teacher" && initialStudentId) {
+          // a child's shared journal names the child (20270102052000_journal_create.sql)
+          insertData.student_id = initialStudentId;
         }
 
         const { data: newJournal, error } = await supabase

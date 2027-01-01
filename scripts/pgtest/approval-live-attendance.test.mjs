@@ -889,6 +889,13 @@ console.log("=== 8. A child left out on purpose, and a visitor on the register, 
 
   // A child taken off the register keeps the words typed for them
   await q(`DELETE FROM public.attendance WHERE session_id = $1 AND student_id = $2`, [s8, RUBY]);
+  // 2 Jan 2027: the page also gives a child whose mark changed the lines that go with the new mark (tapStudent).
+  {
+    const told = [];
+    const same = A.applyRegisterToDraft(next.draft, next.review, [{ student_id: RUBY, status: "Absent" }, { student_id: BOBBY, status: "Late" }, { student_id: LEO, status: "Present" }], rec.enrolled,
+      (c) => { told.push([c.student_id, c.attendance]); return { ...c, highlight: "" }; });
+    eq("8g2: only the child whose mark changed is told anew, with the new mark", [told, same.draft.students.map((c) => c.highlight === "")], [[[RUBY, "Absent"]], next.draft.students.map((c, i) => i === 0 || c.highlight === "")]);
+  }
   const off = A.applyRegisterToDraft(next.draft, next.review, await live(), rec.enrolled);
   eq("8h: a child off the register is left out with their words kept",
     [off.draft.students[0].highlight, off.review.excluded.includes(RUBY), A.diffDraftAttendance(off.draft, off.review, await live(), rec.enrolled)], ["Ruby's words.", true, []]);

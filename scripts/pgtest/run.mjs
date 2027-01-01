@@ -257,6 +257,7 @@ const SUITES = [
   { name: "csp headers", file: "csp-headers.test.mjs", migrations: [] },
   // Who may change a journal membership, which account is the lesson server, how many wrong Zalo codes a day.
   { name: "access gaps", file: "access-gaps.test.mjs", migrations: ["20261231160000_close_access_gaps.sql"] },
+  { name: "journal create", file: "journal-create.test.mjs", migrations: ["20251101045236_004626b2-c170-49ef-84f9-20b957389e14.sql", "20270102052000_journal_create.sql"] },
   { name: "ai gate", file: "ai-gate.test.mjs", migrations: [] },
   { name: "journal invitation", file: "journal-invitation.test.mjs", migrations: ["20261202130100_journal_invitation_names_its_journal.sql"] },
   { name: "schedule grid c5adm", file: "schedule-grid-c5adm.test.mjs", migrations: [] },
@@ -483,6 +484,9 @@ const SUITES = [
     migrations: [
       "20261023090000_homework_grading_integrity.sql",
       "20261109090000_video_homework.sql",
+      "20261110120000_video_parent_links.sql",
+      "20261117160200_video_analysis_claim.sql",
+      "20270102051000_video_rows_own.sql",
     ],
   },
   // Audit clips: admin-only store of children's clips, consent before upload.
@@ -618,6 +622,8 @@ const SUITES = [
   { name: "class deck state", file: "class-deck-state.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20260521230000_add_teacher_flipbooks.sql", "20261122092000_class_deck_state.sql"] },
   { name: "homework for present", file: "homework-for-present.test.mjs", migrations: ["20261122150000_homework_for_present.sql"] },
   // Aurelia C1 (30 Nov 2026): a child hands in the form's exact row and reads it back after a reload; others cannot.
+  // The homework list without the texts, and one text when it is opened (2 Jan 2027).
+  { name: "homework list light", file: "homework-list-light.test.mjs", migrations: [] },
   { name: "student homework journey", file: "student-homework-journey.test.mjs", migrations: ["20261116095000_homework_grade_staff_only.sql", "20261122150000_homework_for_present.sql"] },
   // A lesson with no mark never lowers a saved bill; marks deleted by old transfers go back (23 Nov 2026).
   { name: "attendance proof", file: "attendance-proof.test.mjs", migrations: ["20261123100000_attendance_proof.sql"] },
@@ -810,6 +816,9 @@ const SUITES = [
   // draft's own call, a class too big for one call, each way the read can fail, and "Write the children's parts again".
   { name: "child highlights", file: "child-highlights.test.mjs", migrations: [] },
   { name: "child highlights function", file: "child-highlights-fn.test.mjs", migrations: [] },
+  // What a family reads about their own child: never the teacher's talk, points or "took part" (owner, 1 Jan 2027).
+  { name: "child part", file: "child-part.test.mjs", migrations: [] },
+  { name: "lesson child taps", file: "lesson-child-taps.test.mjs", migrations: ["20270103000000_lesson_child_taps.sql"] },
   {
     name: "zalo teacher alerts",
     file: "zalo-teacher-alerts.test.mjs",

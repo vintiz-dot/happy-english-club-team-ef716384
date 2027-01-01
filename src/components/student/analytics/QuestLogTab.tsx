@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { readHomeworkList } from "@/lib/studentHomework";
 import { format, isPast, parse, startOfMonth, endOfMonth } from "date-fns";
 import { CheckCircle, Clock, BookOpen, Calendar, Target, ChevronRight, NotebookPen } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
@@ -76,9 +77,7 @@ export function QuestLogTab({ studentId, classId, selectedMonth, viewerStudentId
     queryKey: ["student-quests", studentId, classId, selectedMonth],
     queryFn: async () => {
       // Use RPC to avoid RLS 500 errors
-      const { data, error: rpcError } = await supabase.rpc("get_student_homeworks", {
-        p_student_id: studentId,
-      });
+      const { data, error: rpcError } = await readHomeworkList(supabase, studentId);
 
       if (rpcError) throw rpcError;
 

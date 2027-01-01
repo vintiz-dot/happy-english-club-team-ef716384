@@ -36,6 +36,11 @@ export function richTextPreview(html: string | null | undefined, max = 160): str
     ALLOWED_TAGS: [],
     KEEP_CONTENT: true,
   });
-  const text = (box.textContent || "").replace(/\s+/g, " ").trim();
+  return clipLine(box.textContent, max);
+}
+
+/** Plain text as one line, cut with "…" at `max`. */
+export function clipLine(plain: string | null | undefined, max = 160): string {
+  const text = (plain || "").replace(/\s+/g, " ").trim();
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }

@@ -67,6 +67,8 @@ const fixtures = {
     export const downloadChunk = () => { throw Error("unexpected audio download"); };
   `,
   // C4 LI (R7 Major 1): the lesson monitor's page reads the report window as the workspace does.
+  // The teacher's taps on each child (lesson_child_taps): none here; lesson-workspace.test.mjs tests them.
+  "@/hooks/useLessonChildTaps": "const taps = {data: {}, isSuccess: true}, save = {mutate() {}, isPending: false}; export const useLessonChildTaps = () => ({taps, save});",
   "@/hooks/useLessonWorkspace": "export const useMonitorReportDays = () => ({data: 14});",
   "@/components/Layout": "export default ({children}) => children",
   "@/components/lessonReports/ClassReportDownload": "export const useClassReportDownload = () => ({}); export const ReportStage = () => null; export const DownloadFailed = () => null; export const downloadBusyLabel = () => '';",

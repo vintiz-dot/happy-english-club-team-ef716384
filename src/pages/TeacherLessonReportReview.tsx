@@ -25,6 +25,9 @@ import { SECTION_READING_COLUMN } from "@/components/lessonReports/sectionColumn
 import {
   APPROVE_SECTION_ID, ApprovalBar, ApproveButton, CheckAgainButton, Dated, QuietAction, READINESS_ID, ReadinessStrip, goToSection,
 } from "@/components/lessonReports/ReportReadiness";
+import { ChildTaps } from "@/components/lessonReports/ChildTaps";
+import { useLessonChildTaps } from "@/hooks/useLessonChildTaps";
+import { checkBeforeApproval, tapStudent, type Problem, type Tap } from "@/lib/childPart";
 import { cn } from "@/lib/utils";
 import { addLine, readChildrenMeta, staleReasons } from "@/lib/childPartEvidence";
 import { mmss } from "@/lib/lessonMonitor";
@@ -297,6 +300,11 @@ function ListEditor<T extends Record<string, any>>({ items, fields, blank, onCha
 
 const EN_VI: Field<{ en: string; vi: string }>[] = [{ key: "en", label: "English", area: true }, { key: "vi", label: "Tiếng Việt", area: true }];
 
+const PROBLEM_WORDS: Record<Problem, string> = {
+  teacher_talk: "This tells what the teacher did, not the child.", points: "Points are not what the child did.", hollow: "This would fit any child.",
+  orphan: "A sentence here leans on one before it.", gendered: "This says he or she: use the name.", no_name: "The child's name is missing.", negative: "This may read as a complaint.",
+};
+
 export default function TeacherLessonReportReview() {
   const { sessionId } = useParams<{ sessionId: string }>();
   // Runs are numbered within a lesson. A new route must start with its own edits, quiz and photos.
@@ -459,11 +467,28 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   const classListRetrying = !!records.isFetching;
   const photoUrl = useMemo(() => new Map((photos.data ?? []).map((p) => [p.id, p.url])), [photos.data]);
 
+  const draftLoaded = !!draft, namesKnown = !!records.data;
   const edit = (fn: (d: Draft) => void) => {
     setTouched(true);
     setDraft((d) => { if (!d) return d; const c = structuredClone(d); fn(c); return c; });
   };
   const canEdit = teacherCan.data === true;
+  const childTaps = useLessonChildTaps(sessionId);
+  const savedTaps = childTaps.taps.data;
+  // Taps made before this draft was built, or on another device: the draft's children take them in.
+  useEffect(() => {
+    if (!savedTaps || !draftLoaded || !namesKnown) return;
+    setDraft((d) => d && { ...d, students: d.students.map((s) => (names[s.student_id] ? tapStudent(s, names[s.student_id], savedTaps[s.student_id] ?? []) : s)) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedTaps, draftLoaded, namesKnown, loadedRun]);
+  const tapChild = (studentId: string, taps: Tap[]) => {
+    // A tap is an edit: an approval made elsewhere meanwhile must ask before it replaces this one.
+    setTouched(true);
+    childTaps.save.mutate({ studentId, taps }, { onError: () => toast.error(`The tap for ${names[studentId] ?? "this child"} was not saved. Tap again.`) });
+  };
+  const tapTargets = [...new Set([...(draft?.structures ?? []).map((x) => x.pattern), ...(draft?.words ?? []).map((x) => x.en)].map((x) => x.trim()).filter((x) => x && x.length <= 60))].slice(0, 8);
+  const partChecks = draft ? checkBeforeApproval(draft.students, review.excluded, review.comments, names) : [];
+  const withNothing = partChecks.filter((c) => c.nothing).map((c) => names[c.student_id] ?? "Child");
   const problems = draft ? approvalProblems(draft, review) : [];
 
   // C3: the two questions are named dialogs that stay open until the server has answered. A refusal is said there in
@@ -511,7 +536,8 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   }
   const useTheRegister = () => {
     if (!draft || !liveAttendance) return;
-    const next = applyRegisterToDraft(draft, review, liveAttendance, records.data?.enrolled);
+    const next = applyRegisterToDraft(draft, review, liveAttendance, records.data?.enrolled,
+      (s) => (names[s.student_id] ? tapStudent(s, names[s.student_id], savedTaps?.[s.student_id] ?? s.taps) : s));
     setTouched(true);
     setDraft(next.draft);
     setReview(next.review);
@@ -992,6 +1018,26 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
         </p>
       ) : null}
 
+      {childTaps.taps.isError && (draft || records.data?.enrolled?.length) ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-hec-small text-hec-ink">
+          <span className="min-w-0">What was tapped for each child could not be loaded, so the buttons under each child are off.</span>
+          <Button type="button" size="sm" variant="outline" disabled={childTaps.taps.isFetching} onClick={() => void childTaps.taps.refetch()}>Try again</Button>
+        </div>
+      ) : null}
+
+      {!draft && records.data?.enrolled?.length && savedTaps ? (
+        <EditorSection title="What did each child do?" staff>
+          <ul className="divide-y divide-hec-line">
+            {records.data.enrolled.map((id) => (
+              <li key={id} className="space-y-2 py-3">
+                <p className={cn(NAME, "font-medium text-hec-ink")}>{names[id] || "Child"}</p>
+                <ChildTaps name={names[id] || "Child"} taps={savedTaps[id] ?? []} targets={[]} hasGoal={false} onChange={(t) => tapChild(id, t)} />
+              </li>
+            ))}
+          </ul>
+        </EditorSection>
+      ) : null}
+
       {draft && row?.status === "failed" && (() => {
         const parsed = parseDraftError(row.error);
         const showLlmLink = isAdmin && !!parsed && (
@@ -1181,14 +1227,23 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                     {!included && s.evidence?.note ? <p className="text-hec-caption text-hec-ink">{s.evidence.note}</p> : null}
                     {included && (
                       <>
+                        <ChildTaps name={name} taps={savedTaps?.[s.student_id] ?? s.taps} targets={tapTargets} hasGoal={!!s.tap_context?.last_focus}
+                          disabled={absent || !savedTaps} onChange={(t) => tapChild(s.student_id, t)} />
+                        {partChecks.filter((c) => c.student_id === s.student_id).map((c) => (
+                          <p key="check" className="text-hec-small text-hec-ink">{c.nothing ? `Nothing here says what ${name} did. Tap one thing above.` : ""} {c.problems.map((p) => PROBLEM_WORDS[p]).join(" ")}</p>
+                        ))}
                         {/* Every spoken name starts with the visible label and names the child (C4, R7 Minor 5). */}
                         <div className="grid gap-3 sm:grid-cols-2">
                           {/* A highlight with the child's own words runs to a few sentences: the field grows with its text
                               where the browser can (field-sizing), and scrolls as before where it cannot. */}
                           <Labelled label="Highlight"><Textarea rows={2} className={GROWS} value={s.highlight} aria-label={`Highlight, ${name}`} onChange={(e) => edit((d) => { d.students[i].highlight = e.target.value; })} /></Labelled>
                           <Labelled label="Highlight in Vietnamese"><Textarea rows={2} className={GROWS} value={s.highlight_vi} aria-label={`Highlight in Vietnamese, ${name}`} onChange={(e) => edit((d) => { d.students[i].highlight_vi = e.target.value; })} /></Labelled>
+                          <Labelled label="Moving forward"><Textarea rows={2} className={GROWS} value={s.progress} aria-label={`Moving forward, ${name}`} onChange={(e) => edit((d) => { d.students[i].progress = e.target.value; })} /></Labelled>
+                          <Labelled label="Moving forward in Vietnamese"><Textarea rows={2} className={GROWS} value={s.progress_vi} aria-label={`Moving forward in Vietnamese, ${name}`} onChange={(e) => edit((d) => { d.students[i].progress_vi = e.target.value; })} /></Labelled>
                           <Labelled label="Focus next"><Textarea rows={2} className={GROWS} value={s.focus_next} aria-label={`Focus next, ${name}`} onChange={(e) => edit((d) => { d.students[i].focus_next = e.target.value; })} /></Labelled>
                           <Labelled label="Focus next in Vietnamese"><Textarea rows={2} className={GROWS} value={s.focus_next_vi} aria-label={`Focus next in Vietnamese, ${name}`} onChange={(e) => edit((d) => { d.students[i].focus_next_vi = e.target.value; })} /></Labelled>
+                          <Labelled label="At home"><Textarea rows={2} className={GROWS} value={s.home} aria-label={`At home, ${name}`} onChange={(e) => edit((d) => { d.students[i].home = e.target.value; })} /></Labelled>
+                          <Labelled label="At home in Vietnamese"><Textarea rows={2} className={GROWS} value={s.home_vi} aria-label={`At home in Vietnamese, ${name}`} onChange={(e) => edit((d) => { d.students[i].home_vi = e.target.value; })} /></Labelled>
                         </div>
                         {s.evidence ? (
                           <ChildPartEvidence evidence={s.evidence} name={name} highlight={s.highlight} canAdd={canEdit && !!names[s.student_id]}
@@ -1600,6 +1655,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
             // line, and a date never broken between its day and its month.
             <span className="block max-w-prose space-y-1">
               {approvalLines.map((line) => <span key={line} className="block text-pretty"><Dated text={line} /></span>)}
+              {withNothing.length ? <span className="block text-pretty font-medium">{withNothing.length === 1 ? "1 child has" : `${withNothing.length} children have`} nothing of their own yet: {withNothing.join(", ")}. Choose "Not yet" to tap now.</span> : null}
             </span>
           ) : <span className="text-pretty">{FAMILY_PARTS}</span>}
           keepLabel="Not yet"

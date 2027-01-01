@@ -505,9 +505,11 @@ class Query implements PromiseLike<Result> {
   }
 }
 
-const rpc = (name: string, args: Row = {}): PromiseLike<Result> & { single: () => any; maybeSingle: () => any; select: () => any; throwOnError: () => any } => {
+const rpc = (asked: string, args: Row = {}): PromiseLike<Result> & { single: () => any; maybeSingle: () => any; select: () => any; throwOnError: () => any } => {
   const db = buildDb();
   const state = getState();
+  // The light list and one homework's text (2 Jan 2027) answer from the same fixture, which holds the text.
+  const name = asked === "get_student_homework_list" || asked === "get_homework_body" ? "get_student_homeworks" : asked;
   const answer = (): Promise<Result> => {
     if (!RPCS.has(name)) {
       loud(`unknown rpc "${name}"`);
@@ -517,7 +519,9 @@ const rpc = (name: string, args: Row = {}): PromiseLike<Result> & { single: () =
     if (failsAlways(db, "rpc:" + name) || (state === "error" && listed(db.errorOn, db, "rpc:" + name)))
       return Promise.resolve({ data: null, error: offline() });
     let out: Result | null = null;
-    if (name === "get_student_homeworks") {
+    if (asked === "get_homework_body" && state !== "error") {
+      out = { data: copy(db.homeworkRpc.homeworks.find((h: any) => h.id === args.p_homework_id) ?? null), error: null };
+    } else if (name === "get_student_homeworks") {
       out = state === "error"
         ? { data: null, error: offline() }
         : { data: copy(state === "empty" ? { homeworks: [], submissions: [] } : db.homeworkRpc), error: null };

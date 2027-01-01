@@ -157,6 +157,12 @@ export function LessonReportPrint({ name, v, pictures }: { name: string; v: Less
             {c.points !== null && c.points !== 0 && <>{c.attendance ? "   ·   " : ""}{c.points > 0 ? `+${c.points}` : c.points} points</>}
           </div>
           {c.highlight && <Bi text={c.highlight} big />}
+          {c.progress && (
+            <div style={{ marginTop: 6 }}>
+              <div style={{ fontSize: 11, color: "#7a5a1e", fontWeight: 600 }}>Moving forward · <span lang="vi">Tiến bộ</span></div>
+              <Bi text={c.progress} />
+            </div>
+          )}
           {works.length > 0 && (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6, marginTop: 8 }}>
               {works.map((id) => <div key={id}>{img(id, 120)}</div>)}
@@ -172,6 +178,12 @@ export function LessonReportPrint({ name, v, pictures }: { name: string; v: Less
             <div style={{ marginTop: 6 }}>
               <div style={{ fontSize: 11, color: "#7a5a1e", fontWeight: 600 }}>Next focus · <span lang="vi">Cần chú ý</span></div>
               <Bi text={c.focusNext} />
+            </div>
+          )}
+          {c.home && (
+            <div style={{ marginTop: 6 }}>
+              <div style={{ fontSize: 11, color: "#7a5a1e", fontWeight: 600 }}>At home · <span lang="vi">Ở nhà</span></div>
+              <Bi text={c.home} />
             </div>
           )}
         </div>

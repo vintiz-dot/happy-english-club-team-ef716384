@@ -212,7 +212,7 @@ console.log('\n2. every RPC called is pinned');
     assert_job_lock: 'lock', audit_clip_enrol: 'no', award_homework_points: 'points', can_view_student_in_class: 'read',
     cancel_session_checked: 'D2 checked path', cancel_sessions_checked_bulk: 'D2 checked path', claim_vocab_for_student: 'no',
     class_overhead_breakdown: 'read', class_overhead_for_month: 'read', class_overhead_pool: 'read', count_vocab_saves_today: 'read',
-    get_class_skill_points: 'read', get_class_skill_summary: 'read', get_class_video_wall: 'read', get_student_homeworks: 'read',
+    get_class_skill_points: 'read', get_class_skill_summary: 'read', get_class_video_wall: 'read', get_student_homeworks: 'read', get_student_homework_list: 'read', get_homework_body: 'read',
     // get_student_weekly_stats left the list on 29 Nov 2026: its only caller, WeeklyProgressCard.tsx, was imported nowhere and was deleted (Aurelia STU-HOME).
     get_video_homework_for_student: 'read', get_video_progress: 'read', has_role: 'read',
     is_teacher_of_class: 'read', log_money_automation_refused: 'D4 event',
@@ -282,6 +282,7 @@ console.log('\n2. every RPC called is pinned');
     ops_server_update_request: 'no (admin only: one ask in ops_server_updates for the lesson server to update itself between lessons; 20261208220000)',
     lesson_monitor_record_child_consent: 'no (admin only: a child\'s lesson monitor consent; Fix it sends granted only)',
     // The guarded lesson report approval (20261202130000): approve_lesson_report only if the approval is the one the page read; no money.
+    set_lesson_child_taps: 'no (the teacher taps what a child did in the lesson, staff of the lesson only; 20270103000000)',
     approve_lesson_report_if_unchanged: 'no (approves a lesson report only if its approval is unchanged; 20261202130000)',
     // Pinned 5 Dec 2026 (read before pinning: STABLE, a child's own published reports, no money; 20261117152000).
     // Called by the assistant's get_progress_reports for a student or a family (chat/school-tools.ts READ_RPCS).

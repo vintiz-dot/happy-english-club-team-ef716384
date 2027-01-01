@@ -160,6 +160,19 @@ export function ChildPartEvidence({ evidence, name, highlight, canAdd, onAdd }: 
           <span className="min-w-0">{evidence.note}</span>
         </p>
       ) : null}
+      {evidence.recall.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-hec-caption text-hec-ink-soft">To remember the lesson by. Families never see this: tap what you saw {name} do.</p>
+          <ul className="space-y-1">
+            {evidence.recall.map((m, i) => (
+              <li key={`${m.how}-${m.t}-${i}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                {m.t >= 0 ? <MomentLink t={m.t} name={name} /> : null}
+                <span className="min-w-0 flex-1 basis-48 break-words text-hec-ink">{m.how === "work" ? "Written work" : "The teacher said"}: “{quoteText(m.text)}”</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {evidence.maybe.length > 0 && (
         <div className="space-y-1">
           <p className="text-hec-caption text-hec-ink-soft">
