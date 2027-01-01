@@ -13,6 +13,9 @@ import { lessonPackOutlines } from "./scripts/vite/lesson-pack-outlines.mjs";
 // Admin > LLM API Control Center: auto-discovers every edge function in supabase/functions that calls an LLM API.
 import { llmFunctionsPlugin } from "./scripts/vite/llm-functions.mjs";
 
+// One changed page renames a few files, not hundreds: nothing imports from the file that lists the lazy pages.
+import { stableChunks } from "./scripts/vite/stable-chunks.mjs";
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
@@ -26,6 +29,7 @@ export default defineConfig(({ mode }) => ({
     migrationCheck({ dir: path.resolve(__dirname, "./supabase/migrations") }),
     buildStamp({ repo: __dirname }),
     lessonPackOutlines({ repo: __dirname }),
+    stableChunks(),
     llmFunctionsPlugin({ dir: path.resolve(__dirname, "./supabase/functions") }),
   ].filter(Boolean),
   resolve: {

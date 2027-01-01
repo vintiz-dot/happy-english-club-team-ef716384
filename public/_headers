@@ -24,3 +24,10 @@
 /service-worker.js
   ! Content-Security-Policy-Report-Only
   ! Content-Security-Policy
+
+# Built files: the name carries a hash of the content, so a phone keeps them for a year and never asks again
+# (scripts/vite/stable-chunks.mjs). A missing one is answered by public/assets/404.html, which Cloudflare Pages always
+# marks no-store whatever this rule says (its asset handler, read and tried with `wrangler pages dev`, 2 Jan 2027).
+# Put nothing in public/assets whose name has no hash.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

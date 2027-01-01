@@ -19,11 +19,20 @@ const GH = `https://api.github.com/repos/${GITHUB_REPO}`;
 // The same address src/lib/files.ts uses (its own probe may pick a quicker route; this asks the Worker itself).
 const WORKER = (import.meta.env.VITE_HEC_FILES_URL as string | undefined) ?? "https://hec-files.vintizfjes.workers.dev";
 
-/** What this build is (scripts/vite/build-stamp.mjs); all unknown where the build did not stamp it. */
-export function buildStamp(): BuildStamp {
-  return typeof __HEC_BUILD__ !== "undefined" && __HEC_BUILD__
-    ? __HEC_BUILD__
-    : { sha: null, branch: null, at: null, server: null, worker: null };
+const UNKNOWN_BUILD: BuildStamp = { sha: null, branch: null, at: null, server: null, worker: null };
+
+/**
+ * What this page's build is: the <meta name="hec-build"> its own HTML carries (scripts/vite/build-stamp.mjs; not in the
+ * JavaScript, so that a build does not rename every file). All unknown where the build did not stamp it.
+ */
+export function buildStamp(doc: Pick<Document, "querySelector"> | undefined = globalThis.document): BuildStamp {
+  try {
+    const b = JSON.parse(decodeURIComponent(doc?.querySelector('meta[name="hec-build"]')?.getAttribute("content") ?? ""));
+    const text = (k: keyof BuildStamp) => (typeof b?.[k] === "string" ? b[k] : null);
+    return { sha: text("sha"), branch: text("branch"), at: text("at"), server: text("server"), worker: text("worker") };
+  } catch {
+    return UNKNOWN_BUILD;
+  }
 }
 
 class HttpError extends Error {
