@@ -13,7 +13,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const FILES = process.argv.slice(2);
-if (FILES.length !== 9) { console.log("usage: zalo-connect.test.mjs <its 9 migrations, in run.mjs>"); console.log("0 passed, 1 failed"); process.exit(1); }
+if (FILES.length !== 10) { console.log("usage: zalo-connect.test.mjs <its 10 migrations, in run.mjs>"); console.log("0 passed, 1 failed"); process.exit(1); }
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
 const eq = (n, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); ok(n, g === w, g === w ? "" : `got ${g}, want ${w}`); };
@@ -112,6 +112,37 @@ eq("the page's secret is dead after two hours", await finish(a4, k5), NO);
 const a6 = await ask(DUY), k6 = await write("dad2");
 await q(`UPDATE public.report_parent_links SET token = repeat('b', 32) WHERE student_id = $1`, [DUY]);
 eq("a renewed child link kills what was begun from the old one", await finish(a6, k6), NO);
+
+// ---- ... and the Zalo connected with the old one loses the whole family record, and nobody else
+for (const f of [1, 2]) { // safe to run twice
+  try { await db.exec(readFileSync(FILES[9], "utf8")); ok(`the renewal update installs (${f})`, true); } catch (e) { ok(`the renewal update installs (${f})`, false, e.message); }
+}
+const before = await q(`SELECT chat, student_id FROM public.zalo_bot_links`);
+const chatId = async (c) => (await one(`SELECT id FROM public.zalo_bot_chats WHERE chat_id = $1`, [c])).id;
+const put = async (c, ...kids) => { for (const k of kids) await q(`INSERT INTO public.zalo_bot_links (chat, student_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [await chatId(c), k]); };
+const turn = (s, l) => q(`UPDATE public.report_parent_links SET token = repeat($2, 32) WHERE student_id = $1`, [s, l]);
+await put("mum", CHI);           // a child of another family on the same Zalo
+await put("stranger", BINH);     // only the brother
+await put("dad", DUY, EM);       // two children with no family record
+await put("s2", DUY);
+await turn(AN, "c");
+eq("renewed: that Zalo loses the child and the brother, keeps another family's child", await gets("mum"), ["Chi Le"]);
+eq("... a Zalo that had only the brother keeps him", await gets("stranger"), ["Binh Tran"]);
+eq("... children without a family are not touched", [await gets("dad"), await gets("s2")], [["Duy", "Em"], ["Duy"]]);
+eq("... the old code is gone", (await one(`SELECT zalo_code c FROM public.report_parent_links WHERE student_id = $1`, [AN])).c, null);
+await turn(AN, "d");
+eq("renewed again: nothing more goes", [await gets("mum"), await gets("stranger"), await gets("dad")], [["Chi Le"], ["Binh Tran"], ["Duy", "Em"]]);
+await turn(DUY, "e");
+eq("a child without a family: only that child goes, from every Zalo", [await gets("dad"), await gets("s2")], [["Em"], []]);
+await q(`UPDATE public.report_parent_links SET zalo_code = '12345678' WHERE student_id = $1`, [EM]);
+await q(`UPDATE public.report_parent_links SET token = token WHERE student_id = $1`, [DUY]);
+eq("the same link saved again changes nothing", await gets("dad"), ["Em"]);
+eq("the chats stay", (await one(`SELECT count(*)::int c FROM public.zalo_bot_chats WHERE chat_id IN ('mum', 'dad', 's2')`)).c, 3);
+const again1 = await ask(AN); await older("zalo_bot_invites", "ask_hash", 2);
+const again2 = await write("mum");
+eq("the family connects again with the new link", (await finish(again1, again2)).ok, true);
+await q(`DELETE FROM public.zalo_bot_links`);
+for (const l of before) await q(`INSERT INTO public.zalo_bot_links (chat, student_id) VALUES ($1, $2)`, [l.chat, l.student_id]);
 
 // ---- a class taken off the list in between
 const a7 = await ask(CHI), k7 = await write("le");

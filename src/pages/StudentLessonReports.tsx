@@ -3,7 +3,6 @@ import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import Layout from "@/components/Layout";
 import { LessonReports, ReportsSkeleton } from "@/components/student/LessonReports";
-import { MySpeakingJourney } from "@/components/speakingJourney/MySpeakingJourney";
 import { RememberedAlerts } from "@/components/parent/RememberedAlerts";
 import { StudentReportLeaderboards } from "@/components/parent/ReportLeaderboards";
 import { BiText } from "@/components/student/lessons/BiText";
@@ -144,7 +143,6 @@ export default function StudentLessonReports() {
             />
           )}
           {!authLoading && nonFamilyStudentId ? <StudentReportLeaderboards key={`lb-${nonFamilyStudentId}`} studentId={nonFamilyStudentId} /> : null}
-          {!authLoading && nonFamilyStudentId ? <MySpeakingJourney key={`sj-${nonFamilyStudentId}`} studentId={nonFamilyStudentId} /> : null}
           {!authLoading && nonFamilyStudentId ? (
             <RememberedAlerts key={`al-set-${nonFamilyStudentId}`} studentId={nonFamilyStudentId} slot="settings" />
           ) : null}
@@ -190,7 +188,6 @@ export default function StudentLessonReports() {
           lastHomeworkScore={hwState.lastHomeworkScore}
         />
         <StudentReportLeaderboards key={`lb-${familyChildId}`} studentId={familyChildId} viFirst />
-        <MySpeakingJourney key={`sj-${familyChildId}`} studentId={familyChildId} viFirst />
         <RememberedAlerts key={`al-set-${familyChildId}`} studentId={familyChildId} name={shownName ?? ""} slot="settings" />
       </div>
     );

@@ -70,7 +70,6 @@ const replacements = new Map(Object.entries({
     export const EmptyState = ({title}) => <p>{title}</p>, ErrorState = ({onRetry}) => <button onClick={onRetry}>Retry</button>;
     export const UnderlineTabs = ({children}) => <div>{children}</div>, UnderlineTabsContent = ({children}) => <div>{children}</div>;`,
   // The speaking journey and leaderboard sections under the reports have their own suites.
-  "@/components/speakingJourney/MySpeakingJourney": "export function MySpeakingJourney() { return null; }",
   "@/components/parent/ReportLeaderboards": "export function StudentReportLeaderboards() { return null; }",
   "@/components/student/homework/HomeworkView": `
     export function HomeworkView({studentId, isError, refetch, selectedHomework, onSelectHomework, assignments}) {

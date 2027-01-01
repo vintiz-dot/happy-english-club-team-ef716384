@@ -337,6 +337,8 @@ const SUITES = [
   // 23 Nov 2026: every breadcrumb opens a real route; a stale chunk reloads the page in place.
   { name: "breadcrumbs", file: "breadcrumbs.test.mjs", migrations: [] },
   { name: "navigation reachability", file: "navigation-reachability.test.mjs", migrations: [] },
+  // Owner, 2 Jan 2027: the speaking figures are for staff only; the real pages are drawn and searched for them.
+  { name: "speaking figures staff only", file: "speaking-figures-staff-only.test.mjs", migrations: [] },
   { name: "family learning navigation", file: "family-learning-navigation.test.mjs", migrations: [] },
   // Owner, 10 Dec 2026: a parent link's "Review quiz" never sends a signed-in teacher to a child's homework page.
   { name: "review quiz target", file: "review-quiz-target.test.mjs", migrations: [] },
@@ -677,7 +679,7 @@ const SUITES = [
   // Zalo messages to parents start with one class (owner's decision list, 31 Dec 2026).
   { name: "zalo pilot", file: "zalo-pilot.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql", "20261217004500_zalo_homework_notices.sql", "20261214020000_zalo_parent_reminders_and_broadcasts.sql", "20261231171000_zalo_one_class_first.sql"] },
   // A parent connects with no code to copy, and never to another child; the list of classes (owner, 1 Jan 2027).
-  { name: "zalo connect", file: "zalo-connect.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql", "20261217004500_zalo_homework_notices.sql", "20261214020000_zalo_parent_reminders_and_broadcasts.sql", "20261231171000_zalo_one_class_first.sql", "20270101020000_zalo_one_tap_connect.sql"] },
+  { name: "zalo connect", file: "zalo-connect.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql", "20261217004500_zalo_homework_notices.sql", "20261214020000_zalo_parent_reminders_and_broadcasts.sql", "20261231171000_zalo_one_class_first.sql", "20270101020000_zalo_one_tap_connect.sql", "20270102050000_report_link_renewal.sql"] },
   // Lesson packs: what a lesson needs on paper and in the teacher's hand, the laptop's print
   // claim and record, the 20:00 message to a teacher's Zalo (owner, 10 Dec 2026).
   { name: "lesson packs", file: "lesson-packs.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql", "20261210200000_lesson_packs.sql", "20261222143000_lesson_pack_unsubmitted_homework.sql"] },
@@ -984,6 +986,29 @@ const SUITES = [
       "20261214150000_zalo_teacher_upload_report_alerts.sql",
       "20261231112000_fix_register_points_and_approval.sql",
       "20270102010000_register_reminder_hours.sql",
+    ],
+  },
+  {
+    name: "approval live attendance",
+    file: "approval-live-attendance.test.mjs",
+    migrations: [
+      "20260717090000_audio_transcript_pipeline.sql",
+      "20261111110000_ta_standing_assignments_and_homework_upload.sql",
+      "20261112100000_class_recorder.sql",
+      "20261117090000_lesson_monitor_pilot.sql",
+      "20261120090000_lesson_monitor_cover_earlier.sql",
+      "20261121130000_lesson_reports.sql",
+      "20261121131000_lesson_report_family.sql",
+      "20261121132000_lesson_report_quiz.sql",
+      "20261125110000_approve_report_refreshes_quiz_text.sql",
+      "20261202130000_lesson_report_approval_guard.sql",
+      "20261202160000_lesson_report_approval_closes_the_old_door.sql",
+      "20261209200000_zalo_lesson_reports.sql",
+      "20261209230000_parent_push_alerts.sql",
+      "20261210170000_parent_link_signup.sql",
+      "20261210180000_zalo_bot_reports.sql",
+      "20261231112000_fix_register_points_and_approval.sql",
+      "20270102020000_approval_live_attendance.sql",
     ],
   },
   {

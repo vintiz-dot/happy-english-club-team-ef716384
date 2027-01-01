@@ -9,7 +9,7 @@
 // The database's side is scripts/pgtest/parent-link-signup.test.mjs.
 import { describe, expect, test } from "bun:test";
 import {
-  DEVICE_KEY, deviceId, failureWords, inviteText, nextPath, pinIsEasy, rememberLink, rememberedLink, reportsPath,
+  DEVICE_KEY, deviceId, failureWords, forgetLinks, inviteText, nextPath, pinIsEasy, rememberLink, rememberedLink, reportsPath,
   signupFailure, toParentSummary,
 } from "../src/lib/parentSignup.ts";
 import { pinHash, pinProblem, randomSalt, sameHex } from "../supabase/functions/_lib/parent-pin.ts";
@@ -53,6 +53,15 @@ describe("the page's side of the sign-up", () => {
     expect(s.m.size).toBe(1);
     expect(rememberedLink(store({ [`hec.parentLink.${CHILD}`]: "tampered" }), CHILD)).toBeNull();
     expect(rememberedLink(null, CHILD)).toBeNull();
+  });
+
+  test("signing out forgets every child's link and nothing else; storage that refuses does no harm", () => {
+    const m = new Map([[`hec.parentLink.${CHILD}`, TOKEN], ["hec.device", TOKEN], ["hec.parentLink.22222222-2222-4222-8222-222222222222", TOKEN], ["theme", "ivory"]]);
+    const s = { get length() { return m.size; }, key: (i: number) => [...m.keys()][i] ?? null, removeItem: (k: string) => { m.delete(k); } };
+    forgetLinks(s);
+    expect([...m.keys()]).toEqual(["hec.device", "theme"]);
+    forgetLinks(null);
+    forgetLinks({ get length(): number { throw new Error("refused"); }, key: () => null, removeItem: () => {} });
   });
 
   test("after the sign-in the phone goes to a page inside the app, never elsewhere", () => {

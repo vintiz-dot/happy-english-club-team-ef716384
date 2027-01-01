@@ -401,6 +401,7 @@ export function buildApproval(d: Draft, r: Review, rec: ApprovalRecords): Approv
   };
 
   const included = d.students.filter((s) => enrolled.has(s.student_id) && !r.excluded.includes(s.student_id));
+  const leftOut = [...new Set(d.students.filter((s) => enrolled.has(s.student_id) && leftOutOnPurpose(s, r)).map((s) => s.student_id))];
   const p_staff_part = {
     gaps: d.gaps.map((g) => ({ issue: g.issue, kind: g.kind, who: g.who, evidence: g.evidence.map((e) => ({ t: e.t, quote: e.quote })), suggestion: g.suggestion })),
     name_moments_accepted: included.flatMap((s) => s.name_moments.filter((m) => m.decision === "accepted")
@@ -417,6 +418,8 @@ export function buildApproval(d: Draft, r: Review, rec: ApprovalRecords): Approv
       student_id: s.student_id, level: s.evidence!.level, by: s.evidence!.by,
       used: s.evidence!.used.map((u) => ({ t: u.t, quote: u.quote, how: u.how })),
     })) } : {}),
+    // Who the teacher left out on purpose, so the server can tell it from a child the register gained since (20270102020000).
+    ...(leftOut.length ? { left_out: leftOut } : {}),
     sources: d.sources,
     model: rec.model,
   };
@@ -466,6 +469,127 @@ export function isApprovalChanged(e: unknown): boolean {
   const { code, message } = e as { code?: unknown; message?: unknown };
   const words = String(message ?? "");
   return /^APPROVAL_CHANGED/.test(words) || (code === "40001" && words.includes("APPROVAL_CHANGED"));
+}
+
+// ------------------------------------------------------------------ live attendance meaning & sync (20270102020000)
+
+export type CanonicalAttendance = "present" | "late" | "absent" | "excused";
+export type RegisterMark = "Present" | "Late" | "Absent" | "Excused";
+
+/** Canonical attendance meaning across draft, p_students, family labels, and public.attendance rows. */
+export function canonicalAttendance(raw: unknown, presentFlag?: unknown): CanonicalAttendance | null {
+  if (typeof raw === "string") {
+    const clean = raw.toLowerCase().replace(/[^a-z]+/g, " ").trim();
+    if (clean === "present" || clean === "in class" || clean === "attended" || clean === "here") return "present";
+    if (clean === "late" || clean === "tardy" || clean === "came late" || clean === "came a little late") return "late";
+    if (clean === "excused" || clean === "absent excused" || clean === "excused absence" || clean === "excused absent") return "excused";
+    if (clean === "absent" || clean === "unexcused" || clean === "absent unexcused" || clean === "unexcused absence" || clean === "unexcused absent") return "absent";
+    if (clean) return null;
+  }
+  if (typeof presentFlag === "boolean") return presentFlag ? "present" : "absent";
+  return null;
+}
+
+export function toRegisterMark(c: CanonicalAttendance): RegisterMark {
+  if (c === "present") return "Present";
+  if (c === "late") return "Late";
+  if (c === "excused") return "Excused";
+  return "Absent";
+}
+
+/** Whether an error is the server's PT409 ATTENDANCE_CHANGED refusal. */
+export function isAttendanceChanged(e: unknown): boolean {
+  if (!e || typeof e !== "object") return false;
+  const { message } = e as { message?: unknown };
+  return /^ATTENDANCE_CHANGED\b/.test(String(message ?? ""));
+}
+
+export interface AttendanceDiffItem {
+  student_id: string;
+  from: string;
+  to: string;
+}
+
+/**
+ * Left out by the teacher's own tick: the child was there, and the teacher gives this family no part. A child left out
+ * because the draft says Absent (or has no mark) was not decided by a person, so the register may still bring them back.
+ */
+export function leftOutOnPurpose(s: Pick<DraftStudent, "student_id" | "attendance">, r: Pick<Review, "excluded">): boolean {
+  const mark = canonicalAttendance(s.attendance);
+  return r.excluded.includes(s.student_id) && mark !== null && mark !== "absent";
+}
+
+const markWord = (raw: unknown) => {
+  const c = canonicalAttendance(raw);
+  return c ? toRegisterMark(c) : "Not marked";
+};
+
+/**
+ * What approval would send against the lesson's live register, by meaning: one entry per child who differs. The same
+ * rule as approve_lesson_report_if_unchanged. Children not enrolled on the day are skipped (they can have no part).
+ */
+export function diffDraftAttendance(
+  d: Draft,
+  r: Review,
+  live: { student_id: string; status: string }[],
+  enrolled?: string[],
+): AttendanceDiffItem[] {
+  const out: AttendanceDiffItem[] = [];
+  const counts = (id: string) => !enrolled || enrolled.includes(id);
+  const byDraft = new Map<string, DraftStudent>();
+  for (const s of d.students) if (s.student_id && !byDraft.has(s.student_id)) byDraft.set(s.student_id, s);
+  const register = new Map(live.filter((row) => row.student_id).map((row) => [row.student_id, row.status]));
+
+  for (const [id, status] of register) {
+    if (!counts(id)) continue;
+    const s = byDraft.get(id);
+    if (!s) { out.push({ student_id: id, from: "Not in draft", to: markWord(status) }); continue; }
+    if (leftOutOnPurpose(s, r)) continue;
+    const now = canonicalAttendance(status), then = canonicalAttendance(s.attendance);
+    if (now === null || now !== then) out.push({ student_id: id, from: markWord(s.attendance), to: markWord(status) });
+    else if (now !== "absent" && r.excluded.includes(id)) out.push({ student_id: id, from: "Left out", to: markWord(status) });
+  }
+  for (const [id, s] of byDraft) {
+    if (register.has(id) || !counts(id) || r.excluded.includes(id)) continue;
+    out.push({ student_id: id, from: markWord(s.attendance), to: "Not on the register" });
+  }
+  return out;
+}
+
+/**
+ * "Use the register": changes ONLY the marks, and who is left out where the mark's meaning changed (now absent: left out,
+ * as when a draft loads; was absent or unmarked, now there: back in). A teacher's own choice to leave a child out, or to
+ * give an absent child a part, stays. Nobody's words are removed: a child no longer on the register keeps theirs, left
+ * out. Comments, highlights, photos and the quiz are the same character by character.
+ */
+export function applyRegisterToDraft(
+  d: Draft,
+  r: Review,
+  live: { student_id: string; status: string }[],
+  enrolled?: string[],
+): { draft: Draft; review: Review } {
+  const register = new Map(live.filter((row) => row.student_id).map((row) => [row.student_id, row.status]));
+  const excluded = new Set(r.excluded);
+  const known = new Set(d.students.map((s) => s.student_id));
+  const students = d.students.map((s) => {
+    const status = register.get(s.student_id);
+    if (status === undefined) { excluded.add(s.student_id); return { ...s, attendance: "unknown" }; }
+    const now = canonicalAttendance(status), then = canonicalAttendance(s.attendance);
+    if (now === then) return s;
+    if (now === "absent") excluded.add(s.student_id);
+    else if (!leftOutOnPurpose(s, r)) excluded.delete(s.student_id);
+    return { ...s, attendance: now ? toRegisterMark(now) : "unknown" };
+  });
+  for (const [id, status] of register) {
+    if (known.has(id) || (enrolled && !enrolled.includes(id))) continue;
+    const now = canonicalAttendance(status);
+    if (now === "absent") excluded.add(id);
+    students.push({
+      student_id: id, highlight: "", highlight_vi: "", focus_next: "", focus_next_vi: "", work_ids: [], points: 0,
+      attendance: now ? toRegisterMark(now) : "unknown", name_moments: [],
+    });
+  }
+  return { draft: { ...d, students }, review: { ...r, excluded: [...excluded] } };
 }
 
 /** What an approval answers: the report, its review homework, and when it was approved. */

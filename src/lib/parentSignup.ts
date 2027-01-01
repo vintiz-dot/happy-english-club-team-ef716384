@@ -48,6 +48,18 @@ export function rememberedLink(store: Store | null, studentId: string | null | u
   }
 }
 
+/**
+ * Signing out: the children's links go from this browser, which the next person may share. `hec.device` stays: it is a
+ * random id, and a new one would use up one of the few browsers a child may have.
+ */
+export function forgetLinks(store: Pick<Storage, "length" | "key" | "removeItem"> | null): void {
+  try {
+    if (!store) return;
+    const names = Array.from({ length: store.length }, (_, i) => store.key(i));
+    for (const name of names) if (name?.startsWith(LINK_PREFIX)) store.removeItem(name);
+  } catch { /* storage refused: nothing was kept there either */ }
+}
+
 /** The child's reports inside the app. */
 export function reportsPath(studentId: string): string {
   return `/student/lesson-reports?student=${encodeURIComponent(studentId)}`;
