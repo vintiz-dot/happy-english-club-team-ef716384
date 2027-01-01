@@ -26,9 +26,19 @@
 // No imports and plain JavaScript, so scripts/pgtest/calendar-link.test.mjs runs this same file in node.
 
 export const TOKEN = /^[0-9a-f]{32}$/;
-export const FEED = "https://aswgmbefikhsnhogtryv.supabase.co/functions/v1/calendar-feed";
+export const UPSTREAM = "https://aswgmbefikhsnhogtryv.supabase.co";
+export const FEED_PATH = "/functions/v1/calendar-feed";
+export const FEED = `${UPSTREAM}${FEED_PATH}`;
 const KEEP = "private, max-age=600";
 const FIRST_LINE = "BEGIN:VCALENDAR";
+
+/** Backend calendar-feed URL: explicit CALENDAR_FEED_URL if set, else the one SUPABASE_UPSTREAM_URL switch, else today's default. */
+export function feedUrlOf(env) {
+  const explicit = String(env?.CALENDAR_FEED_URL ?? "").trim();
+  if (explicit) return explicit;
+  const upstream = String(env?.SUPABASE_UPSTREAM_URL ?? "").trim().replace(/\/+$/, "");
+  return upstream ? `${upstream}${FEED_PATH}` : FEED;
+}
 
 /** "<token>.ics" -> the token, or "" when it is not a calendar file's address. */
 export function tokenOf(param) {
@@ -97,7 +107,7 @@ export async function onRequest(context) {
   if (method !== "GET" && method !== "HEAD") return notFound();
   const token = tokenOf(param);
   if (!token) return notFound();
-  const base = String(context.env?.CALENDAR_FEED_URL || FEED);
+  const base = feedUrlOf(context.env);
   // The page's own look at the file (its name, and whether the link still works) is not counted as a calendar app's.
   const peek = new URL(context.request.url).searchParams.get("peek") === "1";
   const sent = context.request.headers.get("If-None-Match") || "";

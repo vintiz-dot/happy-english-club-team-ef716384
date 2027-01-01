@@ -17,6 +17,7 @@ binding = "BACKUPS"
 bucket_name = "hec-backups"
 
 [vars]
+# Default backend address; deploy.yml passes --var "SUPABASE_URL:$SUPABASE_UPSTREAM_URL" when the one switch is set.
 SUPABASE_URL = "https://aswgmbefikhsnhogtryv.supabase.co"
 # Public (publishable) key, already shipped in the web app.
 SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFzd2dtYmVmaWtoc25ob2d0cnl2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc3MzQwNTYsImV4cCI6MjA5MzMxMDA1Nn0.ELWucKWBlB-SSW5XfewHiNeHWpIkzHe2W_gQYlJc2Gw"
