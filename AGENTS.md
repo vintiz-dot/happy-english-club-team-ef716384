@@ -75,7 +75,7 @@ Several sessions and many subagents work in this repo at the same time. Every ag
   - `humanizer`: removing AI-sounding phrasing from prose.
   - `onboarding`: first-run and empty states.
   - `grilling`: only when the owner asks to have a plan stress-tested.
-  - `cro`, `copywriting`, `marketing-psychology`, `schema`, `seo-audit` (Corey Haines, coreyhaines31/marketingskills; owner, 7 Dec 2026): write any sales section on hanoienglish.com or in the app with them, and use `seo-audit` + `schema` for search work. They read `.agents/product-marketing.md` first (HEC's facts, proof and customer language).
+  - `cro`, `copywriting`, `marketing-psychology`, `schema`, `seo-audit` (Corey Haines, coreyhaines31/marketingskills; owner, 7 Dec 2026): write any sales section on hanoienglish.com or in the app with them, and use `seo-audit` + `schema` for search work. They read `.agents/product-marketing.md` first (customer language and audience notes; it points to HEC's facts in hec-site `kb/organisation.md`).
 - `skill-writing` (HEC's own, 1 Jan 2027): read it before creating or changing any skill in this repo or in hec-site; it says where facts live, how much to prescribe and how to keep skills current. The ten skills above are third-party and stay unchanged.
 - This file and the app's own design decisions win over anything a skill says. `copy-editing` and `humanizer` are for English and do not replace a Vietnamese reader.
 - The files are copied unchanged from their authors under the MIT licence (the `LICENSE` beside each). `.claude/` is gitignored, so a new file there needs `git add -f`.
