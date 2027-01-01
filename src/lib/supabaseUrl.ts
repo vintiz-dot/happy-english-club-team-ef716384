@@ -1,7 +1,7 @@
 /**
  * Resolves the Supabase base URL for browser requests.
  *
- * On Cloudflare Pages hosts (user.hanoienglish.com, user.hanoienglish.vip, *.happy-class-mate.pages.dev),
+ * On Cloudflare Pages hosts (user.hanoienglish.com, user.hanoienglish.vip, happy-class-mate.pages.dev and its previews),
  * traffic routes through the same-origin Cloudflare Pages Function at /sb (functions/sb/[[path]].js)
  * to avoid Vietnam ISP TLS handshake stalls to *.supabase.co while preserving the exact same auth
  * localStorage key (so signed-in users are never logged out).
@@ -41,6 +41,7 @@ export function isCloudflareProxyHost(hostname: string): boolean {
   return (
     h === "user.hanoienglish.com" ||
     h === "user.hanoienglish.vip" ||
+    h === "happy-class-mate.pages.dev" ||
     h.endsWith(".happy-class-mate.pages.dev")
   );
 }
