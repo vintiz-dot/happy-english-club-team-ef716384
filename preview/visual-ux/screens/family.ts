@@ -168,7 +168,7 @@ const leftBills = () => {
 };
 
 /** One approved class report in the shape get_lesson_reports_for_student returns (made-up words). */
-const report = (n: number, child: string, back: number, title: string, titleVi: string, quiz: string | null, attendance: string, highlight: string) => ({
+const report = (n: number, child: string, back: number, title: string, titleVi: string, quiz: string | null, attendance: string, highlight: string, more: Record<string, string> = {}) => ({
   report_id: `rep-${child}-${n}`,
   session_id: `ses-${child}-${n}`,
   session_date: hanoiDay(-back),
@@ -187,7 +187,7 @@ const report = (n: number, child: string, back: number, title: string, titleVi: 
     parents: { tips: [{ en: "Ask for one sentence with a new word at dinner.", vi: "Trong bữa tối, hãy nhờ con nói một câu có từ mới." }], ask_your_child: [], next_lesson: null },
     homework: [],
   },
-  part: { highlight, highlight_vi: null, focus_next: null, focus_next_vi: null, attendance, points: 6, work_ids: [], teacher_comment: null, teacher_comment_vi: null },
+  part: { highlight, highlight_vi: null, focus_next: null, focus_next_vi: null, attendance, points: 6, work_ids: [], teacher_comment: null, teacher_comment_vi: null, ...more },
 });
 
 const QUIZ = {
@@ -205,7 +205,11 @@ const familyReportsRpcs = () => ({
     const child = args?.p_student;
     if (child === FAMILY_CHILD_ID) {
       return [
-        report(1, child, 1, "Weather words", "Từ vựng thời tiết", QUIZ[FAMILY_CHILD_ID], "Present", "Khôi described today's weather in two sentences."),
+        report(1, child, 1, "Weather words", "Từ vựng thời tiết", QUIZ[FAMILY_CHILD_ID], "Present", "Khôi described today's weather in two sentences.", {
+          highlight_vi: "Khôi tả thời tiết hôm nay bằng hai câu.", progress: "Khôi now answers in full sentences.", progress_vi: "Giờ Khôi trả lời bằng cả câu.",
+          focus_next: "Next lesson Khôi will ask one question in English.", focus_next_vi: "Buổi sau Khôi sẽ hỏi một câu bằng tiếng Anh.",
+          home: "Two minutes at home: ask Khôi about the weather.", home_vi: "Hai phút ở nhà: hỏi Khôi về thời tiết.",
+        }),
         report(2, child, 3, "Telling the time", "Nói giờ", null, "Late", "Khôi read the clock times aloud for his group."),
       ];
     }

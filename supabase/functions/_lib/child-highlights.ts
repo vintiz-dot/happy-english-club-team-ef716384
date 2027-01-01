@@ -30,7 +30,9 @@
  * Imports nothing: scripts/pgtest/child-highlights.test.mjs runs it, with made-up lessons only.
  */
 
-export const CHILD_ENGINE = "hec-child-highlights/1";
+import { composePart, emptyPart, familyTextProblems, type PartText, type Tap, type TapContext } from "./child-part.ts";
+
+export const CHILD_ENGINE = "hec-child-highlights/2";
 export const NAME = "{{NAME}}";
 
 // ------------------------------------------------------------------ what goes in
@@ -48,7 +50,9 @@ export interface ChildRecord {
   /** The child's mic on the board (the latest seat), null when the board has none for them. */
   mic: number | null;
   /** The child's "focus next" in the class's last approved report, or "". */
-  last_focus: string;
+  last_focus: string; last_focus_vi?: string;
+  /** What the lesson's staff tapped for this child, and the class's earlier lessons (newest first). */
+  taps?: Tap[]; history?: TapContext["history"];
 }
 /** One row of lesson_highlights_child_lines: a line the database ties to a child, and how. */
 export interface OwnedLine { student_id: string; t_ms: number; text: string; how: string }
@@ -87,13 +91,15 @@ export interface Used {
 }
 export interface ChildEvidenceNote {
   level: Level;
-  /** Who wrote the family text: the second read, the fixed rules, the records alone, or nobody. */
-  by: "model" | "rules" | "records" | "none";
+  /** Who wrote the family text: the second read, the fixed rules, the teacher's taps, the saved text, or nobody. */
+  by: "model" | "rules" | "tap" | "records" | "none";
   /** Who wrote the focus: the second read, the draft from the child's records, or nobody. */
   focus_by: "model" | "records" | "";
   used: Used[];
   /** Lines that may be this child's but are not sure enough to quote (staff only). */
   maybe: { t: number; text: string }[];
+  /** What the teacher said to or about the child, and the child's work, to remember the lesson by (staff only, never copied). */
+  recall: { t: number; text: string; how: "teacher" | "work" }[];
   /** Why there is little, and what would give more (staff only). */
   note: string;
 }
@@ -456,7 +462,8 @@ school's records tie to that child. Who speaks each line:
 
 For each child write:
 - highlight: 1 to 3 sentences on what this child said or did, with the moment it happened in (the task, the
-  question asked, the word being learnt). Lead with the most telling moment: a full sentence, a reason given with
+  question asked, the word being learnt). Every sentence stands on the child's own words: it quotes what the child
+  said or what the child wrote. Lead with the most telling moment: a full sentence, a reason given with
   "because", a question the child asked, a new word of the lesson used, an idea the teacher picked up.
 - focus: at most ONE sentence on what to work on next, only when that child's own line shows it (a slip in
   grammar or a word, an answer started in Vietnamese, a one-word answer where a sentence was asked for). Kind and
@@ -464,17 +471,23 @@ For each child write:
 
 How to stay true:
 - You never type a child's words. To quote, add {"line": id, "from": first word, "to": last word} to the sentence's
-  "quotes" (words count from 0; "to": -1 means to the end of the line) and write {q1} where the first quote goes,
+  "quotes" (words count from 0; "to": -1 means to the end of the line; "work": "") and write {q1} where the first quote goes,
   {q2} for the second. The app copies the words between quotation marks. A sentence may only quote a line listed
   as "may quote" under THAT child. Never write quotation marks yourself. Quote the part that is the child's
-  thought; leave out a part of the line that is plainly someone else talking.
-- Say what was going on from the lines around the quote, and list those line ids in "about". A sentence about what
-  the teacher said to or about the child lists that line (from the child's "lines that name them") in "about".
-- A sentence about the child's written work lists its id in "work". A sentence may mention the child's points only
-  as {points}; never type a number or a digit anywhere.
-- A correction: quote the child's own sure line with {q1}, put the right form in "better" (change as few words as
+  thought; leave out a part of the line that is plainly someone else talking. Quote at least three words.
+- To quote the child's written work, add {"line": -1, "work": "W1", "from": first word, "to": last word}. The text may
+  hold the printed worksheet too: quote only words that read as the child's own sentence, never an instruction, a
+  printed example or a list of items.
+- Say what was going on from the lines around the quote, and list those line ids in "about". What the teacher said,
+  gave, handed out or asked is only the setting of the child's words, never the sentence's point: a sentence with no
+  quote of the child's is dropped.
+- A sentence about the child's written work quotes it and lists its id in "work". Never mention points, stars or
+  rewards; never type a number or a digit anywhere.
+- Each sentence is read alone, because another may be dropped: say the child's name in it, and never begin with
+  "Then", "Later", "Also" or "Next".
+- A correction: quote the child's own sure line or own writing with {q1}, put the right form in "better" (change as few words as
   possible) and write {better} where it goes, e.g. 'Next step: add -s after he, she or it. {q1} becomes {better}.'
-  Only for lines marked sure. Otherwise leave "better" empty.
+  Otherwise leave "better" empty.
 - Write ${NAME} for the child. Never write any child's name, nickname or code, and never compare children.
 - You do not know whether a child is a boy or a girl. Never write he, she, his, her, him, boy or girl: say
   ${NAME} again or turn the sentence. In Vietnamese say ${NAME} or "con", never "anh ấy", "cô ấy", "cậu bé", "cô bé".
@@ -491,7 +504,7 @@ How to stay true:
   is all the child has.
 - If a child has nothing usable, return empty lists for that child. Never fill the space.
 - "en" is warm, plain English for a parent. "vi" says the same in natural Vietnamese (not word for word) and keeps
-  the same {q1} {q2} {better} {points} ${NAME} marks; the child's English stays in English.
+  the same {q1} {q2} {better} ${NAME} marks; the child's English stays in English.
 - If "last lesson's focus" is given and one of the child's lines today shows it, you may say so, quoting that line.
 
 Return every child in the list, by id.`;
@@ -500,8 +513,8 @@ const SENTENCE = {
   type: "object", additionalProperties: false, required: ["en", "vi", "quotes", "about", "work", "better"],
   properties: {
     en: { type: "string" }, vi: { type: "string" },
-    quotes: { type: "array", items: { type: "object", additionalProperties: false, required: ["line", "from", "to"],
-      properties: { line: { type: "integer" }, from: { type: "integer" }, to: { type: "integer" } } } },
+    quotes: { type: "array", items: { type: "object", additionalProperties: false, required: ["line", "work", "from", "to"],
+      properties: { line: { type: "integer" }, work: { type: "string" }, from: { type: "integer" }, to: { type: "integer" } } } },
     about: { type: "array", items: { type: "integer" } },
     work: { type: "array", items: { type: "string" } },
     better: { type: "string" },
@@ -519,7 +532,7 @@ const MAX_PROMPT_LINES = 1500;
 
 /** The children worth a second read: in class, with a line of their own or a line that names them. */
 export function childrenToWrite(ev: Evidence): ChildPack[] {
-  return ev.packs.filter((p) => p.level !== "absent" && p.sure.length + p.mic.length + p.about.length > 0);
+  return ev.packs.filter((p) => p.level !== "absent" && p.sure.length + p.mic.length + p.rec.work.length > 0);
 }
 
 /**
@@ -532,7 +545,7 @@ export function childCallGroups(ev: Evidence, size = 4): ChildPack[][] {
   const write = childrenToWrite(ev);
   const n = Math.ceil(write.length / Math.max(1, Math.trunc(size) || 1));
   if (n <= 1) return write.length ? [write] : [];
-  const weight = (p: ChildPack) => p.sure.length * 2 + p.mic.length + p.about.length;
+  const weight = (p: ChildPack) => p.sure.length * 2 + p.mic.length + p.rec.work.length;
   const order = (p: ChildPack) => ev.packs.indexOf(p);
   const groups: ChildPack[][] = Array.from({ length: n }, () => []);
   write.slice().sort((a, b) => weight(b) - weight(a) || order(a) - order(b)).forEach((p, i) => groups[i % n].push(p));
@@ -565,14 +578,14 @@ export function childPrompt(ev: Evidence, only?: ChildPack[]): string {
   const kids = write.map((p) => {
     const r = p.rec;
     const ids = (xs: Line[]) => xs.map((l) => `L${l.ord}${l.repeat ? " (repeats the line before)" : ""}`).join(", ");
-    const given = [...new Set(r.awards.map((a) => a.note.replace(/\s+/g, " ").trim().slice(0, 80)).filter(Boolean))].slice(0, 3);
+    const given = [...new Set(r.awards.filter((a) => a.points > 0).map((a) => a.note.replace(/\s+/g, " ").trim().slice(0, 80)).filter(Boolean))].slice(0, 3);
     const parts = [
       `${p.code} = ${r.name}${r.nicknames.length ? ` (also called: ${r.nicknames.join(", ")})` : ""}. ${r.attendance || "unknown"}.`,
       p.sure.length ? `  may quote, sure: ${ids(p.sure)}` : "",
       p.mic.length ? `  may quote, heard at the mic: ${ids(p.mic)}` : "",
       p.about.length ? `  lines that name them: ${ids(p.about)}` : "",
       ...r.work.slice(0, 3).map((w, i) => `  work W${i + 1}: ${w.text.replace(/\s+/g, " ").slice(0, 500)}`),
-      r.points !== 0 ? `  points in this lesson: yes, write {points}${given.length ? ` (given for: ${given.join("; ")})` : ""}` : "",
+      given.length ? `  praised in class for: ${given.join("; ")} (setting only)` : "",
       r.last_focus ? `  last lesson's focus: ${r.last_focus.replace(/\s+/g, " ").slice(0, 300)}` : "",
     ];
     return parts.filter(Boolean).join("\n");
@@ -602,7 +615,7 @@ export function childPrompt(ev: Evidence, only?: ChildPack[]): string {
 
 /** A typed quotation: double marks anywhere, or single marks around words (an apostrophe alone is not one). */
 const QUOTE_MARKS = /["“”„«»]|(^|[\s(])['‘][^'’]*['’](?=[\s.,!?)]|$)/;
-const MARK = /\{(q[1-9]|better|points)\}/g;
+const MARK = /\{(q[1-9]|better)\}/g;
 const GENDERED_EN = /\b(he|she|his|her|hers|him|himself|herself|boy|girl)\b/i;
 const GENDERED_VI = /(anh ấy|cô ấy|cậu ấy|chị ấy|cô bé|cậu bé|bé trai|bé gái|con trai|con gái)/i;
 const MAX_SENTENCE = 360;
@@ -624,7 +637,7 @@ function wordEdits(a: string[], b: string[]): number {
 }
 
 /** The words the app copies from a line: the range asked for, tidied at the ends. */
-function copyWords(l: Line, from: number, to: number): string {
+function copyWords(l: { text: string }, from: number, to: number): string {
   const w = wordsOf(l.text);
   const a = Math.min(Math.max(0, Math.trunc(from) || 0), Math.max(0, w.length - 1));
   const b = to < 0 || to >= w.length ? w.length - 1 : Math.max(a, Math.trunc(to));
@@ -666,9 +679,17 @@ function checkSentence(v: unknown, p: ChildPack, ev: Evidence, others: RegExp[],
   if (GENDERED_EN.test(bare(en))) return null;
   if (GENDERED_VI.test(bare(vi))) vi = "";
   const mayQuote = new Map<number, Line>([...p.sure, ...p.mic].map((l) => [l.ord, l]));
-  const quotes: { text: string; line: Line }[] = [];
+  const workOf = (id: string) => p.rec.work.find((w, i) => w.work_id === id || `W${i + 1}` === id);
+  const quotes: { text: string; line: Line | null; work?: ChildRecord["work"][number] }[] = [];
   for (const q of arr(s.quotes).slice(0, 4)) {
     const o = obj(q);
+    if (str(o.work, 60)) {
+      const work = workOf(str(o.work, 60));
+      const text = work ? copyWords({ text: work.text.slice(0, 2000).replace(/["“”„«»]/g, "") }, num(o.from, 0), num(o.to, -1)) : "";
+      if (!work || !text || namesOther(text) || ROUGH.test(plain(text))) return null;
+      quotes.push({ text, line: null, work });
+      continue;
+    }
     const line = mayQuote.get(num(o.line, -1));
     if (!line) return null;
     const text = copyWords(line, num(o.from, 0), num(o.to, -1));
@@ -680,7 +701,6 @@ function checkSentence(v: unknown, p: ChildPack, ev: Evidence, others: RegExp[],
   const need = marks(en);
   for (const m of need) {
     if (/^q\d$/.test(m) && !quotes[Number(m[1]) - 1]) return null;
-    if (m === "points" && p.rec.points === 0) return null;
   }
   // The Vietnamese says what the English says: the same marks, no more and no fewer. Otherwise the English stands alone.
   if (vi) { const same = marks(vi); if (same.size !== need.size || [...need].some((m) => !same.has(m))) vi = ""; }
@@ -691,7 +711,7 @@ function checkSentence(v: unknown, p: ChildPack, ev: Evidence, others: RegExp[],
   if (need.has("better")) {
     const q = quotes[0];
     better = str(s.better, 300).replace(/^[\s"'“‘]+|[\s"'”’.]+$/g, "");
-    if (!focus || !q || q.line.tier !== "sure" || !better || !need.has("q1")) return null;
+    if (!focus || !q || (q.line && q.line.tier !== "sure") || !better || !need.has("q1")) return null;
     const a = fold(q.text).split(" "), b = fold(better).split(" ");
     const edits = wordEdits(a, b);
     // A correction keeps the child's sentence: a few words changed, never a new sentence in its place.
@@ -700,39 +720,41 @@ function checkSentence(v: unknown, p: ChildPack, ev: Evidence, others: RegExp[],
     if (QUOTE_MARKS.test(better) || namesOther(better)) return null;
   }
 
+  // The child's own words are what a sentence stands on: said or written, and more than a word or two (a beginner's
+  // one word is a real answer). A line of the teacher's is only its setting.
+  const enough = ev.input.lesson.beginner === true ? 1 : 3;
+  if (!placed.some((q) => wordsOf(q.text).length >= enough)) return null;
+  if (!focus && !en.includes(NAME)) return null;
   const aboutOk = new Set(p.about.map((l) => l.ord));
   const about = arr(s.about).map((x) => num(x, -1)).filter((x) => ev.byOrd.has(x));
   const teacherLines = about.filter((x) => aboutOk.has(x)).map((x) => ev.byOrd.get(x)!);
   // What the sentence leans on besides a quote must be near it in the lesson, or it is another moment's story.
   const context = about.filter((x) => !aboutOk.has(x)).map((x) => ev.byOrd.get(x)!);
-  if (placed.length && context.some((l) => !placed.some((q) => Math.abs(l.t - q.line.t) <= 180))) return null;
-  const work = arr(s.work).map((x) => str(x, 60)).map((id) => p.rec.work.find((w, i) => w.work_id === id || `W${i + 1}` === id))
-    .filter((w): w is ChildRecord["work"][number] => !!w);
-  if (!placed.length && !teacherLines.length && !work.length && !need.has("points")) return null;
+  const heard = placed.flatMap((q) => (q.line ? [q.line] : []));
+  if (heard.length && context.some((l) => !heard.some((q) => Math.abs(l.t - q.t) <= 180))) return null;
 
-  const fill = (text: string) => text.replace(MARK, (_, m: string) => m === "points" ? String(p.rec.points)
-    : m === "better" ? `“${better}”` : `“${quotes[Number(m[1]) - 1].text}”`)
+  const fill = (text: string) => text.replace(MARK, (_, m: string) => m === "better" ? `“${better}”` : `“${quotes[Number(m[1]) - 1].text}”`)
     .split(NAME).join(p.rec.name).replace(/\s+/g, " ").replace(/([!?…])”\./g, "$1”").replace(/”\.\./g, "”.").trim();
   const used: Used[] = [
-    ...placed.map((q) => { const after = justBefore(q.line, ev); return { t: q.line.t, quote: q.text, how: howOf(q.line), ...(after ? { after } : {}) }; }),
+    ...placed.map((q) => {
+      if (!q.line) return { t: -1, quote: q.text, how: "work" as const };
+      const after = justBefore(q.line, ev);
+      return { t: q.line.t, quote: q.text, how: howOf(q.line), ...(after ? { after } : {}) };
+    }),
     ...teacherLines.slice(0, 2).map((l) => ({ t: l.t, quote: l.text.slice(0, 200), how: "teacher" as const })),
-    ...work.slice(0, 1).map((w) => ({ t: -1, quote: w.text.replace(/\s+/g, " ").slice(0, 120), how: "work" as const })),
-    ...(need.has("points") ? [{ t: -1, quote: `${p.rec.points} points`, how: "points" as const }] : []),
   ];
   const done = (text: string) => (/[.!?…”]$/.test(text) ? text : `${text}.`);
   const outEn = done(fill(en)), outVi = vi ? done(fill(vi)) : "";
   // Long quotes can make a short sentence a long one. Too long to stand in a part: dropped whole, never cut.
   if (outEn.length > MAX_FILLED) return null;
-  return { en: outEn, vi: outVi.length > MAX_FILLED * VI_ROOM ? "" : outVi, used, ords: placed.map((q) => q.line.ord) };
+  // The last word on anything a family reads (child-part.ts): a sentence it faults is dropped; a faulted Vietnamese too.
+  const kind = focus ? "other" : "highlight";
+  if (familyTextProblems(outEn, "", p.rec.name, kind).length) return null;
+  const viOk = !familyTextProblems("", outVi, p.rec.name, kind).length;
+  return { en: outEn, vi: !viOk || outVi.length > MAX_FILLED * VI_ROOM ? "" : outVi, used, ords: heard.map((l) => l.ord) };
 }
 
 const uniqueUsed = (xs: Used[]) => xs.filter((u, i) => xs.findIndex((v) => v.t === u.t && v.quote === u.quote && v.how === u.how) === i);
-
-const pointsLine = (p: ChildPack) => p.rec.points === 0 ? null : {
-  highlight: `${p.rec.name} earned ${p.rec.points} points in this lesson.`,
-  highlight_vi: `${p.rec.name} được ${p.rec.points} điểm trong buổi học này.`,
-  used: [{ t: -1, quote: `${p.rec.points} points`, how: "points" as const }],
-};
 
 /** The best one or two lines of a child, copied, when no model wrote for them. */
 function rulesPart(p: ChildPack, ev: Evidence): { highlight: string; highlight_vi: string; used: Used[]; ords: number[] } | null {
@@ -745,17 +767,14 @@ function rulesPart(p: ChildPack, ev: Evidence): { highlight: string; highlight_v
     .slice(0, 2).sort((a, b) => a.ord - b.ord);
   if (!pick.length) return null;
   const q = pick.map((l) => `“${copyWords(l, 0, -1)}”`);
-  const n = p.rec.name, pts = pointsLine(p);
+  const n = p.rec.name;
   // A quote that ends its own sentence ("...?”) ends this one too.
   const said = (joined: string) => (/[!?…]”$/.test(joined) ? joined : `${joined}.`);
   return {
-    highlight: `In this lesson ${n} said: ${said(q.join(" and "))}${pts ? ` ${pts.highlight}` : ""}`,
-    highlight_vi: `Trong buổi học, ${n} đã nói: ${said(q.join(" và "))}${pts ? ` ${pts.highlight_vi}` : ""}`,
+    highlight: `In this lesson ${n} said: ${said(q.join(" and "))}`,
+    highlight_vi: `Trong buổi học, ${n} đã nói: ${said(q.join(" và "))}`,
     ords: pick.map((l) => l.ord),
-    used: [
-      ...pick.map((l) => { const after = justBefore(l, ev); return { t: l.t, quote: copyWords(l, 0, -1), how: howOf(l), ...(after ? { after } : {}) }; }),
-      ...(pts ? pts.used : []),
-    ],
+    used: pick.map((l) => { const after = justBefore(l, ev); return { t: l.t, quote: copyWords(l, 0, -1), how: howOf(l), ...(after ? { after } : {}) }; }),
   };
 }
 
@@ -773,12 +792,16 @@ export function checkChildren(raw: unknown, ev: Evidence): ChildPart[] {
       for (const n of [o.rec.name, ...o.rec.nicknames]) { const re = nameRe(n); if (re) others.push(re); }
     }
     const base = { student_id: p.rec.student_id, highlight: "", highlight_vi: "", focus_next: "", focus_next_vi: "" };
-    if (p.level === "absent") return { ...base, evidence: { level: p.level, by: "none" as const, focus_by: "" as const, used: [], maybe: [], note: noteFor(p, ev, false) } };
+    if (p.level === "absent") return { ...base, evidence: { level: p.level, by: "none" as const, focus_by: "" as const, used: [], maybe: [], recall: [], note: noteFor(p, ev, false) } };
     // For the teacher to add by hand: the lines heard at the child's mic that the part does not quote (the ones the
     // engine believed first), in the lesson's order.
     const maybeFor = (quoted: number[]) => [...p.mic.filter((l) => !quoted.includes(l.ord) && !l.repeat && wordsOf(l.text).length >= 4), ...p.maybe]
       .slice(0, 6).sort((a, b) => a.ord - b.ord).map((l) => ({ t: l.t, text: l.text.slice(0, 200) }));
 
+    const recall = [
+      ...p.about.filter((l) => l.kind === "T").map((l) => ({ t: l.t, text: l.text.slice(0, 200), how: "teacher" as const })),
+      ...p.rec.work.slice(0, 2).map((w) => ({ t: -1, text: w.text.replace(/\s+/g, " ").slice(0, 200), how: "work" as const })),
+    ].slice(0, 5);
     const r = reply.get(p.code);
     if (r) {
       const hs = arr(r.highlight).slice(0, 3).map((v) => checkSentence(v, p, ev, others, false)).filter((s): s is Sentence => !!s);
@@ -794,46 +817,62 @@ export function checkChildren(raw: unknown, ev: Evidence): ChildPart[] {
           focus_next: fs[0]?.en ?? "", focus_next_vi: fs[0]?.vi ?? "",
           evidence: { level: p.level, by: "model" as const, focus_by: fs.length ? "model" as const : "" as const,
             used: uniqueUsed([...hs, ...fs].flatMap((s) => s.used)).slice(0, 8),
-            maybe: maybeFor([...hs, ...fs].flatMap((s) => s.ords)), note: noteFor(p, ev, true) },
+            maybe: maybeFor([...hs, ...fs].flatMap((s) => s.ords)), recall, note: noteFor(p, ev, true) },
         };
       }
     }
     const byRules = rulesPart(p, ev);
     if (byRules) {
       return { ...base, highlight: byRules.highlight, highlight_vi: byRules.highlight_vi,
-        evidence: { level: p.level, by: "rules" as const, focus_by: "" as const, used: byRules.used.slice(0, 8), maybe: maybeFor(byRules.ords), note: noteFor(p, ev, true) } };
+        evidence: { level: p.level, by: "rules" as const, focus_by: "" as const, used: byRules.used.slice(0, 8), maybe: maybeFor(byRules.ords), recall, note: noteFor(p, ev, true) } };
     }
-    const pts = pointsLine(p);
-    const evidence = { level: p.level, focus_by: "" as const, maybe: maybeFor([]), note: noteFor(p, ev, false) };
-    if (pts) return { ...base, highlight: pts.highlight, highlight_vi: pts.highlight_vi, evidence: { ...evidence, by: "records" as const, used: pts.used } };
+    const evidence = { level: p.level, focus_by: "" as const, maybe: maybeFor([]), recall, note: noteFor(p, ev, false) };
     return { ...base, evidence: { ...evidence, by: "none" as const, used: [] } };
   });
 }
 
 // ------------------------------------------------------------------ 4. into the draft
 
+const TEXT = ["highlight", "highlight_vi", "progress", "progress_vi", "focus_next", "focus_next_vi", "home", "home_vi"] as const;
+const textOf = (o: Record<string, unknown>): PartText => Object.fromEntries(TEXT.map((k) => [k, str(o[k])])) as unknown as PartText;
+const contextOf = (o: unknown): TapContext => {
+  const c = obj(o);
+  return { attendance: str(c.attendance), last_focus: str(c.last_focus), last_focus_vi: str(c.last_focus_vi), history: arr(c.history) as TapContext["history"] };
+};
+
 /**
- * The draft with each child's part from the engine. Where the engine has words of the child's own they replace the
- * draft's. Where it has none, the words the draft already holds from the child's records stand, unless an earlier
- * run of this engine wrote them (from lines that are no longer the child's). The same for the focus. `evidence` is
- * staff only: the approval's whitelist (src/lib/lessonReportApproval.ts) never copies it into a family's part.
+ * The draft with each child's part: the engine's words, then the teacher's taps (child-part.ts composePart). What the
+ * draft's own call wrote about a child was checked by nobody, so it is never kept. In a draft already saved
+ * (`meta.refreshed`), what the teacher typed is kept line by line: a line that is no longer what the app had written. `auto`, `taps`, `tap_context`
+ * and `evidence` are staff only: the approval's whitelist (src/lib/lessonReportApproval.ts) never copies them.
  */
-export function applyChildParts(body: Record<string, unknown>, parts: ChildPart[], meta: Record<string, unknown>): Record<string, unknown> {
+export function applyChildParts(body: Record<string, unknown>, parts: ChildPart[], meta: Record<string, unknown>, children: ChildRecord[] = []): Record<string, unknown> {
   const by = new Map(parts.map((p) => [p.student_id, p]));
+  const recs = new Map(children.map((c) => [c.student_id, c]));
   const students = arr(body.students).map((v) => {
-    const s = obj(v);
-    const p = by.get(str(s.student_id, 40));
+    const s = obj(v), sid = str(s.student_id, 40);
+    const p = by.get(sid), rec = recs.get(sid);
     if (!p) return s;
-    const was = obj(s.evidence);
-    const wasEngine = was.by === "model" || was.by === "rules";
-    const own = p.evidence.by === "model" || p.evidence.by === "rules";
-    const keepText = !own && !wasEngine && !!str(s.highlight);
-    const keepFocus = !p.focus_next && was.focus_by !== "model" && !!str(s.focus_next);
+    const was = obj(s.evidence), now = textOf(s), name = rec?.name ?? "";
+    const auto: PartText = { ...emptyPart(), highlight: p.highlight, highlight_vi: p.highlight_vi, focus_next: p.focus_next, focus_next_vi: p.focus_next_vi };
+    const ctx: TapContext = { attendance: rec?.attendance ?? str(s.attendance), last_focus: rec?.last_focus ?? "", last_focus_vi: rec?.last_focus_vi ?? "", history: rec?.history ?? [] };
+    const out = composePart(auto, name, rec?.taps ?? [], ctx);
+    let typed = false;
+    // What the app had written last time. A draft from before the taps does not say: there the engine's own lines
+    // are the app's, and any other line stands only when nothing is wrong with it.
+    const old = s.auto ? composePart(textOf(obj(s.auto)), name, s.taps, contextOf(s.tap_context)) : null;
+    for (const k of ["highlight", "progress", "focus_next", "home"] as const) {
+      const vi = `${k}_vi` as const;
+      if (!now[k]) continue;
+      const kept = old ? now[k] !== old[k] || now[vi] !== old[vi]
+        : meta.refreshed === true && !out[k] && (k === "highlight" ? !was.by || was.by === "records" : was.focus_by !== "model")
+          && !familyTextProblems(now[k], now[vi], name, k === "highlight" ? "highlight" : "other").length;
+      if (kept) { out[k] = now[k]; out[vi] = now[vi]; typed ||= k === "highlight"; }
+    }
+    const engine = p.evidence.by === "model" || p.evidence.by === "rules";
     return {
-      ...s,
-      highlight: keepText ? str(s.highlight) : p.highlight, highlight_vi: keepText ? str(s.highlight_vi) : p.highlight_vi,
-      focus_next: keepFocus ? str(s.focus_next) : p.focus_next, focus_next_vi: keepFocus ? str(s.focus_next_vi) : p.focus_next_vi,
-      evidence: { ...p.evidence, by: keepText ? "records" : p.evidence.by, focus_by: keepFocus ? "records" : p.evidence.focus_by },
+      ...s, ...out, auto, taps: rec?.taps ?? [], tap_context: ctx,
+      evidence: { ...p.evidence, by: typed ? "records" : engine ? p.evidence.by : out.highlight ? "tap" : "none" },
     };
   });
   return { ...body, students, sources: { ...obj(body.sources), children: meta } };
@@ -843,7 +882,7 @@ export function applyChildParts(body: Record<string, unknown>, parts: ChildPart[
 export function childCounts(ev: Evidence, parts: ChildPart[]) {
   const n = (f: (p: ChildPart) => boolean) => parts.filter(f).length;
   return {
-    children: parts.length, by_model: n((p) => p.evidence.by === "model"), by_rules: n((p) => p.evidence.by === "rules"),
+    children: parts.length, by_model: n((p) => p.evidence.by === "model"), by_rules: n((p) => p.evidence.by === "rules"), tapped: ev.packs.filter((p) => p.level !== "absent" && !!p.rec.taps?.length).length,
     records_only: n((p) => p.evidence.by === "records"), nothing: n((p) => p.evidence.by === "none" && p.evidence.level !== "absent"),
     sure_lines: ev.packs.reduce((a, p) => a + p.sure.length, 0), mic_lines: ev.packs.reduce((a, p) => a + p.mic.length, 0),
     mics_believed: ev.seatTrusted,

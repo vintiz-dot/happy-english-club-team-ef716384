@@ -2,7 +2,7 @@
 
 Every line below was drafted by the developer and has not been read by a Vietnamese speaker. Each is marked `draft: true` in its copy file. To change a line, edit the `vi` text in the file named in the heading, and remove `draft: true` from that entry once it is approved.
 
-**263 lines in all.** Listed on 23 Nov 2026 from `src/lib/copy/` and the reception TV's phrases.
+**297 lines in all.** Listed on 23 Nov 2026 from `src/lib/copy/` and the reception TV's phrases.
 
 ## Parent home (`src/lib/copy/family.ts`, 18)
 
@@ -319,3 +319,44 @@ Every line below was drafted by the developer and has not been read by a Vietnam
 | Can you help me, please? | Bạn giúp mình với được không? |
 | Have a great weekend! | Cuối tuần vui vẻ nhé! |
 | I love learning English. | Con thích học tiếng Anh. |
+
+## Each child's part of the lesson report (`src/lib/childPart.ts`, 34)
+
+Added 2 Jan 2027. The app writes these for a family from what the teacher tapped; the teacher sees both languages before approving. N is the child's name, T the word or sentence pattern of the lesson.
+
+| English | Vietnamese draft |
+|---|---|
+| N spoke in full sentences today. | Hôm nay N nói được câu đầy đủ. |
+| N spoke in full sentences today, using “T”. | Hôm nay N nói được câu đầy đủ, có dùng “T”. |
+| N answered without help today. | Hôm nay N tự trả lời, không cần gợi ý. |
+| N answered without help today, using “T”. | Hôm nay N tự trả lời, không cần gợi ý, có dùng “T”. |
+| N asked a question in English today. | Hôm nay N đặt được câu hỏi bằng tiếng Anh. |
+| N asked a question in English today, using “T”. | Hôm nay N đặt được câu hỏi bằng tiếng Anh, có dùng “T”. |
+| N read aloud clearly today. | Hôm nay N đọc to và rõ ràng. |
+| N read “T” aloud clearly today. | Hôm nay N đọc “T” to và rõ ràng. |
+| N wrote without copying today. | Hôm nay N tự viết, không chép lại. |
+| N wrote without copying today, using “T”. | Hôm nay N tự viết, không chép lại, có dùng “T”. |
+| N remembered new words and used them today. | Hôm nay N nhớ và dùng được từ mới. |
+| N remembered “T” and used it today. | Hôm nay N nhớ và dùng được “T”. |
+| N helped a classmate with the work today. | Hôm nay N giúp bạn làm bài. |
+| N helped a classmate with “T” today. | Hôm nay N giúp bạn học “T”. |
+| N kept trying today until the answer was right. | Hôm nay N cố gắng đến khi làm đúng. |
+| N kept trying with “T” today until it was right. | Hôm nay N cố gắng với “T” đến khi làm đúng. |
+| Say a full sentence each time, not one word. | Mỗi lần trả lời, nói cả câu thay vì một từ. |
+| Say a full sentence each time, using “T”. | Mỗi lần trả lời, nói cả câu, có dùng “T”. |
+| Read a short text aloud without stopping. | Đọc to một đoạn ngắn không ngắt quãng. |
+| Read “T” aloud without stopping. | Đọc to “T” không ngắt quãng. |
+| Write two sentences without copying. | Tự viết hai câu, không chép lại. |
+| Write two sentences without copying, using “T”. | Tự viết hai câu, không chép lại, có dùng “T”. |
+| Remember the new words and use them in a sentence. | Nhớ các từ mới và dùng trong câu. |
+| Remember “T” and use it in a sentence. | Nhớ “T” và dùng trong câu. |
+| Two minutes at home: ask N one question in English and wait for a full sentence. | Hai phút ở nhà: hỏi N một câu tiếng Anh và chờ N trả lời cả câu. |
+| Two minutes at home: ask N to say two sentences with “T”. | Hai phút ở nhà: nhờ N nói hai câu có “T”. |
+| Two minutes at home: listen to N read one page aloud. | Hai phút ở nhà: nghe N đọc to một trang. |
+| Two minutes at home: listen to N read “T” aloud. | Hai phút ở nhà: nghe N đọc to “T”. |
+| Two minutes at home: ask N to write two sentences about today. | Hai phút ở nhà: nhờ N viết hai câu về ngày hôm nay. |
+| Two minutes at home: ask N to write two sentences with “T”. | Hai phút ở nhà: nhờ N viết hai câu có “T”. |
+| Two minutes at home: ask N to teach you three new words. | Hai phút ở nhà: nhờ N dạy lại ba từ mới. |
+| Two minutes at home: ask N to teach you “T” and use it in a sentence. | Hai phút ở nhà: nhờ N dạy lại “T” và đặt một câu. |
+| Moving forward | Tiến bộ |
+| At home | Ở nhà |

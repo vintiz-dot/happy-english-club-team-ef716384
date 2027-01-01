@@ -46,16 +46,24 @@ export interface ChildEvidenceUse {
 export interface ChildEvidence {
   level: "rich" | "some" | "thin" | "none" | "absent";
   /** Who wrote the highlight: the AI from the child's lines, the app's fixed rules, the child's records alone, or nobody. */
-  by: "model" | "rules" | "records" | "none";
+  by: "model" | "rules" | "tap" | "records" | "none";
   focus_by: "model" | "records" | "";
   used: ChildEvidenceUse[];
   /** Lines heard at the child's mic that were not sure enough to quote. */
   maybe: { t: number; text: string }[];
+  /** What the teacher said to or about the child, and the child's work, to remember the lesson by. */
+  recall: { t: number; text: string; how: "teacher" | "work" }[];
   /** Why there is little, and what would give more. */
   note: string;
 }
 export interface DraftStudent {
   student_id: string; highlight: string; highlight_vi: string; focus_next: string; focus_next_vi: string;
+  /** Against the child's own past, and two minutes' practice at home (childPart.ts). "" in an older draft. */
+  progress: string; progress_vi: string; home: string; home_vi: string;
+  /** Staff only: what the staff tapped, what the app wrote without the taps, and what a changed tap needs to know. */
+  taps: { chip: string; target: string }[];
+  auto: Record<"highlight" | "highlight_vi" | "progress" | "progress_vi" | "focus_next" | "focus_next_vi" | "home" | "home_vi", string> | null;
+  tap_context: { attendance: string; last_focus: string; last_focus_vi: string; history: { date: string; taps: { chip: string; target: string }[] }[] } | null;
   work_ids: string[]; points: number; attendance: string; name_moments: NameMoment[];
   /** Absent in a draft built before 11 Dec 2026, and for a child the engine did not reach. */
   evidence?: ChildEvidence;
@@ -153,6 +161,9 @@ const enVi = (v: unknown): EnVi => { const o = obj(v); return { en: str(o.en), v
 const MET: Met[] = ["yes", "partly", "no", "unknown"];
 const KINDS: QuizKind[] = ["choice", "gap", "order", "fix", "transform", "combine", "write", ...FLOOR_KINDS];
 
+const PART_TEXT = ["highlight", "highlight_vi", "progress", "progress_vi", "focus_next", "focus_next_vi", "home", "home_vi"] as const;
+const readTaps = (v: unknown) => arr(v).map((t) => ({ chip: str(obj(t).chip), target: str(obj(t).target) })).filter((t) => t.chip);
+
 /** Whatever is saved in lesson_report_drafts.body, as a complete Draft (missing parts empty). */
 export function readDraft(body: unknown): Draft {
   const b = obj(body);
@@ -182,6 +193,13 @@ export function readDraft(body: unknown): Draft {
       return {
         student_id: str(s.student_id), highlight: str(s.highlight), highlight_vi: str(s.highlight_vi),
         focus_next: str(s.focus_next), focus_next_vi: str(s.focus_next_vi),
+        progress: str(s.progress), progress_vi: str(s.progress_vi), home: str(s.home), home_vi: str(s.home_vi),
+        taps: readTaps(s.taps),
+        auto: s.auto && typeof s.auto === "object" ? Object.fromEntries(PART_TEXT.map((k) => [k, str(obj(s.auto)[k])])) as DraftStudent["auto"] : null,
+        tap_context: s.tap_context && typeof s.tap_context === "object" ? {
+          attendance: str(obj(s.tap_context).attendance), last_focus: str(obj(s.tap_context).last_focus), last_focus_vi: str(obj(s.tap_context).last_focus_vi),
+          history: arr(obj(s.tap_context).history).map((h) => ({ date: str(obj(h).date), taps: readTaps(obj(h).taps) })),
+        } : null,
         work_ids: arr(s.work_ids).map(str).filter(Boolean), points: num(s.points), attendance: str(s.attendance) || "unknown",
         name_moments: arr(s.name_moments).map((m) => {
           const o = obj(m);
@@ -226,7 +244,7 @@ export function readDraft(body: unknown): Draft {
 }
 
 const EVIDENCE_LEVELS: ChildEvidence["level"][] = ["rich", "some", "thin", "none", "absent"];
-const EVIDENCE_BY: ChildEvidence["by"][] = ["model", "rules", "records", "none"];
+const EVIDENCE_BY: ChildEvidence["by"][] = ["model", "rules", "tap", "records", "none"];
 const EVIDENCE_HOW: ChildEvidenceUse["how"][] = ["named", "tapped", "mic", "teacher", "work", "points"];
 
 function readChildEvidence(v: unknown): ChildEvidence | null {
@@ -242,6 +260,7 @@ function readChildEvidence(v: unknown): ChildEvidence | null {
       return { t: num(o.t, -1), quote: str(o.quote), how, ...(str(o.after) ? { after: str(o.after) } : {}) };
     }).filter((x) => x.quote),
     maybe: arr(e.maybe).map((x) => ({ t: num(obj(x).t, -1), text: str(obj(x).text) })).filter((x) => x.text),
+    recall: arr(e.recall).map((x) => ({ t: num(obj(x).t, -1), text: str(obj(x).text), how: (obj(x).how === "work" ? "work" : "teacher") as "teacher" | "work" })).filter((x) => x.text),
     note: str(e.note),
   };
 }
@@ -429,6 +448,7 @@ export function buildApproval(d: Draft, r: Review, rec: ApprovalRecords): Approv
     student_id: s.student_id,
     part: {
       highlight: s.highlight, highlight_vi: s.highlight_vi, focus_next: s.focus_next, focus_next_vi: s.focus_next_vi,
+      progress: s.progress ?? "", progress_vi: s.progress_vi ?? "", home: s.home ?? "", home_vi: s.home_vi ?? "",
       attendance: s.attendance, points: s.points,
       work_ids: [...new Set(s.work_ids)].filter((w) => rec.workOwner[w] === s.student_id),
       teacher_comment: (r.comments[s.student_id] ?? "").trim(),
@@ -561,12 +581,17 @@ export function diffDraftAttendance(
  * as when a draft loads; was absent or unmarked, now there: back in). A teacher's own choice to leave a child out, or to
  * give an absent child a part, stays. Nobody's words are removed: a child no longer on the register keeps theirs, left
  * out. Comments, highlights, photos and the quiz are the same character by character.
+ *
+ * `again` (2 Jan 2027; the page passes tapStudent) gives each child whose mark changed the lines that go with the
+ * new mark: now absent, the lines the app or a tap wrote go and what the teacher typed
+ * stays; marked present again, they come back. Without it no text changes.
  */
 export function applyRegisterToDraft(
   d: Draft,
   r: Review,
   live: { student_id: string; status: string }[],
   enrolled?: string[],
+  again: (s: DraftStudent) => DraftStudent = (s) => s,
 ): { draft: Draft; review: Review } {
   const register = new Map(live.filter((row) => row.student_id).map((row) => [row.student_id, row.status]));
   const excluded = new Set(r.excluded);
@@ -578,16 +603,17 @@ export function applyRegisterToDraft(
     if (now === then) return s;
     if (now === "absent") excluded.add(s.student_id);
     else if (!leftOutOnPurpose(s, r)) excluded.delete(s.student_id);
-    return { ...s, attendance: now ? toRegisterMark(now) : "unknown" };
+    return again({ ...s, attendance: now ? toRegisterMark(now) : "unknown" });
   });
   for (const [id, status] of register) {
     if (known.has(id) || (enrolled && !enrolled.includes(id))) continue;
     const now = canonicalAttendance(status);
     if (now === "absent") excluded.add(id);
-    students.push({
-      student_id: id, highlight: "", highlight_vi: "", focus_next: "", focus_next_vi: "", work_ids: [], points: 0,
+    students.push(again({
+      student_id: id, highlight: "", highlight_vi: "", progress: "", progress_vi: "", focus_next: "", focus_next_vi: "", home: "", home_vi: "",
+      taps: [], auto: null, tap_context: null, work_ids: [], points: 0,
       attendance: now ? toRegisterMark(now) : "unknown", name_moments: [],
-    });
+    }));
   }
   return { draft: { ...d, students }, review: { ...r, excluded: [...excluded] } };
 }

@@ -48,6 +48,7 @@ import {
   applyChildParts, CHILD_ENGINE, CHILD_JSON_SCHEMA, CHILD_SYSTEM, checkChildren, childCallGroups, childCounts, childEvidence,
   childPrompt, whyNobodyNamedCode, type ChildEngineInput, type ChildPart, type ChildRecord, type OwnedLine,
 } from "../_lib/child-highlights.ts";
+import { cleanTaps } from "../_lib/child-part.ts";
 import { gradeFraction, quizPlan, type QuizSignal } from "../_lib/quiz-level.ts";
 import { PICTURE_WORDS } from "../_lib/picture-words.ts";
 import {
@@ -139,7 +140,7 @@ function childMode(): ChildMode {
   const v = (Deno.env.get("CHILD_HIGHLIGHTS") || "careful").trim().toLowerCase();
   return v === "off" || v === "light" ? v : "careful";
 }
-interface ChildOut { parts: ChildPart[]; meta: Record<string, unknown>; usage: { input_tokens: number; output_tokens: number; model: string; calls: number } | null }
+interface ChildOut { parts: ChildPart[]; records: ChildRecord[]; meta: Record<string, unknown>; usage: { input_tokens: number; output_tokens: number; model: string; calls: number } | null }
 
 /** The lines the database ties to a child (lesson_highlights_child_lines), read whole: PostgREST answers 1000 rows at a time. */
 async function ownedLines(asCaller: SupabaseClient, sid: string): Promise<OwnedLine[]> {
@@ -154,25 +155,51 @@ async function ownedLines(asCaller: SupabaseClient, sid: string): Promise<OwnedL
 }
 
 /**
+ * The children with what the staff tapped for them, the class's earlier taps and last lesson's focus. Never throws: a
+ * read that fails (or a database that has no taps yet) leaves the part as it is without them.
+ */
+async function withTaps(a: { asCaller: SupabaseClient; sid: string; children: ChildRecord[]; classId: string; lesson: { date: string }; lastReportId: string | null }): Promise<ChildRecord[]> {
+  try {
+    // The class's last lessons before this one, whether or not anyone was tapped in them: a gap ends "in a row".
+    const before = await a.asCaller.from("sessions").select("id, date").eq("class_id", a.classId).neq("status", "Canceled")
+      .lt("date", a.lesson.date).order("date", { ascending: false }).limit(8);
+    const earlier = ((before.error ? [] : before.data ?? []) as any[]).map((r) => ({ id: String(r.id), date: String(r.date) }))
+      .filter((r) => r.date < a.lesson.date && r.id !== a.sid).sort((x, y) => y.date.localeCompare(x.date));
+    const ids = [a.sid, ...earlier.map((e) => e.id)];
+    const [taps, last] = await Promise.all([
+      a.asCaller.from("lesson_child_taps").select("session_id, student_id, position, chip, target").in("session_id", ids).order("position"),
+      a.lastReportId ? a.asCaller.from("lesson_report_students").select("student_id, part").eq("report_id", a.lastReportId)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    const rows = (taps.error ? [] : taps.data ?? []) as any[];
+    const of = (sid: string, kid: string) => cleanTaps(rows.filter((r) => r.session_id === sid && r.student_id === kid).sort((x, y) => x.position - y.position));
+    const focus = new Map(((last as any).error ? [] : (last as any).data ?? []).map((r: any) => [String(r.student_id), r.part ?? {}]));
+    return a.children.map((c) => {
+      const f = focus.get(c.student_id) as any;
+      return { ...c, last_focus: String(f?.focus_next ?? "").slice(0, 400), last_focus_vi: String(f?.focus_next_vi ?? "").slice(0, 400),
+        taps: of(a.sid, c.student_id), history: earlier.map((e) => ({ date: e.date, taps: of(e.id, c.student_id) })) };
+    });
+  } catch { return a.children; }
+}
+
+/**
  * Each child's part from the lesson's own lines. Never throws: whatever cannot be read or written leaves the fixed
  * rules, and the reason goes into the draft's sources (codes and counts only).
  */
 async function childParts(a: {
   asCaller: SupabaseClient; reader: SupabaseClient; sid: string; body: unknown; reportId: string | null;
-  children: ChildRecord[]; targets: string[]; lesson: ChildEngineInput["lesson"]; lastReportId: string | null;
+  children: ChildRecord[]; targets: string[]; lesson: ChildEngineInput["lesson"]; lastReportId: string | null; classId: string;
   onGroups?: (groups: Record<string, string>) => void;
 }, startedAt: number): Promise<ChildOut> {
   const at = new Date().toISOString();
-  const input: ChildEngineInput = { body: a.body, owned: [], groups: {}, children: a.children, targets: a.targets, lesson: a.lesson, unanswered_voices: 0 };
+  const input: ChildEngineInput = { body: a.body, owned: [], groups: {}, children: await withTaps(a), targets: a.targets, lesson: a.lesson, unanswered_voices: 0 };
   let lines = a.body && a.reportId ? "ok" : "none";
   if (lines === "ok") {
     try {
-      const [owned, groups, seats, last] = await Promise.all([
+      const [owned, groups, seats] = await Promise.all([
         ownedLines(a.asCaller, a.sid),
         a.reader.from("lesson_monitor_voice_groups").select("group_key, answer").eq("report_id", a.reportId),
         a.asCaller.from("lesson_mic_seats").select("student_id, mic, at").eq("session_id", a.sid).order("at"),
-        a.lastReportId ? a.asCaller.from("lesson_report_students").select("student_id, part").eq("report_id", a.lastReportId)
-          : Promise.resolve({ data: [], error: null }),
       ]);
       input.owned = owned;
       // Unanswered or unreadable voice questions only make the engine more careful: nothing is tied to a child by them.
@@ -181,9 +208,7 @@ async function childParts(a: {
       }
       const mic = new Map<string, number>();
       for (const s of (seats as any).error ? [] : (seats as any).data ?? []) mic.set(String(s.student_id), Number(s.mic));
-      const focus = new Map<string, string>();
-      for (const r of (last as any).error ? [] : (last as any).data ?? []) focus.set(String(r.student_id), String(r.part?.focus_next ?? "").slice(0, 400));
-      input.children = a.children.map((c) => ({ ...c, mic: mic.get(c.student_id) ?? null, last_focus: focus.get(c.student_id) ?? "" }));
+      input.children = input.children.map((c) => ({ ...c, mic: mic.get(c.student_id) ?? null }));
     } catch {
       lines = "failed";
       input.body = null;
@@ -252,7 +277,7 @@ async function childParts(a: {
     ? whyNobodyNamedCode(input.body, input.unanswered_voices)
     : null;
   return {
-    parts, usage,
+    parts, usage, records: input.children,
     meta: {
       engine: CHILD_ENGINE, at, mode, lines, second_read: secondRead, ...(usage ? { model: usage.model } : {}),
       ...(groups.length && mode !== "off" ? { calls: groups.length, calls_ok: callsOk } : {}), ...counts,
@@ -473,11 +498,11 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
       } : {}),
       ...(hasTa ? { has_ta: true } : {}),
     },
-    lastReportId: earlierRows[0]?.id ?? null,
+    lastReportId: earlierRows[0]?.id ?? null, classId: cls,
   }, startedAt).catch((): ChildOut => {
     // Nothing in the children's part may stop the draft: it is saved as it is, and its sources say so.
     console.error("lesson-report-draft: child parts failed", "engine_error");
-    return { parts: [], usage: null, meta: { engine: CHILD_ENGINE, at: new Date().toISOString(), mode: childMode(), lines: "failed", second_read: "error" } };
+    return { parts: [], records: [], usage: null, meta: { engine: CHILD_ENGINE, at: new Date().toISOString(), mode: childMode(), lines: "failed", second_read: "error" } };
   });
   if (keep) {
     const kids = await childJob;
@@ -498,7 +523,7 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
       students.push({ student_id: id, highlight: "", highlight_vi: "", focus_next: "", focus_next_vi: "",
         work_ids: ownWork.filter((w: any) => w.student_id === id).map((w: any) => String(w.id)), ...records(id), name_moments: [] });
     }
-    return { body: applyChildParts({ ...keep, students }, kids.parts, { ...kids.meta, refreshed: true }), model: null, usage: null, children: kids };
+    return { body: applyChildParts({ ...keep, students }, kids.parts, { ...kids.meta, refreshed: true }, kids.records), model: null, usage: null, children: kids };
   }
 
   const photoMap = new Map<string, { kind: string; caption: string | null }>();
@@ -600,7 +625,7 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     timeoutMs: draftTimeoutMs,
   });
   const kids = await childJob;
-  return { body: applyChildParts(cleanDraft(reply.data, ctx, workText), kids.parts, kids.meta), model: reply.model, usage: reply.usage, children: kids };
+  return { body: applyChildParts(cleanDraft(reply.data, ctx, workText), kids.parts, kids.meta, kids.records), model: reply.model, usage: reply.usage, children: kids };
 }
 
 Deno.serve(async (req) => {

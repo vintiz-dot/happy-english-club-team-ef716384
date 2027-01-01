@@ -454,7 +454,7 @@ function PriorityHomeworkCard({
   );
 }
 
-function ChildSection({ v, studentId, onOpenBig, audience }: {
+export function ChildSection({ v, studentId, onOpenBig, audience }: {
   v: LessonReportView; studentId: string; onOpenBig: (url: string, alt: string) => void; audience: ReportAudience;
 }) {
   const c = v.child;
@@ -498,6 +498,23 @@ function ChildSection({ v, studentId, onOpenBig, audience }: {
         </blockquote>
       ) : (
         <SectionTitle icon={Star} en={childToday.en} vi={childToday.vi} viFirst={viFirst} />
+      )}
+
+      {c.progress && (
+        <div className="border-t border-hec-line pt-3.5 space-y-1">
+          <p className={LABEL}>
+            {viFirst ? (
+              <>
+                <span lang="vi" className="normal-case">Tiến bộ</span> · Moving forward
+              </>
+            ) : (
+              <>
+                Moving forward · <span lang="vi" className="normal-case">Tiến bộ</span>
+              </>
+            )}
+          </p>
+          <Bi text={c.progress} viFirst={viFirst} className="text-hec-body text-hec-ink" />
+        </div>
       )}
 
       {c.workIds.length > 0 && (
@@ -544,6 +561,23 @@ function ChildSection({ v, studentId, onOpenBig, audience }: {
             )}
           </p>
           <Bi text={c.focusNext} viFirst={viFirst} className="text-hec-small text-hec-ink" />
+        </div>
+      )}
+
+      {c.home && (
+        <div className="border-t border-hec-line pt-3.5 space-y-1">
+          <p className={LABEL}>
+            {viFirst ? (
+              <>
+                <span lang="vi" className="normal-case">Ở nhà</span> · At home
+              </>
+            ) : (
+              <>
+                At home · <span lang="vi" className="normal-case">Ở nhà</span>
+              </>
+            )}
+          </p>
+          <Bi text={c.home} viFirst={viFirst} className="text-hec-small text-hec-ink" />
         </div>
       )}
     </section>

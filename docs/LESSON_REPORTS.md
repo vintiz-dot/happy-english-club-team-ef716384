@@ -16,6 +16,8 @@ suite: `scripts/pgtest/lesson-reports.test.mjs`.
   child's OWN lines of the recording too: a second read beside the draft's (`_lib/child-highlights.ts`), in which
   the model points at lines and the app copies every quote. Rules, spending and what is not proven:
   `docs/agents/recording-and-voice.md`, "Each child's part of the lesson report comes from the child's own lines".
+- Since 1 Jan 2027 a family's line stands only on what the child said, what the child wrote, or what the teacher
+  tapped (`lesson_child_taps`). Otherwise it stays empty and the page asks the teacher. Same section, last bullet.
 - The AI proposes 2-4 objectives; the teacher confirms them.
 - Approval sets an auto-marked review quiz as the class's homework.
 - Nothing reaches a family before a teacher approves. Another child's work or part never reaches a family.
@@ -71,7 +73,7 @@ Every family-facing text has an English field and a `_vi` Vietnamese field.
   "photos":     [ { "photo_id": "", "share": true, "caption": "", "caption_vi": "" } ],
   "quiz":       { "title": "", "questions": [ /* see below */ ] },
   "sources":    { "transcript": true, "transcript_lines": 0, "transcript_note": "", "photos": 0, "works": 0, "attendance": 0, "points": 0,
-                  "children": { "engine": "hec-child-highlights/1", "at": "", "mode": "careful|light|off", "lines": "ok|none|failed",
+                  "children": { "engine": "hec-child-highlights/2", "at": "", "mode": "careful|light|off", "lines": "ok|none|failed",
                                 "second_read": "ok|partly|timeout|no_time|failed|no_key|off|nothing_to_read|error", "model": "",
                                 "calls": 0, "calls_ok": 0, "children": 0, "by_model": 0, "by_rules": 0, "records_only": 0, "nothing": 0,
                                 "sure_lines": 0, "mic_lines": 0, "mics_believed": false, "refreshed": true } }
