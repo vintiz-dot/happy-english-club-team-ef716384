@@ -38,9 +38,6 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-const CORRECT_POINTS = 20;
-const MAX_POINTS_PER_WORD = 30;
-const DAILY_PRACTICE_POINTS_CAP = 200; // 10 practiced words/day, matching save-word's 10-word daily cap
 const MAX_WORD_LENGTH = 60;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // deno-lint-ignore no-control-regex
@@ -55,58 +52,6 @@ function respond(body: unknown, status = 200) {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
-}
-
-async function awardVocabularyPoints(
-  sb: SupabaseClient,
-  studentId: string,
-  classId: string,
-  userId: string,
-  delta: number,
-  word: string | null,
-  today: string,
-): Promise<void> {
-  const { error } = await sb.from("point_transactions").insert({
-    student_id: studentId,
-    class_id: classId,
-    points: delta,
-    type: "vocabulary_quiz",
-    date: today,
-    created_by: userId,
-    notes: word ? `vocab practice: ${word}` : "vocab practice",
-  });
-  if (error) throw error;
-}
-
-async function getWordPointsEarned(
-  sb: SupabaseClient,
-  studentId: string,
-  word: string,
-): Promise<number> {
-  const { data, error } = await sb
-    .from("point_transactions")
-    .select("points")
-    .eq("student_id", studentId)
-    .eq("type", "vocabulary_quiz")
-    .in("notes", [`vocab save: ${word}`, `vocab practice: ${word}`]);
-  if (error) throw error;
-  return (data || []).reduce((sum: number, r: any) => sum + (r.points || 0), 0);
-}
-
-async function getPracticePointsToday(
-  sb: SupabaseClient,
-  studentId: string,
-  today: string,
-): Promise<number> {
-  const { data, error } = await sb
-    .from("point_transactions")
-    .select("points")
-    .eq("student_id", studentId)
-    .eq("type", "vocabulary_quiz")
-    .eq("date", today)
-    .like("notes", "vocab practice:%");
-  if (error) throw error;
-  return (data || []).reduce((sum: number, r: any) => sum + (r.points || 0), 0);
 }
 
 async function isWordInStudentBank(
@@ -253,17 +198,12 @@ Deno.serve(async (req) => {
     let pointsAwarded = 0;
     if (correct && chosenClassId) {
       try {
-        const [alreadyEarned, todayEarned] = await Promise.all([
-          getWordPointsEarned(sb, studentId, cleanWord),
-          getPracticePointsToday(sb, studentId, today),
-        ]);
-        const wordBudget = Math.max(0, MAX_POINTS_PER_WORD - alreadyEarned);
-        const dailyBudget = Math.max(0, DAILY_PRACTICE_POINTS_CAP - todayEarned);
-        const pointsToAward = Math.min(CORRECT_POINTS, wordBudget, dailyBudget);
-        if (pointsToAward > 0) {
-          await awardVocabularyPoints(sb, studentId, chosenClassId, user_id, pointsToAward, cleanWord, today);
-          pointsAwarded = pointsToAward;
-        }
+        // The limits (30 a word, 200 a day) and the row are one step in the database (vocab_pay).
+        const { data, error } = await sb.rpc("vocab_pay", {
+          p_student: studentId, p_class: chosenClassId, p_user: user_id, p_word: cleanWord, p_kind: "practice",
+        });
+        if (error) throw error;
+        pointsAwarded = Number(data) || 0;
       } catch (e) {
         console.error("award points failed:", e);
       }

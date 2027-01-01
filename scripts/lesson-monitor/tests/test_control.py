@@ -205,7 +205,7 @@ def box(tmp_path):
     env = {**os.environ, "HEC_CONTROL_DIR": str(d), "HEC_CONTROL_USER": getpass.getuser(),
            "HEC_CONTROL_SYSTEMCTL": str(stubs["systemctl"]), "HEC_CONTROL_DOCKER": str(stubs["docker"]),
            "HEC_CONTROL_STANDBY": str(standby), "HEC_CONTROL_SYNC_UNIT": str(unit),
-           "HEC_CONTROL_RETEST_UNIT": str(retest_unit)}
+           "HEC_CONTROL_RETEST_UNIT": str(retest_unit), "HEC_CONTROL_TMP": str(tmp_path)}
 
     class Box:
         pass
@@ -503,3 +503,14 @@ def test_run_backup_and_sync_gdrive_commands_work_end_to_end(here, box, tmp_path
     troot.mkdir()
     _, etc, _ = _run_install_backup_timer(troot, STANDBY_DIR)
     assert (etc / "hec-backup-gdrive.service").read_text() == (STANDBY_DIR / "hec-backup-gdrive.service").read_text()
+
+
+def test_the_result_is_handed_over_outside_the_monitors_folder(box, tmp_path):
+    """The helper runs as root: nothing it changes the owner of may lie in a folder the monitor's user can write to."""
+    hand = tmp_path / "hand"
+    hand.mkdir()
+    assert box.run(f"{RID} restart_monitor\n", HEC_CONTROL_TMP=str(hand))["note"] == "restarted"
+    assert list(hand.iterdir()) == []                      # moved into place, nothing left behind
+    for name in ("control.sh", "self_update.sh"):
+        src = (SERVER_DIR / name).read_text()
+        assert 'mktemp "$DIR' not in src and 'mv -fT "$out" "$DIR/result.json"' in src

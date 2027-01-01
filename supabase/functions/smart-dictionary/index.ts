@@ -27,6 +27,7 @@
  */
 
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
+import { textRefused, WORD_CHARS } from "../_lib/text-limit.ts";
 import { LlmKeyMissingError, runLlmJson } from "../_lib/llm-router.ts";
 
 // A signed-in account holding a role, and no more than 40 calls per
@@ -108,6 +109,11 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json();
+    const refused = textRefused({
+      word: [body?.word, WORD_CHARS], target_word: [body?.target_word, WORD_CHARS],
+      part_of_speech: [body?.part_of_speech, WORD_CHARS], cefr_level: [body?.cefr_level, WORD_CHARS],
+    }, corsHeaders);
+    if (refused) return refused;
 
     // ── Detect calling convention ──
     const isV2 = Boolean(body.target_word || body.cefr_level);

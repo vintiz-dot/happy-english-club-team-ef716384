@@ -47,8 +47,8 @@ main() {
   trap "rm -rf '$work'" EXIT
 
   finish() {  # $1 ok (true|false), $2 note: the result for the monitor, the request gone, the services back
-    local out
-    out=$(mktemp "$DIR/.result.XXXXXX")
+    # Written and handed over in $work, which only root can enter, then moved into place: $DIR is the monitor's own.
+    local out="$work/result.json"
     "$PY" -I -c 'import json, sys; json.dump({"request": sys.argv[1], "ok": sys.argv[2] == "true", "note": sys.argv[3],
       "from": sys.argv[4], "to": sys.argv[5]}, open(sys.argv[6], "w"))' "$rid" "$1" "$2" "$from" "$to" "$out" \
       || printf '{"request": "%s", "ok": %s, "note": "%s"}' "$rid" "$1" "$2" > "$out"

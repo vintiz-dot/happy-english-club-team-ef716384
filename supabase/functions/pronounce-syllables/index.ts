@@ -24,6 +24,7 @@
  */
 
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
+import { textRefused, WORD_CHARS } from "../_lib/text-limit.ts";
 import { isGeminiStandinEnabled } from "../_lib/ai-standin.ts";
 
 // A signed-in account holding a role, and no more than 60 calls per
@@ -159,6 +160,8 @@ Deno.serve(async (req) => {
   if (spender instanceof Response) return spender;
   try {
     const { word, voice, slow } = await req.json();
+    const refused = textRefused({ word: [word, WORD_CHARS] }, corsHeaders);
+    if (refused) return refused;
     if (!word || typeof word !== "string") {
       return new Response(
         JSON.stringify({ error: "word is required" }),

@@ -72,6 +72,7 @@ const SUITES = [
   { name: "voice always on", file: "voice-always-on.test.mjs", migrations: [] },
   { name: "lesson monitor voices view", file: "lesson-monitor-voices-view.test.mjs", migrations: [] },
   // Vocabulary: 10 new words a Hanoi day, held by the database; the word bank only through save-word.
+  { name: "vocab pay", file: "vocab-pay.test.mjs", migrations: ["20270102053000_vocab_pay.sql"] },
   { name: "vocab daily cap", file: "vocab-daily-cap.test.mjs", migrations: [] },
   // A bill's paid figure moves only with a payment behind it (audit phase 1).
   { name: "recorded payment guard", file: "recorded-payment-guard.test.mjs", migrations: [] },

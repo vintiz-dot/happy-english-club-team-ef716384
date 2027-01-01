@@ -58,21 +58,22 @@ describe("student-account fail-closed guards", () => {
 });
 
 describe("edge-function and frontend security guards", () => {
-  test("record-practice validates bank membership, uses .in(), checks errors, and caps daily points", () => {
+  test("record-practice validates bank membership, leaves the limits to vocab_pay, and checks errors", () => {
     const src = read("supabase/functions/record-practice/index.ts");
     expect(src).not.toContain(".or(`notes.eq.vocab save:");
-    expect(src).toContain('.in("notes", [`vocab save: ${word}`, `vocab practice: ${word}`])');
+    expect(src).toMatch(/rpc\("vocab_pay", \{[^}]*p_kind: "practice"/);
+    expect(src).not.toContain('from("point_transactions")');
     expect(src).toContain("isWordInStudentBank");
-    expect(src).toContain("DAILY_PRACTICE_POINTS_CAP");
     expect(src).toContain("checkRateLimit");
     expect(src).toContain("Asia/Ho_Chi_Minh");
     expect(src).not.toContain("details: error?.message");
   });
 
-  test("save-word uses .in() instead of raw .or() interpolation for word points", () => {
+  test("save-word leaves the word's limit to vocab_pay", () => {
     const src = read("supabase/functions/save-word/index.ts");
     expect(src).not.toContain(".or(`notes.eq.vocab save:");
-    expect(src).toContain('.in("notes", [`vocab save: ${word}`, `vocab practice: ${word}`])');
+    expect(src).toMatch(/rpc\("vocab_pay", \{[^}]*p_kind: "save"/);
+    expect(src).not.toContain('from("point_transactions")');
   });
 
   test("redeem-access-code and manage-student-access fail closed on role lookup errors", () => {
