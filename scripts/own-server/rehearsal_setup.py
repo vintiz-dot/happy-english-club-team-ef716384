@@ -60,7 +60,17 @@ INSERT INTO public.sessions(id, class_id, date, start_time, end_time, teacher_id
   ('{ids['session']}', '{ids['class']}', (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, '00:05', '23:55', '{ids['teacher']}');
 DELETE FROM public.invoices WHERE student_id = '{ids['student']}';
 INSERT INTO public.invoices(id, student_id, month, base_amount, total_amount) VALUES
-  ('{ids['invoice']}', '{ids['student']}', to_char(now() AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM'), 800000, 800000);
+  ('{ids['invoice']}', '{ids['student']}', to_char(now() AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM'), 100000, 100000);  -- one lesson, as the app counts it once the register is marked
+COMMIT;""", user="postgres")
+    consent = "the rehearsal: a made-up child"
+    hec.psql(keys["db_password"], f"""
+BEGIN;
+SELECT set_config('request.jwt.claims', '{{"sub":"{acc['admin']['id']}","role":"authenticated"}}', true);
+SET LOCAL ROLE authenticated;
+SELECT public.recorder_record_child_consent('{ids['student']}', 'granted', '{consent}');
+SELECT public.recorder_record_child_consent('{ids['other']}', 'granted', '{consent}');
+SELECT public.recorder_set_class_recording('{ids['class']}', true,
+  (SELECT consent_wording_version FROM public.recorder_settings WHERE id = 1), '{consent}');
 COMMIT;""", user="postgres")
     cal = hec.psql(keys["db_password"],
                    f"INSERT INTO public.calendar_feeds(token, kind, class_id) VALUES ('{secrets.token_hex(16)}', 'class', '{ids['class']}') RETURNING token;",

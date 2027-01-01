@@ -483,13 +483,23 @@ export function createEdgeRouter(deps: EdgeRouterDeps): (req: Request) => Promis
         noModuleCache: false,
         envVars,
       });
+      // These answers are read and changed below, so the worker must not pack them (gzip, br).
+      const reads = STORAGE_URL_RESPONSE_FUNCTIONS.has(fnName);
+      if (reads && req.headers.has("accept-encoding")) {
+        const plain = new Headers(req.headers);
+        plain.delete("accept-encoding");
+        const init: RequestInit & { duplex?: "half" } = { method: req.method, headers: plain, body: req.body, signal: req.signal };
+        if (req.body) init.duplex = "half";
+        req = new Request(req.url, init);
+      }
       const resp = await worker.fetch(req);
 
       const publicUrl = (hostEnv.SUPABASE_PUBLIC_URL ?? "").trim();
       const internalUrl = (hostEnv.SUPABASE_URL ?? "").trim();
       if (
         publicUrl &&
-        STORAGE_URL_RESPONSE_FUNCTIONS.has(fnName) &&
+        reads &&
+        !resp.headers.get("content-encoding") &&
         (resp.headers.get("content-type") ?? "").toLowerCase().includes("application/json")
       ) {
         const text = await resp.text();

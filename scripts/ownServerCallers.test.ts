@@ -352,6 +352,7 @@ describe("edge_main_index.ts: HTTP router auth, error sanitization, and public S
     };
     const { router } = makeHarness({
       workerFetch: async (req) => {
+        expect(req.headers.get("accept-encoding")).toBeNull(); // packed answers came out garbled (1 Jan 2027)
         if (new URL(req.url).pathname.endsWith("/lesson-report-file")) {
           return new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), {
             status: 200,
@@ -365,7 +366,7 @@ describe("edge_main_index.ts: HTTP router auth, error sanitization, and public S
       },
     });
 
-    const jsonRes = await router(new Request("http://hec-supa-gateway:8000/functions/v1/reception-feed", { method: "POST" }));
+    const jsonRes = await router(new Request("http://hec-supa-gateway:8000/functions/v1/reception-feed", { method: "POST", headers: { "Accept-Encoding": "gzip, br" }, body: "{}" }));
     expect(await jsonRes.json()).toEqual({
       signedClip: "https://user.hanoienglish.com/sb/storage/v1/object/sign/class-highlights/c1/clip.mp4?token=abc",
       oldAvatar: "https://user.hanoienglish.com/sb/storage/v1/object/public/student-avatars/s1/1.jpg",

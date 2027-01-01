@@ -100,7 +100,7 @@ function makeSyntheticAudioChunk(seq, byteLength = 4096) {
  * Runs the full 4-role rehearsal walk and returns `{ ok, steps, durationMs }`.
  * Throws on safety-rail violations; records step-level pass/fail details without secrets.
  */
-export async function runRehearsalWalk(rawConfig, { fetchImpl = fetch, log = () => {} } = {}) {
+export async function runRehearsalWalk(rawConfig, { fetchImpl = fetch, log = () => {}, realTime = false } = {}) {
   const cfg = validateRehearsalConfig(rawConfig);
   const startedAt = Date.now();
   const steps = [];
@@ -397,7 +397,7 @@ export async function runRehearsalWalk(rawConfig, { fetchImpl = fetch, log = () 
         body: {
           id: recordingId,
           session_id: cfg.fixtures.sessionId,
-          format: "opus",
+          format: "opus-webm",
           chunk_ms: chunkMs,
           purpose: "evaluation",
           client_info: { rehearsal: true, synthetic: true },
@@ -440,7 +440,11 @@ export async function runRehearsalWalk(rawConfig, { fetchImpl = fetch, log = () 
     );
 
     let totalBytes = 0;
+    const recordingSince = Date.now();
     for (let seq = 0; seq < totalChunks; seq++) {
+      // The server refuses more audio than the time that has passed.
+      const due = recordingSince + (seq + 1) * chunkMs + 1000 - Date.now();
+      if (realTime && due > 0) await new Promise((ok) => setTimeout(ok, due));
       const bytes = makeSyntheticAudioChunk(seq, 4096);
       const sha = sha256Hex(bytes);
       const tStartMs = seq * chunkMs;
@@ -466,7 +470,7 @@ export async function runRehearsalWalk(rawConfig, { fetchImpl = fetch, log = () 
         throw new Error(`chunk ${seq} registration returned invalid payload`);
       }
 
-      await uploadAndVerifyBytes(cfg, fetchImpl, token, "class-recorder-audio", reg.storage_path, bytes, "audio/ogg");
+      await uploadAndVerifyBytes(cfg, fetchImpl, token, "class-recorder-audio", reg.storage_path, bytes, "audio/webm");
       const confirmed = await expectJson(
         await api("/rest/v1/rpc/recorder_confirm_chunk", {
           method: "POST",
@@ -486,7 +490,7 @@ export async function runRehearsalWalk(rawConfig, { fetchImpl = fetch, log = () 
         method: "PATCH",
         token,
         headers: { Prefer: "return=representation" },
-        body: { status: "uploading", stop_reason: "teacher", client_ended_at: endedIso },
+        body: { status: "uploading", stop_reason: "manual", client_ended_at: endedIso },
       }),
       "recorder stop",
       [200],
@@ -530,12 +534,14 @@ export async function runRehearsalWalk(rawConfig, { fetchImpl = fetch, log = () 
 
   // 8. Upload and open a file, verify exact bytes, and remove it
   await record("files: upload, open, verify SHA-256, and remove a synthetic file", async () => {
-    const fileBytes = new TextEncoder().encode(`HEC synthetic rehearsal file ${randomUUID()}\n`);
+    // lesson-resources takes pictures only: a 1 x 1 PNG.
+    const fileBytes = new Uint8Array(Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
     const wantSha = sha256Hex(fileBytes);
     const bucket = cfg.fixtures.fileBucket || "lesson-resources";
-    const path = `${cfg.fixtures.classId}/rehearsal-${randomUUID()}.txt`;
+    const path = `${cfg.fixtures.classId}/rehearsal-${randomUUID()}.png`;
 
-    await uploadAndVerifyBytes(cfg, fetchImpl, sessions.teacher.token, bucket, path, fileBytes, "text/plain", { removeAfter: true });
+    await uploadAndVerifyBytes(cfg, fetchImpl, sessions.teacher.token, bucket, path, fileBytes, "image/png", { removeAfter: true });
     return `bucket=${bucket}, bytes=${fileBytes.byteLength}, sha256=${wantSha.slice(0, 12)} verified and cleaned up`;
   });
 
@@ -644,7 +650,7 @@ if (isCli) {
   }
   const raw = JSON.parse(readFileSync(cfgPath, "utf8"));
   try {
-    const res = await runRehearsalWalk(raw, { log: (line) => console.log(line) });
+    const res = await runRehearsalWalk(raw, { log: (line) => console.log(line), realTime: true });
     console.log(`\nRehearsal walk passed: ${res.steps.length} steps in ${(res.durationMs / 1000).toFixed(1)} s.`);
   } catch {
     process.exit(1);
