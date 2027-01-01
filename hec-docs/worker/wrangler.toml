@@ -12,8 +12,9 @@ workers_dev = true
 binding = "BROWSER"
 
 [vars]
-# Default backend address; pass --var "SUPABASE_URL:$SUPABASE_UPSTREAM_URL" at deploy when the one switch is set.
-SUPABASE_URL = "https://aswgmbefikhsnhogtryv.supabase.co"
+# Through the site's own address, which follows the one switch (SUPABASE_UPSTREAM_URL in Cloudflare Pages), so a deploy
+# never changes the back end.
+SUPABASE_URL = "https://user.hanoienglish.com/sb"
 # Public (publishable) key, already shipped in the web app.
 SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFzd2dtYmVmaWtoc25ob2d0cnl2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc3MzQwNTYsImV4cCI6MjA5MzMxMDA1Nn0.ELWucKWBlB-SSW5XfewHiNeHWpIkzHe2W_gQYlJc2Gw"
 # Pages that may call the printer, and the only origin the page's fonts,

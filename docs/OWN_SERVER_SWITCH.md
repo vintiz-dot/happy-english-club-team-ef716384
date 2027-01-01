@@ -34,3 +34,10 @@ copy of it first (`db_backup.py --hourly`).
 2. On the server: `rehearsal_setup.py https://<preview>/sb` writes the settings of a made-up class (it holds passwords:
    never in a log or a commit).
 3. `tunnel.sh start`, `node scripts/own-server/rehearsal-walk.mjs --config <file>`, `tunnel.sh stop`.
+
+## Updates after the switch (1 Jan 2027, 19:07 Hanoi)
+
+`deploy.yml` no longer sends database updates or edge functions to the hosted project; a change that has them turns its
+"Database updates" job red. Put main's code in `/opt/hec-supabase/code`, apply the new files of `supabase/migrations` as
+`postgres` (`scripts/ci/apply-migrations.mjs`), and restart the functions. `scripts/own-server/deploy.own-server.yml` is the
+draft that will do this by itself.

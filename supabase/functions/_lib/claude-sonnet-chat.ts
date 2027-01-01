@@ -62,7 +62,7 @@ export async function sonnetJsonFromChat(
       opts.model ??
       (isReport
         ? (env?.get("AI_STANDIN_STRONG_MODEL") || "gemini-3.8-flash")
-        : (env?.get("AI_STANDIN_CHEAP_MODEL") || "gemini-2.5-flash-lite"));
+        : (env?.get("AI_STANDIN_CHEAP_MODEL") || "gemini-3.5-flash-lite"));
     const gemBase = String(env?.get("GEMINI_API_BASE_URL") || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
     const claudeReq = chatToClaudeRequest(body, gemModel);
     const messages = (claudeReq.messages as Array<{ role: string; content: string }>).map((m) => ({
