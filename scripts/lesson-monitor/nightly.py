@@ -408,6 +408,7 @@ def process_one(api, row: dict, model, step0: dict, keep_local: bool, prog=None)
     if final != "ok":
         remove_draft(rid)
         pc.log(f"{rid} NOT kept: {guard.reason()}; report dropped, nothing saved")
+        _say_why_no_report(api, rid, "stopped_before_saving")
         return "stopped"
     if keep_local:
         write_draft(row, body, audio_s, proc_s, html_copy=True)
@@ -435,10 +436,20 @@ def process_one(api, row: dict, model, step0: dict, keep_local: bool, prog=None)
     except ApiError as e:
         if not_answered(e.status):
             write_draft(row, body, audio_s, proc_s, html_copy=False)
-            pc.log(f"{rid} could not be saved now (HTTP {e.status}); kept as a local draft for --upload-drafts")
+            pc.log(f"{rid} could not be saved now (HTTP {e.status}); kept as a local draft, tried again soon")
             return "draft"
         pc.log(f"{rid} refused by the database: {e.message}; nothing kept")
+        _say_why_no_report(api, rid, "report_refused")
         return "refused"
+
+
+def _say_why_no_report(api, rid: str, code: str) -> None:
+    """A report that was made and not kept says so on the lesson, where Admin > Fix it reads it. Never raises: a class
+    that was switched off, or a lesson that has its report already, refuses the note too, and that is fine."""
+    try:
+        api.rpc("lesson_monitor_record_run", {"p_recording": rid, "p_outcome": "failed", "p_reason": code})
+    except Exception as e:  # noqa: BLE001
+        pc.log(f"{rid} the reason could not be noted: error_{type(e).__name__.lower()}")
 
 
 # ------------------------------------------------------------------ remote transcription
@@ -1395,7 +1406,12 @@ def upload_drafts(api) -> dict:
     from supa import ApiError, not_answered
     counts = {"saved": 0, "kept": 0, "deleted": 0}
     for f in sorted(pc.drafts_dir().glob("*.json")) if pc.drafts_dir().exists() else []:
-        d = json.loads(f.read_text(encoding="utf-8"))
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except ValueError:  # cut short by a power cut: it must not hold up the others
+            pc.log(f"{f.stem} draft cannot be read; left where it is")
+            counts["kept"] += 1
+            continue
         try:
             api.rpc("lesson_monitor_save_report", {"p_recording": d["recording_id"], "p_job_version": pc.JOB_VERSION,
                                                    "p_body": d["body"], "p_audio_seconds": d.get("audio_seconds"),
@@ -1408,9 +1424,37 @@ def upload_drafts(api) -> dict:
                 counts["kept"] += 1
                 continue
             counts["deleted"] += 1  # refused for good (consent, switched off, already handled): the draft goes
+            _say_why_no_report(api, d["recording_id"], "report_refused")
         f.unlink(missing_ok=True)
         f.with_suffix(".html").unlink(missing_ok=True)
     return counts
+
+
+DRAFT_WAITS_S = (0, 300, 900, 1800, 3600)  # --watch: how long after a failed round the kept reports are tried again
+_DRAFTS = {"misses": 0, "at": None}
+
+
+def look_after_drafts(api, clock=time.monotonic) -> dict | None:
+    """Each watch cycle: reports that were finished but got no answer when they were saved are sent again (2 Jan 2027:
+    only --upload-drafts sent them, which the service never runs, so such a report stayed here unseen). Drafts the
+    database no longer allows (consent, class switched off) are deleted first, and the save itself checks again.
+    Waits longer after each round that got no answer. Never ends the watch."""
+    if not pc.drafts_dir().exists() or not any(pc.drafts_dir().glob("*.json")):
+        _DRAFTS.update(misses=0, at=None)
+        return None
+    now = clock()
+    if _DRAFTS["at"] is not None and now < _DRAFTS["at"]:
+        return None
+    try:
+        gone = purge_local_drafts(api)
+        c = upload_drafts(api)
+    except Exception as e:  # noqa: BLE001 - a draft that cannot be read, a dropped line: the next look tries again
+        pc.log(f"drafts: error_{type(e).__name__.lower()}")
+        gone, c = 0, {"saved": 0, "kept": 1, "deleted": 0}
+    _DRAFTS["misses"] = _DRAFTS["misses"] + 1 if c["kept"] else 0
+    _DRAFTS["at"] = now + DRAFT_WAITS_S[min(_DRAFTS["misses"], len(DRAFT_WAITS_S) - 1)] if c["kept"] else None
+    pc.log(f"drafts: {c}" + (f", {gone} no longer allowed and deleted" if gone else ""))
+    return c
 
 
 # ------------------------------------------------------------------ main
@@ -1573,6 +1617,8 @@ def _main(argv=None) -> int:
                 # A button pressed in Admin > Control center (restart, fresh backup copy, reboot): control.py.
                 _control_look(api)
             if a.watch and not a.list and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
+                if not args.no_upload:
+                    look_after_drafts(api)  # reports made earlier whose save got no answer
                 _lark_raw(api)  # Lark files sent whole become mic tracks first, so their lessons can go next
             model = _run_batch(api, a, step0, model, progress, transcribe)
             if a.watch and not a.list and not a.no_upload and not (a.cls or a.date) and not pc.stopped():

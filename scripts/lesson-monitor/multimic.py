@@ -254,6 +254,19 @@ def file_sig(f: dict) -> tuple | None:
     return (str(f["name"]), int(f["bytes"]), str(f.get("last_modified") or ""))
 
 
+PAGE = 1000  # the most rows the database gives in one answer
+
+
+def all_rows(api, table: str, query: dict) -> list:
+    """Every row of a read that can pass PAGE rows, page by page. `query` must name an order that is never a tie."""
+    out: list = []
+    while True:
+        part = api.select(table, dict(query, limit=str(PAGE), offset=str(len(out)))) or []
+        out += part
+        if len(part) < PAGE:
+            return out
+
+
 def copies_of_other_lessons(api, rid: str, files: dict) -> dict:
     """{track: {file name: (other recording id, other track)}} for this lesson's mic files that were uploaded EARLIER
     for another lesson (the earlier upload is the original; this one is the stray copy). Ids and file names only.
@@ -263,8 +276,8 @@ def copies_of_other_lessons(api, rid: str, files: dict) -> dict:
     if not mine:
         return {}
     try:
-        rows = api.select("class_recording_tracks", {"track": f"in.({','.join(MICS)})",
-                                                     "select": "recording_id,track,source,import_started_at"}) or []
+        rows = all_rows(api, "class_recording_tracks", {"track": f"in.({','.join(MICS)})", "order": "recording_id,track",
+                                                        "select": "recording_id,track,source,import_started_at"})
     except ApiError:
         return {}
     import plan

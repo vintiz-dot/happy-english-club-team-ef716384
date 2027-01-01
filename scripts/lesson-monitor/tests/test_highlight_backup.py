@@ -192,3 +192,23 @@ def test_a_clip_whose_picture_stops_early_says_where():
     b = hb.make(make_clip(secs=6.0, picture_secs=2.5, sharp_at=1.5), None)
     assert 2.2 <= b["picture_end"] <= 2.5 and 5.5 < b["secs"] < 6.5
     assert "picture_end" not in hb.make(make_clip(), None)   # a whole clip plays as it is
+
+
+def test_a_dropped_line_gets_three_goes_before_the_clip_is_given_up_on():
+    from supa import ApiError
+    api = FakeApi([ROW]); api.clip = make_clip()
+
+    def down(bucket, path):
+        raise ApiError(503, "busy")
+    good, api.download_file = api.download_file, down
+    states = []
+    for _ in range(2):
+        hb.run(api, lambda x: SEGS, lambda line: None, rows=[dict(api.rows["h1"])])
+        states.append((api.rows["h1"]["backup_state"], api.rows["h1"]["backup_error"]))
+    assert states == [("working", "no_answer_1"), ("working", "no_answer_2")]
+    third = dict(api.rows["h1"])
+    api.download_file = good
+    assert hb.run(api, lambda x: SEGS, lambda line: None, rows=[dict(third)]) == 1 and api.rows["h1"]["backup_state"] == "ready"
+    api.rows["h1"], api.download_file = dict(third), down
+    hb.run(api, lambda x: SEGS, lambda line: None, rows=[dict(third)])
+    assert (api.rows["h1"]["backup_state"], api.rows["h1"]["backup_error"]) == ("failed", "no_answer_3")

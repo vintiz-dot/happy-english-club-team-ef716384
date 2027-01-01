@@ -6,6 +6,7 @@ import hashlib
 import io
 
 import numpy as np
+import pytest
 import soundfile as sf
 
 import lark_raw as lr
@@ -87,6 +88,11 @@ def test_flac_is_deterministic_16k_16bit():
     assert a == b
     back, sr = sf.read(io.BytesIO(a), dtype="float32")
     assert sr == 16000 and len(back) == len(y)
+
+
+@pytest.fixture(autouse=True)
+def _no_row_is_waiting(monkeypatch):
+    monkeypatch.setattr(lr, "_LATER", {})
 
 
 class FakeApi:
@@ -313,3 +319,24 @@ def test_four_broken_uploads_do_not_block_fifth_good_one_and_set_aside_after_thr
     for i in range(4):
         assert bad_rows[i]["tries"] == 3
         assert any(pid == f"bad{i}" and req is False for pid, _, req in api3.done)
+
+
+def test_a_file_store_that_does_not_answer_is_waited_for_not_counted():
+    """A few minutes without the file store set a good upload aside (one look a minute, three tries)."""
+    from supa import ApiError
+    row, reader = row_for(seconds=120)
+    t, down, api = [0.0], [True], FakeApi()
+
+    class Store:
+        def read(self, *a):
+            if down[0]:
+                raise ApiError(503, "busy")
+            return reader.read(*a)
+    for minute in range(20):
+        t[0] = minute * 60.0
+        api.claims = {}
+        assert lr.run(api, rows=[row], reader=Store(), log=lambda *_: None, clock=lambda: t[0]) == 0
+    assert api.done and {(e, req) for _, e, req in api.done} == {("stopped", True)} and int(row.get("tries") or 0) == 0
+    assert len(api.done) == 3                         # minutes 0, 1 and 6; the next would be 21: no hot loop
+    down[0], t[0], api.claims = False, 3600.0, {}
+    assert lr.run(api, rows=[row], reader=Store(), log=lambda *_: None, clock=lambda: t[0]) == 1 and lr._LATER == {}
