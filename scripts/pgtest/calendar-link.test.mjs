@@ -6,7 +6,7 @@
 // only when the edge function itself says so; a back end that is down, missing or answering something else is 503 so a
 // calendar app keeps what it has; a packed file that did not come through whole is asked for once more unpacked; the
 // page's own look is marked as one; only GET and HEAD.
-import { FEED, TOKEN, onRequest, tokenOf } from "../../functions/cal/[token].js";
+import { FEED, FEED_PATH, TOKEN, UPSTREAM, feedUrlOf, onRequest, tokenOf } from "../../functions/cal/[token].js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
@@ -67,9 +67,15 @@ backend(calendar);
   ok("the page's own look is marked, and nothing else of the query is passed", calls[0].url === `${FEED}?peek=1`);
   await ask(`${T}.ics`, { env: { CALENDAR_FEED_URL: "https://example.test/feed" } });
   ok("the back end's address can be set for the site", calls[1].url === "https://example.test/feed" && calls[1].headers.get("X-Calendar-Token") === T);
+  await ask(`${T}.ics`, { env: { SUPABASE_UPSTREAM_URL: "https://own-server.example.test/" } });
+  ok("follows the one SUPABASE_UPSTREAM_URL switch when set, and defaults to today's address when unset",
+    calls[2].url === `https://own-server.example.test${FEED_PATH}` &&
+    feedUrlOf({}) === FEED &&
+    UPSTREAM === "https://aswgmbefikhsnhogtryv.supabase.co" &&
+    feedUrlOf({ SUPABASE_UPSTREAM_URL: "https://own.test", CALENDAR_FEED_URL: "https://override.test/cal" }) === "https://override.test/cal");
   const head = await ask(`${T}.ics`, { method: "HEAD" });
   ok("HEAD answers without a body, with the same headers", head.status === 200 && (await head.text()) === "" && head.headers.get("ETag") === TAG && /^text\/calendar/.test(head.headers.get("Content-Type")));
-  ok("and is asked of the back end as a GET (a HEAD may not get through to it)", calls[2].init?.method === "GET");
+  ok("and is asked of the back end as a GET (a HEAD may not get through to it)", calls[3].init?.method === "GET");
 }
 
 // "Anything new?": the app sends the tag of the copy it holds.

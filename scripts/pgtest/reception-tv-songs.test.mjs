@@ -262,6 +262,11 @@ console.log("music.js");
   const fresh = [{ name: "default", type: "publishable", api_key: "sb_publishable_x" }, { name: "default", type: "secret", api_key: "sb_secret_y" }];
   eq("the workflow picks the service_role key whatever the order, else a secret key, never the anon or publishable one",
     [pick([...legacy, ...fresh]), pick([...fresh, ...legacy]), pick(fresh), pick(legacy.slice(0, 1))], ["eyJ.service", "eyJ.service", "sb_secret_y", ""]);
+  eq("the workflow follows SUPABASE_UPSTREAM_URL when set, with today's project address as the default",
+    [/SUPABASE_UPSTREAM_URL:\s*\$\{\{\s*vars\.SUPABASE_UPSTREAM_URL\s*\}\}/.test(wf),
+      /BASE="\$\{SUPABASE_UPSTREAM_URL:-https:\/\/\$PROJECT_REF\.supabase\.co\}"/.test(wf),
+      /SUPABASE_URL=\$BASE/.test(wf)],
+    [true, true, true]);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

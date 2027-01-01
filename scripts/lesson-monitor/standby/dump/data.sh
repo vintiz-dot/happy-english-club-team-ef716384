@@ -26,7 +26,7 @@ pg_dump \
     --data-only \
     --quote-all-identifier \
     ${HEC_SNAPSHOT:+--snapshot="$HEC_SNAPSHOT"} \
-    --exclude-schema "information_schema|pg_*|graphql|graphql_public|pgsodium|pgsodium_masks|pgtle|repack|tiger|tiger_data|timescaledb_*|_timescaledb_*|topology|vault|etl|extensions|pgbouncer|realtime|supabase_migrations|_analytics|_realtime|_supavisor" \
+    --exclude-schema "information_schema|pg_*|cron|graphql|graphql_public|pgsodium|pgsodium_masks|pgtle|repack|tiger|tiger_data|timescaledb_*|_timescaledb_*|topology|vault|etl|extensions|pgbouncer|realtime|supabase_migrations|_analytics|_realtime|_supavisor" \
     --exclude-table "auth.schema_migrations" \
     --exclude-table "storage.migrations" \
     --exclude-table "supabase_functions.migrations" \

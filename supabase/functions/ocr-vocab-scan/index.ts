@@ -49,7 +49,7 @@ import { fetchWordImages } from "../_lib/word-images.ts";
 import { fireProfileRefresh } from "../_lib/profile.ts";
 import { safeParseJson } from "../_lib/text.ts";
 import { askClaudeJson } from "../_lib/claude-json.ts";
-import { recordLlmUsage } from "../_lib/llm-router.ts";
+import { isGeminiStandinEnabled, recordLlmUsage } from "../_lib/llm-router.ts";
 import { callerHoldsClass } from "../_lib/auth.ts";
 import { requireSpender, STAFF_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
 
@@ -158,8 +158,10 @@ async function structurePage(ocrText: string, imageB64: string, mediaType: strin
     });
     const entries = cleanEntries(Array.isArray(data?.entries) ? data.entries : []);
     if (entries.length > 0) return entries;
+    if (isGeminiStandinEnabled()) return [];
     console.warn("ocr-vocab-scan: Claude found no words; trying the text-only pass");
   } catch (e) {
+    if (isGeminiStandinEnabled()) throw e; // no OpenAI key to fall back on
     console.warn("ocr-vocab-scan: Claude pass failed, using the text-only pass:", (e as Error).message);
   }
   return structureWithLLM(ocrText);

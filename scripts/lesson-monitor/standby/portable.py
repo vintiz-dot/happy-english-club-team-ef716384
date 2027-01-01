@@ -137,3 +137,95 @@ def split_authstorage(text: str) -> tuple[str, str, dict]:
     last = [c for c in changes if c.startswith("COMMENT ON ")]
     return "".join(base), CHANGES_HEAD + "\n".join(first + last), {"policies": n_pol, "triggers": n_trg,
                                                                   "entries": len(entries)}
+
+
+_DEFACL_OBJECTS = {"r": "TABLES", "S": "SEQUENCES", "f": "FUNCTIONS", "T": "TYPES", "n": "SCHEMAS"}
+_VALID_PRIVS = frozenset({
+    "SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN",
+    "USAGE", "CREATE", "EXECUTE",
+})
+DEFAULT_ACL_HEAD = (
+    "-- Default privileges (pg_default_acl) and platform schema USAGE grants of the source database, read in the\n"
+    "-- backup snapshot. Restore: after schema.sql, data.sql and authstorage_changes.sql, once target defaults are\n"
+    "-- cleared.\n"
+)
+
+
+def _qi(name: str) -> str:
+    if "\x00" in name:
+        raise ValueError("identifier contains NUL byte")
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _ql(text: str) -> str:
+    if "\x00" in text:
+        raise ValueError("literal contains NUL byte")
+    return "'" + text.replace("'", "''") + "'"
+
+
+def render_default_acl_sql(
+    acl_rows: list[tuple[str, str | None, str, str, str, bool, str]],
+    schema_acl_rows: list[tuple[str, str, str, bool]] | None = None,
+) -> str:
+    """Turn pg_default_acl rows and platform schema ACL rows into an idempotent SQL block (`default_acl.sql`)."""
+    lines = [DEFAULT_ACL_HEAD, "DO $$\nBEGIN\n"]
+
+    if schema_acl_rows is not None:
+        tracked_schemas = sorted({r[0] for r in schema_acl_rows} | {"realtime", "graphql_public"})
+        for sname in tracked_schemas:
+            lines.append(f"  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = {_ql(sname)}) THEN\n")
+            for role in ("PUBLIC", "anon", "authenticated", "service_role"):
+                target = "PUBLIC" if role == "PUBLIC" else _qi(role)
+                if role != "PUBLIC":
+                    lines.append(
+                        f"    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = {_ql(role)}) THEN\n"
+                        f"      REVOKE ALL ON SCHEMA {_qi(sname)} FROM {target};\n"
+                        f"    END IF;\n"
+                    )
+                else:
+                    lines.append(f"    REVOKE ALL ON SCHEMA {_qi(sname)} FROM PUBLIC;\n")
+            for row_s, grantee, priv, grantable in schema_acl_rows:
+                if row_s != sname:
+                    continue
+                priv_u = priv.strip().upper()
+                if priv_u not in _VALID_PRIVS:
+                    raise ValueError(f"unsupported schema privilege: {priv!r}")
+                wgo = " WITH GRANT OPTION" if grantable else ""
+                if not grantee or grantee == "PUBLIC":
+                    lines.append(f"    GRANT {priv_u} ON SCHEMA {_qi(sname)} TO PUBLIC{wgo};\n")
+                else:
+                    lines.append(
+                        f"    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = {_ql(grantee)}) THEN\n"
+                        f"      GRANT {priv_u} ON SCHEMA {_qi(sname)} TO {_qi(grantee)}{wgo};\n"
+                        f"    END IF;\n"
+                    )
+            lines.append("  END IF;\n")
+
+    for role_name, schema_name, obj_type, grantee, priv, grantable, _grantor in acl_rows:
+        obj_kw = _DEFACL_OBJECTS.get(obj_type)
+        if not obj_kw:
+            continue
+        priv_u = priv.strip().upper()
+        if priv_u not in _VALID_PRIVS:
+            raise ValueError(f"unsupported default privilege: {priv!r}")
+        conds = [f"EXISTS (SELECT 1 FROM pg_roles WHERE rolname = {_ql(role_name)})"]
+        if schema_name is not None:
+            conds.append(f"EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = {_ql(schema_name)})")
+        if grantee and grantee != "PUBLIC":
+            conds.append(f"EXISTS (SELECT 1 FROM pg_roles WHERE rolname = {_ql(grantee)})")
+            grantee_sql = _qi(grantee)
+        else:
+            grantee_sql = "PUBLIC"
+        in_schema = f" IN SCHEMA {_qi(schema_name)}" if schema_name is not None else ""
+        wgo = " WITH GRANT OPTION" if grantable else ""
+        stmt = f"ALTER DEFAULT PRIVILEGES FOR ROLE {_qi(role_name)}{in_schema} GRANT {priv_u} ON {obj_kw} TO {grantee_sql}{wgo};"
+        lines.append(f"  IF {' AND '.join(conds)} THEN\n")
+        if role_name == "supabase_auth_admin":
+            lines.append(f"    SET LOCAL ROLE {_qi(role_name)};\n    {stmt}\n    RESET ROLE;\n")
+        else:
+            lines.append(f"    {stmt}\n")
+        lines.append("  END IF;\n")
+
+    lines.append("END\n$$;\n")
+    return "".join(lines)
+

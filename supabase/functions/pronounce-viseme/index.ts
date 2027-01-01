@@ -34,6 +34,7 @@
 import * as sdk from "npm:microsoft-cognitiveservices-speech-sdk@1.52.0";
 
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
+import { isGeminiStandinEnabled } from "../_lib/ai-standin.ts";
 
 // A signed-in account holding a role, and no more than 60 calls per
 // account in each window: Azure TTS with visemes per word.
@@ -74,6 +75,12 @@ Deno.serve(async (req) => {
     }
 
     const speechKey = Deno.env.get("azure_key");
+    if (isGeminiStandinEnabled() && !speechKey) {
+      return new Response(
+        JSON.stringify({ error: "Speech playback is not available for now.", unavailable: true }),
+        { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
     if (!speechKey) {
       console.error("azure_key not set in edge function secrets");
       return new Response(

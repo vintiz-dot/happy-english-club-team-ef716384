@@ -381,8 +381,8 @@ export function VideoReviewPanel({
             ))}
           </div>
 
-          {/* Pronunciation, measured */}
-          {pron && (
+          {/* Pronunciation, measured — never invent a score when unavailable */}
+          {pron ? (
             <div className="space-y-2 rounded-hec-md border border-hec-line p-3">
               <Label className="text-hec-small font-semibold text-hec-ink">Pronunciation (Azure, measured while recording)</Label>
               <div className="grid grid-cols-3 gap-2 text-center">
@@ -399,6 +399,11 @@ export function VideoReviewPanel({
                 </p>
               )}
               <p className="text-hec-caption text-hec-ink-soft">Less reliable for young children's voices - trust your ears first.</p>
+            </div>
+          ) : (
+            <div className="space-y-1 rounded-hec-md border border-hec-line p-3">
+              <Label className="text-hec-small font-semibold text-hec-ink">Pronunciation</Label>
+              <p className="text-hec-caption text-hec-ink-soft">Pronunciation scoring is not available for now.</p>
             </div>
           )}
 

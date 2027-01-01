@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
+import { isGeminiStandinEnabled } from "../_lib/ai-standin.ts";
 
 // A signed-in account holding a role, and no more than 90 calls per
 // account in each window: Sapling per checked sentence.
@@ -35,6 +36,12 @@ serve(async (req) => {
     }
 
     const apiKey = Deno.env.get("sapling_api");
+    if (isGeminiStandinEnabled() && !apiKey) {
+      return new Response(
+        JSON.stringify({ edits: [], unavailable: true, message: "Grammar check is not available for now." }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 },
+      );
+    }
     if (!apiKey) {
       throw new Error("Missing sapling_api secret");
     }

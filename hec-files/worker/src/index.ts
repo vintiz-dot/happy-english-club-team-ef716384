@@ -759,6 +759,26 @@ async function signS3(env: Env, keys: S3KeySet, method: string, key: string, now
 export const BACKUP_KEY = /^(daily\/\d{4}-\d{2}-\d{2}|monthly\/\d{4}-\d{2})\.tar\.gz$/;
 
 /**
+ * hourly/YYYY-MM-DDTHH.tar.gz.age: our own server's hourly copy, encrypted before it leaves there. Sent with the
+ * server key, which opens only these names: nothing unencrypted comes in this way. The newest 48 are kept.
+ */
+export const HOURLY_BACKUP_KEY = /^hourly\/\d{4}-\d{2}-\d{2}T\d{2}\.tar\.gz\.age$/;
+export const KEEP_HOURLY = 48;
+
+function hasServerKey(req: Request, env: Env): boolean {
+  const sent = req.headers.get("x-hec-server-key");
+  return !!env.SERVER_KEY && env.SERVER_KEY.length >= 32 && !!sent && equalStrings(sent, env.SERVER_KEY);
+}
+
+/** The names sort by time, so all but the last KEEP_HOURLY are the oldest. Never the one just stored. */
+async function dropOldHourly(bucket: R2Bucket, justStored: string): Promise<void> {
+  const names = (await bucket.list({ prefix: "hourly/", limit: 1000 })).objects.map((o) => o.key)
+    .filter((k) => HOURLY_BACKUP_KEY.test(k)).sort();
+  const old = names.slice(0, Math.max(0, names.length - KEEP_HOURLY)).filter((k) => k !== justStored);
+  if (old.length) await bucket.delete(old);
+}
+
+/**
  * PUT /v1/backup?key=...&sha256=...: one backup file from the lesson server (scripts/lesson-monitor/backup_hook.py).
  * The database decides who may, as the caller (ops_backup_can_store: only the account the lesson server signs in
  * with). A file of the same name is replaced: the same night's copy made again is the newer one. With sha256, R2
@@ -766,29 +786,33 @@ export const BACKUP_KEY = /^(daily\/\d{4}-\d{2}-\d{2}|monthly\/\d{4}-\d{2})\.tar
  */
 async function handleBackup(req: Request, env: Env, url: URL, h: Record<string, string>): Promise<Response> {
   if (!env.BACKUPS) return json({ error: "The backup bucket is not connected to this Worker" }, 501, h);
-  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  if (!token) return json({ error: "Sign in first" }, 401, h);
   const key = url.searchParams.get("key") ?? "";
-  if (!BACKUP_KEY.test(key)) return json({ error: "Not a backup file name" }, 400, h);
+  const hourly = HOURLY_BACKUP_KEY.test(key);
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (hourly ? !hasServerKey(req, env) : !token) return json({ error: "Sign in first" }, 401, h);
+  if (!hourly && !BACKUP_KEY.test(key)) return json({ error: "Not a backup file name" }, 400, h);
   const size = Number(req.headers.get("Content-Length") ?? "");
   if (!Number.isInteger(size) || size < 1) return json({ error: "Send the file with a Content-Length" }, 400, h);
   if (size > MAX_UPLOAD_BYTES) return json({ error: "The backup is bigger than one upload may be (100 MB)" }, 413, h);
   if (!req.body) return json({ error: "No file" }, 400, h);
 
-  const r = await rest(env, token, "rpc/ops_backup_can_store", { method: "POST", body: "{}" });
-  if (r.status === 401) return json({ error: "Sign in again" }, 401, h);
-  if (!r.ok) return json({ error: "Could not ask the database" }, r.status >= 500 ? 503 : 403, h);
-  if ((await r.json().catch(() => false)) !== true) return json({ error: "Only the lesson server stores backups" }, 403, h);
+  if (!hourly) {
+    const r = await rest(env, token, "rpc/ops_backup_can_store", { method: "POST", body: "{}" });
+    if (r.status === 401) return json({ error: "Sign in again" }, 401, h);
+    if (!r.ok) return json({ error: "Could not ask the database" }, r.status >= 500 ? 503 : 403, h);
+    if ((await r.json().catch(() => false)) !== true) return json({ error: "Only the lesson server stores backups" }, 403, h);
+  }
 
   const want = (url.searchParams.get("sha256") ?? "").toLowerCase();
   const sha256 = /^[0-9a-f]{64}$/.test(want) ? want : null;
   let put: R2Object | null;
   try {
-    put = await env.BACKUPS.put(key, req.body, { httpMetadata: { contentType: "application/gzip" }, ...(sha256 ? { sha256 } : {}) });
+    put = await env.BACKUPS.put(key, req.body, { httpMetadata: { contentType: hourly ? "application/octet-stream" : "application/gzip" }, ...(sha256 ? { sha256 } : {}) });
   } catch {
     return json({ error: sha256 ? "The file did not arrive intact (checksum differs); try again" : "Could not store it; try again" }, 400, h);
   }
   if (!put || put.size !== size) return json({ error: "The upload was cut short; try again" }, 400, h);
+  if (hourly) await dropOldHourly(env.BACKUPS, key).catch(() => undefined); // the copy is safe; the next hour tries again
   return json({ stored: true, key, size: put.size, sha256: put.checksums?.sha256 ? hexOf(put.checksums.sha256) : null }, 200, h);
 }
 
@@ -804,9 +828,11 @@ export const STORAGE_BACKUP_KEY = /^storage\/[a-z0-9][a-z0-9_-]{0,62}\/[^\x00-\x
  */
 async function handleStorageBackup(req: Request, env: Env, url: URL, now: number, h: Record<string, string>): Promise<Response> {
   if (!env.BACKUPS) return json({ error: "The backup bucket is not connected to this Worker" }, 501, h);
-  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  if (!token || req.headers.get("x-hec-as") !== "service") return json({ error: "Only the service may store file backups" }, 401, h);
-  if (!(await isServiceToken(env, token, now))) return json({ error: "Not the service key" }, 401, h);
+  if (!hasServerKey(req, env)) {
+    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    if (!token || req.headers.get("x-hec-as") !== "service") return json({ error: "Only the service may store file backups" }, 401, h);
+    if (!(await isServiceToken(env, token, now))) return json({ error: "Not the service key" }, 401, h);
+  }
   const key = url.searchParams.get("key") ?? "";
   if (!STORAGE_BACKUP_KEY.test(key) || key.includes("/../") || key.endsWith("/..")) return json({ error: "Not a file backup name" }, 400, h);
   const size = Number(req.headers.get("Content-Length") ?? "");
@@ -825,8 +851,7 @@ async function handleStorageBackup(req: Request, env: Env, url: URL, now: number
 
 async function handleStorageBackupRead(req: Request, env: Env, url: URL, h: Record<string, string>): Promise<Response> {
   if (!env.BACKUPS) return json({ error: "The backup bucket is not connected to this Worker" }, 501, h);
-  const serverKey = req.headers.get("x-hec-server-key");
-  if (!env.SERVER_KEY || env.SERVER_KEY.length < 32 || !serverKey || !equalStrings(serverKey, env.SERVER_KEY)) {
+  if (!hasServerKey(req, env)) {
     return json({ error: "Only the server key may read file backups" }, 401, h);
   }
   const key = url.searchParams.get("key") ?? "";

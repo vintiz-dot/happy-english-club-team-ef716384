@@ -38,7 +38,7 @@ import { safeParseJson, chunkOnLines } from "../_lib/text.ts";
 import { callerHoldsClass, keysMatch, requireRole, type CallerIdentity } from "../_lib/auth.ts";
 import { requireSpender, STAFF_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
 import { sonnetJsonFromChat, SonnetUnavailable } from "../_lib/claude-sonnet-chat.ts";
-import { recordLlmUsage, resolveTaskConfig, runLlmJson } from "../_lib/llm-router.ts";
+import { isGeminiStandinEnabled, recordLlmUsage, resolveTaskConfig, runLlmJson } from "../_lib/llm-router.ts";
 import { speakerKey, suggestSpeaker, type SpeakerSuggestion } from "../_lib/speaker-suggestion.ts";
 
 // Each run is up to ~30 OpenAI calls (diarization chunks, report, per-student,
@@ -180,13 +180,20 @@ async function diarizeChunk(
     .filter((u) => u.text);
 }
 
+/** The key of the OpenAI fallback. With the Gemini stand-in on there is no fallback and no such key to ask for. */
+function fallbackKey(): string {
+  if (isGeminiStandinEnabled()) return "";
+  const key = Deno.env.get("OPENAI_API_KEY");
+  if (!key) throw new Error("OPENAI_API_KEY is not configured");
+  return key;
+}
+
 async function llmDiarize(
   rawText: string,
   rosterNames: string[],
   teacherNames: string[],
 ): Promise<Utterance[]> {
-  const key = Deno.env.get("OPENAI_API_KEY");
-  if (!key) throw new Error("OPENAI_API_KEY is not configured");
+  const key = fallbackKey();
 
   const chunks = chunkOnLines(rawText, DIARIZE_CHUNK_CHARS).slice(0, DIARIZE_MAX_CHUNKS);
   const perChunk = await Promise.all(
@@ -287,8 +294,8 @@ async function openaiJson(
   // call's budget so a slow answer still leaves the OpenAI fallback time inside the same wall-clock cap.
   const started = Date.now();
   try {
-    const out = await sonnetJsonFromChat(body, label, Math.round(timeoutMs * 0.6));
-    recordLlmUsage({
+    const out = await sonnetJsonFromChat(body, label, Math.round(timeoutMs * (isGeminiStandinEnabled() ? 1 : 0.6)));
+    if (!isGeminiStandinEnabled()) recordLlmUsage({
       taskKey,
       functionName: "analyze-transcript",
       provider: "anthropic",
@@ -299,6 +306,7 @@ async function openaiJson(
     });
     return out;
   } catch (e) {
+    if (isGeminiStandinEnabled()) throw e; // the stand-in is the only AI key there is
     if (!(e instanceof SonnetUnavailable)) console.warn(`analyze-transcript ${label}: Claude failed, using OpenAI (${(e as Error).message.slice(0, 120)})`);
   }
   timeoutMs = Math.max(15_000, timeoutMs - (Date.now() - started));
@@ -430,8 +438,7 @@ async function llmAnalyze(
   lessonTitle: string | null,
   classContext: string,
 ): Promise<any> {
-  const key = Deno.env.get("OPENAI_API_KEY");
-  if (!key) throw new Error("OPENAI_API_KEY is not configured");
+  const key = fallbackKey();
 
   return await openaiJson(key, {
       model: STUDENT_MODEL,
@@ -667,8 +674,7 @@ async function runAnalysis(sb: any, tr: any): Promise<Record<string, unknown>> {
       ),
     ];
     const lessonDate = tr.transcript_date ? String(tr.transcript_date).slice(0, 10) : "unknown";
-    const openaiKey = Deno.env.get("OPENAI_API_KEY");
-    if (!openaiKey) throw new Error("OPENAI_API_KEY is not configured");
+    const openaiKey = fallbackKey();
 
     // ── Class context: who these students ARE ────────────────────────────
     // The analysis used to see only the transcript, so it read like it was
@@ -886,7 +892,7 @@ async function runAnalysis(sb: any, tr: any): Promise<Record<string, unknown>> {
         .join("\n");
 
       if (labeledTranscript.trim().length >= 20) {
-        const key = Deno.env.get("OPENAI_API_KEY")!;
+        const key = fallbackKey();
         const awards = await extractPointAwards(key, labeledTranscript, roster.map((s) => s.full_name));
 
         if (awards.length) {

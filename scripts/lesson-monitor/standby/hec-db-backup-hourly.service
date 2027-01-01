@@ -1,0 +1,21 @@
+# Hourly single-snapshot database backup kept 48 hours locally and sent encrypted (`age`) to Cloudflare R2
+# (`hec-backups/hourly/YYYY-MM-DDTHH.tar.gz.age`, 48-hour retention inside R2's 10 GB free plan).
+# Low CPU and idle I/O priority so an active lesson never loses out.
+# Its log: journalctl -u hec-db-backup-hourly
+[Unit]
+Description=HEC hourly encrypted database backup to Cloudflare R2
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/hec-supabase/backup.env
+ExecStart=/opt/hec-standby/venv/bin/python -I /opt/hec-monitor/code/scripts/lesson-monitor/standby/db_backup.py --hourly
+TimeoutStartSec=45min
+Nice=19
+IOSchedulingClass=idle
+PrivateTmp=true
+ProtectHome=true
+NoNewPrivileges=true
+StandardOutput=journal
+StandardError=journal

@@ -87,3 +87,4 @@ hec-audio-eval/
 
 preview/visual-ux/.vite-cache
 public/reception-tv/demo-media/
+__pycache__/

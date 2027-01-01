@@ -26,6 +26,8 @@ const DROP_REQ_HEADERS = new Set([
   "x-forwarded-host",
   "x-forwarded-proto",
   "x-real-ip",
+  "x-hec-gate",
+  "x-hec-visitor",
 ]);
 
 export async function onRequest(context) {
@@ -42,7 +44,16 @@ export async function onRequest(context) {
     if (!DROP_REQ_HEADERS.has(k.toLowerCase())) headers.set(k, v);
   }
 
-  const target = new URL(`${UPSTREAM}${rest}${url.search}`);
+  // The one switch for the back end's address (Cloudflare Pages setting); unset = the hosted project.
+  const upstreamBase = String(context.env?.SUPABASE_UPSTREAM_URL || UPSTREAM).replace(/\/+$/, "");
+  // Our own server opens only to this site: it is told so with a key a browser never sees, and told who is visiting
+  // (Cloudflare's word; whatever the visitor put in these headers themselves was dropped above).
+  const gate = String(context.env?.SUPABASE_UPSTREAM_GATE || "");
+  if (context.env?.SUPABASE_UPSTREAM_URL && gate) {
+    headers.set("x-hec-gate", gate);
+    headers.set("x-hec-visitor", request.headers.get("cf-connecting-ip") || "");
+  }
+  const target = new URL(`${upstreamBase}${rest}${url.search}`);
   if (rest.startsWith("/functions/v1/")) {
     if (!headers.has("x-region")) {
       headers.set("x-region", CLOSEST_FUNCTION_REGION);
