@@ -120,15 +120,51 @@ export type LessonPick =
   | { kind: "choose"; lessons: LessonRow[] };
 
 /**
- * The lesson a command said now belongs to. `chosenSessionId` is the person's
- * pick, kept only while that lesson is still in its window.
+ * Has the day moved on since the person picked a lesson (12 Dec 2026)?
+ *
+ * A pick used to hold until midnight: a class picked at 14:00 still took the commands of the
+ * lesson running at 17:30, and they were matched against the wrong class's children. A pick is
+ * the person's choice among the lessons of that moment, so it ends when another lesson of
+ * theirs (`open`: the lessons open for points now)
+ *  - came up after the pick (its window opened later, so the pick never weighed it) and has
+ *    started while the picked lesson is over, or has its window open while the picked lesson
+ *    has left its own; or
+ *  - was on offer beside the picked lesson, which was in its window then and has left it since,
+ *    while that other lesson was still in its window (a class picked for its last points in the
+ *    ten minutes after its end: the class that follows takes over).
+ * A lesson picked after its own window over one that was running (an admin's own class once it
+ * is over, while another class is still on) was meant like that: it holds until a new lesson
+ * comes up. Worked out from the lessons' times, not from what is running at this moment, so a
+ * laptop that slept through the later lesson does not bring the old pick back.
  */
-export function pickLesson(rows: readonly LessonRow[], now: HanoiClock, chosenSessionId?: string | null): LessonPick {
+export function pickIsStale(open: readonly LessonRow[], now: HanoiClock, picked: LessonRow, pickedAt: HanoiClock): boolean {
+  if (pickedAt.date !== now.date) return true;
+  const t0 = pickedAt.minutes;
+  const t = now.minutes;
+  const pEnd = minutesOf(picked.end_time);
+  const pickedInItsWindow = t0 <= pEnd + LESSON_MARGIN_MIN;
+  return (open ?? []).some((l) => {
+    if (!l || l.id === picked.id) return false;
+    const a = minutesOf(l.start_time);
+    if (a - LESSON_MARGIN_MIN > t0) {
+      return (t >= a && t >= pEnd) || (t >= a - LESSON_MARGIN_MIN && t > pEnd + LESSON_MARGIN_MIN);
+    }
+    return pickedInItsWindow && minutesOf(l.end_time) > pEnd && t > pEnd + LESSON_MARGIN_MIN;
+  });
+}
+
+/**
+ * The lesson a command said now belongs to. `chosenSessionId` is the person's
+ * pick, kept only while that lesson is still open for points and the day has not
+ * moved on (`pickIsStale`). `chosenAt` is when they picked it (epoch ms); left out,
+ * the pick counts as made this moment.
+ */
+export function pickLesson(rows: readonly LessonRow[], now: HanoiClock, chosenSessionId?: string | null, chosenAt?: number | null): LessonPick {
   const open = lessonsOpenForPoints(rows, now);
   if (!open.length) return { kind: "none" };
   if (chosenSessionId) {
     const c = open.find((r) => r.id === chosenSessionId);
-    if (c) return { kind: "one", lesson: c, chosen: true };
+    if (c && !(chosenAt != null && pickIsStale(open, now, c, hanoiNow(chosenAt)))) return { kind: "one", lesson: c, chosen: true };
   }
   const live = lessonsInWindow(open, now).sort((x, y) => minutesOf(x.start_time) - minutesOf(y.start_time));
   if (live.length === 1) return { kind: "one", lesson: live[0], chosen: false };
@@ -143,4 +179,17 @@ export function pickLesson(rows: readonly LessonRow[], now: HanoiClock, chosenSe
   const tied = byEnd.filter((r) => minutesOf(r.end_time) === lastEnd);
   if (tied.length === 1) return { kind: "one", lesson: tied[0], chosen: false };
   return { kind: "choose", lessons: tied.sort((x, y) => minutesOf(x.start_time) - minutesOf(y.start_time)) };
+}
+
+/**
+ * The lesson meant when the person picks a CLASS (the Voice points card lists classes) and
+ * that class has more than one lesson today (12 Dec 2026; it used to be whichever row the
+ * server sent first): the one the rule above gives among that class's own lessons (running
+ * now, else the one that ended last); if even that is a tie, the one that started last.
+ */
+export function lessonOfClass(rows: readonly LessonRow[], now: HanoiClock, classId: string): LessonRow | null {
+  const p = pickLesson((rows ?? []).filter((r) => r && r.class_id === classId), now);
+  if (p.kind === "one") return p.lesson;
+  if (p.kind === "none") return null;
+  return [...p.lessons].sort((x, y) => minutesOf(y.start_time) - minutesOf(x.start_time))[0] ?? null;
 }
