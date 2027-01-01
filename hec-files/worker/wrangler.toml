@@ -22,7 +22,7 @@ bucket_name = "hec-backups"
 SUPABASE_URL = "https://user.hanoienglish.com/sb"
 # Public (publishable) key, already shipped in the web app.
 SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFzd2dtYmVmaWtoc25ob2d0cnl2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc3MzQwNTYsImV4cCI6MjA5MzMxMDA1Nn0.ELWucKWBlB-SSW5XfewHiNeHWpIkzHe2W_gQYlJc2Gw"
-ALLOWED_ORIGINS = "https://user.hanoienglish.com,https://user.hanoienglish.vip,http://localhost:8080,http://localhost:5173"
+ALLOWED_ORIGINS = "https://user.hanoienglish.com,https://user.hanoienglish.vip,https://happy-class-mate.pages.dev,http://localhost:8080,http://localhost:5173"
 ALLOWED_ORIGIN_SUFFIX = ".happy-class-mate.pages.dev"
 # The buckets this Worker serves. The app decides separately which buckets it
 # reads from here (src/lib/fileStore.ts), so a bucket can be listed here
