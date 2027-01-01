@@ -823,6 +823,29 @@ async function handleStorageBackup(req: Request, env: Env, url: URL, now: number
   return json({ stored: true, key, size: put.size }, 200, h);
 }
 
+async function handleStorageBackupRead(req: Request, env: Env, url: URL, h: Record<string, string>): Promise<Response> {
+  if (!env.BACKUPS) return json({ error: "The backup bucket is not connected to this Worker" }, 501, h);
+  const serverKey = req.headers.get("x-hec-server-key");
+  if (!env.SERVER_KEY || env.SERVER_KEY.length < 32 || !serverKey || !equalStrings(serverKey, env.SERVER_KEY)) {
+    return json({ error: "Only the server key may read file backups" }, 401, h);
+  }
+  const key = url.searchParams.get("key") ?? "";
+  if (!STORAGE_BACKUP_KEY.test(key) || key.includes("/../") || key.endsWith("/..")) {
+    return json({ error: "Not a file backup name" }, 400, h);
+  }
+  const obj = await env.BACKUPS.get(key);
+  if (!obj) return json({ error: "No such file backup" }, 404, h);
+  return new Response(obj.body, {
+    status: 200,
+    headers: {
+      "Content-Type": obj.httpMetadata?.contentType ?? "application/octet-stream",
+      "Content-Length": String(obj.size),
+      "Cache-Control": "no-store",
+      ...h,
+    },
+  });
+}
+
 export async function handle(req: Request, env: Env, now = Date.now()): Promise<Response> {
   const url = new URL(req.url);
   const h = cors(req, env);
@@ -835,6 +858,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   if (url.pathname === "/v1/sign" && req.method === "POST") return handleSign(req, env, now, h);
   if (url.pathname === "/v1/backup" && req.method === "PUT") return handleBackup(req, env, url, h);
   if (url.pathname === "/v1/storage-backup" && req.method === "PUT") return handleStorageBackup(req, env, url, now, h);
+  if (url.pathname === "/v1/storage-backup" && req.method === "GET") return handleStorageBackupRead(req, env, url, h);
   if (url.pathname.startsWith("/f/")) {
     if (req.method === "GET" || req.method === "HEAD") return handleGet(req, env, url, now, h);
     const multi = url.searchParams.get("o") === "m";

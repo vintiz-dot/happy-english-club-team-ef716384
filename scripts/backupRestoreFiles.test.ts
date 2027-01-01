@@ -85,4 +85,30 @@ describe("the Worker's PUT /v1/storage-backup", async () => {
       globalThis.fetch = realFetch;
     }
   });
+
+  test("the server key reads back a stored file backup; anyone else is refused", async () => {
+    const bytes = new Map<string, Uint8Array>([["storage/photos/a/b.jpg", new TextEncoder().encode("hello")]]);
+    const readEnv: any = {
+      ...env,
+      SERVER_KEY: "s".repeat(40),
+      BACKUPS: {
+        ...env.BACKUPS,
+        get: async (k: string) => {
+          const b = bytes.get(k);
+          return b ? { body: b, size: b.byteLength, httpMetadata: { contentType: "image/jpeg" } } : null;
+        },
+      },
+    };
+    const get = (key: string, sk?: string) =>
+      handle(new Request(`https://w.test/v1/storage-backup?key=${encodeURIComponent(key)}`, {
+        method: "GET", headers: sk ? { "x-hec-server-key": sk } : {},
+      }), readEnv, 1_000_000);
+    const okRes = await get("storage/photos/a/b.jpg", "s".repeat(40));
+    expect(okRes.status).toBe(200);
+    expect(await okRes.text()).toBe("hello");
+    expect((await get("storage/photos/a/b.jpg")).status).toBe(401);
+    expect((await get("storage/photos/a/b.jpg", "wrong")).status).toBe(401);
+    expect((await get("daily/2026-12-11.tar.gz", "s".repeat(40))).status).toBe(400);
+    expect((await get("storage/photos/missing.jpg", "s".repeat(40))).status).toBe(404);
+  });
 });
