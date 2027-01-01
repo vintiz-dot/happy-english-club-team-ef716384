@@ -44,3 +44,5 @@ scripts/lesson-monitor/CODE_VERSION export-subst
 *.zip binary
 *.part1 binary
 *.part2 binary
+
+"scripts/keys/Move my keys.cmd" text eol=crlf
