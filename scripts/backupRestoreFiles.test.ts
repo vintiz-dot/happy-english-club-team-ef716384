@@ -111,4 +111,32 @@ describe("the Worker's PUT /v1/storage-backup", async () => {
     expect((await get("daily/2026-12-11.tar.gz", "s".repeat(40))).status).toBe(400);
     expect((await get("storage/photos/missing.jpg", "s".repeat(40))).status).toBe(404);
   });
+
+  test("hourly encrypted copies come in with the server key only, and the newest 48 are kept", async () => {
+    const SK = "s".repeat(40);
+    const names = new Set<string>(["hourly/keep-me.txt"]);
+    for (let i = 0; i < 48; i++) names.add(`hourly/2026-12-${String(10 + Math.floor(i / 24))}T${String(i % 24).padStart(2, "0")}.tar.gz.age`);
+    const hourEnv: any = {
+      ...env, SERVER_KEY: SK,
+      BACKUPS: {
+        put: async (k: string, body: any) => { names.add(k); return { size: (await new Response(body).arrayBuffer()).byteLength }; },
+        list: async () => ({ objects: [...names].map((key) => ({ key })) }),
+        delete: async (ks: string[]) => { for (const k of ks) names.delete(k); },
+      },
+    };
+    const send = (key: string, headers: Record<string, string>, path = "backup") =>
+      handle(new Request(`https://w.test/v1/${path}?key=${encodeURIComponent(key)}`, {
+        method: "PUT", body: "hello", headers: { "Content-Length": "5", ...headers },
+      }), hourEnv, 1_000_000);
+    const key = "hourly/2027-01-02T09.tar.gz.age";
+    expect((await send(key, {})).status).toBe(401);
+    expect((await send(key, { Authorization: "Bearer someone" })).status).toBe(401);
+    expect((await send("hourly/2027-01-02T09.tar.gz", { "x-hec-server-key": SK })).status).toBe(401);
+    expect((await send("daily/2027-01-02.tar.gz", { "x-hec-server-key": SK })).status).toBe(401);
+    expect((await send(key, { "x-hec-server-key": SK })).status).toBe(200);
+    expect(names.has(key)).toBe(true);
+    expect(names.has("hourly/2026-12-10T00.tar.gz.age")).toBe(false);
+    expect(names.size).toBe(49);
+    expect((await send("storage/photos/a.jpg", { "x-hec-server-key": SK }, "storage-backup")).status).toBe(200);
+  });
 });
