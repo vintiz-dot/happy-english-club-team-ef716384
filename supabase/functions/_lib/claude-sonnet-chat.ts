@@ -51,6 +51,56 @@ export async function sonnetJsonFromChat(
   opts: { apiKey?: string; model?: string; fetchImpl?: typeof fetch } = {},
 ): Promise<any> {
   const env = (globalThis as any).Deno?.env;
+  const standinOn = !opts.apiKey && String(env?.get("AI_STANDIN") ?? "").trim().toLowerCase() === "gemini";
+  if (standinOn) {
+    const gemKey = String(env?.get("GEMINI_API_KEY") ?? "").trim();
+    if (!gemKey) throw new SonnetUnavailable("GEMINI_API_KEY is not set");
+    const isReport = label === "analysis" || label === "lesson-report";
+    const gemModel =
+      opts.model ??
+      (isReport
+        ? (env?.get("AI_STANDIN_STRONG_MODEL") || "gemini-3.8-flash")
+        : (env?.get("AI_STANDIN_CHEAP_MODEL") || "gemini-2.5-flash-lite"));
+    const gemBase = String(env?.get("GEMINI_API_BASE_URL") || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
+    const claudeReq = chatToClaudeRequest(body, gemModel);
+    const messages = (claudeReq.messages as Array<{ role: string; content: string }>).map((m) => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: m.content }],
+    }));
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), timeoutMs);
+    try {
+      const res = await (opts.fetchImpl ?? fetch)(`${gemBase}/models/${encodeURIComponent(gemModel)}:generateContent`, {
+        method: "POST",
+        headers: { "x-goog-api-key": gemKey, "content-type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: String(claudeReq.system ?? "") }] },
+          contents: messages,
+          generationConfig: {
+            responseMimeType: "application/json",
+            maxOutputTokens: Math.max(Number(claudeReq.max_tokens) || 4000, 1024),
+          },
+        }),
+        signal: ctl.signal,
+      });
+      if (!res.ok) throw new Error(`Gemini ${label} error (${res.status})`);
+      const data = await res.json();
+      const cand = data?.candidates?.[0];
+      if (cand?.finishReason === "SAFETY" || cand?.finishReason === "PROHIBITED_CONTENT") {
+        throw new Error(`Gemini ${label} declined the request`);
+      }
+      if (cand?.finishReason === "MAX_TOKENS") throw new Error(`Gemini ${label} ran out of room`);
+      const text = (cand?.content?.parts ?? []).map((p: any) => (p?.thought ? "" : String(p?.text ?? ""))).join("");
+      const parsed = jsonFromClaudeText(text);
+      if (!parsed) throw new Error(`Gemini ${label} reply was not JSON`);
+      return parsed;
+    } catch (e) {
+      if ((e as Error)?.name === "AbortError") throw new Error(`Gemini ${label} timed out after ${Math.round(timeoutMs / 1000)}s`);
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   const apiKey = opts.apiKey ?? env?.get("ANTHROPIC_API_KEY");
   if (!apiKey) throw new SonnetUnavailable("ANTHROPIC_API_KEY is not set");
   const model = opts.model ?? env?.get("ANALYSIS_CLAUDE_MODEL") ?? ANALYSIS_CLAUDE_MODEL_DEFAULT;

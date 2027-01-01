@@ -4,7 +4,14 @@
  * Returns { imageUrl: string } with OpenAI's temporary URL.
  */
 import { requireSpender, STAFF_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
-import { recordLlmUsage, resolveTaskConfig } from "../_lib/llm-router.ts";
+import {
+  generateImageWithGeminiStandin,
+  isGeminiStandinEnabled,
+  LlmKeyMissingError,
+  recordLlmUsage,
+  resolveTaskConfig,
+  StandinDailyLimitError,
+} from "../_lib/llm-router.ts";
 
 // A signed-in account holding the teacher or admin role, and no more than 10 calls per
 // account in each window: DALL-E 3, the dearest call here; staff only.
@@ -36,6 +43,36 @@ Deno.serve(async (req) => {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    if (isGeminiStandinEnabled()) {
+      try {
+        const gem = await generateImageWithGeminiStandin({
+          taskKey: "image-generate",
+          prompt: buildPrompt(word.trim()),
+        });
+        return new Response(JSON.stringify({ imageUrl: gem.dataUrl }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      } catch (err) {
+        if (err instanceof StandinDailyLimitError) {
+          return new Response(JSON.stringify({ error: err.message }), {
+            status: 429,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        if (err instanceof LlmKeyMissingError) {
+          return new Response(JSON.stringify({ error: "GEMINI_API_KEY not configured" }), {
+            status: 503,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        console.error("Gemini image generation error", err);
+        return new Response(JSON.stringify({ error: "Image generation failed" }), {
+          status: 502,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
     }
 
     const apiKey = Deno.env.get("OPENAI_API_KEY");

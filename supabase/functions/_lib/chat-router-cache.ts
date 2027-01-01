@@ -20,6 +20,7 @@
  */
 import { computeConfigHash, foldName, type AssistantRole } from "./chat-context.ts";
 import { computeDenseSemanticEmbedding, cosineSimilarity } from "./chat-rag.ts";
+import { getGeminiStandinModels, isGeminiStandinEnabled } from "./llm-router.ts";
 
 export const DEFAULT_FAST_CLAUDE_MODEL = "claude-haiku-5-5";
 export const DEFAULT_FRONTIER_CLAUDE_MODEL = "claude-opus-5-5";
@@ -214,8 +215,13 @@ export function classifyAndRouteQuery(opts: {
   frontierModel?: string;
 }): RouterDecision {
   const env = (globalThis as any).Deno?.env;
-  const fastModel = opts.fastModel || env?.get("CHAT_FAST_CLAUDE_MODEL") || DEFAULT_FAST_CLAUDE_MODEL;
-  const frontierModel = opts.frontierModel || env?.get("CHAT_CLAUDE_MODEL") || DEFAULT_FRONTIER_CLAUDE_MODEL;
+  const standinModels = isGeminiStandinEnabled() ? getGeminiStandinModels() : null;
+  const fastModel =
+    opts.fastModel ||
+    (standinModels ? standinModels.cheap : env?.get("CHAT_FAST_CLAUDE_MODEL") || DEFAULT_FAST_CLAUDE_MODEL);
+  const frontierModel =
+    opts.frontierModel ||
+    (standinModels ? standinModels.strong : env?.get("CHAT_CLAUDE_MODEL") || DEFAULT_FRONTIER_CLAUDE_MODEL);
   const q = String(opts.query ?? "").trim();
 
   let score = 0;

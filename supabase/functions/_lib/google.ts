@@ -15,6 +15,8 @@
  * cached in module scope until ~1 min before expiry.
  */
 
+import { getGeminiStandinModels, isGeminiStandinEnabled, runLlmJson } from "./llm-router.ts";
+
 interface ServiceAccount {
   type: string;
   project_id: string;
@@ -131,9 +133,42 @@ export interface VisionOcrResult {
  * Run DOCUMENT_TEXT_DETECTION on a base64-encoded image using the
  * GOOGLE_CREDENTIALS service account.
  */
-export async function visionDocumentOcr(imageBase64: string): Promise<VisionOcrResult> {
+export async function visionDocumentOcr(
+  imageBase64: string,
+  opts: { fetchImpl?: typeof fetch } = {},
+): Promise<VisionOcrResult> {
   const sa = parseServiceAccount(Deno.env.get("GOOGLE_CREDENTIALS"));
-  if (!sa) throw new Error("GOOGLE_CREDENTIALS secret is missing or not a service-account JSON");
+  if (!sa) {
+    if (isGeminiStandinEnabled()) {
+      const standinModels = getGeminiStandinModels();
+      const routed = await runLlmJson<{ text?: string; confidence?: number }>({
+        task: "ocr-student-work",
+        defaults: {
+          functionName: "ocr-student-work",
+          provider: "google",
+          modelId: standinModels.cheap,
+          mode: "fast",
+          maxTokens: 4096,
+        },
+        system:
+          "Extract all legible English and Vietnamese handwritten or printed text from this page verbatim. " +
+          "Keep line breaks where natural and do not correct learner spelling or grammar errors. " +
+          'Return JSON: {"text": string, "confidence": number (0 to 1)}',
+        userContent: [
+          { inline_data: { mime_type: "image/jpeg", data: imageBase64 } },
+          { text: "Read the text on this page verbatim." },
+        ],
+        maxTokens: 4096,
+        fetchImpl: opts.fetchImpl,
+      });
+      const conf = Number(routed.data?.confidence);
+      return {
+        text: String(routed.data?.text ?? ""),
+        confidence: Number.isFinite(conf) && conf >= 0 && conf <= 1 ? conf : null,
+      };
+    }
+    throw new Error("GOOGLE_CREDENTIALS secret is missing or not a service-account JSON");
+  }
 
   const token = await getGoogleAccessToken(sa, [
     "https://www.googleapis.com/auth/cloud-vision",

@@ -12,6 +12,7 @@
  */
 import Anthropic from "npm:@anthropic-ai/sdk@0.136.0";
 import {
+  isGeminiStandinEnabled,
   LlmKeyMissingError,
   modeToEffort,
   recordLlmUsage,
@@ -58,12 +59,14 @@ export async function askClaudeJson<T>(opts: {
   lockModel?: boolean;
   /** Safety wall-clock deadline (ms) so edge callers can record a timeout error before hard kill. */
   timeoutMs?: number;
+  /** Optional custom fetch implementation for pretend-provider unit tests. */
+  fetchImpl?: typeof fetch;
 }): Promise<ClaudeJsonResult<T>> {
   const defaultModel = opts.model || CLAUDE_MODEL;
   const defaultMode = effortToMode(opts.effort);
   const taskKey = opts.task || "claude-json";
 
-  const cfg = opts.lockModel
+  const cfg = opts.lockModel && !isGeminiStandinEnabled()
     ? null
     : await resolveTaskConfig(taskKey, {
         provider: "anthropic",
@@ -88,6 +91,7 @@ export async function askClaudeJson<T>(opts: {
         strictJsonSchema: opts.strict,
         maxTokens: opts.maxTokens ?? 16000,
         timeoutMs: opts.timeoutMs ?? 115_000,
+        fetchImpl: opts.fetchImpl,
       });
       return {
         data: routed.data,
