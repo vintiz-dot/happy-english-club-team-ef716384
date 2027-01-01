@@ -76,42 +76,99 @@ export function ledgerInsert(file, sha256, how, runUrl) {
 
 const PG_OBJECT_KIND_RE =
   /\b(?:relation|table|column|constraint|index|function|procedure|type|domain|schema|role|user|trigger|policy|sequence|view|database|extension)\s+$/i;
+const PG_SAFE_IDENT_RE = /^"[A-Za-z0-9_.$]+"$/;
 
 function scrubPsqlLine(line) {
-  const noSingle = line.replace(/'(?:''|[^'])*'/g, "'…'");
   let out = "";
-  let last = 0;
-  const dq = /"(?:""|[^"])*"/g;
-  for (const m of noSingle.matchAll(dq)) {
-    const idx = m.index ?? 0;
-    const before = noSingle.slice(0, idx);
-    out += noSingle.slice(last, idx);
-    out += PG_OBJECT_KIND_RE.test(before) ? m[0] : '"…"';
-    last = idx + m[0].length;
+  const n = line.length;
+  let i = 0;
+  while (i < n) {
+    const ch = line[i];
+    if (ch === "'") {
+      const isEscape = i > 0 && (line[i - 1] === "E" || line[i - 1] === "e") && (i === 1 || !/[A-Za-z0-9]/.test(line[i - 2]));
+      let j = i + 1;
+      let closed = false;
+      while (j < n) {
+        if (isEscape && line[j] === "\\" && j + 1 < n) {
+          j += 2;
+          continue;
+        }
+        if (line[j] === "'") {
+          if (j + 1 < n && line[j + 1] === "'") {
+            j += 2;
+            continue;
+          }
+          closed = true;
+          break;
+        }
+        j += 1;
+      }
+      if (closed) {
+        out += "'…'";
+        i = j + 1;
+        continue;
+      }
+      out += '"…"';
+      break;
+    }
+    if (ch === '"') {
+      let j = i + 1;
+      let closed = false;
+      while (j < n) {
+        if (line[j] === '"') {
+          if (j + 1 < n && line[j + 1] === '"') {
+            j += 2;
+            continue;
+          }
+          closed = true;
+          break;
+        }
+        j += 1;
+      }
+      if (closed) {
+        const token = line.slice(i, j + 1);
+        const before = line.slice(0, i);
+        out += PG_OBJECT_KIND_RE.test(before) && PG_SAFE_IDENT_RE.test(token) ? token : '"…"';
+        i = j + 1;
+        continue;
+      }
+      out += '"…"';
+      break;
+    }
+    out += ch;
+    i += 1;
   }
-  out += noSingle.slice(last);
   return out;
 }
 
-/** The useful part of psql's error output: ERROR/FATAL/HINT/LINE number without file paths, DETAIL/CONTEXT, or literal values. */
+/** The useful part of psql's error output: only ERROR, FATAL, LINE <n>, and psql: error: lines without file paths or literal values. */
 export function psqlError(stderr) {
   const lines = [];
   for (const raw of String(stderr ?? "").split(/\r?\n/)) {
-    const s = raw.replace(/^psql:[^:]*:\d+:\s*/, "").trim();
+    const s = /^\s*psql:\s*error:/i.test(raw)
+      ? raw.trim()
+      : raw.replace(/^\s*psql:.*?:\d+:\s*/i, "").trim();
     if (!s) continue;
-    if (/^(?:DETAIL|CONTEXT|STATEMENT|QUERY|LOCATION|SCHEMA NAME|TABLE NAME|COLUMN NAME|CONSTRAINT NAME|DATATYPE NAME):/i.test(s)) {
-      continue;
-    }
-    if (/^\^+$/.test(s)) continue;
     const lineMatch = /^LINE\s+(\d+):/i.exec(s);
     if (lineMatch) {
       lines.push(`LINE ${lineMatch[1]}`);
       continue;
     }
-    lines.push(scrubPsqlLine(s));
+    if (!/^(?:ERROR|FATAL|psql:\s*error):/i.test(s)) {
+      continue;
+    }
+    const p0Match = /^(ERROR|FATAL):\s*(P0[0-9A-Z]{3})\s*:/i.exec(s);
+    if (p0Match) {
+      lines.push(`${p0Match[1].toUpperCase()}: ${p0Match[2].toUpperCase()}: the update stopped itself (RAISE)`);
+      continue;
+    }
+    const normalized = s.replace(
+      /\b(ERROR|FATAL):\s*(P0[0-9A-Z]{3})\s*:.*$/i,
+      (_, lvl, code) => `${String(lvl).toUpperCase()}: ${String(code).toUpperCase()}: the update stopped itself (RAISE)`,
+    );
+    lines.push(scrubPsqlLine(normalized));
   }
-  const keep = lines.filter((l) => /^(ERROR|FATAL|HINT|LINE \d+\b)/i.test(l) || /could not|connection|timeout/i.test(l));
-  return keep.join(" ").replace(/\s+/g, " ").slice(0, 400) || "psql failed without saying why";
+  return lines.join(" ").replace(/\s+/g, " ").slice(0, 400) || "psql failed without saying why";
 }
 
 function annotate(kind, title, msg) {
@@ -144,7 +201,7 @@ if (isMain) {
     done(1);
   }
 
-  const psql = (args) => spawnSync(psqlBin, ["-X", "-q", "-w", "-v", "ON_ERROR_STOP=1", "-d", url, ...args], {
+  const psql = (args) => spawnSync(psqlBin, ["-X", "-q", "-w", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose", "-d", url, ...args], {
     encoding: "utf8", env: { ...process.env, PGCONNECT_TIMEOUT: "20", PGAPPNAME: "hec-deploy" }, maxBuffer: 16 * 1024 * 1024,
   });
   const ask = (sql) => {

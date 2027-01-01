@@ -478,50 +478,92 @@ _PG_OBJECT_KIND_RE = re.compile(
     r"\b(?:relation|table|column|constraint|index|function|procedure|type|domain|schema|role|user|trigger|policy|sequence|view|database|extension)\s+$",
     re.IGNORECASE,
 )
+_PG_SAFE_IDENT_RE = re.compile(r'^"[A-Za-z0-9_.$]+"$')
 
 
 def _scrub_psql_line(line: str) -> str:
-    no_single = re.sub(r"'(?:''|[^'])*'", "'…'", line)
-    parts: list[str] = []
-    last = 0
-    for m in re.finditer(r'"(?:""|[^"])*"', no_single):
-        idx = m.start()
-        before = no_single[:idx]
-        parts.append(no_single[last:idx])
-        parts.append(m.group(0) if _PG_OBJECT_KIND_RE.search(before) else '"…"')
-        last = m.end()
-    parts.append(no_single[last:])
-    return "".join(parts)
+    out: list[str] = []
+    n = len(line)
+    i = 0
+    while i < n:
+        ch = line[i]
+        if ch == "'":
+            is_escape = i > 0 and line[i - 1] in ("E", "e") and (i == 1 or not line[i - 2].isalnum())
+            j = i + 1
+            closed = False
+            while j < n:
+                if is_escape and line[j] == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if line[j] == "'":
+                    if j + 1 < n and line[j + 1] == "'":
+                        j += 2
+                        continue
+                    closed = True
+                    break
+                j += 1
+            if closed:
+                out.append("'…'")
+                i = j + 1
+                continue
+            out.append('"…"')
+            break
+        if ch == '"':
+            j = i + 1
+            closed = False
+            while j < n:
+                if line[j] == '"':
+                    if j + 1 < n and line[j + 1] == '"':
+                        j += 2
+                        continue
+                    closed = True
+                    break
+                j += 1
+            if closed:
+                token = line[i : j + 1]
+                before = line[:i]
+                if _PG_OBJECT_KIND_RE.search(before) and _PG_SAFE_IDENT_RE.fullmatch(token):
+                    out.append(token)
+                else:
+                    out.append('"…"')
+                i = j + 1
+                continue
+            out.append('"…"')
+            break
+        out.append(ch)
+        i += 1
+    return "".join(out)
 
 
 def clean_psql_error(stderr: str) -> str:
-    """Formats a concise psql error without file paths, DETAIL/CONTEXT lines, or quoted literal values."""
+    """Formats a concise psql error keeping only ERROR, FATAL, LINE <n>, and psql: error: lines."""
     lines: list[str] = []
     for raw in (stderr or "").splitlines():
-        s = re.sub(r"^psql:[^:]*:\d+:\s*", "", raw).strip()
+        if re.match(r"^\s*psql:\s*error:", raw, re.IGNORECASE):
+            s = raw.strip()
+        else:
+            s = re.sub(r"^\s*psql:.*?:\d+:\s*", "", raw, flags=re.IGNORECASE).strip()
         if not s:
-            continue
-        if re.match(
-            r"^(?:DETAIL|CONTEXT|STATEMENT|QUERY|LOCATION|SCHEMA NAME|TABLE NAME|COLUMN NAME|CONSTRAINT NAME|INDEX NAME|DATATYPE NAME):",
-            s,
-            re.IGNORECASE,
-        ):
-            continue
-        if re.fullmatch(r"\^+", s):
             continue
         m_line = re.match(r"^LINE\s+(\d+):", s, re.IGNORECASE)
         if m_line:
             lines.append(f"LINE {m_line.group(1)}")
             continue
+        if not re.match(r"^(?:ERROR|FATAL|psql:\s*error):", s, re.IGNORECASE):
+            continue
+        m_p0 = re.match(r"^(ERROR|FATAL):\s*(P0[0-9A-Z]{3})\s*:", s, re.IGNORECASE)
+        if m_p0:
+            lines.append(f"{m_p0.group(1).upper()}: {m_p0.group(2).upper()}: the update stopped itself (RAISE)")
+            continue
+        s = re.sub(
+            r"\b(ERROR|FATAL):\s*(P0[0-9A-Z]{3})\s*:.*$",
+            lambda m: f"{m.group(1).upper()}: {m.group(2).upper()}: the update stopped itself (RAISE)",
+            s,
+            flags=re.IGNORECASE,
+        )
         lines.append(_scrub_psql_line(s))
 
-    important = [
-        l
-        for l in lines
-        if re.match(r"^(?:ERROR|FATAL|HINT|LINE \d+\b)", l, re.IGNORECASE)
-        or re.search(r"could not|connection|timeout", l, re.IGNORECASE)
-    ]
-    msg = re.sub(r"\s+", " ", " ".join(important))[:360]
+    msg = re.sub(r"\s+", " ", " ".join(lines))[:360]
     return msg or "psql failed without error text"
 
 

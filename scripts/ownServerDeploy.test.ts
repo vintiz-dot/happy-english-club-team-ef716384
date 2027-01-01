@@ -623,7 +623,7 @@ describe("hec-deploy-gate: commit-only protocol, zero stdin, sudoers, and real f
     expect(recordedDockerArgv).toContain('"PGPASSWORD"');
     expect(recordedDockerArgv).not.toContain(secretPw);
 
-    // 2: clean_psql_error scrubs both DETAIL/CONTEXT and quoted values in ERROR lines
+    // 2: clean_psql_error scrubs DETAIL/CONTEXT, multiline unclosed quotes, RAISE (P0xxx), and NOTICE/HINT lines, while preserving psql: error: connection failures
     const pyScrub = spawnSync(
       PYTHON,
       [
@@ -636,12 +636,27 @@ describe("hec-deploy-gate: commit-only protocol, zero stdin, sudoers, and real f
           "loader.exec_module(gate)",
           "e1 = 'psql:/tmp/m.sql:2: ERROR:  23505: could not create unique index \"students_name_uq\"\\nDETAIL:  Key (full_name)=(Made Up Child) is duplicated.\\nCONTEXT:  SQL statement ...\\n'",
           "e2 = 'psql:/tmp/m.sql:3: ERROR:  22P02: invalid input syntax for type integer: \"Made Up Child\"\\nLINE 3: SELECT \\'Made Up Child\\'::int;\\n'",
+          "e_multi = 'ERROR: 22P02: invalid input syntax for type integer: \"Made Up\\nChild\"\\n'",
+          "e_raise = 'psql:/tmp/m.sql:4: ERROR:  P0001: Student Made Up Child has 3 open invoices\\nHINT:  connection of Made Up Child\\n'",
+          "e_assert = 'ERROR: P0004: assert failed for Made Up Child\\n'",
+          "e_notice = 'NOTICE: connection of Made Up Child\\nWARNING: timeout of Made Up Child\\npsql:/tmp/m.sql:5: ERROR:  23505: duplicate key value violates unique constraint \"students_name_uq\"\\n'",
+          "e_conn = 'psql: error: connection to server at \"127.0.0.1\" failed\\n'",
           "c1 = gate.clean_psql_error(e1)",
           "c2 = gate.clean_psql_error(e2)",
-          "assert 'Made Up Child' not in c1, c1",
-          "assert 'students_name_uq' in c1, c1",
-          "assert 'Made Up Child' not in c2, c2",
-          "assert 'invalid input syntax for type integer' in c2, c2",
+          "c_multi = gate.clean_psql_error(e_multi)",
+          "c_raise = gate.clean_psql_error(e_raise)",
+          "c_assert = gate.clean_psql_error(e_assert)",
+          "c_notice = gate.clean_psql_error(e_notice)",
+          "c_conn = gate.clean_psql_error(e_conn)",
+          "assert 'Made Up Child' not in c1 and 'students_name_uq' in c1, c1",
+          "assert 'Made Up Child' not in c2 and 'invalid input syntax for type integer' in c2, c2",
+          "assert c_multi == 'ERROR: 22P02: invalid input syntax for type integer: \"…\"', c_multi",
+          "assert 'Made Up' not in c_multi and 'Child' not in c_multi, c_multi",
+          "assert c_raise == 'ERROR: P0001: the update stopped itself (RAISE)', c_raise",
+          "assert c_assert == 'ERROR: P0004: the update stopped itself (RAISE)', c_assert",
+          "assert c_notice == 'ERROR: 23505: duplicate key value violates unique constraint \"students_name_uq\"', c_notice",
+          "assert 'Made Up' not in c_notice, c_notice",
+          "assert c_conn == 'psql: error: connection to server at \"…\" failed', c_conn",
           "print('SCRUB_OK')",
         ].join("\n"),
       ],
@@ -2279,8 +2294,53 @@ describe.skipIf(!dockerReady)("Real Docker stack: all 12 mandatory tests with re
       expect(statSync(deployLogPath).mode & 0o777).toBe(0o600);
       expect(readFileSync(deployLogPath, "utf8")).toContain("Made Up Child");
 
-      // 2(c): Failing backup prints 'SECRET-LOOKING-TEXT' -> in 0600 deploy.log and nowhere else
+      // 2(b-ii): Multiline row value cast to int + NOTICE connection + RAISE P0001 on real Postgres
       rmSync(join(authorRepo, "supabase", "migrations", "20270102120100_cast_row_to_int.sql"), { force: true });
+      writeFileSync(
+        join(authorRepo, "supabase", "migrations", "20270102120150_raise_and_multiline.sql"),
+        [
+          "DO $$ BEGIN",
+          "  RAISE NOTICE 'connection of Made Up Child';",
+          "  RAISE EXCEPTION 'Student Made Up Child has 3 open invoices' USING HINT = 'connection of Made Up Child';",
+          "END $$;",
+        ].join("\n") + "\n",
+        "utf8",
+      );
+      gitIn(authorRepo, "add", "-A");
+      gitIn(authorRepo, "commit", "-qm", "c12b_raise: raise with notice and hint");
+      gitIn(authorRepo, "push", "-q", "origin", "main");
+      const c12bRaise = gitIn(authorRepo, "rev-parse", "HEAD");
+
+      rmSync(deployLogPath, { force: true });
+      const res2bRaise = await runNodeAsync([deployOwnServerScript, "--target", c12bRaise], baseEnv, authorRepo);
+      expect(res2bRaise.code).toBe(1);
+      expect(res2bRaise.combined).toContain("ERROR: P0001: the update stopped itself (RAISE)");
+      expect(res2bRaise.combined).not.toContain("Made Up");
+      expect(res2bRaise.combined).not.toContain("invoices");
+      expect(spawnSync(PYTHON, [installedGate, "--", "status"], { encoding: "utf8", env: baseEnv }).stdout).not.toContain("Made Up");
+      expect(readFileSync(deployLogPath, "utf8")).toContain("Student Made Up Child has 3 open invoices");
+
+      rmSync(join(authorRepo, "supabase", "migrations", "20270102120150_raise_and_multiline.sql"), { force: true });
+      writeFileSync(
+        join(authorRepo, "supabase", "migrations", "20270102120160_multiline_cast.sql"),
+        "SELECT (E'Made Up\\nChild')::int;\n",
+        "utf8",
+      );
+      gitIn(authorRepo, "add", "-A");
+      gitIn(authorRepo, "commit", "-qm", "c12b_multi: multiline value cast to int");
+      gitIn(authorRepo, "push", "-q", "origin", "main");
+      const c12bMulti = gitIn(authorRepo, "rev-parse", "HEAD");
+
+      rmSync(deployLogPath, { force: true });
+      const res2bMulti = await runNodeAsync([deployOwnServerScript, "--target", c12bMulti], baseEnv, authorRepo);
+      expect(res2bMulti.code).toBe(1);
+      expect(res2bMulti.combined).not.toContain("Made Up");
+      expect(res2bMulti.combined).not.toContain("Child");
+      expect(spawnSync(PYTHON, [installedGate, "--", "status"], { encoding: "utf8", env: baseEnv }).stdout).not.toContain("Made Up");
+      expect(readFileSync(deployLogPath, "utf8")).toContain("Made Up");
+
+      // 2(c): Failing backup prints 'SECRET-LOOKING-TEXT' -> in 0600 deploy.log and nowhere else
+      rmSync(join(authorRepo, "supabase", "migrations", "20270102120160_multiline_cast.sql"), { force: true });
       writeFileSync(
         join(authorRepo, "supabase", "migrations", "20270102120200_clean_after_checks.sql"),
         "CREATE TABLE public.docker_t12_ok (id int PRIMARY KEY);\nINSERT INTO public.docker_t12_ok VALUES (12);\n",
