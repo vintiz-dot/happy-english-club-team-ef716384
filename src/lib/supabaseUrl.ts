@@ -41,6 +41,8 @@ export function isCloudflareProxyHost(hostname: string): boolean {
   return (
     h === "user.hanoienglish.com" ||
     h === "user.hanoienglish.vip" ||
+    // The site's own pages.dev address (families' report links were sent with it) as well as the previews under it.
+    h === "happy-class-mate.pages.dev" ||
     h.endsWith(".happy-class-mate.pages.dev")
   );
 }
