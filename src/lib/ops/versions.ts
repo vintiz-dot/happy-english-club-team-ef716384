@@ -15,7 +15,7 @@
  * (ops_server_checkins.addr), never typed.
  *
  * How each part is compared:
- *   - website: the commit this page was built from (__HEC_BUILD__) against main's newest on GitHub, and Cloudflare's
+ *   - website: the commit this page was built from (<meta name="hec-build">) against main's newest on GitHub, and Cloudflare's
  *     own check on that commit (building, failed, live);
  *   - Worker and lesson server: code fingerprints (scripts/code-hash.mjs). This page's build carries main's; the
  *     Worker says its own at /healthz (its version tag, set by `npm run deploy`), the server in its check-in

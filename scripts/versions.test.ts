@@ -387,3 +387,19 @@ describe("automatic deploys", () => {
     expect(workerLine({ build, worker, now: NOW, deploys: null }).action?.kind).toBe("copy");
   });
 });
+
+describe("which build the open page is", () => {
+  test("read from the page's own HTML, written by the build; unknown where it is missing or broken", async () => {
+    const { buildStamp } = await import("../src/components/admin/fixit/versionsData");
+    const { buildStamp: plugin, BUILD_META } = await import("./vite/build-stamp.mjs");
+    const [tag] = plugin({ repo: new URL("..", import.meta.url).pathname }).transformIndexHtml();
+    expect(tag.attrs.name).toBe(BUILD_META);
+    expect(tag.attrs.content).not.toMatch(/["<>\\]/);
+    const page = (content: string | null) => ({ querySelector: (q: string) => (q === `meta[name="${BUILD_META}"]` && content !== null ? { getAttribute: () => content } : null) }) as unknown as Document;
+    const got = buildStamp(page(tag.attrs.content));
+    expect(Date.parse(got.at ?? "")).toBeGreaterThan(0);
+    expect(got.server).toMatch(/^[0-9a-f]{12}$/);
+    const none = { sha: null, branch: null, at: null, server: null, worker: null };
+    for (const broken of [null, "", "%", "{}", "%5B1%5D"]) expect(buildStamp(page(broken))).toEqual(none);
+  });
+});

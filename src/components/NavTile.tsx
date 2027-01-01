@@ -21,7 +21,7 @@ const TONES: Record<string, TileTone> = {
   Bot: "purple", AudioLines: "pink", Scale: "indigo", Video: "red", ShieldCheck: "teal", MessagesSquare: "sky", Sprout: "green",
   Inbox: "sky", Printer: "slate", Gamepad2: "purple", LayoutGrid: "blue",
   // the student's own items: ids (src/lib/navSections.ts STUDENT_NAV)
-  dashboard: "blue", homework: "orange", lessons: "purple", "class-reports": "purple", record: "red", schedule: "red", reports: "indigo",
+  dashboard: "blue", homework: "orange", lessons: "purple", record: "red", schedule: "red", reports: "indigo",
   journal: "gold", tuition: "green", achievements: "gold", resources: "sky", vocabulary: "purple", mywork: "pink", "class-gallery": "pink",
   videos: "indigo", "picture-reader": "teal", defend: "indigo", me: "teal", grownups: "slate", journey: "green", games: "pink",
 };

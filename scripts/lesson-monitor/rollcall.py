@@ -344,6 +344,22 @@ def part_evidence(act: dict, a: float, b: float) -> dict:
     return out
 
 
+def speech_loss(act: dict, mic: str, a: float, b: float) -> dict:
+    """Where a part's heard_s went before clean_s, in seconds, numbers only. The roll calls of 12 to 21 Dec 2026 heard
+    8 to 20 s of a child and kept 0 to 6 s (22 of 33 refusals were too_little_speech) with nothing to say why.
+    even_s: child speech no mic is clearly louder for; mate_s: another mic leads; own_s: this mic leads. The three add
+    up to heard_s; own_s less clean_s is what was lost because the pieces were too short."""
+    i, j = enrol.frames(act, a, b)
+    mics, who, _ = enrol.frame_leader(act, i, j)
+    if j <= i or mic not in mics:
+        return {}
+    heard = np.logical_or.reduce([act["child"][m][i:j] for m in mics]) & ~act["teacher"][i:j]
+    own = who == mics.index(mic)
+    F = segments.FRAME_S
+    return {"even_s": _r(float((heard & (who < 0)).sum()) * F), "mate_s": _r(float(((who >= 0) & ~own).sum()) * F),
+            "own_s": _r(float(own.sum()) * F)}
+
+
 def enrol_parts(act: dict, audio: dict[str, np.ndarray], rturns: list[tuple[str, float, float, str]], embedders: dict,
                 prints: dict | None = None, s: dict = SETTINGS, shown: str | None = None,
                 reading_prints: dict | None = None) -> tuple[list[dict], list[dict]]:
@@ -370,6 +386,7 @@ def enrol_parts(act: dict, audio: dict[str, np.ndarray], rturns: list[tuple[str,
         if mic is None:
             row["reason"] = d["reason"] or "mic_unclear"
             continue
+        row.update(speech_loss(act, mic, a, b))
         if mic not in audio:
             row["reason"] = "no_audio"
             continue

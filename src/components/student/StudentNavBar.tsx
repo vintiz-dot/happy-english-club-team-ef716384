@@ -28,7 +28,7 @@ import { navProgress } from "@/lib/navProgress";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useState, useRef, useEffect } from "react";
-import { Home, BookOpen, CalendarDays, MoreHorizontal, NotebookPen, DollarSign, Trophy, FileText, FolderOpen, Sparkles, FileImage, BookOpenCheck, Scale, Video, Languages, Images, ChevronLeft, ChevronRight, ChevronDown, ClipboardList, UserRound, Users, Sprout, Mic } from "lucide-react";
+import { Home, BookOpen, CalendarDays, MoreHorizontal, NotebookPen, DollarSign, Trophy, FileText, FolderOpen, Sparkles, FileImage, BookOpenCheck, Scale, Video, Languages, Images, ChevronLeft, ChevronRight, ChevronDown, UserRound, Users, Sprout, Mic } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -54,12 +54,13 @@ import {
 export interface NavItem {
   id: string;
   copy: StudentCopyKey;
+  barCopy?: StudentCopyKey;
   path: string;
   icon: React.ElementType;
 }
 
 const ICONS: Record<string, React.ElementType> = {
-  dashboard: Home, homework: BookOpen, lessons: BookOpenCheck, "class-reports": ClipboardList, record: Video,
+  dashboard: Home, homework: BookOpen, lessons: BookOpenCheck, record: Video,
   schedule: CalendarDays, reports: FileText, journal: NotebookPen, tuition: DollarSign, achievements: Trophy,
   resources: FolderOpen, vocabulary: Sparkles, mywork: FileImage, "class-gallery": Images, videos: Video,
   "picture-reader": Languages, defend: Scale, me: UserRound, grownups: Users, journey: Sprout, games: Mic,
@@ -296,7 +297,7 @@ export function StudentNavBar() {
                   <span aria-hidden className={cn("flex items-center justify-center rounded-full transition-colors duration-hec-1 ease-hec", early && !small ? "h-10 w-16" : "h-7 w-12", active && "bg-hec-brass/[0.14]")}>
                     <Icon className={cn("shrink-0", early && !small ? "h-8 w-8" : "h-[22px] w-[22px]")} strokeWidth={active ? 2.4 : 2} />
                   </span>
-                  <span className={BAR_LABEL}><Bi k={item.copy} viClassName={BAR_VI} /></span>
+                  <span className={BAR_LABEL}><Bi k={item.barCopy ?? item.copy} viClassName={BAR_VI} /></span>
                 </button>
               );
             })}

@@ -24,11 +24,33 @@ const TTL_SECONDS = 30 * 24 * 3600;
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
-/** A path with ids taken out: /students/2f0c...-.../tuition -> /students/:id/tuition */
+// Some screens carry a whole secret in the path and it is not a UUID, so the part after these routes is always ":token"
+// (/cal/<token>.ics too). Any other part of 16 or more letters, digits, "_" or "-" is taken for a secret as well, unless
+// it is plain lower-case words joined by hyphens: that is how the app names its own screens
+// (/teacher/vocabulary-audit), and the screen is what a report is kept for.
+const TOKEN_ROUTE = /(^|\/)(r|watch|r-manifest|cal|diagnostic|z)\/[^/]+/gi;
+const OPAQUE = /^[A-Za-z0-9_-]{16,}$/;
+const SCREEN_NAME = /^[a-z]+(?:-[a-z]+)*$/;
+
+/** A path with ids and secrets taken out: /students/2f0c...-.../tuition -> /students/:id/tuition, /r/9f3c... -> /r/:token */
+export function pathOf(pathname) {
+  return String(pathname)
+    .replace(TOKEN_ROUTE, "$1$2/:token")
+    .replace(UUID, ":id")
+    .replace(/\/\d+(?=\/|$)/g, "/:n")
+    .split("/")
+    .map((part) => (OPAQUE.test(part) && !SCREEN_NAME.test(part) ? ":token" : part))
+    .join("/");
+}
+
+/** Text that is not a URL (a keyword, or a path on its own): no query string, no secrets, 40 characters. */
+const wordOf = (text) => pathOf(String(text).split(/[?#]/)[0]).slice(0, 40);
+
+/** The screen a report came from: the page's path, cleaned by pathOf. */
 export function screenOf(url) {
   try {
     const u = new URL(url);
-    return u.pathname.replace(UUID, ":id").replace(/\/\d+(?=\/|$)/g, "/:n").slice(0, 120) || "/";
+    return pathOf(u.pathname).slice(0, 120) || "/";
   } catch {
     return "?";
   }
@@ -45,17 +67,18 @@ export function blockedOf(uri) {
     if (u.protocol === "http:" || u.protocol === "https:" || u.protocol === "ws:" || u.protocol === "wss:") return u.origin;
     return u.protocol;
   } catch {
-    return s.slice(0, 40);
+    return wordOf(s);
   }
 }
 
-function sourceOf(file) {
+/** The script a report names: its address without the query string, its path cleaned by pathOf (an inline script's file is the page itself). */
+export function sourceOf(file) {
   if (!file) return null;
   try {
     const u = new URL(String(file));
-    return (u.origin === "null" ? u.protocol : u.origin + u.pathname).slice(0, 160);
+    return (u.origin === "null" ? u.protocol : u.origin + pathOf(u.pathname)).slice(0, 160);
   } catch {
-    return String(file).slice(0, 40);
+    return wordOf(file);
   }
 }
 

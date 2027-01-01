@@ -1,19 +1,18 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { Navigate, useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { LessonReports, ReportsSkeleton } from "@/components/student/LessonReports";
-import { MySpeakingJourney } from "@/components/speakingJourney/MySpeakingJourney";
 import { RememberedAlerts } from "@/components/parent/RememberedAlerts";
 import { StudentReportLeaderboards } from "@/components/parent/ReportLeaderboards";
 import { BiText } from "@/components/student/lessons/BiText";
 import { LkText } from "@/components/student/looking/LkText";
+import { useReportHomeworkState } from "@/components/student/useReportHomeworkState";
+import { useOwnStudent } from "@/components/student/useOwnStudent";
 import { LOOK_FIT } from "@/components/student/looking/frame";
 import { EmptyState, Page, PageHeader } from "@/components/aurelia";
 import { NAME } from "@/components/aurelia/shared";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { useAuth } from "@/hooks/useAuth";
-import { supabase } from "@/integrations/supabase/client";
 import { carry } from "@/components/fx/Carry";
 import { SiblingLinks } from "@/components/family/SiblingLinks";
 import { CHILD_PARAM, normalizeChildId, resolveChild } from "@/components/family/childSelection";
@@ -32,39 +31,7 @@ import { NobodyStudying } from "@/components/family/AllLeftStates";
 import { useEmptyRoster } from "@/components/family/useEmptyRoster";
 import { familyCopy } from "@/lib/copy/family";
 import { fill } from "@/lib/copy/student";
-import {
-  EMPTY_FLOW_STATE,
-  parseReportFlowState,
-  type ReportFlowState,
-} from "@/lib/parentReportFlow";
 import { cn } from "@/lib/utils";
-
-type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
-const rpc: Rpc = (fn, args) => (supabase as unknown as { rpc: Rpc }).rpc.call(supabase, fn, args);
-
-/**
- * Shared homework status + last graded score loader for signed-in /student/lesson-reports.
- * Uses get_student_report_homework_state (20261221050000); degrades quietly to empty state
- * on databases before that migration runs without adding extra get_student_homeworks calls.
- */
-function useReportHomeworkState(studentId: string | undefined): ReportFlowState {
-  const q = useQuery({
-    queryKey: ["student-report-homework-state", studentId],
-    enabled: !!studentId,
-    retry: false,
-    staleTime: 60_000,
-    queryFn: async (): Promise<ReportFlowState> => {
-      try {
-        const { data, error } = await rpc("get_student_report_homework_state", { p_student: studentId });
-        if (error) return EMPTY_FLOW_STATE;
-        return parseReportFlowState(data);
-      } catch {
-        return EMPTY_FLOW_STATE;
-      }
-    },
-  });
-  return q.data ?? EMPTY_FLOW_STATE;
-}
 
 /**
  * Daily class reports for one child, using the exact same minimalistic LessonReports viewer
@@ -124,6 +91,20 @@ export default function StudentLessonReports() {
   const activeHomeworkStudentId = isFamily ? familyChildId : nonFamilyStudentId;
   const hwState = useReportHomeworkState(authLoading ? undefined : activeHomeworkStudentId);
 
+  // A student reads their own reports with the lessons, on one page (owner, 2 Jan 2027). A brother's or sister's reports
+  // (named in the address, or chosen in the switcher) stay here.
+  const own = useOwnStudent(role === "student");
+  if (role === "student" && own.isLoading) {
+    return (
+      <Layout title="Class reports">
+        <Page variant="reading" className={LOOK_FIT}><ReportsSkeleton /></Page>
+      </Layout>
+    );
+  }
+  if (role === "student" && own.data && (!nonFamilyStudentId || nonFamilyStudentId === own.data.id)) {
+    return <Navigate to="/student/lessons" replace />;
+  }
+
   if (!isFamily) {
     return (
       <Layout title="Class reports">
@@ -144,7 +125,6 @@ export default function StudentLessonReports() {
             />
           )}
           {!authLoading && nonFamilyStudentId ? <StudentReportLeaderboards key={`lb-${nonFamilyStudentId}`} studentId={nonFamilyStudentId} /> : null}
-          {!authLoading && nonFamilyStudentId ? <MySpeakingJourney key={`sj-${nonFamilyStudentId}`} studentId={nonFamilyStudentId} /> : null}
           {!authLoading && nonFamilyStudentId ? (
             <RememberedAlerts key={`al-set-${nonFamilyStudentId}`} studentId={nonFamilyStudentId} slot="settings" />
           ) : null}
@@ -190,7 +170,6 @@ export default function StudentLessonReports() {
           lastHomeworkScore={hwState.lastHomeworkScore}
         />
         <StudentReportLeaderboards key={`lb-${familyChildId}`} studentId={familyChildId} viFirst />
-        <MySpeakingJourney key={`sj-${familyChildId}`} studentId={familyChildId} viFirst />
         <RememberedAlerts key={`al-set-${familyChildId}`} studentId={familyChildId} name={shownName ?? ""} slot="settings" />
       </div>
     );

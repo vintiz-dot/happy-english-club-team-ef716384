@@ -142,3 +142,9 @@ def test_four_of_five_held_out_lessons_must_pass_and_a_silent_lesson_is_not_a_pa
     assert of(good, good, good, silent, none)["passes"] is False
     assert of(good, good, good, wrong, silent)["passed"] == 3
     assert of(good, good, good, good)["passes"] is False          # four lessons are not five
+
+
+def test_the_proven_precision_is_lower_than_the_shown_one_until_there_are_enough_names():
+    assert G.precision_low_pct(0, 0) is None
+    assert G.precision_low_pct(133, 133) == 97.8 and G.precision_low_pct(50, 50) == 94.2
+    assert G.precision_low_pct(299, 299) == 99.0 and G.precision_low_pct(299, 300) < 99.0

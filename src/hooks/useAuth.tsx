@@ -7,6 +7,7 @@ import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { isPublicPath } from "@/lib/publicPaths";
 import { gotNoAnswer, waitSignal } from "@/lib/classroomOutboxLive";
 import { dropDeviceCopies } from "@/lib/deviceCopy";
+import { forgetLinks } from "@/lib/parentSignup";
 
 type UserRole = "admin" | "teacher" | "family" | "student";
 
@@ -185,6 +186,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // The class lists kept on this device for a frozen server (src/lib/deviceCopy.ts). Taps kept on this device
     // and not sent yet stay: they belong to this person and are sent when they sign in again.
     dropDeviceCopies();
+    // The children's report links remembered by this browser: the next person at a shared device never opens them.
+    try { forgetLinks(window.localStorage); } catch { /* storage refused */ }
     // Family payments in flight are NOT forgotten here (C5 lead review): an entry belongs to the admin who sent it and
     // only that admin reads it, so the next person at a shared desk never sees it; forgetting it would let the same
     // admin, signed in again, credit the family a second time with no warning.

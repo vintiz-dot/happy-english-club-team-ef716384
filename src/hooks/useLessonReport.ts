@@ -249,26 +249,60 @@ export function useReadApproverName(sessionId: string) {
   }, [qc, sessionId]);
 }
 
-/** The records the approval mapping checks against: children enrolled on the day, and whose work is whose. */
+export interface LessonAttendanceRow { student_id: string; status: string }
+
+/** The records the approval mapping checks against: children enrolled on the day, live register marks, and whose work is whose. */
 export function useLessonRecords(lesson: LessonInfo | null | undefined, workIds: string[]) {
-  return useQuery({
-    queryKey: key(lesson?.id, "records", workIds.slice().sort().join(",")),
-    enabled: !!lesson,
-    queryFn: async () => {
-      const { data: enr, error } = await db.from("enrollments")
+  const qc = useQueryClient();
+  const sortedWork = workIds.slice().sort().join(",");
+  const readRecords = useCallback(async () => {
+    const [enrRes, attRes] = await Promise.all([
+      db.from("enrollments")
         .select("student_id, students!inner(id, full_name)")
-        .eq("class_id", lesson!.class_id).lte("start_date", lesson!.date).or(`end_date.is.null,end_date.gte.${lesson!.date}`);
-      if (error) throw error;
-      const names: Record<string, string> = {};
-      for (const e of enr ?? []) names[e.student_id] = e.students?.full_name ?? "";
-      const workOwner: Record<string, string> = {};
-      if (workIds.length) {
-        const { data: works } = await db.from("student_work").select("id, student_id").in("id", workIds);
-        for (const w of works ?? []) if (w.student_id) workOwner[w.id] = w.student_id;
-      }
-      return { names, enrolled: Object.keys(names), workOwner };
-    },
+        .eq("class_id", lesson!.class_id).lte("start_date", lesson!.date).or(`end_date.is.null,end_date.gte.${lesson!.date}`),
+      db.from("attendance")
+        .select("student_id, status, students(full_name)")
+        .eq("session_id", lesson!.id),
+    ]);
+    if (enrRes.error) throw enrRes.error;
+    const names: Record<string, string> = {};
+    const enrolled: string[] = [];
+    for (const e of enrRes.data ?? []) {
+      names[e.student_id] = e.students?.full_name ?? "";
+      enrolled.push(e.student_id);
+    }
+    const attendance: LessonAttendanceRow[] | null = attRes?.error
+      ? null
+      : (attRes?.data ?? []).map((a: any) => {
+          if (a.student_id && !names[a.student_id] && a.students?.full_name) {
+            names[a.student_id] = a.students.full_name;
+          }
+          return { student_id: String(a.student_id), status: String(a.status ?? "") };
+        });
+    const workOwner: Record<string, string> = {};
+    if (workIds.length) {
+      const { data: works } = await db.from("student_work").select("id, student_id").in("id", workIds);
+      for (const w of works ?? []) if (w.student_id) workOwner[w.id] = w.student_id;
+    }
+    return { names, enrolled, workOwner, attendance };
+  }, [lesson, sortedWork]);
+
+  const queryKey = key(lesson?.id, "records", sortedWork);
+  const query = useQuery({
+    queryKey,
+    enabled: !!lesson,
+    queryFn: readRecords,
   });
+
+  const readAttendanceNow = useCallback(async (): Promise<LessonAttendanceRow[] | null> => {
+    if (!lesson) return null;
+    await qc.cancelQueries({ queryKey, exact: true });
+    const fresh = await readRecords();
+    qc.setQueryData(queryKey, fresh);
+    return fresh.attendance;
+  }, [lesson, qc, queryKey, readRecords]);
+
+  return { ...query, readAttendanceNow };
 }
 
 async function functionError(error: any): Promise<string> {

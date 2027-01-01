@@ -24,7 +24,8 @@ or more; of several such clips the one that covers most. Each turn is then ONE o
 Before anything names a child by itself: tuning lessons left out (--exclude-rec) and "held_out" passing, 4 lessons in 5.
 
 The bar (settings below): no wrong name at all, 99 % of the judged names right, and at least 300 final turns.
-precision = right / (right + wrong + several_other).
+precision = right / (right + wrong + several_other). precision_low_pct beside it is the lowest true precision those
+names still allow (95 % certain): shown, not part of the bar.
 
 The lesson service must be stopped while this runs if it signs in as the job account (a refresh token works once),
 exactly as for micfirst_probe.py.
@@ -100,12 +101,22 @@ def _tally() -> dict:
     return {k: 0 for k in OUTCOMES}
 
 
+def precision_low_pct(right: int, judged: int) -> float | None:
+    """What the names prove, not what they show: the true share right is at least this with 95 % certainty (scipy's
+    exact binomial, one-sided). 133 right of 133 proves 97.8 %; 99 % needs 299 judged names with none wrong."""
+    if judged <= 0:
+        return None
+    from scipy.stats import binomtest
+    return round(100.0 * float(binomtest(right, judged, alternative="greater").proportion_ci(0.95, method="exact").low), 1)
+
+
 def _rates(t: dict) -> dict:
     wrong = t["wrong"] + t["several_other"]
     judged = t["right"] + wrong
     named = judged + t["several_among"] + t["unjudged"]
     return dict(t, turns=sum(t[k] for k in OUTCOMES), named=named, wrong_names=wrong,
-                precision_pct=None if judged == 0 else round(100.0 * t["right"] / judged, 1))
+                precision_pct=None if judged == 0 else round(100.0 * t["right"] / judged, 1),
+                precision_low_pct=precision_low_pct(t["right"], judged))
 
 
 def held_out(lessons: dict[str, dict], bar: dict = BAR) -> dict:

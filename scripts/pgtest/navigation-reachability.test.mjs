@@ -111,6 +111,7 @@ const CONTEXT = {
   },
   student: {
     "/student/lessons/:id": "Lessons > a lesson (StudentLessons)",
+    "/student/lesson-reports": "their own reports are in Lessons (it goes there); another child's: the link at the top of Lessons (StudentLessons)",
     "/student/diagnostic": "Defend my level > 'Open diagnostic check', shown while a diagnostic is set for the child (StudentDefendLevel)",
   },
   family: {},

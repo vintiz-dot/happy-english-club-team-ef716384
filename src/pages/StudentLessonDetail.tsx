@@ -1,10 +1,10 @@
 /**
- * StudentLessonDetail — everything about THIS student for one lesson.
+ * StudentLessonDetail: everything about THIS student for one lesson, its class report first (owner, 2 Jan 2027).
  *
- * Keyed by a lesson_overviews id. Aggregates the student's own data for
+ * Keyed by a lesson_overviews id, or by a lesson_reports id when the lesson has no overview. Aggregates the student's own data for
  * that lesson: the shared overview (summary, materials, homework), their
  * personal participation from the transcript (contribution, teacher
- * feedback, next step, CEFR, talk share, questions), the grammar/vocab
+ * feedback, next step), the grammar/vocab
  * points flagged for them, the points they earned that day, and any work
  * artifacts (theirs or their team's) from that lesson. RLS guarantees a
  * student only ever sees their own rows.
@@ -13,7 +13,7 @@
  * above it, then sections divided by hairlines (no stack of cards). The published text has a clear type ladder
  * (body for what we did, small for the rest). Pictures open in the lightbox. The queries are unchanged.
  *
- * STU-PAGES-R2: the participation fields (contribution, feedback, next step, CEFR, counts, talk share) are written by
+ * STU-PAGES-R2: the participation notes (contribution, feedback, next step) are written by
  * analyze-transcript from a model's answer, so they sit under one heading that says so and are never labelled as
  * the teacher's words. Section titles carry the Vietnamese beneath for the younger bands. Every read stops on its
  * error.
@@ -25,6 +25,7 @@
  * the team-work label is in both languages, a failed read says Try again in the child's languages (PageError), and the
  * reads are quicker (m14: the first two together, each bucket's picture links in one request, kept ten minutes).
  */
+import { useMemo } from "react";
 import type * as React from "react";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -39,7 +40,14 @@ import {
 import { studentLessonsCopy } from "@/lib/copy/studentLessons";
 import { pageRef } from "@/components/student/looking/pageRef";
 import { safeHttpUrl } from "@/lib/safeUrl";
-import { useAgeBand } from "@/hooks/useAgeBand";
+import { Button } from "@/components/ui/button";
+import { LessonReportBody } from "@/components/student/LessonReports";
+import { dayAfter, readLessonReports } from "@/components/student/lessonReportPages";
+import { useReportClips } from "@/components/student/useReportClips";
+import { useReportHomeworkState } from "@/components/student/useReportHomeworkState";
+import type { LessonReportView } from "@/lib/lessonReportView";
+import type { ReportClip } from "@/lib/reportClips";
+import { joinLessons } from "@/lib/studentLessonRows";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
 import { BiText } from "@/components/student/lessons/BiText";
 import { LkText } from "@/components/student/looking/LkText";
@@ -49,11 +57,28 @@ import { LOOK_FIT } from "@/components/student/looking/frame";
 import { PictureGrid, type PictureItem } from "@/components/student/looking/PictureGrid";
 import { dayjs } from "@/lib/date";
 
+const NO_CLIPS: ReportClip[] = [];
+
+/** A report by its own id: the database gives a child's reports by day, so they are read back until it is there. */
+async function findReport(studentId: string, reportId: string): Promise<LessonReportView | null> {
+  const SIZE = 30;
+  let before: string | null = null;
+  const seen = new Set<string>();
+  for (;;) {
+    const page = await readLessonReports(studentId, before, SIZE);
+    const hit = page.find((r) => r.reportId === reportId);
+    if (hit) return hit;
+    const fresh = page.filter((r) => !seen.has(r.reportId));
+    fresh.forEach((r) => seen.add(r.reportId));
+    before = dayAfter(page[page.length - 1]?.date);
+    if (page.length < SIZE || !fresh.length || !before) return null;
+  }
+}
+
 export default function StudentLessonDetail() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const carryNavigate = useCarryNavigate();
-  const { band } = useAgeBand();
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["student-lesson-detail", id, user?.id],
@@ -68,55 +93,72 @@ export default function StudentLessonDetail() {
       // C11 STU (R14, m14): the two first reads do not depend on each other, so they run together (the same reads)
       const [studentRes, overviewRes] = await Promise.all([
         supabase.from("students").select("id, full_name").eq("linked_user_id", user!.id).maybeSingle(),
-        (supabase as any)
-          .from("lesson_overviews")
-          .select("*, classes(name)")
-          .eq("id", id)
-          .maybeSingle(),
+        (supabase as any).from("lesson_overviews").select("*, classes(name)").eq("id", id).maybeSingle(),
       ]);
       const { data: student, error: studentError } = studentRes;
       if (studentError) throw studentError;
       if (!student) return null;
-      const { data: overview, error: overviewError } = overviewRes as { data: any; error: unknown };
+      const { data: found, error: overviewError } = overviewRes as { data: any; error: unknown };
       if (overviewError) throw overviewError;
-      if (!overview) return { student, overview: null };
+
+      // The lesson and its class report are one page (owner, 2 Jan 2027). The address holds the overview's id, or the
+      // report's when the lesson has no overview. They belong together by class and day, and only when there is exactly
+      // one of each (src/lib/studentLessonRows.ts).
+      const byId = found ? null : await findReport(student.id, id!);
+      if (!found && !byId) return { student, overview: null, report: null };
+      const classId: string | null = found?.class_id ?? byId?.classId ?? null;
+      const day: string = (found?.lesson_date ?? byId?.date ?? "").slice(0, 10);
+      const [sameDay, reportsThatDay] = await Promise.all([
+        classId && day
+          ? (supabase as any).from("lesson_overviews").select("*, classes(name)").eq("class_id", classId).eq("lesson_date", day)
+          : Promise.resolve({ data: found ? [found] : [] }),
+        readLessonReports(student.id, dayAfter(day)).catch(() => null),
+      ]);
+      // The report alone failing never hides the lesson: the page says it is missing.
+      const reportFailed = reportsThatDay === null;
+      const pair = joinLessons((sameDay.error ? (found ? [found] : []) : sameDay.data ?? []) as any[], reportsThatDay ?? (byId ? [byId] : []))
+        .find((row) => (found ? row.overview?.id === found.id : row.report?.reportId === byId!.reportId));
+      const overview: any = found ?? pair?.overview ?? null;
+      const report: LessonReportView | null = byId ?? pair?.report ?? null;
+      const transcriptId = overview?.transcript_id ?? null;
 
       const [metricsRes, errorsRes, pointsRes, workRes, resourcesRes] = await Promise.all([
-        overview.transcript_id
+        transcriptId
           ? (supabase as any)
               .from("transcript_speaker_metrics")
-              .select("*")
-              .eq("transcript_id", overview.transcript_id)
+              // the written notes only: the counted figures are for staff and are not even sent here
+              .select("contribution, teacher_feedback, recommendation, edited_by_teacher")
+              .eq("transcript_id", transcriptId)
               .eq("student_id", student.id)
               .maybeSingle()
           : Promise.resolve({ data: null }),
-        overview.transcript_id
+        transcriptId
           ? (supabase as any)
               .from("student_error_log")
               .select("error_text, corrected_text, error_type, cefr_topic")
               .eq("source", "transcript")
-              .eq("source_id", overview.transcript_id)
+              .eq("source_id", transcriptId)
               .eq("student_id", student.id)
           : Promise.resolve({ data: [] }),
         (supabase as any)
           .from("point_transactions")
           .select("points, type, notes")
           .eq("student_id", student.id)
-          .eq("class_id", overview.class_id)
-          .eq("date", overview.lesson_date),
+          .eq("class_id", classId)
+          .eq("date", day),
         (supabase as any)
           .from("student_work")
           .select("id, storage_path, external_url, is_teamwork, teacher_notes, workflow, approved_at, created_at")
           .eq("status", "approved")
-          .eq("class_id", overview.class_id)
+          .eq("class_id", classId)
           .or(`student_id.eq.${student.id},member_student_ids.cs.{${student.id}}`)
-          .gte("created_at", `${overview.lesson_date}T00:00:00`)
-          .lte("created_at", `${overview.lesson_date}T23:59:59`),
-        overview.transcript_id
+          .gte("created_at", `${day}T00:00:00`)
+          .lte("created_at", `${day}T23:59:59`),
+        transcriptId
           ? (supabase as any)
               .from("lesson_resources")
               .select("id, storage_path, caption")
-              .eq("transcript_id", overview.transcript_id)
+              .eq("transcript_id", transcriptId)
               .order("created_at", { ascending: true })
           : Promise.resolve({ data: [] }),
       ]);
@@ -152,6 +194,9 @@ export default function StudentLessonDetail() {
       return {
         student,
         overview,
+        report,
+        reportFailed,
+        day,
         metric: metricsRes.data,
         errors: (errorsRes.data as any[]) || [],
         points: (pointsRes.data as any[]) || [],
@@ -160,6 +205,11 @@ export default function StudentLessonDetail() {
       };
     },
   });
+
+  const studentId = data?.student?.id;
+  const reportId = data?.report?.reportId;
+  const clips = useReportClips(studentId, useMemo(() => (reportId ? [reportId] : []), [reportId]), null);
+  const hwState = useReportHomeworkState(reportId ? studentId : undefined);
 
   const back = (
     <TextLink onClick={() => carryNavigate("/student/lessons")}>
@@ -177,8 +227,9 @@ export default function StudentLessonDetail() {
     );
   }
 
-  const overview = data?.overview;
-  if (!overview) {
+  const overview = data?.overview ?? null;
+  const report = data?.report ?? null;
+  if (!overview && !report) {
     return (
       <Layout title="Lesson">
         <Page variant="reading" className={LOOK_FIT}>
@@ -206,11 +257,14 @@ export default function StudentLessonDetail() {
   const points: any[] = data?.points || [];
   const errors: any[] = data?.errors || [];
   const totalPoints = points.reduce((s: number, p: any) => s + (p.points || 0), 0);
-  // The early band sees no percentage of the class and no red: the same facts, in a calmer tone.
-  const calmTone = band === "early";
-  const materials: any[] = Array.isArray(overview.materials) ? overview.materials : [];
-  const hasWhatWeDid = !!overview.summary || materials.length > 0 || !!overview.homework;
-  const lessonDay = overview.lesson_date ? dayjs(overview.lesson_date) : null;
+  const materials: any[] = Array.isArray(overview?.materials) ? overview.materials : [];
+  // Said once: with a report, its own summary and homework (a teacher checked them) stand, and the lesson's fill in only
+  // where the report has none.
+  const summary: string | null = report?.summary ? null : overview?.summary || null;
+  const homework: string | null = report && (report.homework.length > 0 || report.reviewHomeworkId) ? null : overview?.homework || null;
+  const hasWhatWeDid = !!summary || materials.length > 0 || !!homework;
+  const className = overview?.classes?.name || report?.className || null;
+  const lessonDay = data?.day ? dayjs(data.day) : null;
   const dateText = lessonDay?.isValid() ? lessonDay.format("dddd D MMMM YYYY") : "";
   /** C11 STU: the same day for the Vietnamese line beneath, in the portal's form (2/12/2026) */
   const dateVi = lessonDay?.isValid() ? lessonDay.format("D/M/YYYY") : "";
@@ -224,7 +278,9 @@ export default function StudentLessonDetail() {
   }));
 
   // Work: a photo opens in the lightbox, a link opens through safeHttpUrl, nothing else is drawn as a picture.
-  const workRows: any[] = data?.work || [];
+  // The report already shows the pieces the teacher put in it.
+  const inReport = new Set(report?.child?.workIds ?? []);
+  const workRows: any[] = (data?.work || []).filter((w: any) => !inReport.has(w.id));
   const workPictures: PictureItem[] = workRows
     .filter((w: any) => w.url || !w.external_url)
     .map((w: any) => ({
@@ -248,9 +304,9 @@ export default function StudentLessonDetail() {
         <PageHeader
           // C2 STU (R5 m14): two plain lines (class, then date) in their own case, not one uppercase line that wraps
           eyebrow={
-            overview.classes?.name || dateText ? (
+            className || dateText ? (
               <>
-                {overview.classes?.name ? <span className="block break-words normal-case tracking-normal">{overview.classes.name}</span> : null}
+                {className ? <span className="block break-words normal-case tracking-normal">{className}</span> : null}
                 {dateText ? (
                   <BiLines
                     en={dateText}
@@ -262,16 +318,43 @@ export default function StudentLessonDetail() {
               </>
             ) : undefined
           }
-          title={<span style={{ viewTransitionName: carry(`lesson-${id}`) }}>{overview.title || "Lesson"}</span>}
+          title={<span style={{ viewTransitionName: carry(`lesson-${id}`) }}>
+            {report
+              ? <BiLines en={report.title.en} vi={report.title.vi ?? ""} className="block" viClassName="text-hec-small font-normal" />
+              : overview?.title || "Lesson"}
+          </span>}
         />
 
+        {data?.reportFailed && !report ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint px-4 py-3 text-hec-small text-hec-ink">
+            <span className="min-w-0 flex-1 basis-48"><BiText k="lesson.noReport" viClassName="text-hec-caption" /></span>
+            <Button type="button" variant="outline" onClick={() => { void refetch(); }} disabled={isFetching} className="h-auto min-h-hec-target">
+              <BiText k="lessons.tryAgain" viClassName="text-hec-caption" />
+            </Button>
+          </div>
+        ) : null}
+
+        {/* The class report first, exactly as the Reports page draws it, then what only the lesson page has. */}
+        {report && studentId ? (
+          <div data-lesson-report={report.reportId} className="min-w-0 space-y-5">
+            <LessonReportBody
+              active={report}
+              clips={clips.get(report.reportId) ?? NO_CLIPS}
+              studentId={studentId}
+              audience="child"
+              homeworkStatuses={hwState.homeworkStatuses}
+              lastHomeworkScore={hwState.lastHomeworkScore}
+            />
+          </div>
+        ) : null}
+
         {hasWhatWeDid && (
-          <Section title={<BiText k="lesson.whatWeDid" />} divided={false}>
+          <Section title={summary || homework || !report ? <BiText k="lesson.whatWeDid" /> : <LkText k="lk.lesson.materials" />} divided={!!report}>
             <div className="space-y-4">
-              {overview.summary && <p className="max-w-prose whitespace-pre-line break-words text-hec-body text-hec-ink">{overview.summary}</p>}
+              {summary && <p className="max-w-prose whitespace-pre-line break-words text-hec-body text-hec-ink">{summary}</p>}
               {materials.length > 0 && (
                 <div className="space-y-1">
-                  <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft"><LkText k="lk.lesson.materials" /></p>
+                  {summary || homework || !report ? <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft"><LkText k="lk.lesson.materials" /></p> : null}
                   <ul className="space-y-1 text-hec-small text-hec-ink">
                     {materials.map((mat: any, i: number) => (
                       <li key={i} className="break-words">{mat.name}{pageRef(mat.pages) ? <span className="tabular-nums text-hec-ink-soft"> · {pageRef(mat.pages)}</span> : null}</li>
@@ -279,11 +362,11 @@ export default function StudentLessonDetail() {
                   </ul>
                 </div>
               )}
-              {overview.homework && (
+              {homework && (
                 <div className="flex items-start gap-3 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint px-4 py-3">
                   <NotebookPen className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden="true" />
                   <p className="min-w-0 break-words text-hec-small text-hec-ink">
-                    <span className="block font-medium"><BiText k="lesson.homeworkLabel" /></span>{overview.homework}
+                    <span className="block font-medium"><BiText k="lesson.homeworkLabel" /></span>{homework}
                   </p>
                 </div>
               )}
@@ -300,33 +383,16 @@ export default function StudentLessonDetail() {
         {/* Aurelia STU-PAGES-R2 (ruling 1, R1-STUDENT-PAGES finding 1). Everything in this block was written or counted
             by analyze-transcript from the model's answer (transcript_speaker_metrics), so it is never shown as the
             teacher's words: one heading says it is the computer's notes from the recording, not checked by the
-            teacher, and may be wrong. The counted figures are back at the size and place they had before Aurelia
-            (small tiles at the top of this block, a553c4d7), labelled as the computer's estimate, and are never the
-            page's lead figure. Rows a teacher edited (edited_by_teacher) are titled as checked by the teacher; the counted figures stay labelled as the computer's estimate. No model-made level is shown. Same row,
-            same reader; whether a child should see it at all is the owner's decision (status file). */}
-        {m && (
+            teacher, and may be wrong. Rows a teacher edited (edited_by_teacher) are titled as checked by the teacher.
+            The counted figures (times spoke, questions, share of the class) and the model's level are for staff only and
+            never shown here (owner, 2 Jan 2027: "students should never see this"; AGENTS.md, "Who may see and write
+            what"). A row with figures and no notes draws nothing. */}
+        {m && (m.contribution || m.teacher_feedback || m.recommendation) && (
           <Section
             title={<BiText k={m.edited_by_teacher ? "lesson.machine.titleChecked" : "lesson.machine.title"} />}
             description={<BiText k={m.edited_by_teacher ? "lesson.machine.bodyChecked" : "lesson.machine.body"} />}
           >
             <div className="space-y-4">
-              <div className="space-y-2">
-                <p className="text-hec-caption font-medium text-hec-ink-soft"><BiText k="lesson.machine.estimate" /></p>
-                <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-3">
-                  <MachineFigure value={m.utterance_count ?? 0} label={<BiText k="lesson.machine.spoke" />} />
-                  <MachineFigure value={m.questions_asked ?? 0} label={<BiText k="lesson.machine.questions" />} />
-                  {!calmTone && (
-                    <MachineFigure
-                      value={`${Math.round((m.participation_share || 0) * 100)}%`}
-                      label={<BiText k="lesson.machine.share" />}
-                    />
-                  )}
-                  {/* The model's level estimate (m.cefr_estimate) is NOT shown to a child: a model-made level is a
-                      staff-only draft until a teacher approves it (AGENTS.md, "Who may see and write what"). Before
-                      Aurelia this page showed it as "Your level this lesson". The row is still readable by the
-                      child's login; closing that is a policy change for the owner (KNOWN_ISSUES.md A19). */}
-                </div>
-              </div>
               {m.contribution && <p className="max-w-prose break-words text-hec-body text-hec-ink-soft">{m.contribution}</p>}
               {m.teacher_feedback && <p className="max-w-prose break-words text-hec-body text-hec-ink-soft">{m.teacher_feedback}</p>}
               {m.recommendation && (
@@ -396,15 +462,5 @@ export default function StudentLessonDetail() {
         )}
       </Page>
     </Layout>
-  );
-}
-
-/** One counted figure from the recording: the small sunken tile these figures had before Aurelia (a553c4d7). */
-function MachineFigure({ value, label }: { value: React.ReactNode; label: React.ReactNode }) {
-  return (
-    <div className="min-w-0 rounded-hec-md bg-hec-sunken p-3">
-      <p className="font-sans text-hec-h3 font-medium tabular-nums text-hec-ink">{value}</p>
-      <p className="text-hec-caption text-hec-ink-soft">{label}</p>
-    </div>
   );
 }

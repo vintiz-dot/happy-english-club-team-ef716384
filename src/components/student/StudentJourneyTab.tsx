@@ -210,7 +210,7 @@ export function StudentJourneyTab({
             ) : (
               <div className="space-y-4">
                 <SourceLine rows={nowRows} />
-                <JourneyDetail audience="staff" range={range} rows={nowRows} beforeRows={beforeRows}
+                <JourneyDetail range={range} rows={nowRows} beforeRows={beforeRows}
                   classNameOf={new Set(nowRows.map((r) => r.class_id)).size > 1 ? (id) => classNameOf(id) : undefined} />
               </div>
             )}
