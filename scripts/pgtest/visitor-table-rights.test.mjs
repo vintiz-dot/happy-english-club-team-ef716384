@@ -153,8 +153,8 @@ function parseMigrationStructure(rawSql) {
   const clean = stripSqlComments(rawSql);
   const doBlocks = [...clean.matchAll(/\bDO\s+(\$[A-Za-z0-9_]*\$)([\s\S]*?)\1\s*;/gi)];
   const body = doBlocks.length === 1 ? doBlocks[0][2] : "";
-  const hasToRegclass = /to_regclass\(\s*'public\.'\s*\|\|\s*quote_ident\(/i.test(body);
-  const hasRaiseNotice = /\bRAISE\s+NOTICE\b/i.test(body);
+  const hasToRegclass = (body.match(/to_regclass\(\s*'public\.'\s*\|\|\s*quote_ident\(/gi) ?? []).length === 3;
+  const hasRaiseNotice = (body.match(/\bRAISE\s+NOTICE\b/gi) ?? []).length === 3;
 
   const extractArray = (varName) => {
     const m = new RegExp(`\\b${varName}\\b[^;]*?:=\\s*ARRAY\\s*\\[([\\s\\S]*?)\\]\\s*;`, "i").exec(body);
@@ -966,6 +966,12 @@ ok(
 // Fix 1 test: drop two listed tables and one listed view before running the migration;
 // it still runs, emits RAISE NOTICE naming the missing relations, closes all others, and running it twice changes nothing.
 {
+  const collectNotice = (arr) => (n) => {
+    if (n?.severity === "NOTICE") arr.push(String(n.message ?? ""));
+  };
+  const hasNotPresentNotice = (arr, name) =>
+    arr.some((msg) => msg.includes(name) && /not present/i.test(msg));
+
   const dropped = ["attendance_restore_2026_07", "invoice_restore_2026_07", "v_projected_base"];
   await db.exec("BEGIN");
   try {
@@ -978,7 +984,7 @@ ok(
     if (hasMigrationFile) {
       await db.exec("SAVEPOINT sp_fix1_run1");
       try {
-        await db.exec(migSql, { onNotice: (n) => notices1.push(String(n.message ?? "")) });
+        await db.exec(migSql, { onNotice: collectNotice(notices1) });
         await db.exec("RELEASE SAVEPOINT sp_fix1_run1");
       } catch (e) {
         missingRunErr = e.message;
@@ -991,7 +997,7 @@ ok(
       missingRunErr === null,
       missingRunErr ?? "",
     );
-    const noticedMissing = dropped.filter((name) => notices1.some((msg) => msg.includes(name)));
+    const noticedMissing = dropped.filter((name) => hasNotPresentNotice(notices1, name));
     eq("Fix 1: RAISE NOTICE names each missing table and view", noticedMissing, dropped);
 
     const remainingOpen = await q(
@@ -1021,7 +1027,7 @@ ok(
     if (hasMigrationFile) {
       await db.exec("SAVEPOINT sp_fix1_run2");
       try {
-        await db.exec(migSql, { onNotice: (n) => notices2.push(String(n.message ?? "")) });
+        await db.exec(migSql, { onNotice: collectNotice(notices2) });
         await db.exec("RELEASE SAVEPOINT sp_fix1_run2");
       } catch (e) {
         secondMissingErr = e.message;
@@ -1032,18 +1038,20 @@ ok(
     const snapRun2 = await snapshotAllRoles();
     ok(
       "Fix 1: running the migration twice with missing relations changes nothing",
-      secondMissingErr === null && canon(snapRun2) === canon(snapRun1),
-      secondMissingErr ?? "privilege snapshot changed on second run",
+      secondMissingErr === null &&
+        canon(snapRun2) === canon(snapRun1) &&
+        dropped.every((name) => hasNotPresentNotice(notices2, name)),
+      secondMissingErr ?? "privilege snapshot or notice changed on second run",
     );
 
-    // Also check a missing partial visitor table raises NOTICE and does not stop the update.
-    await db.exec(`DROP TABLE public.reception_feedback CASCADE;`);
+    // Also check missing partial visitor tables (both insert_only and select_only) raise NOTICE and do not stop the update.
+    await db.exec(`DROP TABLE public.reception_feedback, public.site_announcements CASCADE;`);
     const noticesPartial = [];
     let partialMissingErr = hasMigrationFile ? null : `missing ${MIG}`;
     if (hasMigrationFile) {
       await db.exec("SAVEPOINT sp_fix1_partial");
       try {
-        await db.exec(migSql, { onNotice: (n) => noticesPartial.push(String(n.message ?? "")) });
+        await db.exec(migSql, { onNotice: collectNotice(noticesPartial) });
         await db.exec("RELEASE SAVEPOINT sp_fix1_partial");
       } catch (e) {
         partialMissingErr = e.message;
@@ -1053,7 +1061,9 @@ ok(
     }
     ok(
       "Fix 1: a missing partial visitor table also raises NOTICE and does not stop the migration",
-      partialMissingErr === null && noticesPartial.some((msg) => msg.includes("reception_feedback")),
+      partialMissingErr === null &&
+        hasNotPresentNotice(noticesPartial, "reception_feedback") &&
+        hasNotPresentNotice(noticesPartial, "site_announcements"),
       partialMissingErr ?? `notices=${JSON.stringify(noticesPartial)}`,
     );
   } finally {
