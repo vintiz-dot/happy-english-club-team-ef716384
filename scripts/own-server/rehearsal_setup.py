@@ -124,10 +124,6 @@ def provision_load_pool(keys: dict, run_id: str, admin_uid: str, primary: dict) 
             f"INSERT INTO public.sessions(id, class_id, date, start_time, end_time, teacher_id) VALUES "
             f"('{sess_id}', '{cls_id}', (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, '00:00:01', '23:59:59', '{t_row_id}');"
         )
-        consent_lines.append(
-            f"SELECT public.recorder_set_class_recording('{cls_id}', true, "
-            f"(SELECT consent_wording_version FROM public.recorder_settings WHERE id = 1), '{consent_note}');"
-        )
         classes.append({"classId": cls_id, "sessionId": sess_id, "teacherRowId": t_row_id})
         teachers.append({
             "email": acc["email"],
@@ -137,7 +133,7 @@ def provision_load_pool(keys: dict, run_id: str, admin_uid: str, primary: dict) 
             "studentId": "",
         })
 
-    # 3 more families (total 4 families)
+    # 3 more families (total 4 families; keep primary family with its single child so bill totals never shift)
     family_ids = [primary["familyRowId"]]
     for f_idx in range(1, 4):
         acc = make_account(keys, f"load-family-{f_idx}", run_id)
@@ -159,13 +155,13 @@ def provision_load_pool(keys: dict, run_id: str, admin_uid: str, primary: dict) 
             "calendarToken": cal_tok,
         })
 
-    # 29 more children (total 30 children distributed across the 4 classes and 4 families)
+    # 29 more children (total 30 children distributed across the 4 classes and the 3 extra load families)
     for s_idx in range(1, 30):
         acc = make_account(keys, f"load-student-{s_idx:02d}", run_id)
         stu_id = str(uuid.uuid4())
         inv_id = str(uuid.uuid4())
         c_slot = s_idx % len(classes)
-        f_slot = s_idx % len(family_ids)
+        f_slot = 1 + ((s_idx - 1) % 3)
         cls_id = classes[c_slot]["classId"]
         fam_id = family_ids[f_slot]
         sql_lines.append(
@@ -189,6 +185,13 @@ def provision_load_pool(keys: dict, run_id: str, admin_uid: str, primary: dict) 
             teachers[c_slot]["studentId"] = stu_id
         if not families[f_slot]["studentId"]:
             families[f_slot]["studentId"] = stu_id
+
+    # Enable class recording on all 4 classes AFTER every enrolled child's consent is on record
+    for c_info in classes:
+        consent_lines.append(
+            f"SELECT public.recorder_set_class_recording('{c_info['classId']}', true, "
+            f"(SELECT consent_wording_version FROM public.recorder_settings WHERE id = 1), '{consent_note}');"
+        )
 
     for t_entry in teachers:
         if not t_entry["studentId"]:
