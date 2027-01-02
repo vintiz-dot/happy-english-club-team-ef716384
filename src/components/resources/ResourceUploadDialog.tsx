@@ -743,7 +743,7 @@ export function ResourceUploadDialog({ open, onOpenChange, editResource, initial
                         if (e.target.value.length > 0) setVocabPopoverOpen(true);
                       }}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter") {
+                        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                           e.preventDefault();
                           if (vocabInput.trim()) addVocabTag(vocabInput);
                         }

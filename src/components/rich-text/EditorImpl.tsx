@@ -545,7 +545,7 @@ export default function EditorImpl({
               aria-describedby={linkError ? `${panelId}-error` : undefined}
               autoFocus
               onChange={(e) => { setLinkDraft(e.target.value); setLinkError(false); }}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyLink(); } }}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); applyLink(); } }}
             />
             <button type="button" className="rte-text-btn rte-primary" onClick={applyLink}>{s.linkApply}</button>
             {state?.link && (
