@@ -114,6 +114,14 @@ EDGE_IMAGE = "public.ecr.aws/supabase/edge-runtime:v1.67.4"
 REALTIME_IMAGE = "supabase/realtime:v2.190.20"
 NGINX_IMAGE = "nginx:1.27-alpine"
 
+# Identical version tags on Docker Hub when public.ecr.aws anonymous pulls are blocked on CI runners (same as rebuild_drill.py).
+FALLBACK_IMAGES: dict[str, str] = {
+    AUTH_IMAGE: "supabase/gotrue:v2.199.0",
+    REST_IMAGE: "postgrest/postgrest:v14.18",
+    STORAGE_IMAGE: "supabase/storage-api:v1.98.7",
+    EDGE_IMAGE: "supabase/edge-runtime:v1.67.4",
+}
+
 
 # Docker keeps every log line for ever unless told otherwise.
 LOG_ARGS = ["--log-opt", "max-size=20m", "--log-opt", "max-file=5"]
@@ -411,8 +419,35 @@ def rewrite_cron(sql: str, keys: dict) -> str:
     return OLD_JWT_RE.sub(key_for, OLD_URL_RE.sub(INTERNAL_URL, sql))
 
 
+def _scrub_cmd_err(raw: bytes) -> str:
+    txt = (raw or b"").decode("utf-8", "replace").strip()
+    txt = OLD_JWT_RE.sub("[REDACTED_JWT]", txt)
+    txt = re.sub(r"(?i)(password|secret|key)\s*[:=]\s*\S+", r"\1=[REDACTED]", txt)
+    return txt[-800:]
+
+
 def run(cmd: list[str], check: bool = True, input_bytes: bytes | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, input=input_bytes, capture_output=True, check=check)
+    proc = subprocess.run(cmd, input=input_bytes, capture_output=True, check=False)
+    if check and proc.returncode != 0:
+        raise RuntimeError(
+            f"Command {cmd[:3]} failed (exit {proc.returncode}): {_scrub_cmd_err(proc.stderr or proc.stdout)}"
+        )
+    return proc
+
+
+def resolve_image(image: str) -> str:
+    if not IS_REHEARSAL or image not in FALLBACK_IMAGES:
+        return image
+    if run(["docker", "image", "inspect", image], check=False).returncode == 0:
+        return image
+    if run(["docker", "pull", "-q", image], check=False).returncode == 0:
+        return image
+    alt = FALLBACK_IMAGES[image]
+    if run(["docker", "image", "inspect", alt], check=False).returncode == 0:
+        return alt
+    print(f"Primary image pull unavailable in rehearsal; pulling mirror {alt}...", flush=True)
+    run(["docker", "pull", "-q", alt], check=True)
+    return alt
 
 
 def ensure_network() -> None:
@@ -869,6 +904,7 @@ def restore_archive(keys: dict, archive: Path) -> None:
 
 
 def start_container(name: str, image: str, env: dict, extra_args: list[str] | None = None, cmd_args: list[str] | None = None) -> None:
+    chosen_image = resolve_image(image)
     run(["docker", "rm", "-f", name], check=False)
     env_file = ETC / f".{name}.env"
     lines = "".join(f"{k}={v}\n" for k, v in env.items())
@@ -882,7 +918,7 @@ def start_container(name: str, image: str, env: dict, extra_args: list[str] | No
             "--env-file", str(env_file),
             *LOG_ARGS,
             *(extra_args or []),
-            image,
+            chosen_image,
             *(cmd_args or []),
         ]
         run(full_cmd)
