@@ -310,6 +310,84 @@ export function floatingBarModel(state: RecorderState, label: string, attached: 
   return m.show && sid && (state === "recording" || state === "stalled") ? { ...m, speakers: { sessionId: sid } } : m;
 }
 
+/** How long the opened bar stays open without a touch when all is well. */
+export const BAR_FOLD_MS = 8_000;
+/** How long a hidden warning stays folded before opening again while the same problem goes on. */
+export const BAR_REOPEN_MS = 2 * 60_000;
+
+export type BarFoldEvent = "open" | "touch" | "hide";
+export type BarFoldIcon = "dot" | "clock" | "warning";
+
+export interface BarFoldMemory {
+  /** Last teacher open/touch timestamp while calm (`null` = folded). */
+  touchedAt: number | null;
+  /** Ongoing problem identity (`null` = no active problem). */
+  alertKey: string | null;
+  /** When the teacher hid the current ongoing problem (`null` = not hidden). */
+  hiddenAt: number | null;
+}
+
+export const EMPTY_BAR_FOLD: BarFoldMemory = { touchedAt: null, alertKey: null, hiddenAt: null };
+
+export interface BarFoldDecision {
+  show: boolean;
+  folded: boolean;
+  icon: BarFoldIcon;
+  /** Timestamp (ms) when the bar folds or reopens by itself, or `null` when no timer is due. */
+  changeAt: number | null;
+  memory: BarFoldMemory;
+}
+
+function alertIdentity(text: string): string {
+  return text.replace(/\bis \d+ min in\b/g, "is N min in");
+}
+
+/**
+ * Pure: decides whether the recording bar is folded (small round corner button) or open (full bar), and which icon
+ * the folded button shows. Calm states (`alert: false`) start folded and fold again BAR_FOLD_MS after the last touch
+ * or on "hide". Problem states (`alert: true`) open by themselves, stay open until the problem ends or the teacher
+ * hides them, leave a red warning button while hidden, reopen after BAR_REOPEN_MS, and open at once on a new problem.
+ */
+export function floatingBarFold(
+  m: Pick<BarModel, "show" | "alert" | "redDot" | "text">,
+  prev: BarFoldMemory = EMPTY_BAR_FOLD,
+  nowMs = 0,
+  event?: BarFoldEvent,
+): BarFoldDecision {
+  if (!m.show) {
+    return { show: false, folded: false, icon: "clock", changeAt: null, memory: EMPTY_BAR_FOLD };
+  }
+  if (m.alert) {
+    const key = alertIdentity(m.text);
+    const sameProblem = prev.alertKey === key;
+    let hiddenAt = sameProblem ? prev.hiddenAt : null;
+    if (hiddenAt !== null && nowMs - hiddenAt >= BAR_REOPEN_MS) hiddenAt = null;
+    if (event === "hide") hiddenAt = nowMs;
+    else if (event === "open") hiddenAt = null;
+    const folded = hiddenAt !== null;
+    return {
+      show: true,
+      folded,
+      icon: "warning",
+      changeAt: folded ? hiddenAt! + BAR_REOPEN_MS : null,
+      memory: { touchedAt: null, alertKey: key, hiddenAt },
+    };
+  }
+  let touchedAt = prev.alertKey !== null ? null : prev.touchedAt;
+  if (touchedAt !== null && nowMs - touchedAt >= BAR_FOLD_MS) touchedAt = null;
+  if (event === "hide") touchedAt = null;
+  else if (event === "open") touchedAt = nowMs;
+  else if (event === "touch" && touchedAt !== null) touchedAt = nowMs;
+  const folded = touchedAt === null;
+  return {
+    show: true,
+    folded,
+    icon: m.redDot ? "dot" : "clock",
+    changeAt: folded ? null : touchedAt! + BAR_FOLD_MS,
+    memory: { touchedAt, alertKey: null, hiddenAt: null },
+  };
+}
+
 function barText(state: RecorderState, label: string, attached: boolean, extra: BarExtra): BarModel {
   const off: BarModel = { show: false, text: "", redDot: false, alert: false, stop: false, allowSound: false, startNow: false, speakers: null };
   const now = !!extra.lessonNow;
@@ -952,7 +1030,7 @@ export async function boot(deps: BootDeps): Promise<void> {
 
 const BAR_ID = "hec-recorder-floating";
 let stopAsk = 0;   // the Stop button asks again in the bar (no browser dialog)
-let fsHooked = false;
+let fsHooked: Document | null = null;
 
 function fullscreenEl(): Element | null {
   if (typeof document === "undefined") return null;
@@ -961,8 +1039,8 @@ function fullscreenEl(): Element | null {
 }
 
 function hookFullscreen() {
-  if (fsHooked || typeof document === "undefined") return;
-  fsHooked = true;
+  if (typeof document === "undefined" || fsHooked === document) return;
+  fsHooked = document;
   const on = () => redraw();
   document.addEventListener("fullscreenchange", on);
   document.addEventListener("webkitfullscreenchange", on);
@@ -1173,6 +1251,195 @@ function syncStrip(el: HTMLElement | null, m: BarModel | null) {
   } catch { /* the strip is optional */ }
 }
 
+let foldMem: BarFoldMemory = EMPTY_BAR_FOLD;
+let foldTimer: ReturnType<typeof setTimeout> | null = null;
+let stopObstacles: (() => void) | null = null;
+let pendingFocus: "toggle" | "bar" | null = null;
+
+function clearFoldTimer() {
+  if (foldTimer !== null) {
+    clearTimeout(foldTimer);
+    foldTimer = null;
+  }
+}
+
+function scheduleFoldTimer(changeAt: number | null) {
+  clearFoldTimer();
+  if (changeAt !== null && typeof setTimeout !== "undefined") {
+    foldTimer = setTimeout(() => {
+      foldTimer = null;
+      redraw();
+    }, Math.max(0, changeAt - Date.now()));
+  }
+}
+
+function currentBarModel(): BarModel {
+  return current
+    ? floatingBarModel(current.state, current.label, current.attached > 0, barExtra())
+    : externalUnrecorded
+      ? floatingBarModel("idle", "", false, barExtra())
+      : floatingBarModel("idle", "", !savedText(lastUser), { saved: savedText(lastUser) });
+}
+
+function actFold(event: BarFoldEvent, focusTarget?: "toggle" | "bar") {
+  const d = floatingBarFold(currentBarModel(), foldMem, Date.now(), event);
+  foldMem = d.memory;
+  if (d.folded || !d.show) stopAsk = 0;
+  if (focusTarget) pendingFocus = focusTarget;
+  redraw();
+}
+
+/**
+ * Bottom offset (px) keeping the 44x44 corner button (left: 12..56 px) clear of Pinky's cards,
+ * lesson slide controls, and the phone's bottom menu.
+ */
+export function foldedClearBottomPx(ownEl: Element | null): number {
+  if (typeof window === "undefined" || typeof document === "undefined") return 12;
+  const vh = window.innerHeight || document.documentElement?.clientHeight || 768;
+  let cssBar = 0;
+  try {
+    cssBar = Number.parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue("--hec-bottom-bar")) || 0;
+  } catch { /* ignore */ }
+  const mine = (n: Element) => !!ownEl && (n === ownEl || ownEl.contains(n));
+  const candidates: Element[] = [];
+  const add = (sel: string) => {
+    try { for (const n of Array.from(document.querySelectorAll(sel))) if (!mine(n)) candidates.push(n); } catch { /* ignore */ }
+  };
+  add('[data-voice-card],[data-voice-confirm],[data-voice-confirm-line],[data-pinky-aibar],[data-pinky-answer-card],[data-pinky-plan-strip],[data-pinky-rejected-voice],.pk-strip,.pk-aibar,[data-tools-clear],[data-highlights-ready],nav[aria-label="Slides"]');
+  if (!document.querySelector('[data-flipbook-focus="open"]')) {
+    for (const dp of Array.from(document.querySelectorAll("[data-deck-player]"))) {
+      const last = dp.lastElementChild;
+      if (last && !mine(last)) candidates.push(last);
+    }
+    add('[data-deck-player] [aria-label="Previous slide"]');
+  }
+  try {
+    for (const nav of Array.from(document.querySelectorAll("nav"))) {
+      if (mine(nav)) continue;
+      const pos = window.getComputedStyle(nav).position;
+      if (pos === "fixed" || pos === "sticky") candidates.push(nav);
+    }
+  } catch { /* ignore */ }
+  const rects: Array<{ left: number; right: number; top: number; bottom: number }> = [];
+  for (const n of candidates) {
+    if ((n as HTMLElement).hidden) continue;
+    try {
+      const st = window.getComputedStyle(n);
+      if (st.display === "none" || st.visibility === "hidden") continue;
+    } catch { /* ignore */ }
+    const r = n.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    rects.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+  }
+  let bottom = Math.max(12, cssBar > 0 ? Math.ceil(cssBar) + 12 : 12);
+  for (let pass = 0; pass < 6; pass++) {
+    const btnBottom = vh - bottom;
+    const btnTop = btnBottom - 44;
+    let lifted = bottom;
+    for (const r of rects) {
+      if (r.right <= 4 || r.left >= 64) continue;
+      if (r.bottom <= btnTop - 8 || r.top >= btnBottom + 8) continue;
+      const needed = Math.ceil(vh - r.top + 8);
+      if (needed > lifted) lifted = needed;
+    }
+    if (lifted === bottom) break;
+    bottom = lifted;
+  }
+  return vh > 68 ? Math.min(bottom, vh - 56) : bottom;
+}
+
+const OBSTACLE_MATCH_SEL = '[data-deck-player],nav,[data-voice-card],[data-voice-confirm],[data-voice-confirm-line],[data-pinky-aibar],[data-pinky-answer-card],[data-pinky-plan-strip],[data-pinky-rejected-voice],.pk-strip,.pk-aibar,[data-tools-clear],[data-highlights-ready]';
+
+function touchesObstacle(nodes: NodeList): boolean {
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    if (n.nodeType !== 1) continue;
+    const el = n as Element;
+    if (el.id === BAR_ID || el.hasAttribute("data-recorder-bar")) continue;
+    try {
+      if (el.matches(OBSTACLE_MATCH_SEL) || el.querySelector(OBSTACLE_MATCH_SEL)) return true;
+    } catch { /* ignore */ }
+  }
+  return false;
+}
+
+/** Re-checks corner-button clearance when portals, slide decks or viewport dimensions change. */
+export function watchFoldedObstacles(onMove: () => void): () => void {
+  if (typeof window === "undefined" || typeof document === "undefined") return () => {};
+  let rafId: number | null = null;
+  const schedule = () => {
+    if (rafId !== null) return;
+    if (typeof window.requestAnimationFrame === "function") {
+      rafId = window.requestAnimationFrame(() => { rafId = null; onMove(); });
+    } else {
+      onMove();
+    }
+  };
+  schedule();
+  window.addEventListener("resize", schedule);
+  window.addEventListener("popstate", schedule);
+  document.addEventListener("click", schedule, true);
+  document.addEventListener("keydown", schedule, true);
+  const obs = typeof MutationObserver === "function" ? new MutationObserver((records) => {
+    for (const r of records) {
+      if (touchesObstacle(r.addedNodes) || touchesObstacle(r.removedNodes)) {
+        schedule();
+        return;
+      }
+    }
+  }) : null;
+  if (obs && document.body) {
+    obs.observe(document.body, { childList: true, subtree: true });
+  }
+  return () => {
+    if (rafId !== null && typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(rafId);
+    window.removeEventListener("resize", schedule);
+    window.removeEventListener("popstate", schedule);
+    document.removeEventListener("click", schedule, true);
+    document.removeEventListener("keydown", schedule, true);
+    obs?.disconnect();
+  };
+}
+
+function foldedIconNode(doc: Document, icon: BarFoldIcon): HTMLElement | SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  if (icon === "dot") {
+    const dot = doc.createElement("span");
+    dot.className = "h-3 w-3 rounded-full bg-destructive";
+    dot.setAttribute("aria-hidden", "true");
+    dot.setAttribute("data-red-dot", "");
+    return dot;
+  }
+  const svg = doc.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  if (icon === "warning") {
+    svg.setAttribute("data-warning-sign", "");
+    const p1 = doc.createElementNS(ns, "path");
+    p1.setAttribute("d", "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3");
+    const p2 = doc.createElementNS(ns, "path");
+    p2.setAttribute("d", "M12 9v4");
+    const p3 = doc.createElementNS(ns, "path");
+    p3.setAttribute("d", "M12 17h.01");
+    svg.appendChild(p1); svg.appendChild(p2); svg.appendChild(p3);
+  } else {
+    svg.setAttribute("data-quiet-clock", "");
+    const c = doc.createElementNS(ns, "circle");
+    c.setAttribute("cx", "12"); c.setAttribute("cy", "12"); c.setAttribute("r", "10");
+    const p = doc.createElementNS(ns, "polyline");
+    p.setAttribute("points", "12 6 12 12 16 14");
+    svg.appendChild(c); svg.appendChild(p);
+  }
+  return svg;
+}
+
 function redraw() {
   // 23 Nov 2026: the error boundary does not reload by itself while a lesson is armed, recorded or saved.
   setRecorderBusy(!!current && isBusy(current.state));
@@ -1182,6 +1449,11 @@ function redraw() {
   // (and Windows awake) with its window closed; and the Lark mics plugged in after class go to the lesson recorded HERE.
   desktopBusy("recorder", !!current && isBusy(current.state));
   if (current && CAPTURING_STATES.includes(current.state) && current.rec.recordingId) noteRecordedHere(current.rec.recordingId);
+  const m = currentBarModel();
+  const decision = floatingBarFold(m, foldMem, Date.now());
+  foldMem = decision.memory;
+  if (decision.folded || !decision.show) stopAsk = 0;
+  scheduleFoldTimer(decision.changeAt);
   if (typeof document === "undefined") return;
   hookFullscreen();
   const unrec = current ? unrecordedNow(current) : externalUnrecorded;
@@ -1191,30 +1463,105 @@ function redraw() {
     if (current && startOverdue(current)) notifyOverdue(current);
     if (unrec) notifyUnrecorded(unrec);
   }
-  const m = current ? floatingBarModel(current.state, current.label, current.attached > 0, barExtra())
-    : externalUnrecorded ? floatingBarModel("idle", "", false, barExtra())
-    : floatingBarModel("idle", "", !savedText(lastUser), { saved: savedText(lastUser) });
   let el = document.getElementById(BAR_ID);
-  if (!m.show) { el?.remove(); syncStrip(null, null); return; }
+  if (!m.show) {
+    stopObstacles?.(); stopObstacles = null;
+    pendingFocus = null;
+    el?.remove();
+    syncStrip(null, null);
+    return;
+  }
   if (!el) {
     el = document.createElement("div");
     el.id = BAR_ID;
-    el.className = "fixed inset-x-0 bottom-0 border-t-2 bg-foreground text-background shadow-lg";
     // Above any dialog or full-screen content, and clickable while a modal dialog disables the page.
     el.style.zIndex = "2147483647";
     el.style.pointerEvents = "auto";
     el.setAttribute("data-recorder-floating", "");
+    el.addEventListener("pointerdown", () => {
+      if (el?.getAttribute("data-recorder-floating") !== "open") return;
+      const d = floatingBarFold(currentBarModel(), foldMem, Date.now(), "touch");
+      foldMem = d.memory;
+      scheduleFoldTimer(d.changeAt);
+    });
+    el.addEventListener("keydown", (ev: KeyboardEvent) => {
+      if (el?.getAttribute("data-recorder-floating") !== "open") return;
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        actFold("hide", "toggle");
+        return;
+      }
+      const d = floatingBarFold(currentBarModel(), foldMem, Date.now(), "touch");
+      foldMem = d.memory;
+      scheduleFoldTimer(d.changeAt);
+    });
   }
   // In full screen only the full-screen element is visible: the bar goes inside it, and back to the body after.
   const host = fullscreenEl() ?? document.body;
   if (el.parentNode !== host) host.appendChild(el);
   el.setAttribute("role", m.alert ? "alert" : "status");
   el.setAttribute("aria-live", m.alert ? "assertive" : "polite");
-  el.classList.toggle("border-destructive", m.redDot || m.alert);
-  el.classList.toggle("border-warning", !m.redDot && !m.alert);
   // Everything but the strip's host node is rebuilt: the host (and the strip in it) must survive every redraw.
   for (const c of Array.from(el.childNodes)) if (c !== stripHostEl) el.removeChild(c);
   syncStrip(el, m);
+  if (stripHostEl) {
+    stripHostEl.hidden = decision.folded;
+    stripHostEl.style.display = decision.folded ? "none" : "";
+  }
+  if (decision.folded) {
+    el.setAttribute("data-recorder-floating", "folded");
+    el.className = "fixed left-3 flex items-center justify-center mb-[env(safe-area-inset-bottom,0px)]";
+    el.style.width = "44px";
+    el.style.height = "44px";
+    el.style.bottom = `${foldedClearBottomPx(el)}px`;
+    if (!stopObstacles) {
+      stopObstacles = watchFoldedObstacles(() => {
+        const cur = document.getElementById(BAR_ID);
+        if (cur?.getAttribute("data-recorder-floating") === "folded") {
+          const next = `${foldedClearBottomPx(cur)}px`;
+          if (cur.style.bottom !== next) cur.style.bottom = next;
+        }
+      });
+    }
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.setAttribute("data-recorder-fold-toggle", decision.icon);
+    toggleBtn.setAttribute("aria-expanded", "false");
+    toggleBtn.setAttribute("aria-label", `${m.text}. Show recording controls`);
+    toggleBtn.className = "group h-11 w-11 rounded-full inline-flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
+    toggleBtn.style.width = "44px";
+    toggleBtn.style.height = "44px";
+    const disc = document.createElement("span");
+    disc.style.width = "32px";
+    disc.style.height = "32px";
+    disc.className = decision.icon === "warning"
+      ? "h-8 w-8 rounded-full inline-flex items-center justify-center border-2 border-background bg-destructive text-destructive-foreground shadow-lg transition-transform group-hover:scale-105 motion-reduce:transition-none"
+      : decision.icon === "dot"
+        ? "h-8 w-8 rounded-full inline-flex items-center justify-center border border-hec-line-strong bg-hec-surface text-hec-ink shadow-hec-2 transition-transform group-hover:scale-105 motion-reduce:transition-none"
+        : "h-8 w-8 rounded-full inline-flex items-center justify-center border border-hec-line-strong bg-hec-surface text-hec-ink-soft shadow-hec-2 transition-transform group-hover:scale-105 motion-reduce:transition-none";
+    disc.appendChild(foldedIconNode(document, decision.icon));
+    toggleBtn.appendChild(disc);
+    toggleBtn.onclick = () => {
+      const hadFocus = document.activeElement === toggleBtn;
+      actFold("open", hadFocus ? "bar" : undefined);
+    };
+    el.appendChild(toggleBtn);
+    if (pendingFocus === "toggle") {
+      pendingFocus = null;
+      toggleBtn.focus();
+    }
+    return;
+  }
+
+  stopObstacles?.(); stopObstacles = null;
+  el.setAttribute("data-recorder-floating", "open");
+  el.style.width = "";
+  el.style.height = "";
+  el.style.bottom = "";
+  el.className = "fixed inset-x-0 bottom-0 border-t-2 bg-foreground text-background shadow-lg";
+  el.classList.toggle("border-destructive", m.redDot || m.alert);
+  el.classList.toggle("border-warning", !m.redDot && !m.alert);
   const row = document.createElement("div");
   row.className = "max-w-3xl mx-auto flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1";
   const text = document.createElement("span");
@@ -1228,6 +1575,12 @@ function redraw() {
     note.textContent = startNote.text;
     row.appendChild(note);
   }
+  let pushedRight = false;
+  const right = (cls: string) => {
+    if (pushedRight) return cls;
+    pushedRight = true;
+    return `ml-auto ${cls}`;
+  };
   const button = (label: string, cls: string, fn: () => void) => {
     const b = document.createElement("button");
     b.type = "button";
@@ -1239,17 +1592,26 @@ function redraw() {
   };
   if (m.startNow) button(startBusy ? "Starting..." : "Start recording now", "bg-background text-foreground", startFromBar);
   else if (m.allowSound) button("Allow sound", "bg-background text-foreground", () => { void allowSound(); });
-  if (!fullscreenEl()) button("Open the recorder", "ml-auto border border-background", () => { window.history.pushState({}, "", "/teacher/recorder"); window.dispatchEvent(new PopStateEvent("popstate")); });
+  if (!fullscreenEl()) button("Open the recorder", right("border border-background"), () => { window.history.pushState({}, "", "/teacher/recorder"); window.dispatchEvent(new PopStateEvent("popstate")); });
   if (m.stop) {
     const asking = Date.now() - stopAsk < 8000;
     if (asking) {
-      button("Keep recording", "border border-background", () => { stopAsk = 0; redraw(); });
+      button("Keep recording", right("border border-background"), () => { stopAsk = 0; redraw(); });
       button("Yes, stop recording", "bg-background text-foreground", () => { stopAsk = 0; if (current) void current.rec.stop("manual"); });
     } else {
-      button("Stop", "bg-background text-foreground", () => { stopAsk = Date.now(); redraw(); setTimeout(redraw, 8100); });
+      button("Stop", right("bg-background text-foreground"), () => { stopAsk = Date.now(); redraw(); setTimeout(redraw, 8100); });
     }
   }
+  const hideBtn = button("Hide", right("border border-background"), () => {
+    const hadFocus = el!.contains(document.activeElement);
+    actFold("hide", hadFocus ? "toggle" : undefined);
+  });
+  hideBtn.setAttribute("aria-expanded", "true");
   el.appendChild(row);
+  if (pendingFocus === "bar") {
+    pendingFocus = null;
+    (row.querySelector("button") as HTMLElement | null)?.focus();
+  }
 }
 
 // Sign-out with no recorder on the page still clears every Ready on this device.

@@ -14,8 +14,11 @@ import { repo } from "./load-recorder.mjs";
 
 const entry = `
 import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { RecordingBar, NotRecordedNotice } from "@/components/recorder/RecordingBar";
+export { createElement, flushSync, createRoot, RecordingBar };
 export * as S from "@/components/recorder/session";
 export * as D from "@/components/recorder/data";
 export * as G from "@/components/recorder/signOutGuard";
@@ -45,7 +48,8 @@ const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? 
 console.log("=== the recording bar, rendered ===");
 const stop = (h) => />\s*Stop\s*</.test(h.replace(/<svg[\s\S]*?<\/svg>/g, ""));
 const redDot = (h) => h.includes("data-red-dot");
-for (const st of ["starting", "recording", "stalled"]) ok(`${st}: Stop is there`, stop(bar({ state: st })));
+for (const st of ["starting", "recording"]) ok(`${st}: starts folded (no Stop covering the page until opened)`, !stop(bar({ state: st })));
+ok("stalled: opens by itself with Stop", stop(bar({ state: "stalled" })));
 ok("recording: the red dot", redDot(bar({ state: "recording" })));
 ok("starting: NO red dot", !redDot(bar({ state: "starting" })) && /Starting/.test(bar({ state: "starting" })));
 // 8 Dec 2026 (laptop first): waiting for the server is said calmly - the audio is being kept here and sent later.
@@ -784,6 +788,7 @@ console.log("=== 1 Dec 2026: lesson highlights - the strip on the recording bar 
     const inside = g.document.createElement("span"); inside.id = "strip-content"; host.appendChild(inside);   // what the portal renders
     for (let i = 0; i < 5; i++) { r.emitUpload(i); S.setLessonLabel("Mars " + i); }
     r.emit("stalled"); r.emit("recording"); await flush();
+    bar()?.querySelector("[data-recorder-fold-toggle]")?.click(); await flush();
     ok("redraw x many (uploads, label, stalled and back): the SAME host node, still first, its content untouched", S.stripSnapshot().host === host && bar().firstChild === host && host.firstChild === inside && g.document.getElementById("strip-content") === inside);
     ok("...and the bar still has Stop", !!btn("Stop"));
 
@@ -892,6 +897,382 @@ console.log("=== 31 Dec 2026: failed reads never become 'no lessons today', and 
   const extBar = S.floatingBarModel("idle", "", false, S.barExtra());
   ok("external 2-min watcher (Ready never pressed): bar warns loudly with Start recording now", extBar.show && extBar.alert && extBar.startNow && /Sun Class is 3 min in with no recording/.test(extBar.text), extBar.text);
   S.setUnrecordedWatch(null);
+}
+
+console.log("=== Task 34: the recording label folds away ===");
+{
+  const fold = typeof S.floatingBarFold === "function" ? S.floatingBarFold : null;
+  ok("T34 pure decision function floatingBarFold is exported next to floatingBarModel", !!fold && S.BAR_FOLD_MS === 8_000 && S.BAR_REOPEN_MS === 120_000);
+
+  // Pass mark 1: table test over EVERY state and extra of floatingBarModel: folded or open.
+  // No state with alert: true is ever folded the first time it appears.
+  const STATES = ["idle", "ready", "armed", "starting", "recording", "stalled", "stopping", "uploading", "finalizing", "complete", "abandoned", "error"];
+  const sendingCalm = { count: 1, dates: ["19 Nov"], onServer: 3, total: 10, offline: false, problem: null };
+  const sendingOffline = { count: 1, dates: ["19 Nov"], onServer: 3, total: 10, offline: true, problem: null };
+  const sendingProblem = { count: 1, dates: ["19 Nov"], onServer: 3, total: 10, offline: false, problem: "the server would not take 1 piece" };
+  const TABLE = [
+    // [name, state, attached, extra, wantShow, wantAlert, wantFolded, wantIcon]
+    ["idle, nothing waiting", "idle", false, {}, false, false, false, "clock"],
+    ["complete, nothing waiting", "complete", false, {}, false, false, false, "clock"],
+    ["abandoned, nothing waiting", "abandoned", false, {}, false, false, false, "clock"],
+    ["error, nothing waiting", "error", false, {}, false, false, false, "clock"],
+    ["recording, screen attached (not fullscreen)", "recording", true, {}, false, false, false, "clock"],
+    ["recording, calm", "recording", false, { captureSessionId: "s1" }, true, false, true, "dot"],
+    ["recording, fullscreen while attached", "recording", true, { fullscreen: true, captureSessionId: "s1" }, true, false, true, "dot"],
+    ["recording, resumed after reload", "recording", false, { resume: { status: "resumed", gapSec: 9 } }, true, false, true, "dot"],
+    ["recording, teacher mic stopped", "recording", false, { micsGone: ["teacher"] }, true, true, false, "warning"],
+    ["recording, room mic stopped", "recording", false, { micsGone: ["room"] }, true, true, false, "warning"],
+    ["recording, both mics stopped", "recording", false, { micsGone: ["teacher", "room"] }, true, true, false, "warning"],
+    ["starting, calm", "starting", false, {}, true, false, true, "clock"],
+    ["stalled, audio stopped", "stalled", false, {}, true, true, false, "warning"],
+    ["stalled, resuming after reload", "stalled", false, { resume: { status: "resuming" } }, true, true, false, "warning"],
+    ["armed, calm", "armed", false, { armedAt: "19:25", micsOpen: true }, true, false, true, "clock"],
+    ["armed, mics not opened yet (calm reminder)", "armed", false, { armedAt: "19:25", micsOpen: false }, true, false, true, "clock"],
+    ["armed, needs click before lesson", "armed", false, { needsClick: true, lessonNow: false }, true, true, false, "warning"],
+    ["armed, needs click during lesson", "armed", false, { needsClick: true, lessonNow: true }, true, true, false, "warning"],
+    ["armed, unrecorded 2 min in", "armed", false, { unrecorded: { className: "Mars", minutesIn: 2 } }, true, true, false, "warning"],
+    ["armed, start overdue", "armed", false, { startOverdue: true, armedAt: "19:25" }, true, true, false, "warning"],
+    ["stopping, calm saving", "stopping", false, {}, true, false, true, "clock"],
+    ["uploading, calm saving", "uploading", false, {}, true, false, true, "clock"],
+    ["finalizing, interrupted reload saving", "finalizing", false, { interrupted: true }, true, false, true, "clock"],
+    ["uploading, could not resume", "uploading", false, { resume: { status: "not_resumed", reason: "window closed" } }, true, true, false, "warning"],
+    ["uploading, next lesson refused", "uploading", false, { refusal: { className: "Mars", reason: "switched off" } }, true, true, false, "warning"],
+    ["uploading, next lesson problem", "uploading", false, { next: { className: "Mars", at: "19:25" }, problem: "a microphone is not plugged in" }, true, true, false, "warning"],
+    ["uploading, next lesson not armed retrying", "uploading", false, { next: { className: "Mars", at: "19:25" }, notArmed: "no connection" }, true, true, false, "warning"],
+    ["ready, Ready for today calm", "ready", false, { next: { className: "Mars", at: "19:25" } }, true, false, true, "clock"],
+    ["ready, sending earlier recording calm", "ready", false, { sending: sendingCalm }, true, false, true, "clock"],
+    ["ready, saved earlier recording calm", "ready", false, { saved: "Saved: all of the recording of 19 Nov is on the school server." }, true, false, true, "clock"],
+    ["ready, sending offline alert", "ready", false, { sending: sendingOffline }, true, true, false, "warning"],
+    ["ready, sending problem alert", "ready", false, { sending: sendingProblem }, true, true, false, "warning"],
+    ["ready, refusal alert", "ready", false, { refusal: { className: "Mars", reason: "Recording is switched off" } }, true, true, false, "warning"],
+    ["ready, lessonsFailed alert", "ready", false, { lessonsFailed: true }, true, true, false, "warning"],
+    ["ready, unrecorded 3 min in", "ready", false, { unrecorded: { className: "Mars", minutesIn: 3 } }, true, true, false, "warning"],
+    ["ready, unrecorded with problem", "ready", false, { unrecorded: { className: "Mars", minutesIn: 3 }, problem: "a microphone is not plugged in" }, true, true, false, "warning"],
+    ["ready, next lesson problem", "ready", false, { next: { className: "Mars", at: "19:25" }, problem: "a microphone is not plugged in" }, true, true, false, "warning"],
+    ["ready, next lesson notArmed", "ready", false, { next: { className: "Mars", at: "19:25" }, notArmed: "no connection", lessonNow: true }, true, true, false, "warning"],
+    ["ready, next lesson needsClick", "ready", false, { next: { className: "Mars", at: "19:25" }, needsClick: true }, true, true, false, "warning"],
+  ];
+  for (const [label, st, att, ex, wShow, wAlert, wFolded, wIcon] of TABLE) {
+    const bm = S.floatingBarModel(st, "Mars", att, ex);
+    const d = fold ? fold(bm) : null;
+    ok(`T34 table [${label}]: alert=${wAlert} -> folded=${wFolded} (${wIcon})`,
+      !!d && bm.show === wShow && bm.alert === wAlert && d.show === wShow && d.folded === wFolded && (!wShow || d.icon === wIcon),
+      JSON.stringify({ bm, d }));
+  }
+
+  // Exhaustive sweep across every RecorderState x every BarExtra variant x attached x fullscreen.
+  const EXTRAS = [
+    {},
+    { next: { className: "Mars", at: "19:25" } },
+    { next: { className: "Mars", at: "19:25" }, problem: "a microphone is not plugged in" },
+    { next: { className: "Mars", at: "19:25" }, notArmed: "no connection", lessonNow: false },
+    { next: { className: "Mars", at: "19:25" }, notArmed: "no connection", lessonNow: true },
+    { next: { className: "Mars", at: "19:25" }, needsClick: true, lessonNow: false },
+    { next: { className: "Mars", at: "19:25" }, needsClick: true, lessonNow: true },
+    { needsClick: true },
+    { micsGone: ["teacher"] },
+    { micsGone: ["room"] },
+    { micsGone: ["teacher", "room"] },
+    { interrupted: true },
+    { armedAt: "19:25", micsOpen: true },
+    { armedAt: "19:25", micsOpen: false },
+    { armedAt: "19:25", startOverdue: true },
+    { refusal: { className: "Mars", reason: "consent missing" } },
+    { sending: sendingCalm },
+    { sending: sendingOffline },
+    { sending: sendingProblem },
+    { saved: "Saved: all of the recording of 19 Nov is on the school server." },
+    { resume: { status: "resuming" } },
+    { resume: { status: "resumed", gapSec: 4 } },
+    { resume: { status: "not_resumed", reason: "window closed" } },
+    { unrecorded: { className: "Mars", minutesIn: 4 } },
+    { unrecorded: { className: "Mars", minutesIn: 4 }, problem: "a microphone is not plugged in" },
+    { lessonsFailed: true },
+    { captureSessionId: "s1" },
+  ];
+  let swept = 0, alertFoldedFirst = 0, calmOpenFirst = 0;
+  for (const st of STATES) {
+    for (const att of [false, true]) {
+      for (const fs of [false, true]) {
+        for (const base of EXTRAS) {
+          const bm = S.floatingBarModel(st, "Mars", att, { ...base, fullscreen: fs });
+          const d = fold ? fold(bm) : null;
+          swept++;
+          if (!d) { alertFoldedFirst++; calmOpenFirst++; continue; }
+          if (bm.show && bm.alert && d.folded) alertFoldedFirst++;
+          if (bm.show && !bm.alert && (!d.folded || d.icon !== (bm.redDot ? "dot" : "clock"))) calmOpenFirst++;
+        }
+      }
+    }
+  }
+  ok(`T34 sweep (${swept} state x extra combinations): NO state with alert: true is ever folded on first appearance`, swept > 1000 && alertFoldedFirst === 0, String(alertFoldedFirst));
+  ok(`T34 sweep (${swept} combinations): every calm shown state starts folded (dot iff redDot, else clock)`, calmOpenFirst === 0, String(calmOpenFirst));
+
+  // Pure fold transitions: 8 s fold, touch reset, Hide, alert stay-open, Hide -> 2 min reopen, NEW problem immediate open.
+  if (fold) {
+    const calm = S.floatingBarModel("recording", "Mars", false);
+    let d = fold(calm, undefined, 1_000);
+    ok("T34 pure: calm recording starts folded", d.folded && d.icon === "dot");
+    d = fold(calm, d.memory, 1_000, "open");
+    ok("T34 pure: tap opens calm bar and schedules 8 s fold", !d.folded && d.changeAt === 9_000);
+    d = fold(calm, d.memory, 5_000, "touch");
+    ok("T34 pure: touch at +4 s extends open window by 8 s from the touch", !d.folded && d.changeAt === 13_000);
+    d = fold(calm, d.memory, 12_999);
+    ok("T34 pure: still open just before 8 s after last touch", !d.folded);
+    d = fold(calm, d.memory, 13_000);
+    ok("T34 pure: folds again at 8 s without a touch", d.folded && d.changeAt === null);
+    d = fold(calm, d.memory, 20_000, "open");
+    d = fold(calm, d.memory, 21_000, "hide");
+    ok("T34 pure: Hide folds calm bar at once", d.folded && d.changeAt === null);
+
+    const micAlert = S.floatingBarModel("recording", "Mars", false, { micsGone: ["teacher"] });
+    d = fold(micAlert, d.memory, 30_000);
+    ok("T34 pure: alert opens by itself", !d.folded && d.icon === "warning" && d.changeAt === null);
+    d = fold(micAlert, d.memory, 90_000);
+    ok("T34 pure: alert stays open until fixed or hidden (never folds at 8 s)", !d.folded);
+    d = fold(calm, d.memory, 95_000);
+    ok("T34 pure: once problem is over (alert: false), folds away", d.folded && d.icon === "dot");
+
+    d = fold(micAlert, d.memory, 100_000);
+    ok("T34 pure: problem returning after being fixed opens at once", !d.folded);
+    d = fold(micAlert, d.memory, 105_000, "hide");
+    ok("T34 pure: hiding an active problem folds to red warning button with 2-min reopen", d.folded && d.icon === "warning" && d.changeAt === 225_000);
+    d = fold(micAlert, d.memory, 224_999);
+    ok("T34 pure: still folded as warning button just before 2 minutes", d.folded && d.icon === "warning");
+    d = fold(micAlert, d.memory, 225_000);
+    ok("T34 pure: reopens after 2 minutes while the problem goes on", !d.folded && d.changeAt === null);
+    d = fold(micAlert, d.memory, 260_000);
+    ok("T34 pure: stays open after reopening at 2 minutes", !d.folded);
+
+    d = fold(micAlert, d.memory, 270_000, "hide");
+    const bothMicsAlert = S.floatingBarModel("recording", "Mars", false, { micsGone: ["teacher", "room"] });
+    d = fold(bothMicsAlert, d.memory, 271_000);
+    ok("T34 pure: a NEW problem opens at once even while previous warning was hidden", !d.folded);
+
+    const unrec2 = S.floatingBarModel("ready", "Mars", false, { unrecorded: { className: "Mars", minutesIn: 2 } });
+    const unrec3 = S.floatingBarModel("ready", "Mars", false, { unrecorded: { className: "Mars", minutesIn: 3 } });
+    d = fold(unrec2, undefined, 10_000);
+    d = fold(unrec2, d.memory, 11_000, "hide");
+    d = fold(unrec3, d.memory, 71_000);
+    ok("T34 pure: elapsed minutes ticking on the same unrecorded lesson stays hidden until 2 minutes", d.folded && d.icon === "warning");
+  } else {
+    ok("T34 pure transitions ran", false, "floatingBarFold missing");
+  }
+
+  // Pass marks 2 & 3 + Build 1, 2, 3, 5 in DOM (jsdom): box <= 48x48, Stop in 1 tap after opening in every state,
+  // 8 s auto-fold, Hide, keyboard/ARIA, 2-min warning reopen, full screen, and clearing Pinky / slide controls / phone bottom menu.
+  const { JSDOM } = await import("jsdom");
+  const dom = new JSDOM("<!doctype html><html><body><div id=\"app\"></div><div id=\"rec-bar-mount\"></div></body></html>", { url: "http://localhost/" });
+  const g = globalThis, prev = { document: g.document, window: g.window, navigator: g.navigator, HTMLElement: g.HTMLElement };
+  const realNow = Date.now, realSetTimeout = g.setTimeout, realClearTimeout = g.clearTimeout;
+  let fakeNow = 1_000_000, nextTimerId = 1;
+  const timers = new Map();
+  const installFakeClock = () => {
+    Date.now = () => fakeNow;
+    const st = (fn, ms = 0, ...a) => {
+      const id = nextTimerId++;
+      timers.set(id, { id, due: fakeNow + Math.max(0, Number(ms) || 0), fn: () => fn(...a) });
+      return id;
+    };
+    const ct = (id) => { timers.delete(id); };
+    g.setTimeout = st; g.clearTimeout = ct;
+    dom.window.setTimeout = st; dom.window.clearTimeout = ct;
+  };
+  const advance = (ms) => {
+    const target = fakeNow + ms;
+    for (;;) {
+      let earliest = null;
+      for (const t of timers.values()) if (t.due <= target && (!earliest || t.due < earliest.due)) earliest = t;
+      if (!earliest) break;
+      timers.delete(earliest.id);
+      fakeNow = earliest.due;
+      M.flushSync(() => { earliest.fn(); });
+    }
+    fakeNow = target;
+  };
+  g.window = dom.window; g.document = dom.window.document; g.HTMLElement = dom.window.HTMLElement;
+  let fsEl = null;
+  Object.defineProperty(g.document, "fullscreenElement", { configurable: true, get: () => fsEl });
+  Object.defineProperty(dom.window, "innerHeight", { configurable: true, writable: true, value: 812 });
+  Object.defineProperty(dom.window, "innerWidth", { configurable: true, writable: true, value: 375 });
+  const boxOf = (el) => {
+    if (!el) return null;
+    const w = Number.parseFloat(el.style?.width || "") || (el.className?.includes("inset-x-0") ? dom.window.innerWidth : 999);
+    const h = Number.parseFloat(el.style?.height || "") || 999;
+    return { width: w, height: h };
+  };
+  try {
+    await S.endSession();
+    installFakeClock();
+
+    // 1. Floating bar (session.ts): every state where Stop exists today (starting, recording, stalled) + calm states + fullscreen + warning hide/reopen.
+    const bar = () => g.document.getElementById("hec-recorder-floating");
+    const btn = (label) => Array.from(bar()?.querySelectorAll("button") ?? []).find((b) => b.textContent?.trim() === label);
+    const toggle = () => bar()?.querySelector("[data-recorder-fold-toggle]");
+
+    const settleMicro = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); advance(0); };
+    store.m.clear(); T = H("09:00");
+    const r = armRec(); S.adopt("t-fold", r);
+    S.pressReady("t-fold", DATE); S.setPrepared({ contextRunning: true, devicesOk: true });
+    S.startDay(day([L("s1", "10:00", "11:00")]));
+    await settleMicro();
+
+    // Ready for today: folded, quiet clock, box <= 48 x 48.
+    let bx = boxOf(bar());
+    ok("T34 DOM (Ready for today): folded, <= 48x48, quiet clock, no full bar covering page",
+      !!toggle() && !!bx && bx.width <= 48 && bx.height <= 48 && !!bar()?.querySelector("[data-quiet-clock]") && !bar()?.querySelector("[data-red-dot]") && !btn("Open the recorder"),
+      JSON.stringify(bx));
+
+    // Armed: folded, quiet clock, <= 48 x 48.
+    T = H("09:45"); await S.armTick(); await settleMicro();
+    bx = boxOf(bar());
+    ok("T34 DOM (armed): folded, <= 48x48, quiet clock", !!toggle() && !!bx && bx.width <= 48 && bx.height <= 48 && !!bar()?.querySelector("[data-quiet-clock]"));
+
+    // Starting: Stop is NOT covering page while folded; reachable in ONE tap after opening.
+    r.emit("starting");
+    bx = boxOf(bar());
+    ok("T34 DOM (starting): folded <= 48x48, quiet clock, Stop reachable in 1 tap after opening", (() => {
+      if (!toggle() || !bx || bx.width > 48 || bx.height > 48 || btn("Stop")) return false;
+      toggle().click();
+      return !toggle() && !!btn("Stop") && !!btn("Hide") && !!btn("Open the recorder");
+    })());
+    btn("Hide")?.click();
+    ok("T34 DOM (starting): Hide folds it back at once", !!toggle() && !btn("Stop"));
+
+    // Recording: folded <= 48 x 48 with red dot; 1 tap opens full bar with Stop (asked twice), Open the recorder & speakers' strip; 8 s without touch folds it.
+    r.emit("recording");
+    bx = boxOf(bar());
+    const tBtn = toggle();
+    ok("T34 DOM (recording): folded <= 48x48 with red dot and accessible name/aria-expanded",
+      !!tBtn && !!bx && bx.width <= 48 && bx.height <= 48 && !!bar()?.querySelector("[data-red-dot]")
+      && tBtn.getAttribute("aria-expanded") === "false" && /Recording/i.test(tBtn.getAttribute("aria-label") ?? "")
+      && S.stripSnapshot().host?.hidden === true);
+    tBtn?.click();
+    ok("T34 DOM (recording): 1 tap opens full bar with Stop, Open the recorder, Hide, and visible speakers' strip",
+      !toggle() && !!btn("Stop") && !!btn("Open the recorder") && !!btn("Hide") && S.stripSnapshot().host?.hidden === false);
+    advance(5_000);
+    bar()?.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true }));
+    advance(7_999);
+    ok("T34 DOM (recording): touching the open bar resets the 8 s timer (still open 7.999 s after touch)", !toggle() && !!btn("Stop"));
+    advance(1);
+    ok("T34 DOM (recording): folds again 8 s after the last touch", !!toggle() && !btn("Stop") && S.stripSnapshot().host?.hidden === true);
+
+    // Keyboard Escape inside open bar folds and returns focus to the round button.
+    toggle()?.click();
+    btn("Hide")?.focus();
+    bar()?.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    ok("T34 DOM (keyboard): Escape folds the bar and returns focus to the corner button", !!toggle() && g.document.activeElement === toggle());
+
+    // Pass mark 3: In full screen (slides) it behaves the same.
+    fsEl = g.document.createElement("div"); g.document.body.appendChild(fsEl);
+    g.document.dispatchEvent(new dom.window.Event("fullscreenchange"));
+    bx = boxOf(bar());
+    ok("T34 DOM (fullscreen slides): folded inside fullscreenElement, <= 48x48, red dot",
+      bar()?.parentNode === fsEl && !!toggle() && !!bx && bx.width <= 48 && bx.height <= 48 && !!bar()?.querySelector("[data-red-dot]"));
+    toggle()?.click();
+    ok("T34 DOM (fullscreen slides): 1 tap opens full bar inside fullscreenElement with Stop (asked twice) and strip",
+      bar()?.parentNode === fsEl && !!btn("Stop") && !btn("Open the recorder") && !!btn("Hide") && S.stripSnapshot().host?.hidden === false);
+    btn("Stop")?.click();
+    ok("T34 DOM (fullscreen slides): Stop still asks twice in the bar", !!btn("Yes, stop recording") && !!btn("Keep recording"));
+    btn("Keep recording")?.click();
+    advance(8_000);
+    ok("T34 DOM (fullscreen slides): folds again after 8 s without a touch", !!toggle() && bar()?.parentNode === fsEl);
+
+    // Build 3 in fullscreen/DOM: alert opens by itself, Hide leaves red warning button, reopens after 2 min, new problem opens at once.
+    r.emit("stalled");
+    ok("T34 DOM (stalled alert): opens by itself with Stop in 0 taps", !toggle() && !!btn("Stop") && bar()?.getAttribute("role") === "alert");
+    advance(30_000);
+    ok("T34 DOM (stalled alert): stays open past 8 s until problem ends or hidden", !toggle() && !!btn("Stop"));
+    btn("Hide")?.click();
+    bx = boxOf(bar());
+    ok("T34 DOM (hidden alert): red warning button <= 48x48 remains",
+      !!toggle() && !!bx && bx.width <= 48 && bx.height <= 48 && !!bar()?.querySelector("[data-warning-sign]"));
+    advance(119_999);
+    ok("T34 DOM (hidden alert): stays folded just before 2 minutes", !!toggle());
+    advance(1);
+    ok("T34 DOM (hidden alert): opens again after 2 minutes", !toggle() && !!btn("Stop"));
+    fsEl = null; g.document.dispatchEvent(new dom.window.Event("fullscreenchange"));
+    r.emit("recording");
+    ok("T34 DOM (problem over): folds back to calm red dot once recording again", !!toggle() && !!bar()?.querySelector("[data-red-dot]"));
+
+    // Build 5: Keep the small button clear of Pinky's card, the slide controls and the phone's bottom menu.
+    const mkObstacle = (attr, rect, tag = "div") => {
+      const el = g.document.createElement(tag);
+      if (attr) el.setAttribute(attr, "");
+      el.getBoundingClientRect = () => ({ width: rect.right - rect.left, height: rect.bottom - rect.top, ...rect });
+      g.document.body.appendChild(el);
+      return el;
+    };
+    const bottomPx = () => Number.parseFloat(bar()?.style?.bottom || "0") || 0;
+    // (a) Slide controls ([data-deck-player] footer at y = 752..812 on 375x812)
+    const deck = g.document.createElement("div"); deck.setAttribute("data-deck-player", "");
+    const deckBody = g.document.createElement("div");
+    const deckControls = g.document.createElement("div");
+    deckControls.getBoundingClientRect = () => ({ left: 0, right: 375, top: 752, bottom: 812, width: 375, height: 60 });
+    deck.appendChild(deckBody); deck.appendChild(deckControls); g.document.body.appendChild(deck);
+    S.setLessonLabel("Mars");
+    ok("T34 Build 5 (slide controls): small button lifts clear above slide control bar", bottomPx() >= 812 - 752 + 8, bar()?.style?.bottom);
+    deck.remove();
+
+    // (b) Phone's bottom menu (fixed nav at y = 736..812)
+    const phoneNav = mkObstacle(null, { left: 0, right: 375, top: 736, bottom: 812 }, "nav");
+    phoneNav.style.position = "fixed";
+    S.setLessonLabel("Venus");
+    ok("T34 Build 5 (phone bottom menu): small button lifts clear above phone bottom menu", bottomPx() >= 812 - 736 + 8, bar()?.style?.bottom);
+    phoneNav.remove();
+
+    // (c) Pinky's card on phone (375x812, x = 15..360, y = 620..788) vs desktop (1366x768, centered x = 331..1035)
+    const pinky = mkObstacle("data-voice-card", { left: 15, right: 360, top: 620, bottom: 788 });
+    S.setLessonLabel("Jupiter");
+    ok("T34 Build 5 (Pinky card on phone): small button lifts clear above Pinky's card", bottomPx() >= 812 - 620 + 8, bar()?.style?.bottom);
+    dom.window.innerWidth = 1366; dom.window.innerHeight = 768;
+    pinky.getBoundingClientRect = () => ({ left: 331, right: 1035, top: 580, bottom: 744, width: 704, height: 164 });
+    S.setLessonLabel("SKY 1");
+    ok("T34 Build 5 (Pinky card centered on desktop): horizontally clear so button stays in bottom-left corner", bottomPx() === 12, bar()?.style?.bottom);
+    pinky.remove();
+
+    await S.endSession();
+
+    // 2. RecordingBar.tsx (recorder screen): folded <= 48x48 in starting & recording, Stop reachable in 1 tap in every state, 8 s fold, Hide, stalled alert + 2-min reopen + new problem.
+    const mount = g.document.getElementById("rec-bar-mount");
+    const root = M.createRoot(mount);
+    let stoppedCount = 0;
+    const renderRecBar = (props) => M.flushSync(() => {
+      root.render(M.createElement(M.RecordingBar, { elapsed: "02:15", className: "Mars", startingLong: false, onStop: () => { stoppedCount++; }, ...props }));
+    });
+    const rEl = () => mount.querySelector("[data-recorder-bar]");
+    const rToggle = () => mount.querySelector("[data-recorder-fold-toggle]");
+    const rBtn = (label) => Array.from(mount.querySelectorAll("button")).find((b) => b.textContent?.trim() === label);
+
+    for (const stName of ["starting", "recording"]) {
+      renderRecBar({ state: stName });
+      const rBox = boxOf(rEl());
+      ok(`T34 RecordingBar (${stName}): starts folded <= 48x48`, !!rToggle() && !!rBox && rBox.width <= 48 && rBox.height <= 48 && !rBtn("Stop"), JSON.stringify(rBox));
+      M.flushSync(() => { rToggle()?.click(); });
+      const before = stoppedCount;
+      M.flushSync(() => { rBtn("Stop")?.click(); });
+      ok(`T34 RecordingBar (${stName}): 1 tap opens bar and Stop is reachable in 1 tap`, !!rBtn("Stop") && !!rBtn("Hide") && stoppedCount === before + 1);
+      advance(8_000);
+      ok(`T34 RecordingBar (${stName}): folds again after 8 s without a touch`, !!rToggle() && !rBtn("Stop"));
+    }
+    renderRecBar({ state: "stalled", bothMicsGone: false });
+    ok("T34 RecordingBar (stalled): opens by itself with Stop", !rToggle() && !!rBtn("Stop") && rEl()?.getAttribute("role") === "alert");
+    M.flushSync(() => { rBtn("Hide")?.click(); });
+    ok("T34 RecordingBar (stalled hidden): red warning button <= 48x48 remains", !!rToggle() && !!mount.querySelector("[data-warning-sign]") && (boxOf(rEl())?.width ?? 99) <= 48);
+    advance(119_999);
+    ok("T34 RecordingBar (stalled hidden): stays folded before 2 minutes", !!rToggle());
+    advance(1);
+    ok("T34 RecordingBar (stalled hidden): reopens after 2 minutes", !rToggle() && !!rBtn("Stop"));
+    M.flushSync(() => { rBtn("Hide")?.click(); });
+    renderRecBar({ state: "stalled", bothMicsGone: true });
+    ok("T34 RecordingBar (new problem): bothMicsGone opens it at once", !rToggle() && !!rBtn("Stop") && /both microphones are gone/.test(mount.textContent ?? ""));
+    M.flushSync(() => { root.unmount(); });
+  } finally {
+    Date.now = realNow; g.setTimeout = realSetTimeout; g.clearTimeout = realClearTimeout;
+    fsEl = null;
+    if (prev.document === undefined) { delete g.document; delete g.window; delete g.HTMLElement; }
+    else { g.document = prev.document; g.window = prev.window; g.HTMLElement = prev.HTMLElement; }
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
