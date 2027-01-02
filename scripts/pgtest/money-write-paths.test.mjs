@@ -212,6 +212,7 @@ console.log('\n2. every RPC called is pinned');
     assert_job_lock: 'lock', audit_clip_enrol: 'no', award_homework_points: 'points', can_view_student_in_class: 'read',
     cancel_session_checked: 'D2 checked path', cancel_sessions_checked_bulk: 'D2 checked path', claim_vocab_for_student: 'no',
     class_overhead_breakdown: 'read', class_overhead_for_month: 'read', class_overhead_pool: 'read', count_vocab_saves_today: 'read',
+    closed_days_set: 'no', closed_days_open: 'no',
     get_class_skill_points: 'read', get_class_skill_summary: 'read', get_class_video_wall: 'read', get_student_homeworks: 'read', get_student_homework_list: 'read', get_homework_body: 'read',
     // get_student_weekly_stats left the list on 29 Nov 2026: its only caller, WeeklyProgressCard.tsx, was imported nowhere and was deleted (Aurelia STU-HOME).
     get_video_homework_for_student: 'read', get_video_progress: 'read', has_role: 'read',
@@ -429,6 +430,13 @@ console.log('\n2. every RPC called is pinned');
     zalo_homework_send_again: 'no (admin only: puts one failed / expired / test_skipped zalo_homework_sends row back to waiting)',
     zalo_homework_claim: 'no (service role, from zalo-bot: claims waiting homework alerts grouped by child with connected Zalo chats)',
     zalo_homework_done: 'no (service role, from zalo-bot: records Zalo delivery outcome for one homework notice batch)',
+    // Lesson changes and the evening reminder (20270102061000, 20270102062000, 2 Jan 2027): messages only, no money.
+    parent_link_calendar: 'no (anyone holding the report link: makes or returns that one child\'s calendar link; no money)',
+    lesson_notice_status: 'read (admin only: modes, phones by child, 30 recent messages)',
+    lesson_notice_set: 'no (admin only: Off / Test / On of one kind of lesson message)',
+    lesson_notice_test_phone: 'no (admin only: the one phone a test goes to)',
+    lesson_notice_claim: 'no (service role, from parent-push and zalo-bot: hands out waiting lesson messages once)',
+    lesson_notice_done: 'no (service role, from parent-push and zalo-bot: what happened to one lesson message)',
     // Google Drive encrypted backup setup from Admin > Fix it and Admin > Control center (20261221044000_gdrive_backup_admin_ui.sql, 17 Dec 2026): admin only, no money.
     ops_gdrive_backup_status: 'read (admin only: redacted Google Drive backup credential status; never secrets)',
     ops_gdrive_backup_save: 'no (admin only: saves or clears Google Drive backup credentials and age public key in ops_gdrive_backup_config)',

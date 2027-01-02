@@ -647,7 +647,7 @@ export function VideoRecorder({
         data-hec-camera-box=""
         className={
           ivory
-            ? cn("relative scroll-m-4 rounded-hec-lg bg-black", phase === "idle" ? "flex" : "aspect-video overflow-hidden")
+            ? cn("relative scroll-m-4 rounded-hec-lg bg-hec-action", phase === "idle" ? "flex" : "aspect-video overflow-hidden")
             : cn("relative rounded-2xl bg-black", phase === "idle" ? "flex" : "aspect-video overflow-hidden")
         }
       >
@@ -679,7 +679,7 @@ export function VideoRecorder({
           </div>
         )}
         {phase === "countdown" && (
-          <div className={ivory ? "absolute inset-0 flex items-center justify-center bg-black/60" : "absolute inset-0 flex items-center justify-center bg-black/40"}>
+          <div className={ivory ? "absolute inset-0 flex items-center justify-center bg-hec-action/60" : "absolute inset-0 flex items-center justify-center bg-black/40"}>
             <span className={`${kid ? "text-9xl" : "text-7xl"} font-bold tabular-nums ${ivory ? "text-hec-on-action" : "text-white drop-shadow"}`}>{count}</span>
           </div>
         )}

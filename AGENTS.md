@@ -41,7 +41,7 @@ Several sessions and many subagents work in this repo at the same time. Every ag
 - `docs/agents/arcade-midnight-guest.md`: src/lib/arcade/mystery, src/components/arcade/mystery, public/arcade/mystery, the arcade mode "midnight_guest" (read arcade.md first). Sections: "What the owner asked for"; "How a game goes"; "Rules"; "Not proven yet (11 Dec 2026)"; "Tests".
 - `docs/agents/arcade-case-files.md`: src/lib/arcade/casefiles, src/components/arcade/casefiles, the arcade mode "case_files" (read arcade.md and arcade-midnight-guest.md first). Sections: "What the owner asked for"; "How a game goes"; "Rules"; "Not proven yet (11 Dec 2026)"; "Tests".
 - `docs/agents/lesson-pack.md`: src/lib/lessonPack, the Lesson packs pages, the laptop's printing (classroom-laptop/lib/printing.cjs, DesktopPrintAutopilot), the teachers' part of supabase/functions/zalo-bot. Sections: "What the owner asked for and agreed"; "Rules"; "How one lesson flows"; "Not proven on real hardware yet (10 Dec 2026)"; "Tests"; "Still to build (agreed order)".
-- `docs/agents/calendar-sync.md`: supabase/functions/calendar-feed, functions/cal, src/lib/calendarFeed, the calendar links card (CalendarSync, CalendarAddButtons) and the page /cal/:token. Sections: "What the owner asked for and agreed"; "Rules"; "How it flows"; "Not proven on real phones yet (11 Dec 2026)"; "Tests"; "Still to build".
+- `docs/agents/calendar-sync.md`: supabase/functions/calendar-feed, functions/cal, src/lib/calendarFeed, the calendar links card (CalendarSync, CalendarAddButtons), the page /cal/:token and closed days (closed_days, ClosedDaysCard), and messages about changed lessons (lesson_notice_*, LessonNotices). Sections: "What the owner asked for and agreed"; "Rules"; "Closed days (2 Jan 2027)"; "From the parents' report page (2 Jan 2027)"; "A lesson cancelled, put back or moved; the reminder the evening before (2 Jan 2027)"; "How it flows"; "Not proven on real phones yet (11 Dec 2026)"; "Tests".
 
 # Database migrations
 - Migrations under `supabase/migrations/` are the authoritative tree: the automatic deploy applies each new one after it is merged (above; before 8 Dec 2026 the owner pasted them into the SQL editor). A DB change that exists only under `drizzle/migrations/` has not reached that tree.
@@ -69,14 +69,18 @@ Several sessions and many subagents work in this repo at the same time. Every ag
 - Model-made CEFR points (student reports, level defence) are staff-only drafts in `cefr_assessment_drafts` until a teacher approves (20261117151000); families and children read no AI learning profile, no AI level-defence evidence and only the approved level of a published report (`get_my_published_reports`, 20261117152000).
 
 # Shared skills in `.claude/skills` (owner, 7 Dec 2026)
-- Ten third-party skills are in the repo so that every session, cloud ones included, has them. Use one where the task fits; if it is not in your skill list, read its `SKILL.md`.
+- Eleven third-party skills are in the repo so that every session, cloud ones included, has them. Use one where the task fits; if it is not in your skill list, read its `SKILL.md`.
   - `apple-design`: motion, gestures, sheets, typography, reduced motion, feedback.
   - `copy-editing`: tightening existing on-screen wording.
   - `humanizer`: removing AI-sounding phrasing from prose.
   - `onboarding`: first-run and empty states.
   - `grilling`: only when the owner asks to have a plan stress-tested.
   - `cro`, `copywriting`, `marketing-psychology`, `schema`, `seo-audit` (Corey Haines, coreyhaines31/marketingskills; owner, 7 Dec 2026): write any sales section on hanoienglish.com or in the app with them, and use `seo-audit` + `schema` for search work. They read `.agents/product-marketing.md` first (customer language and audience notes; it points to HEC's facts in hec-site `kb/organisation.md`).
-- `skill-writing` (HEC's own, 1 Jan 2027): read it before creating or changing any skill in this repo or in hec-site; it says where facts live, how much to prescribe and how to keep skills current. The ten skills above are third-party and stay unchanged.
+- `skill-writing` (HEC's own, 1 Jan 2027): read it before creating or changing any skill in this repo or in hec-site; it says where facts live, how much to prescribe and how to keep skills current. The third-party skills above are not ours and stay unchanged.
+- `modern-web-guidance` (Google Chrome, Apache 2.0, version 1.0.5; 2 Jan 2027): Google's guides for web pages. Before new or changed HTML, CSS or browser behaviour, search it and read only the guides that fit: `npx -y modern-web-guidance@1.0.5 search "<2-5 words>"`, then `retrieve "<id>"`. Use this pinned version, also where the skill says `@latest`. Raise it on purpose, in its own pull request.
+  - Browser support: Baseline Widely available works without a fallback. Anything newer is only an extra (`@supports`, a feature test): a browser without it shows the same content and works the same way. No polyfills. The reception TV (`public/reception-tv/`, Chromium 38) keeps its own rules.
+  - A text field that acts on Enter also checks `!e.nativeEvent.isComposing`, so a word still being typed with a Vietnamese or Chinese keyboard is not sent half done.
+  - `legacy-scan src` findings judged and left alone (2 Jan 2027): `toSorted`, `Object.groupBy`, `structuredClone`, `AbortSignal.timeout` and `setHTML`. They work as they are, and rewriting about 130 places brings families nothing. Use them in new code where the target allows.
 - This file and the app's own design decisions win over anything a skill says. `copy-editing` and `humanizer` are for English and do not replace a Vietnamese reader.
-- The files are copied unchanged from their authors under the MIT licence (the `LICENSE` beside each). `.claude/` is gitignored, so a new file there needs `git add -f`.
+- The files are copied unchanged from their authors under the MIT or Apache 2.0 licence (the `LICENSE` beside each). `.claude/` is gitignored, so a new file there needs `git add -f`.
 

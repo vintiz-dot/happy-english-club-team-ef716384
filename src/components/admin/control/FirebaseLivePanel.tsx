@@ -91,7 +91,7 @@ export function FirebaseLivePanel({
     {
       name: "Class Boards (points)",
       active: !!health?.configured && !!health?.reachable,
-      detail: "Streams live point refreshes without Supabase polling",
+      detail: "Streams live point refreshes without asking the main database",
     },
   ];
 
@@ -120,7 +120,7 @@ export function FirebaseLivePanel({
       <Spark pings={pings} label="Live stream response time" slowMs={1200} silent={!!health?.configured && !health?.reachable} />
 
       <div className="space-y-2">
-        <p className="text-hec-caption text-hec-ink-soft">Screens offloaded from Supabase</p>
+        <p className="text-hec-caption text-hec-ink-soft">Screens that no longer ask the main database</p>
         <ul aria-label="Firebase live channels" className="divide-y divide-hec-line rounded-hec-md border border-hec-line">
           {channels.map((ch) => (
             <li key={ch.name} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-hec-small">

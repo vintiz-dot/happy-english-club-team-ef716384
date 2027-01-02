@@ -12,7 +12,7 @@
  * level journey. The other open homework is on the homework page and the coming
  * lessons in My classes, one tap away as before. Money is behind Grown-ups.
  */
-import { Split } from "@/components/aurelia";
+import { Section, Split } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { MascotCompanion } from "@/components/student/MascotCompanion";
 import { NextThing } from "@/components/student/home/NextThing";
@@ -23,8 +23,6 @@ import { HomeLeaderboards } from "@/components/student/home/HomeLeaderboards";
 import { HomeGreeting } from "./HomeGreeting";
 import { ProgressRing } from "./ProgressPanel";
 import { AchievementsLink, JourneyLink } from "./HomeSections";
-import { CARD } from "@/components/student/nova/ivory";
-import { cn } from "@/lib/utils";
 import { useCopy } from "@/lib/copy/useCopy";
 import type { HomeData } from "./types";
 
@@ -54,17 +52,13 @@ export function JuniorHome({ data }: { data: HomeData }) {
         }
         aside={
           <>
-            {/* The look of January 2027: a card beside the hero, as tall as it, so the two read as one row. */}
-            <section aria-labelledby="home-progress-title" className={cn(CARD, "flex h-full flex-col justify-between gap-5")}>
-              <h2 id="home-progress-title" className="font-display text-hec-h3 text-hec-ink">
-                <Bi k="class.mine" />
-              </h2>
+            <Section title={<Bi k="class.mine" />} size="md">
               <ProgressRing data={data} band="junior" />
-              <div className="flex flex-wrap justify-center gap-x-6 gap-y-1">
-                <JourneyLink />
-                <AchievementsLink />
-              </div>
-            </section>
+            </Section>
+            <div className="flex flex-wrap gap-x-6 gap-y-2">
+              <JourneyLink />
+              <AchievementsLink />
+            </div>
           </>
         }
       />

@@ -278,10 +278,12 @@ export default function TeacherGames() {
   const realSet = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(set.id);
   const comeBack = useMemo(() => {
     if (!spaced || !history.data) return [] as { pick: ReviewPick; q: Question }[];
-    return reviewPicks(history.data, new Date(), gates, { setId: realSet ? set.id : null })
-      .map((pick) => ({ pick, q: questionOf(pick.setId, pick.q) }))
-      .filter((b): b is { pick: ReviewPick; q: Question } => !!b.q && b.q.type !== "talk");
-  }, [spaced, history.data, gates, set.id, realSet, questionOf]);
+    // the set on screen first: the saved copy of it may be older than what is about to be played
+    const find = (setId: string, q: string) => (realSet && setId === set.id ? set.questions.find((x) => x.id === q) : questionOf(setId, q));
+    const usable = (p: { setId: string; q: string }) => { const q = find(p.setId, p.q); return !!q && q.type !== "talk"; };
+    return reviewPicks(history.data, new Date(), gates, { setId: realSet ? set.id : null }, usable)
+      .map((pick) => ({ pick, q: find(pick.setId, pick.q)! }));
+  }, [spaced, history.data, gates, set.id, set.questions, realSet, questionOf]);
 
   const launch = (ear: Ear | null, existingRunId?: string) => {
     if (!mode) return;

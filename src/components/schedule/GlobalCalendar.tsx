@@ -22,6 +22,7 @@ import AttendanceDrawer from "@/components/admin/class/AttendanceDrawer";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { toast } from "sonner";
 import { ErrorState } from "@/components/aurelia";
+import { useClosedDays } from "@/lib/closedDays";
 import { STATUS_ICON, STATUS_META_IVORY, type StatusKey } from "@/components/calendar/lib/calendarStatus";
 import { GuardDialog, PayGuardDialog } from "@/components/admin/session-guard/GuardDialog";
 import type { PayOp } from "@/lib/lessonPayGuard";
@@ -198,6 +199,8 @@ const GlobalCalendar = ({
       prev.start === next.start && prev.end === next.end ? prev : next,
     );
   }, []);
+
+  const closedDays = useClosedDays(range.start, range.end);
 
   const { data: rawSessions = [], isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["calendar-sessions", role, classId, teacherId, taId, studentId, range.start, range.end, user?.id],
@@ -523,6 +526,8 @@ const GlobalCalendar = ({
       <PremiumCalendar
         legend={<StatusLegend />}
         events={calendarEvents}
+        closedDays={closedDays}
+        family={role === "student"}
         isLoading={isLoading}
         onSelectEvent={handleSelectEvent}
         onAddSession={onAddSession}

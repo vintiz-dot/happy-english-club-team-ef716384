@@ -42,6 +42,8 @@ export async function listSets(): Promise<QuestionSet[]> {
     .filter((s) => s.questions.length > 0);
 }
 
+const NOT_SAVED = "Nothing was saved: this set was deleted, or it belongs to another teacher. Save it as a new set.";
+
 /** Keep a set: a new one, or new questions, title and optional full game customization. */
 export async function saveSet(set: { id?: string; title: string; questions: Question[]; custom?: Record<string, unknown> | null }): Promise<string> {
   const baseRow = { title: set.title.trim().slice(0, 120), questions: set.questions };
@@ -50,11 +52,13 @@ export async function saveSet(set: { id?: string; title: string; questions: Ques
     !!e && (e.code === "PGRST204" || /custom_config/i.test(e.message ?? ""));
 
   if (set.id) {
-    let { error } = await db.from("arcade_sets").update(fullRow).eq("id", set.id);
+    let { data: kept, error } = await db.from("arcade_sets").update(fullRow).eq("id", set.id).select("id");
     if (error && isMissingCol(error)) {
-      ({ error } = await db.from("arcade_sets").update(baseRow).eq("id", set.id));
+      ({ data: kept, error } = await db.from("arcade_sets").update(baseRow).eq("id", set.id).select("id"));
     }
     if (error) raise(error);
+    // an update that reaches no row is not an error to the database, but nothing was saved
+    if (!kept?.length) throw new Error(NOT_SAVED);
     return set.id;
   }
   let { data, error } = await db.from("arcade_sets").insert(fullRow).select("id").single();
@@ -66,8 +70,9 @@ export async function saveSet(set: { id?: string; title: string; questions: Ques
 }
 
 export async function renameSet(id: string, title: string): Promise<void> {
-  const { error } = await db.from("arcade_sets").update({ title: title.trim().slice(0, 120) }).eq("id", id);
+  const { data, error } = await db.from("arcade_sets").update({ title: title.trim().slice(0, 120) }).eq("id", id).select("id");
   if (error) raise(error);
+  if (!data?.length) throw new Error(NOT_SAVED);
 }
 
 /** Take a set off the list. It is kept, not deleted, so a game already played still names it. */

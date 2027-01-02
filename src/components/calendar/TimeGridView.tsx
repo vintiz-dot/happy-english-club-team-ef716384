@@ -3,6 +3,7 @@ import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { ArrowDown, ArrowUp, Timer } from "lucide-react";
 import { useMotionLevel } from "@/components/fx/motion";
 import { cn } from "@/lib/utils";
+import { closedName, closedWord, type ClosedDay } from "@/lib/closedDays";
 import { dayjs, nowBangkok } from "@/lib/date";
 import { statusTreatment, type ClassColor } from "@/lib/classColors";
 import { describeVariance, formatSignedMinutes } from "@/lib/sessionDuration";
@@ -616,6 +617,9 @@ interface TimeGridViewProps {
   showVariance?: boolean;
   /** A class's own page: a box short of room keeps its times line before the teacher's name (R7-TEACHER N6). */
   timeBeforeTeacher?: boolean;
+  /** The closed days by date, named in their day's head. */
+  closed?: Map<string, ClosedDay>;
+  family?: boolean;
 }
 
 export default function TimeGridView({
@@ -628,6 +632,8 @@ export default function TimeGridView({
   colorFor,
   showVariance = true,
   timeBeforeTeacher = false,
+  closed,
+  family = false,
 }: TimeGridViewProps) {
   const { startMin, endMin: lessonsEndMin } = useMemo(() => deriveTimeWindow(events), [events]);
   // C6 (R9-ADMIN Major S9): the axis runs on past the lessons' last hour only when the opening could not be scrolled to
@@ -1267,6 +1273,7 @@ export default function TimeGridView({
             const isToday = day.isSame(now, "day");
             const dayKey = day.format("YYYY-MM-DD");
             const dayEvents = byDate[dayKey] || [];
+            const shut = closed?.get(dayKey);
             // C3 (R6 Minor): the count is worded, on screen and in the button's name ("Mon 30 2" before). C4 (R7
             // Minor): a cancelled lesson or a holiday is named as such ("2 lessons (1 cancelled)").
             const counted = countLessons(dayEvents);
@@ -1306,7 +1313,7 @@ export default function TimeGridView({
                 <button
                   type="button"
                   onClick={() => onOpenDay?.(dayKey)}
-                  aria-label={`${day.format("dddd D MMMM")}${isToday ? ", today" : ""}: ${countWords.toLowerCase()}. Open the day`}
+                  aria-label={`${day.format("dddd D MMMM")}${isToday ? ", today" : ""}: ${shut ? `${closedWord(family)}, ${closedName(shut, family)}; ` : ""}${countWords.toLowerCase()}. Open the day`}
                   className={cn(
                     // C5 (R8-ADMIN Major S3): the day and its date share one line (they were two, about 36 px of the
                     // first screen at every width), wrapping under each other only in a column too narrow for both.
@@ -1329,6 +1336,11 @@ export default function TimeGridView({
                       {day.format("D")}
                     </span>
                   </span>
+                  {shut ? (
+                    <span className="relative z-[1] max-w-full break-words rounded-hec-sm border border-hec-line bg-hec-sunken px-1 text-center text-hec-caption font-medium leading-tight text-hec-ink">
+                      {closedWord(family)}: {closedName(shut, family)}
+                    </span>
+                  ) : null}
                   {/* Wraps under the date in a narrow column (a week at 1024 or 768 px), never cut, and only between
                       its two parts (C5, R8-ADMIN Minor S6): each is an inline block, kept whole while it fits.
                       C8 (R11-ADMIN Minor S16): above the cue's press area, which reaches up into this button's

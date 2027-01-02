@@ -966,7 +966,7 @@ export function StarsRecordsCenter({
                         placeholder="Name it"
                         value={saveName}
                         onChange={(e) => setSaveName(e.target.value)}
-                        onKeyDown={(e) => { if (e.key === "Enter") saveCurrent(); }}
+                        onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) saveCurrent(); }}
                       />
                       <Button size="sm" disabled={!saveName.trim()} onClick={saveCurrent}>Save</Button>
                     </div>

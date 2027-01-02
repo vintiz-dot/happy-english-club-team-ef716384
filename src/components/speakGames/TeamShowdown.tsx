@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { reward, soft, useMotionLevel } from "@/components/fx/motion";
 import { BUTTON_BRASS, BUTTON_SECONDARY, FOCUS } from "@/components/student/nova/ivory";
 import type { SpeakItem } from "@/lib/speakGames/bank";
-import type { SpeakAnswer } from "@/lib/speakGames/api";
+import { newPlayId, type SpeakAnswer } from "@/lib/speakGames/api";
 import type { SpeakCopyKey } from "@/lib/speakGames/copy";
 import { modelAnswer } from "@/lib/speakGames/games";
 import type { Ear } from "@/lib/speakGames/listen";
@@ -37,7 +37,7 @@ import { T, en } from "./text";
 const WinPlayer = lazy(() => import("./remotion/WinPlayer"));
 
 const TEAM: Record<TeamIndex, { name: SpeakCopyKey; fill: string; text: string; ring: string }> = {
-  0: { name: "team.0", fill: "bg-hec-brass-fill text-hec-on-brass", text: "text-hec-gold", ring: "border-hec-gold" },
+  0: { name: "team.0", fill: "bg-hec-brass-fill text-hec-on-brass", text: "text-hec-brass", ring: "border-hec-brass" },
   1: { name: "team.1", fill: "bg-hec-leaf text-hec-paper", text: "text-hec-leaf", ring: "border-hec-leaf" },
 };
 
@@ -55,7 +55,7 @@ export function TeamShowdown({
   readAloud: boolean;
   ear: Ear;
   onVoiceTurn?: (turn: { kind: string; matched: boolean; why: string; hasText: boolean; hasError: boolean; error?: string | null }) => void;
-  onSave: (seconds: number, results: { student_id: string; score: number; answers: SpeakAnswer[] }[]) => Promise<ShowdownSave>;
+  onSave: (seconds: number, results: { student_id: string; score: number; answers: SpeakAnswer[] }[], playId?: string) => Promise<ShowdownSave>;
   onClose: () => void;
 }) {
   const level = useMotionLevel();
@@ -128,10 +128,13 @@ export function TeamShowdown({
 
   const over = !!game && (ended || isOver(game)) && !game.playing;
   useEffect(() => { if (over) setTimeout(() => sfx.win(), 400); }, [over]);
+  // one id for each finished game, the same when it is saved again
+  const playIds = useRef(new WeakMap<Showdown, string>());
   const doSave = useCallback(async (g: Showdown) => {
     setSave({ state: "saving" });
+    if (!playIds.current.has(g)) playIds.current.set(g, newPlayId());
     try {
-      const r = await onSave((performance.now() - started.current) / 1000, classResults(g));
+      const r = await onSave((performance.now() - started.current) / 1000, classResults(g), playIds.current.get(g));
       setSave({ state: "saved", n: r.saved });
     } catch {
       setSave({ state: "failed" });

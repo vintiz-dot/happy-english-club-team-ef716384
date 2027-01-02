@@ -222,6 +222,18 @@ Deno.serve(async (req) => {
 
       if (sessionsError) throw sessionsError;
 
+      // Closed days (20270102060000_closed_days.sql): no lesson is made on one, nor on a day that was opened again
+      // until the admin lets the timetable fill it. Lessons already there are left to the admin. A failed read stops
+      // the run: carrying on would put lessons on a holiday.
+      const { data: closedRows, error: closedError } = await supabase
+        .from('closed_days')
+        .select('date')
+        .eq('lessons_again', false)
+        .gte('date', monthStart)
+        .lte('date', monthEnd);
+      if (closedError) throw closedError;
+      const closedDates = new Set<string>((closedRows ?? []).map((r: { date: string }) => String(r.date)));
+
       // Step 5: Reconcile (create-only, non-destructive)
       const result = await reconcileSessions(
         supabase,
@@ -231,6 +243,7 @@ Deno.serve(async (req) => {
         reconciliationMode,
         archivedTeacherIds,
         actorUserId,
+        closedDates,
       );
 
       // Step 6: Refresh the money this timetable drives.
@@ -284,6 +297,7 @@ Deno.serve(async (req) => {
         updatedSessions: result.updated,
         removedSessions: result.removed,
         skippedConflicts: result.skippedConflicts,
+        closedSkipped: result.closedSkipped,
         attention: result.attention,
         perTeacher: report,
       }), {
@@ -444,6 +458,8 @@ async function reconcileSessions(
   // what this function used to do - returns null, so every schedule change
   // was audited to nobody.
   actorUserId: string | null,
+  /** Dates (YYYY-MM-DD) on which no lesson may be made. */
+  closedDates: Set<string>,
 ) {
   const created: any[] = [];
   const updated: any[] = [];
@@ -451,6 +467,8 @@ async function reconcileSessions(
   const skippedConflicts: any[] = [];
   /** Template slots in the past that this run deliberately did not create. */
   const backfillSkipped: SkippedSlot[] = [];
+  /** Template slots on a closed day: not made, and not counted as needing attention. */
+  const closedSkipped: SkippedSlot[] = [];
   /** Inserts the database refused. Previously thrown away silently. */
   const createFailed: SkippedSlot[] = [];
   const attention = {
@@ -560,6 +578,16 @@ async function reconcileSessions(
       // the removal loop below deliberately leaves manual rows alone.
       // Backfilling them automatically from a template that has since
       // changed is exactly the operation that cannot be trusted.
+      if (closedDates.has(exp.date)) {
+        closedSkipped.push({
+          class: exp.className,
+          date: exp.date,
+          time: `${exp.startTime}-${exp.endTime}`,
+          reason: 'Closed day',
+        });
+        continue;
+      }
+
       // An archived teacher must stop being scheduled. weeklySlots[].teacherId
       // is jsonb, not a foreign key, so archiving someone leaves their id
       // sitting in every class template they were on, and this generator
@@ -764,7 +792,7 @@ async function reconcileSessions(
     }
   }
 
-  return { created, updated, removed, skippedConflicts, backfillSkipped, createFailed, attention };
+  return { created, updated, removed, skippedConflicts, backfillSkipped, closedSkipped, createFailed, attention };
 }
 
 async function checkTeacherConflict(

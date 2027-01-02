@@ -33,6 +33,7 @@ import { BackupCheck } from "@/components/admin/fixit/BackupCheck";
 import { StandbyCheck } from "@/components/admin/fixit/StandbyCheck";
 import { LarkKeysCheck } from "@/components/admin/fixit/LarkKeysCheck";
 import { TvPermissionCheck } from "@/components/admin/fixit/TvPermissionCheck";
+import { onOwnServer } from "../../../../supabase/functions/_lib/app-host";
 import { DbMemoryCheck } from "@/components/admin/fixit/DbMemoryCheck";
 import { DatabaseCheck } from "@/components/admin/fixit/DatabaseCheck";
 import { VersionsCheck } from "@/components/admin/fixit/VersionsCheck";
@@ -40,6 +41,7 @@ import { BankTransfers } from "@/components/admin/fixit/BankTransfers";
 import { PaymentGaps } from "@/components/admin/fixit/PaymentGaps";
 import { ZaloReports } from "@/components/admin/fixit/ZaloReports";
 import { ParentLinks } from "@/components/admin/fixit/ParentLinks";
+import { LessonNotices } from "@/components/admin/fixit/LessonNotices";
 import { ZaloBot } from "@/components/admin/fixit/ZaloBot";
 import { VoicePointsTries } from "@/components/admin/fixit/VoicePointsTries";
 import { RecordingChecks } from "@/components/admin/fixit/RecordingChecks";
@@ -222,7 +224,7 @@ export default function FixItTab() {
         </div>
       ) : null}
       {heldBack ? <HeldBackUpdateWarning line={heldBack} /> : null}
-      {needsSql.length ? <MigrationNote which={needsSql} auto={!!dbq.data?.auto} heldBack={!!heldBack} /> : null}
+      {needsSql.length ? <MigrationNote which={needsSql} auto={!!dbq.data?.auto || onOwnServer()} heldBack={!!heldBack} /> : null}
       {server.data && !server.data.missing ? <ServerLine row={server.data.row} /> : null}
       <DbMemoryCheck />
       <BackupCheck />
@@ -247,6 +249,7 @@ export default function FixItTab() {
           messages (9 Dec; parked: needs the paid OA plan). */}
       <div className="mb-10">
         {linksFirst ? null : <ParentLinks />}
+        <LessonNotices />
         <ZaloBot />
         <ZaloReports />
       </div>

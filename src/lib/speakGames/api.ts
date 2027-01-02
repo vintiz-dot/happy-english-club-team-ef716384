@@ -59,7 +59,8 @@ export interface SpeakStore {
   /** false on the preview page: nothing is saved and no class points are given */
   saves: boolean;
   load(): Promise<SpeakState>;
-  finish(game: HomeGame, seconds: number, score: number, coins: number, answers: SpeakAnswer[]): Promise<FinishResult>;
+  /** `playId`: this game's own id, the same each time it is sent, so "Save again" after a lost answer never counts it twice */
+  finish(game: HomeGame, seconds: number, score: number, coins: number, answers: SpeakAnswer[], playId?: string): Promise<FinishResult>;
   /** pay for a power-up from the saved coins; resolves to the coins left, rejects when there are too few */
   spend(coins: number): Promise<number>;
   /** how many things the whole class has said right this week, or null when it cannot be read */
@@ -108,7 +109,7 @@ export function parseFinish(v: unknown): FinishResult {
 
 // Not in the generated types until the migration is applied and the types are regenerated. Each call below names its
 // function inside db.rpc("…") so the money audit (scripts/pgtest/money-write-paths.test.mjs) sees and pins it.
-type Answer = { data: unknown; error: { message?: string } | null };
+type Answer = { data: unknown; error: { code?: string; message?: string } | null };
 const db = supabase as unknown as { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<Answer> };
 async function got(answer: PromiseLike<Answer>): Promise<unknown> {
   const { data, error } = await answer;
@@ -116,16 +117,27 @@ async function got(answer: PromiseLike<Answer>): Promise<unknown> {
   return data;
 }
 
+/** One finished game's own id. */
+export const newPlayId = (): string => crypto.randomUUID();
+
+/** The database does not know the play id yet (the update that brings it is not in): nothing was run, send it the old way. */
+export const noPlayIdYet = (error: { code?: string; message?: string } | null): boolean =>
+  !!error && (error.code === "PGRST202" || /could not find the function/i.test(error.message ?? ""));
+
 /** The record of one child in one class, kept by the school's database. */
 export function databaseStore(studentId: string, classId: string): SpeakStore {
   return {
     saves: true,
     load: async () => parseState(await got(db.rpc("speak_state", { p_student: studentId, p_class: classId }))),
-    finish: async (game, seconds, score, coins, answers) =>
-      parseFinish(await got(db.rpc("speak_finish", {
+    finish: async (game, seconds, score, coins, answers, playId) => {
+      const send = (id?: string) => db.rpc("speak_finish", {
         p_student: studentId, p_class: classId, p_game: game, p_seconds: Math.round(seconds), p_score: Math.round(score),
-        p_coins: Math.round(coins), p_answers: answers,
-      }))),
+        p_coins: Math.round(coins), p_answers: answers, ...(id ? { p_play: id } : {}),
+      });
+      let answer = await send(playId);
+      if (playId && noPlayIdYet(answer.error)) answer = await send();
+      return parseFinish(await got(Promise.resolve(answer)));
+    },
     spend: async (coins) => num(await got(db.rpc("speak_spend", { p_student: studentId, p_class: classId, p_coins: coins }))),
     classWeek: async () => {
       try { return num(obj(await got(db.rpc("speak_class_week", { p_class: classId, p_student: studentId }))).class_said_right); } catch { return null; }

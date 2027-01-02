@@ -263,7 +263,7 @@ export function WordDetailSheet({ word, bank, onClose }: Props) {
                   animate={{ opacity: 1 }}
                   className="space-y-1 py-3 text-center"
                 >
-                  <Trophy className={cn("mx-auto h-8 w-8", score === 2 ? "text-hec-gold" : "text-hec-ink-faint")} />
+                  <Trophy className={cn("mx-auto h-8 w-8", score === 2 ? "text-hec-brass" : "text-hec-ink-faint")} />
                   <p className="text-hec-body font-semibold tabular-nums text-hec-ink">{score}/2 correct</p>
                   <p className="text-hec-small text-hec-ink-soft">
                     {score === 2 ? "Perfect! This word is yours. 🎉" : "Keep practicing — you'll get it!"}

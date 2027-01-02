@@ -10,7 +10,7 @@
 import { frameOf, rng, tapOptions, wayFor, type Way } from "./judge";
 import { normalise } from "../speakGames/hear";
 import { rightOption } from "./sheet";
-import type { Plan } from "./levels";
+import { isYoung, type Plan } from "./levels";
 import type { AnswerBy, GameAnswers, Question } from "./types";
 
 /** A question while it is being asked. */
@@ -85,7 +85,7 @@ export function floorWay(w: Way, q: Question, set: Question[], rand: () => numbe
 /** Open a question: the way it is answered in this game, its clock, first try. `mic` = a microphone is open AND the plan uses it. */
 export function openAsk(q: Question, plan: Plan, answers: GameAnswers, set: Question[], rand: () => number, mic: boolean): Ask {
   const ask: Ask = { q, way: { by: "say" }, tryNo: 1, seconds: secondsFor(plan, q), frame: null, struck: [], together: false };
-  const young = plan.band === 0;
+  const young = isYoung(plan);
   if (!plan.solo) { ask.way = floorWay(wayFor(q, answers, set, rand, mic), q, set, rand, young, mic); return ask; }
   const way = soloWay(q, answers, set, rand, mic, young);
   if (!way) {
@@ -95,8 +95,9 @@ export function openAsk(q: Question, plan: Plan, answers: GameAnswers, set: Ques
     return ask;
   }
   ask.way = way;
-  // a spoken answer the microphone does not catch comes back in a way the game can check by itself
-  if (way.by === "say") ask.fallback = soloWay(q, "quiet", set, rand, false) ?? undefined;
+  // a spoken answer the microphone does not catch comes back in a way the game can check by itself: for ages 4-6
+  // that is a tap, never typing or word tiles (the floor was left out of this one call until 12 Dec 2026)
+  if (way.by === "say") ask.fallback = soloWay(q, "quiet", set, rand, false, young) ?? undefined;
   return ask;
 }
 

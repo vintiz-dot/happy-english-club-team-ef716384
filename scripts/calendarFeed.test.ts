@@ -46,6 +46,23 @@ describe("the same file on both sides", () => {
   });
 });
 
+describe("a closed day", () => {
+  const closed = (over = {}): FeedEvent => ({ k: "closed", id: "c1", date: "2026-12-31", name_vi: "Tết Dương lịch", name_en: "New Year", changed: 1797004800, ...over });
+  test("is an all-day entry that blocks no time, in the link's own language", () => {
+    const vi = block({ lang: "vi", events: [closed()] }, "closed-c1@hanoienglish.com");
+    expect(vi).toContain("DTSTART;VALUE=DATE:20261231");
+    expect(vi).toContain("DTEND;VALUE=DATE:20270101");
+    expect(vi).toContain("TRANSP:TRANSPARENT");
+    expect(vi).toContain("SUMMARY:Trung tâm nghỉ: Tết Dương lịch");
+    expect(block({ lang: "en", events: [closed()] }, "closed-c1@hanoienglish.com")).toContain("SUMMARY:School closed: New Year");
+  });
+  test("nothing in it comes from the clock, and no class or child is named", () => {
+    const feed: Feed = { lang: "en", events: [closed()] };
+    expect(buildCalendar(feed, NOW)).toBe(buildCalendar(feed, NOW + 5_000_000));
+    expect(buildCalendar(feed, NOW)).not.toMatch(/undefined|Homework|For:/);
+  });
+});
+
 describe("times and days", () => {
   test("Hanoi time is written in UTC, seven hours earlier", () => {
     expect(hanoiToUtc("2026-12-12", "17:30")).toBe("20261212T103000Z");

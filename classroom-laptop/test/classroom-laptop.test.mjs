@@ -19,6 +19,7 @@ const U = require("../lib/updater.cjs");
 const SC = require("../lib/shortcuts.cjs");
 const R = require("../lib/rclone.cjs");
 const PR = require("../lib/printing.cjs");
+const TK = require("../lib/talkKey.cjs");
 import { EventEmitter } from "node:events";
 
 let pass = 0, fail = 0;
@@ -215,7 +216,34 @@ console.log("\n2. keeping awake");
   eq("let go when none is left", [stopped, p.busy()], [1, false]);
   p.set("recorder", true); p.clear();
   eq("a page load clears every reason", [p.busy(), started, stopped], [false, 2, 2]);
+
+  // Printing and rclone run in the desktop process and outlive a page reload or renderer crash.
+  p.set("printing", true, "app");
+  p.set("lark-rclone", true, "app");
+  p.set("recorder", true);
+  p.set("lark-import", true);
+  p.clear();
+  eq("a page reload clears the page's reasons and keeps printing and rclone awake",
+    [p.busy(), p.reasons().sort(), started, stopped], [true, ["lark-rclone", "printing"], 3, 2]);
+  p.set("recorder-saving", true);
+  p.clear("page");
+  eq("a renderer crash also keeps printing and rclone awake",
+    [p.busy(), p.reasons().sort(), started, stopped], [true, ["lark-rclone", "printing"], 3, 2]);
+  p.set("printing", false);
+  p.set("lark-rclone", false);
+  eq("the page cannot drop reasons owned by the desktop process",
+    [p.busy(), p.reasons().sort(), stopped], [true, ["lark-rclone", "printing"], 2]);
+  p.set("printing", false, "app");
+  eq("still held while rclone finishes", [p.busy(), p.reasons(), stopped], [true, ["lark-rclone"], 2]);
+  p.set("lark-rclone", false, "app");
+  eq("let go once both printing and rclone finish", [p.busy(), p.reasons(), stopped], [false, [], 3]);
+  p.set("printing", true, "app");
+  p.set("recorder", true);
   await p.shutdown();
+  eq("quitting the app releases both desktop and page reasons", [p.busy(), p.reasons(), stopped], [false, [], 4]);
+  const mainSrc = fs.readFileSync(new URL("../main.cjs", import.meta.url), "utf8");
+  ok("main marks rclone and printing as app-owned reasons",
+    mainSrc.includes('power.set("lark-rclone", on, "app")') && mainSrc.includes('power.set("printing", on, "app")'));
 }
 
 console.log("\n3. which pages stay in the app");
@@ -438,6 +466,122 @@ console.log("\n7. printing a lesson's papers");
   const [a, b] = await Promise.all([r.p.run(job), r.p.run(job)]);
   eq("two piles at once: the second waits its turn by being refused", [a.ok, b], [true, { ok: false, error: "The laptop is already printing" }]);
   eq("not on Windows: no queue to watch", [await PR.windowsQueue("linux").list("x"), await PR.windowsQueue("linux").remove("x", 1)], [[], true]);
+}
+
+console.log("\n8. talk key in another window of the app");
+{
+  const makeRig = (code = "KeyB") => {
+    const sent = [];
+    let t = 10_000;
+    const held = new Map();
+    const globalShortcut = {
+      register: (accel, cb) => { held.set(accel, cb); return true; },
+      unregister: (accel) => { held.delete(accel); },
+    };
+    const k = TK.makeTalkKey({ globalShortcut, send: (c, w) => sent.push(`${c}@${w}`), now: () => t });
+    k.set(code);
+    return { k, sent, step: (ms = 2000) => { t += ms; } };
+  };
+
+  const r1 = makeRig("KeyB");
+  r1.step();
+  eq("captured when no text field is active", [r1.k.fromWindow({ type: "keyDown", code: "KeyB" }), r1.sent], [true, ["KeyB@window"]]);
+  r1.step();
+  eq("captured when a button or checkbox is active", [
+    r1.k.fromWindow({ type: "keyDown", code: "KeyB", target: { tagName: "BUTTON" } }),
+    (r1.step(), r1.k.fromWindow({ type: "keyDown", code: "KeyB", target: { tagName: "INPUT", type: "checkbox" } })),
+    (r1.step(), r1.k.fromWindow({ type: "keyDown", code: "KeyB", target: { tagName: "INPUT", type: "text", disabled: true } })),
+    r1.sent.length,
+  ], [true, true, true, 4]);
+
+  const textFields = [
+    ["input (default)", { tagName: "INPUT" }],
+    ["input text", { tagName: "INPUT", type: "text" }],
+    ["input search", { tagName: "INPUT", type: "search" }],
+    ["input number", { tagName: "INPUT", type: "number" }],
+    ["input email", { tagName: "INPUT", type: "email" }],
+    ["input password", { tagName: "INPUT", type: "password" }],
+    ["input tel", { tagName: "INPUT", type: "tel" }],
+    ["input url", { tagName: "INPUT", type: "url" }],
+    ["textarea", { tagName: "TEXTAREA" }],
+    ["select", { tagName: "SELECT" }],
+    ["contenteditable", { tagName: "DIV", isContentEditable: true }],
+    ["contenteditable attr", { tagName: "DIV", contentEditable: "true" }],
+    ["role textbox", { tagName: "DIV", role: "textbox" }],
+  ];
+  for (const [label, target] of textFields) {
+    const r = makeRig("KeyB");
+    r.step();
+    eq(`let through to ${label}`, [r.k.fromWindow({ type: "keyDown", code: "KeyB", target }), r.sent], [false, []]);
+  }
+
+  const r2 = makeRig("PageDown");
+  r2.step();
+  eq("let through when typing flag or IME composition is active", [
+    r2.k.fromWindow({ type: "keyDown", code: "PageDown", typing: true }),
+    r2.k.fromWindow({ type: "keyDown", code: "PageDown", isComposing: true }),
+    r2.sent,
+  ], [false, false, []]);
+
+  const r3 = makeRig("F9");
+  r3.k.setTyping?.(true, 2);
+  r3.step();
+  r3.k.atWindow?.(2);
+  eq("child window with an active text field lets the key reach the field",
+    [r3.k.fromWindow({ type: "keyDown", code: "F9" }), r3.sent], [false, []]);
+  r3.step();
+  r3.k.atWindow?.(3);
+  eq("another child window without an active text field still takes the talk key",
+    [r3.k.fromWindow({ type: "keyDown", code: "F9" }), r3.sent], [true, ["F9@window"]]);
+  r3.k.setTyping?.(false, 2);
+  r3.step();
+  r3.k.atWindow?.(2);
+  eq("leaving the text field gives the talk key back in that child window",
+    [r3.k.fromWindow({ type: "keyDown", code: "F9" }), r3.sent], [true, ["F9@window", "F9@window"]]);
+
+  // The child window's sandboxed preload reports active text fields without exposing window.hecDesktop.
+  {
+    const preSrc = fs.readFileSync(new URL("../preload.cjs", import.meta.url), "utf8");
+    const sent = [], winListeners = new Map();
+    let exposed = 0, activeEl = { tagName: "BODY" }, hasDocFocus = true;
+    const fakeWin = {
+      addEventListener: (ev, fn) => { if (!winListeners.has(ev)) winListeners.set(ev, []); winListeners.get(ev).push(fn); },
+    };
+    const fakeDoc = {
+      get activeElement() { return activeEl; },
+      hasFocus: () => hasDocFocus,
+      addEventListener: (ev, fn) => fakeWin.addEventListener(ev, fn),
+    };
+    class FakeObserver { observe() {} disconnect() {} }
+    const sandboxRequire = (mod) => {
+      if (mod !== "electron") throw new Error(`sandbox blocks ${mod}`);
+      return {
+        contextBridge: { exposeInMainWorld: () => { exposed++; } },
+        ipcRenderer: {
+          sendSync: (ch) => (ch === "hec:is-main" ? false : null),
+          send: (ch, val) => sent.push([ch, val]),
+          invoke: async () => ({}),
+          on: () => {},
+          removeListener: () => {},
+        },
+      };
+    };
+    const runPreload = new Function("require", "window", "document", "MutationObserver", preSrc);
+    runPreload(sandboxRequire, fakeWin, fakeDoc, FakeObserver);
+    const fire = (ev) => { for (const fn of winListeners.get(ev) || []) fn(); };
+    eq("board window gets no window.hecDesktop", exposed, 0);
+    activeEl = { tagName: "INPUT", type: "text" };
+    fire("focusin");
+    eq("entering a text input tells the app typing is active", sent, [["hec:talk-typing", true]]);
+    activeEl = { tagName: "INPUT", type: "checkbox" };
+    fire("focusin");
+    eq("moving to a checkbox clears typing", sent, [["hec:talk-typing", true], ["hec:talk-typing", false]]);
+    activeEl = { tagName: "TEXTAREA" };
+    fire("focusin");
+    hasDocFocus = false;
+    fire("blur");
+    eq("window blur clears typing", sent, [["hec:talk-typing", true], ["hec:talk-typing", false], ["hec:talk-typing", true], ["hec:talk-typing", false]]);
+  }
 }
 
 console.log(`\nclassroom laptop: ${pass} passed, ${fail} failed`);

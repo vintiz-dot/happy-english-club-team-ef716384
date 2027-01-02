@@ -55,4 +55,65 @@ if (ipcRenderer.sendSync("hec:is-main")) {
       return () => ipcRenderer.removeListener("hec:drives", f);
     },
   });
+} else {
+  // Another window of the app (such as the board window) gets nothing on `window`, and tells the app when a text
+  // field is active so typing is not taken as the talk key.
+  const nonText = new Set(["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"]);
+  const roles = new Set(["textbox", "searchbox", "combobox", "spinbutton"]);
+  const isTextField = (el) => {
+    let cur = el;
+    try {
+      while (cur && typeof cur === "object") {
+        if (cur.shadowRoot && cur.shadowRoot.activeElement) { cur = cur.shadowRoot.activeElement; continue; }
+        if (typeof cur.tagName === "string" && cur.tagName.toUpperCase() === "IFRAME" && cur.contentDocument && cur.contentDocument.activeElement) {
+          cur = cur.contentDocument.activeElement;
+          continue;
+        }
+        break;
+      }
+    } catch { /* cross-origin frame */ }
+    if (!cur || typeof cur !== "object" || cur.disabled) return false;
+    if (cur.isContentEditable === true) return true;
+    if (typeof cur.contentEditable === "string") {
+      const ce = cur.contentEditable.toLowerCase();
+      if (ce === "true" || ce === "plaintext-only" || (ce === "" && Object.prototype.hasOwnProperty.call(cur, "contentEditable"))) return true;
+    }
+    const tag = typeof cur.tagName === "string" ? cur.tagName.toUpperCase() : "";
+    if (tag === "TEXTAREA") return !cur.readOnly;
+    if (tag === "SELECT") return true;
+    if (tag === "INPUT") {
+      if (cur.readOnly) return false;
+      const type = typeof cur.type === "string" && cur.type ? cur.type.toLowerCase() : "text";
+      return !nonText.has(type);
+    }
+    const role = String((typeof cur.getAttribute === "function" ? cur.getAttribute("role") : cur.role) || "").toLowerCase();
+    return roles.has(role);
+  };
+  let last = false;
+  let observer = null;
+  const sync = () => {
+    const active = typeof document.hasFocus === "function" ? document.hasFocus() : true;
+    const now = active && isTextField(document.activeElement);
+    if (now && !observer && typeof MutationObserver === "function" && document.documentElement) {
+      observer = new MutationObserver(() => sync());
+      observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "readonly", "contenteditable", "type", "role"] });
+    } else if (!now && observer) {
+      observer.disconnect();
+      observer = null;
+    }
+    if (now === last) return;
+    last = now;
+    ipcRenderer.send("hec:talk-typing", now);
+  };
+  const soon = () => { sync(); if (typeof queueMicrotask === "function") queueMicrotask(sync); };
+  window.addEventListener("focusin", sync, true);
+  window.addEventListener("focusout", soon, true);
+  window.addEventListener("focus", sync);
+  window.addEventListener("blur", () => {
+    if (observer) { observer.disconnect(); observer = null; }
+    if (!last) return;
+    last = false;
+    ipcRenderer.send("hec:talk-typing", false);
+  });
+  document.addEventListener("DOMContentLoaded", sync);
 }

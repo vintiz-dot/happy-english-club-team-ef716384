@@ -8,6 +8,10 @@
 //   - an admin: "run" (Send waiting now) and "test" (one alert to the phones of one child, to check a parent's setup
 //     or the owner's own phone).
 //
+// LESSON MESSAGES (2 Jan 2027, 20270102061000_lesson_change_alerts.sql, 20270102062000_lesson_reminder.sql): "run" also
+// sends what waits in lesson_notice_sends for phones: a lesson cancelled, put back or moved, and the evening reminder.
+// Both start Off. Before that migration is in, lesson_notice_claim is not there: nothing else changes.
+//
 // NEVER: posts to an address that is not a push service (the table refuses others, and allowedEndpoint checks again);
 // hands out the private key.
 
@@ -16,6 +20,7 @@ import { requireRole } from "../_lib/auth.ts";
 import { runnerSecretMatches } from "../_lib/runner-secret.ts";
 import { allowedEndpoint, makeVapidKeys, sendPush, type VapidKeys } from "../_lib/web-push.ts";
 import { pushPayload, type AlertPayload } from "../_lib/parent-alert.ts";
+import { lessonNoticeAlert, type LessonNoticeItem } from "../_lib/lesson-notice-text.ts";
 import { noteSent } from "../_lib/note-sent.ts";
 
 const SUBJECT = "https://hanoienglish.com";
@@ -85,6 +90,32 @@ async function run(sb: SupabaseClient) {
   return { claimed: jobs.length, sent, failed };
 }
 
+interface NoticeJob { id: string; kind: "change" | "reminder"; student_name: string; items: LessonNoticeItem[]; token: string; to: Sub[] }
+
+async function runLessonNotices(sb: SupabaseClient) {
+  const { data, error } = await sb.rpc("lesson_notice_claim", { p_channel: "phone", p_limit: 40 });
+  const jobs = (error ? [] : data ?? []) as NoticeJob[];
+  let sent = 0, failed = 0;
+  const k = jobs.length ? await keys(sb) : null;
+  for (const j of jobs) {
+    const r = await deliver(k!, j.to, lessonNoticeAlert({ id: j.id, kind: j.kind, studentName: j.student_name, items: j.items, token: j.token }));
+    await noteSent(() => sb.rpc("lesson_notice_done", {
+      p_id: j.id, p_ok: r.ok, p_gone: r.gone, p_bad: r.bad, p_error: r.error, p_retry: r.ok.length === 0 && r.retry,
+    }), `lesson message ${j.id}`);
+    r.ok.length ? sent++ : failed++;
+  }
+  return { claimed: jobs.length, sent, failed };
+}
+
+/** Reports first; a fault there does not hold back a cancelled lesson. */
+async function runAll(sb: SupabaseClient) {
+  let reports: Awaited<ReturnType<typeof run>> | null = null, fault: unknown = null;
+  try { reports = await run(sb); } catch (e) { fault = e; }
+  const lessons = await runLessonNotices(sb);
+  if (!reports) throw fault;
+  return { ...reports, lessons };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -96,12 +127,12 @@ Deno.serve(async (req) => {
 
     if (await runnerSecretMatches(req, sb)) {
       if (action !== "run") return json({ error: "The timer may only run the queue" }, 403);
-      return json(await run(sb));
+      return json(await runAll(sb));
     }
     const gate = await requireRole(req, sb, ["admin"], cors, { allowServiceRole: false });
     if (gate instanceof Response) return gate;
 
-    if (action === "run") return json(await run(sb));
+    if (action === "run") return json(await runAll(sb));
 
     if (action === "test") {
       const student = typeof body?.student_id === "string" ? body.student_id : "";

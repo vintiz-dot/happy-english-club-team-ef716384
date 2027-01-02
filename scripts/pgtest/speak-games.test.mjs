@@ -34,6 +34,9 @@ eq("contractions are opened", H.normalise("It's cold. I'm happy, and they don't 
 eq("can't and won't", H.normalise("I can't swim and I won't try"), "i can not swim and i will not try");
 eq("digits are words", H.normalise("I have 3 cats and 21 fish"), "i have three cats and twenty one fish");
 eq("a noun's 's is kept as one word", H.normalise("My mother's bag"), "my mothers bag");
+eq("letters with marks are plain letters, never holes", [H.normalise("Hà Nội"), H.normalise("Đà Nẵng is a café town")], ["ha noi", "da nang is a cafe town"]);
+eq("a number in groups is one number, however it is heard", ["20,000 people", "20.000 people", "20000 people", "twenty thousand people"].map((x) => H.normalise(x)), Array(4).fill("twenty thousand people"));
+eq("other long numbers and decimals stay as they are written, the same on both sides", ["1,990", "1990", "3.5"].map((x) => H.normalise(x)), ["1990", "1990", "three five"]);
 eq("curly marks and dashes", H.normalise("He’s well—known"), "he is well known");
 eq("thinking sounds are not words", H.spokenWords("um, the uh cat"), ["the", "cat"]);
 eq("number words to 999", [H.numberWords(0), H.numberWords(15), H.numberWords(40), H.numberWords(305)], ["zero", "fifteen", "forty", "three hundred five"]);

@@ -174,9 +174,9 @@ function Medallion({ badge, featured, unknown = false }: { badge: Badge; feature
         unknown
           ? "border-2 border-hec-line-strong bg-hec-sunken text-hec-ink-soft"
           : badge.earned
-          ? "border-[3px] border-hec-gold bg-hec-surface text-hec-ink shadow-hec-brass"
+          ? "border-[3px] border-hec-brass bg-hec-surface text-hec-ink shadow-hec-brass"
           : "border-2 border-dashed border-hec-line-strong bg-transparent text-hec-ink-faint",
-        featured && "outline outline-2 outline-offset-4 outline-hec-gold",
+        featured && "outline outline-2 outline-offset-4 outline-hec-brass",
       )}
     >
       {unknown ? (
@@ -184,7 +184,7 @@ function Medallion({ badge, featured, unknown = false }: { badge: Badge; feature
       ) : badge.earned ? (
         <>
           {/* the inner ring of a struck medal */}
-          <span className="absolute inset-1.5 rounded-full border border-hec-gold/40" />
+          <span className="absolute inset-1.5 rounded-full border border-hec-brass/40" />
           <Icon className="relative h-7 w-7" strokeWidth={1.75} />
         </>
       ) : (
@@ -279,8 +279,8 @@ export function AchievementBadges({
                     <Bi k="badges.unknown" viClassName="text-hec-caption" />
                   </span>
                 ) : badge.earned ? (
-                  <span className="block text-hec-caption font-medium text-hec-gold">
-                    {featured ? <Bi k="badges.featured" viClassName="text-hec-caption text-hec-gold" /> : <Bi k="badges.earned" viClassName="text-hec-caption text-hec-gold" />}
+                  <span className="block text-hec-caption font-medium text-hec-brass">
+                    {featured ? <Bi k="badges.featured" viClassName="text-hec-caption text-hec-brass" /> : <Bi k="badges.earned" viClassName="text-hec-caption text-hec-brass" />}
                   </span>
                 ) : (
                   <>

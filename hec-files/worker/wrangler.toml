@@ -11,7 +11,7 @@ binding = "FILES"
 bucket_name = "hec-files"
 
 # The nightly database backup (private; daily/ kept 14 days by a rule on the bucket, monthly/ kept). The lesson
-# server sends each night's copy here through PUT /v1/backup (10 Dec 2026). Nothing in this Worker reads it.
+# server sends each night's copy here through PUT /v1/backup (10 Dec 2026). This Worker never hands a copy out.
 [[r2_buckets]]
 binding = "BACKUPS"
 bucket_name = "hec-backups"

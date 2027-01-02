@@ -21,7 +21,7 @@ function StageHeaderCrest({ theme }: { theme: StageTheme }) {
     return (
       <span
         aria-hidden="true"
-        className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hec-gold/50 bg-hec-gold/15 text-hec-gold sm:inline-flex"
+        className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hec-brass/50 bg-hec-brass/15 text-hec-brass sm:inline-flex"
       >
         <svg viewBox="0 0 28 28" className="h-5 w-5" fill="none">
           <path d="M11 3h6M14 3v3M20.5 6.5l2-2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -35,7 +35,7 @@ function StageHeaderCrest({ theme }: { theme: StageTheme }) {
     return (
       <span
         aria-hidden="true"
-        className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hec-gold/50 bg-hec-gold/15 text-hec-gold sm:inline-flex"
+        className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hec-brass/50 bg-hec-brass/15 text-hec-brass sm:inline-flex"
       >
         <svg viewBox="0 0 28 28" className="h-5 w-5" fill="none">
           <circle cx="14" cy="14" r="10.5" stroke="currentColor" strokeWidth="1.8" strokeDasharray="2.5 2" />
@@ -63,7 +63,7 @@ function StageHeaderCrest({ theme }: { theme: StageTheme }) {
     return (
       <span
         aria-hidden="true"
-        className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-hec-md border border-hec-gold/50 bg-hec-gold/15 text-hec-gold sm:inline-flex"
+        className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-hec-md border border-hec-brass/50 bg-hec-brass/15 text-hec-brass sm:inline-flex"
       >
         <svg viewBox="0 0 28 28" className="h-5 w-5" fill="none">
           <rect x="3.5" y="6" width="21" height="16" rx="2.5" stroke="currentColor" strokeWidth="1.9" />
@@ -80,13 +80,13 @@ function StageTrim({ theme }: { theme: StageTheme }) {
   if (theme === "sprint") {
     return (
       <div aria-hidden="true" className="flex h-1.5 w-full items-center bg-hec-sunken">
-        <div className="h-full flex-1 border-y border-hec-gold/40 bg-hec-gold/15" />
+        <div className="h-full flex-1 border-y border-hec-brass/40 bg-hec-brass/15" />
       </div>
     );
   }
   if (theme === "treasure") {
     return (
-      <div aria-hidden="true" className="flex h-1.5 w-full items-center justify-center overflow-hidden border-b border-hec-gold/30 bg-hec-sunken text-hec-gold/50">
+      <div aria-hidden="true" className="flex h-1.5 w-full items-center justify-center overflow-hidden border-b border-hec-brass/30 bg-hec-sunken text-hec-brass/50">
         <svg viewBox="0 0 320 6" preserveAspectRatio="none" className="h-full w-full">
           <line x1="0" y1="3" x2="320" y2="3" stroke="currentColor" strokeWidth="1.5" strokeDasharray="5 5" />
         </svg>
@@ -119,7 +119,7 @@ function StageTrim({ theme }: { theme: StageTheme }) {
 function StageBackdrop({ theme }: { theme: StageTheme }) {
   if (theme === "sprint") {
     return (
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden text-hec-gold/10">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden text-hec-brass/10">
         <svg viewBox="0 0 400 220" className="absolute -left-16 bottom-0 h-56 w-96" fill="none">
           <path d="M0 210 C90 210 170 150 220 40" stroke="currentColor" strokeWidth="2.5" />
           <path d="M0 190 C80 190 150 135 198 40" stroke="currentColor" strokeWidth="2" strokeDasharray="8 6" />
@@ -134,7 +134,7 @@ function StageBackdrop({ theme }: { theme: StageTheme }) {
   }
   if (theme === "treasure") {
     return (
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden text-hec-gold/10">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden text-hec-brass/10">
         <svg viewBox="0 0 220 220" className="absolute -bottom-14 -right-14 h-64 w-64" fill="none">
           <circle cx="110" cy="110" r="96" stroke="currentColor" strokeWidth="1.5" strokeDasharray="5 5" />
           <circle cx="110" cy="110" r="72" stroke="currentColor" strokeWidth="1.5" />
@@ -156,7 +156,7 @@ function StageBackdrop({ theme }: { theme: StageTheme }) {
   }
   if (theme === "pip") {
     return (
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden text-hec-gold/10">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden text-hec-brass/10">
         <svg viewBox="0 0 220 120" className="absolute bottom-6 right-6 h-28 w-52" fill="none">
           <circle cx="48" cy="60" r="34" stroke="currentColor" strokeWidth="2" strokeDasharray="4 3" />
           <path d="M96 44c14-8 28 8 42 0s28 8 42 0M96 60c14-8 28 8 42 0s28 8 42 0M96 76c14-8 28 8 42 0s28 8 42 0" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -242,7 +242,7 @@ export function BarFigure({ icon, value, label, tone = "ink" }: { icon: ReactNod
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-hec-body font-semibold tabular-nums",
         tone === "brass"
-          ? "border-hec-gold/50 bg-hec-gold/10 text-hec-gold"
+          ? "border-hec-brass/50 bg-hec-brass/10 text-hec-brass"
           : tone === "leaf"
             ? "border-hec-leaf/50 bg-hec-leaf-tint text-hec-leaf"
             : "border-hec-line-strong bg-hec-raised/60 text-hec-ink",

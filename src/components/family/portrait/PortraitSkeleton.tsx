@@ -26,6 +26,7 @@ export function PortraitSkeleton({ label, tabs = false }: { label: string; /** h
       ) : null}
       <div aria-hidden="true" className="space-y-12">
         <div className={cn(surfaceClass("raised", "lg"), "relative overflow-hidden")}>
+          <span className="absolute inset-x-0 top-0 h-1 bg-hec-brass-fill/40" />
           <div className="lg:grid lg:grid-cols-12 lg:gap-12">
             <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-4 lg:col-span-7">
               <span className={cn(BLOCK, "h-14 w-14 shrink-0 rounded-full lg:h-16 lg:w-16")} />

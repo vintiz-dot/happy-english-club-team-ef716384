@@ -25,6 +25,7 @@ import { ErrorState, Page, SkeletonCard, Surface } from "@/components/aurelia";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { LessonReports } from "@/components/student/LessonReports";
+import { ParentCalendar } from "@/components/parent/ParentCalendar";
 import { ParentAlerts } from "@/components/parent/ParentAlerts";
 import { ParentZalo } from "@/components/parent/ParentZalo";
 import { ParentBi } from "@/components/parent/ParentBi";
@@ -322,6 +323,7 @@ export default function ParentReports() {
               }
             />
             <ParentLinkLeaderboards token={token} />
+            {staff ? null : <ParentCalendar token={token} />}
 
             {!staff && guideStep === "none" ? (
               <>

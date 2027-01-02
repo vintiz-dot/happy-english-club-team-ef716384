@@ -14,7 +14,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { Award, Coins, Flame, Sparkles, Star, TrendingUp, Zap } from "lucide-react";
 import { BUTTON_BRASS, BUTTON_SECONDARY } from "@/components/student/nova/ivory";
 import type { SpeakItem } from "@/lib/speakGames/bank";
-import type { FinishResult, HomeGame, SpeakStore } from "@/lib/speakGames/api";
+import { newPlayId, type FinishResult, type HomeGame, type SpeakStore } from "@/lib/speakGames/api";
 import { TREASURE_TASKS, modelAnswer, nearBest, speakerRank, type GameLog } from "@/lib/speakGames/games";
 import type { SpeakCopyKey } from "@/lib/speakGames/copy";
 import { sfx } from "@/lib/speakGames/sfx";
@@ -44,12 +44,13 @@ export function Results({
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const once = useRef(false);
+  const playId = useRef(newPlayId());
 
   const save = useCallback(async () => {
     setSaving(true);
     setFailed(false);
     try {
-      setSaved(await store.finish(game, seconds, log.score, log.coins, log.answers));
+      setSaved(await store.finish(game, seconds, log.score, log.coins, log.answers, playId.current));
     } catch {
       setFailed(true);
     } finally {
@@ -96,7 +97,7 @@ export function Results({
 
         {saved && (
           <ul className="flex flex-wrap items-center justify-center gap-2 text-hec-body" data-speak-saved>
-            {saved.newBest && <li className="inline-flex items-center gap-1.5 rounded-full border border-hec-gold/50 px-3 py-1.5 font-medium text-hec-gold"><Sparkles className="h-4 w-4" aria-hidden="true" /><T k="end.best" noVi /></li>}
+            {saved.newBest && <li className="inline-flex items-center gap-1.5 rounded-full border border-hec-brass/50 px-3 py-1.5 font-medium text-hec-brass"><Sparkles className="h-4 w-4" aria-hidden="true" /><T k="end.best" noVi /></li>}
             {saved.pointsAwarded > 0 && <li className="inline-flex items-center gap-1.5 rounded-full border border-hec-line-strong px-3 py-1.5 font-medium text-hec-ink"><Star className="h-4 w-4" aria-hidden="true" /><T k="end.points" vars={{ n: saved.pointsAwarded }} noVi /></li>}
             {saved.coinsEarned > 0 && <li className="inline-flex items-center gap-1.5 rounded-full border border-hec-line-strong px-3 py-1.5 font-medium text-hec-ink"><Coins className="h-4 w-4" aria-hidden="true" /><T k="end.coins" vars={{ n: saved.coinsEarned }} noVi /></li>}
             {rankUp && <li className="inline-flex items-center gap-1.5 rounded-full border border-hec-leaf/60 px-3 py-1.5 font-medium text-hec-leaf" data-speak-rank-up><Award className="h-4 w-4" aria-hidden="true" /><T k="rank.up" vars={{ name: en(rankNow.key as SpeakCopyKey) }} noVi /></li>}
@@ -127,7 +128,7 @@ export function Results({
         )}
 
         {saved && canPlayAgain(saved) && near !== null && !saved.newBest && (
-          <p className="text-hec-h3 font-medium text-hec-gold" data-speak-near><T k="end.near" vars={{ n: near }} /></p>
+          <p className="text-hec-h3 font-medium text-hec-brass" data-speak-near><T k="end.near" vars={{ n: near }} /></p>
         )}
         {saved && saved.streakGrew && <p className="text-hec-small text-hec-ink-soft"><T k="end.tomorrow" vars={{ n: saved.streak + 1 }} /></p>}
 

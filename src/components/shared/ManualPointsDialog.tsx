@@ -269,7 +269,7 @@ export function ManualPointsDialog({ classId, trigger, isAdmin = false }: Manual
       >
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
-            <Trophy className={ivory ? "h-5 w-5 shrink-0 text-hec-gold" : "h-5 w-5 text-primary"} />
+            <Trophy className={ivory ? "h-5 w-5 shrink-0 text-hec-brass" : "h-5 w-5 text-primary"} />
             Add or deduct points
           </SheetTitle>
           <SheetDescription>

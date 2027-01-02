@@ -46,7 +46,7 @@ Read this before changing `src/lib/lessonPack/`, `src/components/lessonPack/`, t
 
 ## Still to build (agreed order)
 2. Parents' phone calendar feed: BUILT 11 Dec 2026 as calendar links for Google, Apple and Outlook (`calendar-sync.md`). Still owed from this piece: a reminder at 19:30 the evening before by phone alert, and an alert at once (phone + Zalo) when a lesson is cancelled or moved.
-3. "Closed days" on the calendar.
+3. "Closed days" on the calendar: BUILT 2 Jan 2027 (`calendar-sync.md`, "Closed days").
 
 ## Paper stays short (10 Dec 2026)
 

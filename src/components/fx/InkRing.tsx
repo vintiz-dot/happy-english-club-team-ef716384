@@ -45,7 +45,7 @@ export function InkRing({ value, max, size = 48, strokeWidth = 4, className, chi
             r={r}
             strokeWidth={strokeWidth}
             strokeLinecap="round"
-            className={complete ? "stroke-hec-gold" : "hec-ring-live"}
+            className={complete ? "stroke-hec-brass" : "stroke-hec-leaf"}
             initial={instant ? false : { pathLength: 0, opacity: 0 }}
             animate={{ pathLength: fraction, opacity: fraction === 0 ? 0 : 1 }}
             transition={instant ? { duration: 0 } : { duration: dur.page, ease: easeDraw }}

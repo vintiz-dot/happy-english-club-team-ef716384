@@ -2,7 +2,7 @@
 
 Every line below was drafted by the developer and has not been read by a Vietnamese speaker. Each is marked `draft: true` in its copy file. To change a line, edit the `vi` text in the file named in the heading, and remove `draft: true` from that entry once it is approved.
 
-**297 lines in all.** Listed on 23 Nov 2026 from `src/lib/copy/` and the reception TV's phrases.
+**300 lines in all.** Listed on 23 Nov 2026 from `src/lib/copy/` and the reception TV's phrases.
 
 ## Parent home (`src/lib/copy/family.ts`, 18)
 
@@ -360,3 +360,11 @@ Added 2 Jan 2027. The app writes these for a family from what the teacher tapped
 | Two minutes at home: ask N to teach you “T” and use it in a sentence. | Hai phút ở nhà: nhờ N dạy lại “T” và đặt một câu. |
 | Moving forward | Tiến bộ |
 | At home | Ở nhà |
+
+## Sign-in page, added 2 Jan 2027 (`src/lib/copy/auth.ts`, 3)
+
+| Key | English | Vietnamese draft |
+|---|---|---|
+| `help.family` | Ask the school for a code. With it you choose a new password yourself. | Hãy xin trường một mã truy cập. Với mã đó, bạn tự đặt mật khẩu mới. |
+| `help.teacher` | Teachers: the admin sets a new password for you. | Giáo viên: quản trị viên sẽ đặt mật khẩu mới cho bạn. |
+| `notice.noSignup` | The school makes the accounts. Ask the school for yours, then sign in here. | Nhà trường tạo tài khoản. Hãy xin trường tài khoản của bạn, rồi đăng nhập tại đây. |

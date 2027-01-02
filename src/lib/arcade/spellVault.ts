@@ -75,7 +75,7 @@ export function clueOf(q: string, word: string): string {
   return out;
 }
 
-/** A returning question the Games page mixed in (record.ts mixIn gives it the id "r1-q4"). */
+/** A returning question the Games page mixed in (record.ts mixIn marks it `back`; from another set its id is "r1-q4"). */
 const RETURNING = /^r\d+-/;
 /** A sentence frame with a blank ("I can ___ a bike."), or the ready-made sets' "say" question of a word ("w-ride-s"). */
 const isFrame = (q: Question) => /_{2,}/.test(q.q ?? "") || /-s$/.test(q.id ?? "");
@@ -97,7 +97,7 @@ function gather(questions: Question[] | null | undefined, src: "set" | "earlier"
     const e = by.get(word) ?? { qs: [], vocab: false, back: false };
     e.qs.push(q);
     if (q.skill === "vocabulary") e.vocab = true;
-    if (RETURNING.test(q.id ?? "")) e.back = true;
+    if (q.back || RETURNING.test(q.id ?? "")) e.back = true;
     by.set(word, e);
   }
   return [...by].map(([word, e]) => {

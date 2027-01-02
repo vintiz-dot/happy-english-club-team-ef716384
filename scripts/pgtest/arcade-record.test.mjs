@@ -22,6 +22,7 @@ const A = await bundle("src/lib/arcade/ask.ts", "arcade-record-ask");
 const L = await bundle("src/lib/arcade/levels.ts", "arcade-record-levels");
 const J = await bundle("src/lib/arcade/judge.ts", "arcade-record-judge");
 const M = await bundle("src/lib/arcade/mission.ts", "arcade-record-mission");
+const CR = await bundle("src/lib/arcade/crewRun.ts", "arcade-record-crewrun");
 
 const now = new Date("2026-12-20T10:00:00Z");
 const ago = (d) => new Date(now.getTime() - d * 86_400_000).toISOString();
@@ -42,7 +43,9 @@ console.log("spaced return: missed next game, right about a week later");
   ok("a miss more than three weeks old is left to the teacher", !picks.some((p) => p.q === "old"));
   ok("a skipped question is not counted", !picks.some((p) => p.q === "q4"));
   eq("about three in ten: a short game of 8 brings back 2", Rec.reviewPicks(history, now, 8).length, 2);
-  eq("the set about to be played is not picked from twice", Rec.reviewPicks(history, now, 12, { setId: S2 }).map((p) => p.q), ["q2", "q3", "q1"]);
+  eq("the set about to be played: what it missed comes forward with the others", Rec.reviewPicks(history, now, 12, { setId: S2 }).map((p) => `${p.why}:${p.q}`), ["missed:q2", "missed:q3", "missed:a", "week:q1"]);
+  eq("but its own week-old right answers are in the game anyway", Rec.reviewPicks(history, now, 12, { setId: S1 }).map((p) => `${p.why}:${p.q}`), ["missed:q2", "missed:q3", "missed:a"]);
+  eq("questions that are gone never take the places of those that are left", Rec.reviewPicks(history, now, 8, undefined, (p) => p.q !== "q2" && p.q !== "q3").map((p) => p.q), ["a", "q1"]);
   const later = [...history, { playedAt: ago(1), setId: S1, items: [{ s: S1, q: "q2", ok: true, t: 1 }] }];
   ok("once got right first time, a missed question stops coming back as missed", !Rec.reviewPicks(later, now, 20).some((p) => p.q === "q2" && p.why === "missed"));
   eq("nothing kept, nothing comes back", Rec.reviewPicks([], now, 12), []);
@@ -56,6 +59,10 @@ console.log("mixed in near the front, under new ids");
   const m = Rec.mixIn(own, S1, back);
   eq("the 2nd and 5th places", m.questions.map((x) => x.id), ["q1", "r1-a", "q2", "q3", "r2-q1", "q4", "q5", "q6"]);
   eq("each id says where it came from, a clash of ids is avoided", [m.origins.get("r2-q1"), m.origins.get("q1")], [{ s: S2, q: "q1", why: "week" }, { s: S1, q: "q1" }]);
+  const again = Rec.mixIn(own, S1, [{ pick: { setId: S1, q: "q6", why: "missed" }, q: q("q6") }, back[0]]);
+  eq("one the class missed in this very set moves forward under its own id, and is there once", again.questions.map((x) => x.id), ["q1", "q6", "q2", "q3", "r2-a", "q4", "q5"]);
+  eq("and it is kept as this set's question", again.origins.get("q6"), { s: S1, q: "q6", why: "missed" });
+  eq("the returning ones are marked for the games that order questions themselves", again.questions.filter((x) => x.back).map((x) => x.id), ["q6", "r2-a"]);
   eq("every id is unique", new Set(m.questions.map((x) => x.id)).size, m.questions.length);
 }
 
@@ -113,6 +120,64 @@ console.log("ages 4-6 never type or build (the floor for levels 0-1)");
   ok("band 2 keeps the teacher's choice", ways(older, "question").some((w) => w === "type" || w === "build"), ways(older, "question").join(","));
   const home = M.missionSetup(0, { shift: 0, answers: "quiet", clock: "auto" }, set, false);
   ok("at home, ages 4-6: every question it keeps can be tapped", home.questions.length > 0 && home.questions.every((q) => A.soloWay(q, "quiet", set, J.rng(1), false, true)?.by === "tap"));
+
+  // Audit, 12 Dec 2026: the floor and the microphone's default followed the band the game is PLAYED at, so a class
+  // of 4 to 6 year olds set to "Harder" lost both, in class and at home. "Harder" moves the questions, not the age.
+  const harder = L.planFor(0, 1), mars = L.planFor(1, 1);
+  eq("a band-0 class on Harder plays the next band's game", [harder.band, mars.band, harder.name], [1, 1, "Sentences"]);
+  eq("...and keeps its floor and its microphone off by default", [L.isYoung(harder), harder.mic, L.isYoung(mars), mars.mic], [true, false, true, false]);
+  eq("the teacher can still turn the microphone on for one game", [L.withChoices(harder, { mic: true }).mic, L.isYoung(L.withChoices(harder, { mic: true }))], [true, true]);
+  eq("at its own level nothing changed", [L.isYoung(young), young.mic, young.band], [true, false, 0]);
+  eq("an older class is not held to the floor, at any setting", [2, 3, 4, 6, 8].flatMap((lv) => [0, 1].map((sh) => L.isYoung(L.planFor(lv, sh)))).some(Boolean), false);
+  eq("an older class keeps its microphone", [L.planFor(2).mic, L.planFor(2, 1).mic, L.planFor(4, -1).mic, L.planFor(4).mic], [true, true, true, true]);
+  eq("a band-1 class on Easier plays the first-words game as before: floor on, microphone off", [L.planFor(2, -1).band, L.isYoung(L.planFor(2, -1)), L.planFor(2, -1).mic], [0, true, false]);
+  ok("in class on Harder: still tapped or said", ways(harder, "question").every((w) => w === "tap" || w === "say") && ways(harder, "quiet").every((w) => w === "tap"), `${ways(harder, "question").join(",")} / ${ways(harder, "quiet").join(",")}`);
+  const choice = (shift, answers) => ({ shift, answers, clock: "auto" });
+  eq("at home on Harder the microphone stays shut unless the teacher chose everything aloud", [M.missionWantsMic(0, choice(1, "question"), 600), M.missionWantsMic(1, choice(1, "question"), 600), M.missionWantsMic(0, choice(1, "say"), 600), M.missionWantsMic(0, choice(1, "quiet"), 600)], [false, false, true, false]);
+  eq("an older class's mission opens it as before", [M.missionWantsMic(2, choice(0, "question"), 600), M.missionWantsMic(4, choice(1, "question"), 600), M.missionWantsMic(4, choice(0, "question"), 0)], [true, true, false]);
+  const homeHarder = M.missionSetup(0, choice(1, "quiet"), set, false);
+  ok("at home on Harder: the plan is the child's alone and still the youngest's", homeHarder.plan.solo === true && L.isYoung(homeHarder.plan) && homeHarder.plan.band === 1);
+  ok("at home on Harder: every question it keeps is tapped", homeHarder.questions.length > 0 && homeHarder.questions.every((q) => A.openAsk(q, homeHarder.plan, homeHarder.answers, set, J.rng(4), false).way.by === "tap"),
+    homeHarder.questions.map((q) => A.openAsk(q, homeHarder.plan, homeHarder.answers, set, J.rng(4), false).way.by).join(","));
+
+  // Audit, 12 Dec 2026: at home, the way a spoken answer comes back when the microphone does not catch it was
+  // chosen with the floor left out, so a child of 4 to 6 was handed written word tiles to put in order.
+  const homeYoung = L.soloPlan(young, true), homeOlder = L.soloPlan(older, true);
+  const aloud = (plan) => set.map((q) => A.openAsk(q, plan, "say", set, J.rng(9), true));
+  const fy = aloud(homeYoung), fo = aloud(homeOlder);
+  ok("at home, ages 4-6, everything aloud: every question is said", fy.every((a) => a.way.by === "say"));
+  ok("...and comes back to TAP when the microphone misses it, never to type or build", fy.every((a) => a.fallback?.by === "tap"), fy.map((a) => a.fallback?.by).join(","));
+  A.afterMiss(fy[0], homeYoung, { ok: false, by: "say", unheard: true }, J.rng(2));
+  eq("the second try is the tapped one, with the hint", [fy[0].way.by, fy[0].tryNo, typeof fy[0].frame, fy[0].note], ["tap", 2, "string", "We could not hear it. Try it this way!"]);
+  ok("band 2 at home still comes back to build", fo.every((a) => a.way.by === "say") && fo.some((a) => a.fallback?.by === "build"), fo.map((a) => a.fallback?.by).join(","));
+
+  // Audit, 12 Dec 2026: Crew Run picked each question's way of answering itself and never applied the floor.
+  const kids = Array.from({ length: 6 }, (_, i) => ({ id: `k${i}`, name: `Child ${i}` }));
+  const crewWays = (plan, answers, mic) => {
+    const seen = [];
+    for (let seed = 1; seed <= 40; seed++) {
+      let s = CR.begin(CR.start({ players: kids, crews: 2, questions: set, plan, gates: 4, answers, mic, seed }));
+      let steps = 0;
+      while (s.phase !== "podium" && steps++ < 200) {
+        if (s.phase === "ride") s = CR.arrive(s);
+        else if (s.phase === "gate") { seen.push(s.current.way); s = CR.answer(s, { ok: true, teacher: true }); }
+        else if (s.phase === "echo" || s.phase === "prize") s = CR.proceed(s);
+        else if (s.phase === "crate") s = CR.pick(s, 0);
+        else if (s.phase === "shout") s = CR.shouted(s);
+      }
+    }
+    return seen;
+  };
+  const by = (ws) => [...new Set(ws.map((w) => w.by))].sort().join(",");
+  const y1 = crewWays(young, "question", false), y2 = crewWays(young, "quiet", false), y3 = crewWays(L.withChoices(young, { mic: true }), "question", true);
+  ok("Crew Run, band 0, the teacher's own type/build choice: tapped or said instead", y1.length > 150 && y1.every((w) => w.by === "tap" || w.by === "say"), by(y1));
+  ok("Crew Run, band 0, a quiet game: tapped", y2.every((w) => w.by === "tap"), by(y2));
+  ok("Crew Run, band 0, the microphone on: still never typed or built", y3.every((w) => w.by === "tap" || w.by === "say"), by(y3));
+  ok("Crew Run, band 0: an answer to tap comes with its options", y1.filter((w) => w.by === "tap").every((w) => Array.isArray(w.options) && w.options.length >= 3));
+  const y4 = crewWays(harder, "question", false);
+  ok("Crew Run, a band-0 class on Harder: tapped or said", y4.length > 150 && y4.every((w) => w.by === "tap" || w.by === "say"), by(y4));
+  const o1 = crewWays(older, "question", false);
+  ok("Crew Run, band 2 keeps the teacher's choice", o1.some((w) => w.by === "type") && o1.some((w) => w.by === "build"), by(o1));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

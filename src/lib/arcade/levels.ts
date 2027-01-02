@@ -57,6 +57,12 @@ export interface Plan {
    * never a wrong mark: the same question comes back to tap or build.
    */
   solo?: boolean;
+  /**
+   * The class itself is aged 4 to 6 (its own band is 0), whatever band this game is played at. "Harder" moves the
+   * questions, never the children's age: the floor (ask.ts floorWay) and the microphone's default stay the class's
+   * own (audit, 12 Dec 2026). Read it through `isYoung`.
+   */
+  young?: boolean;
 }
 
 const PLANS: Plan[] = [
@@ -86,8 +92,15 @@ export function bandFor(classLevel: number, shift: Shift = 0): Band {
 }
 
 export function planFor(classLevel: number, shift: Shift = 0): Plan {
-  return { ...PLANS[bandFor(classLevel, shift)] };
+  const plan: Plan = { ...PLANS[bandFor(classLevel, shift)] };
+  // Stars, Stars 2 and Mars set to "Harder" play the next band's game, but they are still 4 to 6: the floor stays
+  // and the microphone stays off until the teacher turns it on (until 12 Dec 2026 both followed the band played)
+  if (bandFor(classLevel) === 0) { plan.young = true; plan.mic = false; }
+  return plan;
 }
+
+/** Does the floor for ages 4-6 hold for this game? The class's own age, or a game played at band 0 ("Easier"). */
+export const isYoung = (plan: Plan): boolean => plan.young ?? plan.band === 0;
 
 export const planOfBand = (band: Band): Plan => ({ ...PLANS[band] });
 

@@ -47,6 +47,8 @@ export interface Question {
   trap?: string;
   /** optional: why the trap is wrong, said when the trap is caught or fallen for */
   trapWhy?: string;
+  /** a question from an earlier game that returns in this one (record.ts mixIn): asked in the first half of the game */
+  back?: true;
 }
 
 /** What a question practises. Optional in the sheet ("Skill"). */

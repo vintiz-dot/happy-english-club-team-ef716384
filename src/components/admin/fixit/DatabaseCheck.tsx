@@ -7,6 +7,7 @@
  */
 import { useState } from "react";
 import { Copy, ExternalLink } from "lucide-react";
+import { onOwnServer } from "../../../../supabase/functions/_lib/app-host";
 import { StatusBadge, Surface } from "@/components/aurelia";
 import { Button } from "@/components/ui/button";
 import { dbCheckWords, fileDay, makesWords, partlyWords, recentUnchecked, type FileCheck } from "@/lib/ops/dbCheck";
@@ -54,7 +55,8 @@ export function DatabaseCheck({ data, loading, error, heldBack = false }: { data
   }
 
   const check = data.check;
-  const auto = !!data.auto;
+  // Our own server installs its updates by itself, always: nothing is ever pasted there.
+  const auto = !!data.auto || onOwnServer();
   const w = dbCheckWords(check, auto, heldBack);
   const recent = recentUnchecked(check, Date.now());
   const tone = w.level === "ok" ? "success" : w.level === "act" ? "danger" : "neutral";

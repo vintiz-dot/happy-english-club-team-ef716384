@@ -18,7 +18,7 @@
  */
 import { CREW_LOOKS, gemsFor } from "./crews";
 import { shuffled } from "./judge";
-import { answerKey, pickBestIndex, pickDueIndex, separateAdjacentAnswers, spaceAnswers } from "./order";
+import { answerKey, backNowIndex, pickBestIndex, pickDueIndex, separateAdjacentAnswers, spaceAnswers } from "./order";
 import type { Plan } from "./levels";
 import type { AnswerBy, GameAnswers, Question } from "./types";
 
@@ -107,6 +107,8 @@ function pick(s: DashState): Question | null {
   const find = (id: string) => s.questions.find((q) => q.id === id) ?? null;
   const prevQ = s.current?.q ?? (s.log.length ? find(s.log[s.log.length - 1].q) : null);
   const lastKey = answerKey(prevQ);
+  const back = backNowIndex(s.pool, find, lastKey, s.asked, s.total);
+  if (back >= 0) return find(s.pool.splice(back, 1)[0]);
   const due = pickDueIndex(s.missed, find, lastKey, (m) => s.asked - m.at >= DASH.backAfter);
   if (due >= 0) return find(s.missed.splice(due, 1)[0].id);
   if (s.pool.length) {

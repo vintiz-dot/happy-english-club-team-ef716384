@@ -49,6 +49,42 @@ function acceleratorFor(code) {
 /** The codes of FIXED, for the suite that compares this list with the website's. */
 const FIXED_CODES = Object.keys(FIXED);
 
+const NON_TEXT_INPUT = new Set([
+  "button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit",
+]);
+const TEXT_ROLES = new Set(["textbox", "searchbox", "combobox", "spinbutton"]);
+
+/** Pure: is this DOM element a text field or other control where key presses belong to the field? */
+function isTextField(el) {
+  let cur = el;
+  try {
+    while (cur && typeof cur === "object") {
+      if (cur.shadowRoot && cur.shadowRoot.activeElement) { cur = cur.shadowRoot.activeElement; continue; }
+      if (typeof cur.tagName === "string" && cur.tagName.toUpperCase() === "IFRAME" && cur.contentDocument && cur.contentDocument.activeElement) {
+        cur = cur.contentDocument.activeElement;
+        continue;
+      }
+      break;
+    }
+  } catch { /* cross-origin frame */ }
+  if (!cur || typeof cur !== "object" || cur.disabled) return false;
+  if (cur.isContentEditable === true) return true;
+  if (typeof cur.contentEditable === "string") {
+    const ce = cur.contentEditable.toLowerCase();
+    if (ce === "true" || ce === "plaintext-only" || (ce === "" && Object.prototype.hasOwnProperty.call(cur, "contentEditable"))) return true;
+  }
+  const tag = typeof cur.tagName === "string" ? cur.tagName.toUpperCase() : "";
+  if (tag === "TEXTAREA") return !cur.readOnly;
+  if (tag === "SELECT") return true;
+  if (tag === "INPUT") {
+    if (cur.readOnly) return false;
+    const type = typeof cur.type === "string" && cur.type ? cur.type.toLowerCase() : "text";
+    return !NON_TEXT_INPUT.has(type);
+  }
+  const role = String((typeof cur.getAttribute === "function" ? cur.getAttribute("role") : cur.role) || "").toLowerCase();
+  return TEXT_ROLES.has(role);
+}
+
 /**
  * `globalShortcut`: Electron's. `send(code, where)`: tell the page. `now`: a clock, for the suite.
  * `set(code)` answers { ok, anyWindow, why? }: why "key" = this key is never taken from the whole laptop,
@@ -96,18 +132,46 @@ function makeTalkKey({ globalShortcut, send, log = () => {}, now = Date.now }) {
     wanted = "";
   }
 
+  const typingWindows = new Set();
+  let pendingWindow = null;
+
+  function setTyping(on, windowId = 0) {
+    if (on) typingWindows.add(windowId);
+    else typingWindows.delete(windowId);
+  }
+
+  function atWindow(windowId) {
+    pendingWindow = windowId;
+  }
+
+  function inputInTextField(input, extra) {
+    const winId = pendingWindow;
+    pendingWindow = null;
+    if (winId != null ? typingWindows.has(winId) : typingWindows.has(0)) return true;
+    if (!input) return false;
+    if (input.typing === true || input.isComposing === true) return true;
+    if (isTextField(input.target) || isTextField(input.activeElement)) return true;
+    if (extra === true) return true;
+    if (extra && typeof extra === "object") {
+      if (extra.typing === true || isTextField(extra.target) || isTextField(extra.activeElement) || isTextField(extra)) return true;
+    }
+    return false;
+  }
+
   /**
    * A key press in one of the app's other windows (Electron's before-input-event). True = it was the talk key and
-   * the window must not act on it. Ctrl, Alt and the Windows key make it a shortcut, never the talk key.
+   * the window must not act on it. Ctrl, Alt and the Windows key make it a shortcut, never the talk key, and while
+   * someone types in a text field the key is let through to that field.
    */
-  function fromWindow(input) {
+  function fromWindow(input, extra) {
+    const typing = inputInTextField(input, extra);
     if (!wanted || !input || input.type !== "keyDown" || input.code !== wanted) return false;
-    if (input.control || input.alt || input.meta) return false;
+    if (input.control || input.alt || input.meta || typing) return false;
     if (!input.isAutoRepeat) press("window");
     return true;
   }
 
-  return { set, clear, fromWindow, state: () => ({ wanted, anyWindow: !!held }) };
+  return { set, clear, fromWindow, setTyping, atWindow, state: () => ({ wanted, anyWindow: !!held }) };
 }
 
-module.exports = { acceleratorFor, makeTalkKey, REPEAT_MS, FIXED_CODES };
+module.exports = { acceleratorFor, isTextField, makeTalkKey, REPEAT_MS, FIXED_CODES };
