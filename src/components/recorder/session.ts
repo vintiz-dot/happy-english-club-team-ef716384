@@ -1348,41 +1348,51 @@ export function foldedClearBottomPx(ownEl: Element | null): number {
   return vh > 68 ? Math.min(bottom, vh - 56) : bottom;
 }
 
+const OBSTACLE_MATCH_SEL = '[data-deck-player],nav,[data-voice-card],[data-voice-confirm],[data-voice-confirm-line],[data-pinky-aibar],[data-pinky-answer-card],[data-pinky-plan-strip],[data-pinky-rejected-voice],.pk-strip,.pk-aibar,[data-tools-clear],[data-highlights-ready]';
+
+function touchesObstacle(nodes: NodeList): boolean {
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    if (n.nodeType !== 1) continue;
+    const el = n as Element;
+    if (el.id === BAR_ID || el.hasAttribute("data-recorder-bar")) continue;
+    try {
+      if (el.matches(OBSTACLE_MATCH_SEL) || el.querySelector(OBSTACLE_MATCH_SEL)) return true;
+    } catch { /* ignore */ }
+  }
+  return false;
+}
+
 /** Re-checks corner-button clearance when portals, slide decks or viewport dimensions change. */
 export function watchFoldedObstacles(onMove: () => void): () => void {
   if (typeof window === "undefined" || typeof document === "undefined") return () => {};
-  let queued = false;
+  let rafId: number | null = null;
   const schedule = () => {
-    if (queued) return;
-    queued = true;
-    const run = () => { queued = false; onMove(); };
-    if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(run);
-    else setTimeout(run, 16);
+    if (rafId !== null) return;
+    if (typeof window.requestAnimationFrame === "function") {
+      rafId = window.requestAnimationFrame(() => { rafId = null; onMove(); });
+    } else {
+      onMove();
+    }
   };
+  schedule();
   window.addEventListener("resize", schedule);
   window.addEventListener("popstate", schedule);
   document.addEventListener("click", schedule, true);
   document.addEventListener("keydown", schedule, true);
-  const obs = typeof MutationObserver === "function" ? new MutationObserver(() => {
-    observePortals();
-    schedule();
-  }) : null;
-  const watched = new WeakSet<Element>();
-  const observePortals = () => {
-    if (!obs || !document.body) return;
-    for (const child of Array.from(document.body.children)) {
-      if (child.id === BAR_ID || watched.has(child)) continue;
-      if (child.className && typeof child.className === "string" && child.className.includes("fixed")) {
-        watched.add(child);
-        obs.observe(child, { childList: true });
+  const obs = typeof MutationObserver === "function" ? new MutationObserver((records) => {
+    for (const r of records) {
+      if (touchesObstacle(r.addedNodes) || touchesObstacle(r.removedNodes)) {
+        schedule();
+        return;
       }
     }
-  };
+  }) : null;
   if (obs && document.body) {
-    obs.observe(document.body, { childList: true });
-    observePortals();
+    obs.observe(document.body, { childList: true, subtree: true });
   }
   return () => {
+    if (rafId !== null && typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(rafId);
     window.removeEventListener("resize", schedule);
     window.removeEventListener("popstate", schedule);
     document.removeEventListener("click", schedule, true);
@@ -1395,7 +1405,7 @@ function foldedIconNode(doc: Document, icon: BarFoldIcon): HTMLElement | SVGSVGE
   const ns = "http://www.w3.org/2000/svg";
   if (icon === "dot") {
     const dot = doc.createElement("span");
-    dot.className = "h-3 w-3 rounded-full bg-hec-danger motion-safe:animate-pulse";
+    dot.className = "h-3 w-3 rounded-full bg-destructive";
     dot.setAttribute("aria-hidden", "true");
     dot.setAttribute("data-red-dot", "");
     return dot;

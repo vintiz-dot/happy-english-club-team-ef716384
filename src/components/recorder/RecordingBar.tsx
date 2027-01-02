@@ -114,7 +114,7 @@ export function RecordingBar({ state, startingLong, elapsed, className, bothMics
             {decision.icon === "warning"
               ? <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden data-warning-sign="" />
               : decision.icon === "dot"
-                ? <span className="h-3 w-3 rounded-full bg-hec-danger motion-safe:animate-pulse" aria-hidden data-red-dot="" />
+                ? <span className="h-3 w-3 rounded-full bg-destructive" aria-hidden data-red-dot="" />
                 : <Clock className="h-4 w-4 shrink-0" aria-hidden data-quiet-clock="" />}
           </span>
         </button>
