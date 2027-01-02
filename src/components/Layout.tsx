@@ -483,7 +483,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
                     "relative flex min-h-hec-target w-full items-center gap-3 rounded-hec-md px-3 text-left text-hec-small transition-colors duration-hec-1 ease-hec",
                     IV_FOCUS,
                     !sidebarOpen && "justify-center px-0",
-                    isActive ? "font-medium text-hec-ink" : "text-hec-ink-soft hover:bg-hec-sunken hover:text-hec-ink",
+                    isActive ? "font-semibold text-hec-brass" : "font-medium text-hec-ink hover:bg-hec-sunken",
                   )}
                   onClick={() => { if (item.path !== location.pathname) navProgress.start(); navigate(item.path); }}
                 >

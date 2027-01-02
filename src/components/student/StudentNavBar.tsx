@@ -322,8 +322,8 @@ export function StudentNavBar() {
   // beneath when the band reads it. The rail sits inside the shell's sticky header block (Layout).
   const slots = studentRail(all);
   const ITEM = cn(
-    "relative inline-flex min-h-hec-target shrink-0 items-center gap-1 whitespace-nowrap px-3 py-1 text-left text-hec-small text-hec-ink-soft transition-colors duration-hec-1 ease-hec hover:text-hec-ink",
-    "aria-[current=page]:font-medium aria-[current=page]:text-hec-ink",
+    "relative inline-flex min-h-hec-target shrink-0 items-center gap-1 whitespace-nowrap px-3 py-1 text-left text-hec-body font-medium text-hec-ink transition-colors duration-hec-1 ease-hec hover:text-hec-brass",
+    "aria-[current=page]:font-semibold aria-[current=page]:text-hec-brass",
     IVORY_FOCUS,
   );
   const MARK = <span aria-hidden className="absolute inset-x-3 bottom-0 h-[2.5px] rounded-full bg-hec-brass" />;

@@ -137,8 +137,8 @@ export function FamilyNav() {
                     onClick={() => start(item)}
                     aria-current={current ? "page" : undefined}
                     className={cn(
-                      "relative inline-flex min-h-hec-target items-center whitespace-nowrap px-3 py-2 text-hec-small text-hec-ink-soft transition-colors duration-hec-1 ease-hec hover:text-hec-ink",
-                      "aria-[current=page]:font-medium aria-[current=page]:text-hec-ink",
+                      "relative inline-flex min-h-hec-target items-center whitespace-nowrap px-3 py-2 text-hec-small font-medium text-hec-ink lg:text-hec-body transition-colors duration-hec-1 ease-hec hover:text-hec-brass",
+                      "aria-[current=page]:font-semibold aria-[current=page]:text-hec-brass",
                       FOCUS,
                     )}
                   >
@@ -153,8 +153,8 @@ export function FamilyNav() {
                 <DropdownMenuTrigger
                   aria-current={rowMoreActive ? "page" : undefined}
                   className={cn(
-                    "relative inline-flex min-h-hec-target items-center gap-2 whitespace-nowrap px-3 py-2 text-left text-hec-small text-hec-ink-soft transition-colors duration-hec-1 ease-hec hover:text-hec-ink",
-                    "aria-[current=page]:font-medium aria-[current=page]:text-hec-ink",
+                    "relative inline-flex min-h-hec-target items-center gap-2 whitespace-nowrap px-3 py-2 text-left text-hec-small font-medium text-hec-ink lg:text-hec-body transition-colors duration-hec-1 ease-hec hover:text-hec-brass",
+                    "aria-[current=page]:font-semibold aria-[current=page]:text-hec-brass",
                     FOCUS,
                   )}
                 >
