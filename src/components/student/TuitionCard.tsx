@@ -15,6 +15,7 @@ import { Award, AlertCircle, ReceiptText } from "lucide-react";
 import { format } from "date-fns";
 import { InvoiceDownloadButton } from "@/components/invoice/InvoiceDownloadButton";
 import { EmptyState, ErrorState, Money, SkeletonCard, StatusBadge, Surface } from "@/components/aurelia";
+import { functionErrorMessage } from "@/lib/functionError";
 import { cn } from "@/lib/utils";
 
 interface TuitionData {
@@ -52,6 +53,7 @@ export function TuitionCard({ studentId }: { studentId: string }) {
   const [currentMonth, setCurrentMonth] = useState<TuitionData | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [waitBody, setWaitBody] = useState<string | null>(null);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -64,6 +66,7 @@ export function TuitionCard({ studentId }: { studentId: string }) {
     try {
       setLoading(true);
       setFailed(false);
+      setWaitBody(null);
       const month = format(new Date(), "yyyy-MM");
 
       // Call calculate-tuition to get accurate data with carry-in balance
@@ -71,7 +74,12 @@ export function TuitionCard({ studentId }: { studentId: string }) {
         body: { studentId, month }
       });
 
-      if (error) throw error;
+      if (error) {
+        const status = (error as { context?: { status?: number } })?.context?.status ?? null;
+        const message = await functionErrorMessage(error, "This month's tuition could not be loaded");
+        if (status === 429) setWaitBody(message);
+        throw new Error(message);
+      }
 
       if (data) {
         setCurrentMonth({
@@ -106,7 +114,7 @@ export function TuitionCard({ studentId }: { studentId: string }) {
         {failed ? (
           <ErrorState
             title="This month's tuition could not be loaded"
-            body="This is a connection problem, not an empty bill. Nothing was changed. Open the page again to retry."
+            body={waitBody ?? "This is a connection problem, not an empty bill. Nothing was changed. Open the page again to retry."}
           />
         ) : (
           <EmptyState compact kind="none" title="No tuition data available" body="There is no figure for this month yet." />

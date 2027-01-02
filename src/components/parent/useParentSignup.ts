@@ -50,6 +50,12 @@ export function useParentSignup(token: string) {
         });
         status = res.status;
         body = await res.json().catch(() => null);
+        if (status === 429 && (!body || typeof body !== "object" || !("retryAfter" in body))) {
+          const h = Number(res.headers.get("Retry-After") ?? "");
+          if (Number.isFinite(h) && h > 0) {
+            body = { ...(body && typeof body === "object" ? body : {}), retryAfter: h };
+          }
+        }
       } catch {
         setStep({ kind: "tryAgain" });
         return false;

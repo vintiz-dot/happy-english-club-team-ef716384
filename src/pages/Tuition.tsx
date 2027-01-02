@@ -334,7 +334,19 @@ function ChildTuition() {
   const showLinkNote = (linkIgnored && (!!childName || kids.length > 0)) || (!!linkNoteFor && linkNoteFor === studentId);
 
   // calculate-tuition, exactly as before; keyed by child and month.
-  const { data, isError, refetch, isFetching } = useStudentMonthFinance(studentId, month);
+  const { data, error: tuitionError, isError, refetch, isFetching } = useStudentMonthFinance(studentId, month);
+  const waitSeconds =
+    (tuitionError as { status?: unknown; retryAfterSeconds?: unknown } | null)?.status === 429
+      ? Math.max(1, Math.ceil(Number((tuitionError as { retryAfterSeconds?: unknown }).retryAfterSeconds) || 60))
+      : null;
+  const waitBody: ReactNode =
+    waitSeconds === null ? null : waitSeconds < 60 ? (
+      waitSeconds === 1 ? <TuitionBi k="tuition.wait.oneSecond" /> : <TuitionBi k="tuition.wait.seconds" vars={{ seconds: String(waitSeconds) }} />
+    ) : Math.ceil(waitSeconds / 60) === 1 ? (
+      <TuitionBi k="tuition.wait.oneMinute" />
+    ) : (
+      <TuitionBi k="tuition.wait.minutes" vars={{ minutes: String(Math.ceil(waitSeconds / 60)) }} />
+    );
   // The late-answer guard: only an answer for the child and month on screen is drawn.
   const tuitionData = answerIsFor(data, studentId, month) ? data : undefined;
   // R6 Major 1: the child's own marks behind the held lessons the function sends as "Present" (asked once its answer
@@ -527,7 +539,7 @@ function ChildTuition() {
       <ErrorState
         as="h2"
         title={<TuitionBi k="tuition.failed.title" vars={{ month: monthTitle }} viVars={viMonth} viClassName={TITLE_VI} />}
-        body={<TuitionBi k="tuition.failed.body" />}
+        body={waitBody ?? <TuitionBi k="tuition.failed.body" />}
         onRetry={() => { void refetch(); }}
         retrying={isFetching}
       />,
@@ -602,7 +614,7 @@ function ChildTuition() {
   // 5): the one RetryNote recipe, the same as the roster's note.
   const refreshFailed = isError ? (
     <RetryNote onRetry={() => { void refetch(); }} retrying={isFetching}>
-      <TuitionBi k="tuition.refreshFailed" />
+      {waitBody ?? <TuitionBi k="tuition.refreshFailed" />}
     </RetryNote>
   ) : null;
 

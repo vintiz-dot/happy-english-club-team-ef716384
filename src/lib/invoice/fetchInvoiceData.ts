@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { functionErrorMessage } from "@/lib/functionError";
 import { mapUpstreamToInvoice } from "./adapter";
 import type { InvoiceData, BankInfo } from "./types";
 
@@ -31,7 +32,7 @@ export async function fetchInvoiceData(
     { body: { studentId, month } }
   );
 
-  if (tuitionError) throw new Error(`Failed to calculate tuition: ${tuitionError.message}`);
+  if (tuitionError) throw new Error(await functionErrorMessage(tuitionError, `Failed to calculate tuition: ${tuitionError.message}`));
   if (!tuitionData) throw new Error('No tuition data returned');
 
   // Fetch bank info

@@ -3,6 +3,7 @@ import type { SincePaid } from '@/lib/sincePaidLine';
 import { supabase } from "@/integrations/supabase/client";
 import { siblingRetryDelayMs } from "@/lib/siblingRetry";
 import { payableFrom } from "@/lib/tuitionFigures";
+import { functionErrorMessage, functionWaitSeconds } from "@/lib/functionError";
 
 /**
  * Shared finance data selector - single source of truth
@@ -154,6 +155,7 @@ export function useStudentMonthFinance(
 ) {
   return useQuery({
     queryKey: ['student-month-finance', studentId, month],
+    retry: (failureCount, err: any) => err?.status !== 429 && failureCount < 2,
     queryFn: async (): Promise<StudentMonthFinanceData> => {
       if (!studentId) {
         throw new Error('Student ID is required');
@@ -164,7 +166,12 @@ export function useStudentMonthFinance(
         body: { studentId, month }
       });
 
-      if (error) throw error;
+      if (error) {
+        const status = (error as { context?: { status?: number } })?.context?.status ?? null;
+        const retryAfterSeconds = await functionWaitSeconds(error);
+        const message = await functionErrorMessage(error, 'Unable to load tuition');
+        throw Object.assign(new Error(message), { status, retryAfterSeconds });
+      }
       if (!data) throw new Error('No tuition data returned');
 
       // Normalize response to match Admin Finance field names

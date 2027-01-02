@@ -6,6 +6,7 @@
  */
 import { checkReason, REASON_MIN } from "@/lib/sessionGuard";
 import { proofRefusalFromBody } from "@/lib/attendanceProof";
+import { functionWaitSeconds, waitWordsForSeconds } from "@/lib/functionError";
 
 export type MoneyEntity = "attendance";
 export type MoneyOp = "set_marks" | "repair";
@@ -226,8 +227,17 @@ export async function functionRefusalText(error: any, fallback: string): Promise
       ? `${text} Open the class's Past Attendance to give the reason.`
       : text;
   }
-  if (body && typeof body.error === "string" && body.error.trim()) return body.error;
-  if (body && typeof body.message === "string" && body.message.trim()) return body.message;
+  const sentence =
+    body && typeof body.error === "string" && body.error.trim()
+      ? body.error
+      : body && typeof body.message === "string" && body.message.trim()
+        ? body.message
+        : null;
+  if (error?.context?.status === 429 && (!sentence || !/\b\d+\s*(second|seconds|minute|minutes)\b/i.test(sentence))) {
+    const wait = await functionWaitSeconds(error, body);
+    if (wait !== null) return waitWordsForSeconds(wait);
+  }
+  if (sentence) return sentence;
   return fallback;
 }
 

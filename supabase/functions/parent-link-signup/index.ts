@@ -27,7 +27,7 @@
 
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
 import { requireRole } from "../_lib/auth.ts";
-import { checkRateLimit, getClientIP, rateLimitResponse } from "../_lib/rate-limit.ts";
+import { beginSharedAddressTry, checkRateLimit, getClientIP, rateLimitResponse } from "../_lib/rate-limit.ts";
 import { ensureFamilyAccount, findFamilyAccount, STAFF_ROLES, type StudentRow } from "../_lib/student-account.ts";
 import { pinHash, pinProblem, randomSalt, sameHex } from "../_lib/parent-pin.ts";
 
@@ -88,113 +88,143 @@ Deno.serve(async (req) => {
 
   try {
     if (action === "open") {
-      const rl = checkRateLimit(`parent-link-signup:${ip}`, 10, 10 * 60_000, "ip");
-      if (rl.limited) return rateLimitResponse(rl.resetAt, cors);
+      // Shared address at school: right links pass freely; wrong links and wrong PINs count per address over 10 minutes.
+      const addrCheck = checkRateLimit(`parent-link-addr:${ip}`, 600, 60_000, "ip");
+      if (addrCheck.limited) return rateLimitResponse(addrCheck.resetAt, cors);
 
-      const token = typeof body?.token === "string" ? body.token.trim() : "";
-      const device = typeof body?.device === "string" ? body.device.trim().toLowerCase() : "";
-      const pin = typeof body?.pin === "string" ? body.pin.trim() : "";
-      const newPin = typeof body?.new_pin === "string" ? body.new_pin.trim() : "";
-      // One answer for every link that does not open: wrong, renewed, malformed.
-      if (!TOKEN.test(token) || !DEVICE.test(device)) return json({ ok: false, why: "no_link" }, 404);
+      const attempt = await beginSharedAddressTry(`parent-link-signup:${ip}`, 10, 10 * 60_000);
+      if (attempt.blocked) return rateLimitResponse(attempt.resetAt, cors);
 
-      const deviceHash = await sha256(device);
-      const label = deviceLabel(req.headers.get("user-agent") ?? "");
-      const { data: look, error } = await sb.rpc("parent_link_signup_look", { p_token: token, p_device_hash: deviceHash });
-      if (error) throw error;
-      const c = (look ?? {}) as {
-        ok?: boolean; why?: string; mode?: string; phones?: number; student_id?: string; full_name?: string;
-        family_id?: string | null; linked_user_id?: string | null; known?: boolean; room?: boolean;
-      };
-      if (!c.ok) return c.why === "off" ? json({ ok: false, why: "off" }, 403) : json({ ok: false, why: "no_link" }, 404);
-      const student: StudentRow = {
-        id: String(c.student_id), full_name: String(c.full_name ?? ""), family_id: c.family_id ?? null,
-        linked_user_id: c.linked_user_id ?? null,
-      };
-      const pinMode = c.mode === "pin";
-      if (!pinMode && !c.room) return json({ ok: false, why: "full", phones: c.phones ?? null }, 403);
-
-      const blockedStaff = async () => {
-        await sb.from("audit_log").insert({
-          action: "parent_link_signup_blocked_staff", entity: "student", entity_id: student.id, diff: { ip },
-        });
-        console.error(`parent-link-signup: BLOCKED staff account for student ${student.id}`);
-        return json({ ok: false, why: "ask_school" }, 403);
-      };
-
-      // ---- the PIN, for a browser that has not signed up with this link before
-      let pinWasSet = false;
-      let mustSetPin = false;
-      if (pinMode && !c.known) {
-        const existing = await findFamilyAccount(sb, student);
-        // (=== false / === true: this project's type-check narrows a union only on a compared value)
-        if (existing && existing.ok === false) return await blockedStaff();
-        const existingUser = existing && existing.ok === true ? existing.userId : null;
-        let has = false;
-        if (existingUser) {
-          const { data: pinRow, error: pinErr } = await sb.from("parent_signup_pins").select("user_id").eq("user_id", existingUser).maybeSingle();
-          if (pinErr) throw pinErr;
-          has = !!pinRow;
+      let wrongTry = false;
+      try {
+        const token = typeof body?.token === "string" ? body.token.trim() : "";
+        const device = typeof body?.device === "string" ? body.device.trim().toLowerCase() : "";
+        const pin = typeof body?.pin === "string" ? body.pin.trim() : "";
+        const newPin = typeof body?.new_pin === "string" ? body.new_pin.trim() : "";
+        // One answer for every link that does not open: wrong, renewed, malformed.
+        if (!TOKEN.test(token) || !DEVICE.test(device)) {
+          wrongTry = true;
+          return json({ ok: false, why: "no_link" }, 404);
         }
-        if (!has) {
-          // The first sign-up chooses the PIN. Nothing is made until it is chosen.
-          if (!newPin) return json({ ok: false, why: "set_pin" }, 401);
-          const bad = pinProblem(newPin);
-          if (bad) return json({ ok: false, why: "weak_pin", problem: bad }, 400);
-          mustSetPin = true;
-        } else {
-          if (!pin) return json({ ok: false, why: "pin" }, 401);
-          if (!/^[0-9]{4}$/.test(pin)) return json({ ok: false, why: "wrong_pin", left: null }, 401);
-          const { data: t, error: te } = await sb.rpc("parent_pin_try", { p_user: existingUser });
-          if (te) throw te;
-          const tr = (t ?? {}) as { state?: string; salt?: string; pin_hash?: string; left?: number };
-          if (tr.state === "locked") return json({ ok: false, why: "locked" }, 403);
-          if (tr.state !== "try" || !tr.salt || !tr.pin_hash) return json({ ok: false, why: "set_pin" }, 401);
-          if (!sameHex(await pinHash(pin, tr.salt), tr.pin_hash)) {
-            await sb.from("audit_log").insert({
-              action: "parent_link_wrong_pin", entity: "student", entity_id: student.id, diff: { left: tr.left ?? 0, device: label, ip },
-            });
-            return (tr.left ?? 0) <= 0 ? json({ ok: false, why: "locked" }, 403) : json({ ok: false, why: "wrong_pin", left: tr.left }, 401);
+
+        const deviceHash = await sha256(device);
+        const label = deviceLabel(req.headers.get("user-agent") ?? "");
+        const { data: look, error } = await sb.rpc("parent_link_signup_look", { p_token: token, p_device_hash: deviceHash });
+        if (error) throw error;
+        const c = (look ?? {}) as {
+          ok?: boolean; why?: string; mode?: string; phones?: number; student_id?: string; full_name?: string;
+          family_id?: string | null; linked_user_id?: string | null; known?: boolean; room?: boolean;
+        };
+        if (!c.ok) {
+          if (c.why === "off") return json({ ok: false, why: "off" }, 403);
+          wrongTry = true;
+          return json({ ok: false, why: "no_link" }, 404);
+        }
+        const student: StudentRow = {
+          id: String(c.student_id), full_name: String(c.full_name ?? ""), family_id: c.family_id ?? null,
+          linked_user_id: c.linked_user_id ?? null,
+        };
+        const pinMode = c.mode === "pin";
+        if (!pinMode && !c.room) return json({ ok: false, why: "full", phones: c.phones ?? null }, 403);
+
+        const blockedStaff = async () => {
+          wrongTry = true;
+          await sb.from("audit_log").insert({
+            action: "parent_link_signup_blocked_staff", entity: "student", entity_id: student.id, diff: { ip },
+          });
+          console.error(`parent-link-signup: BLOCKED staff account for student ${student.id}`);
+          return json({ ok: false, why: "ask_school" }, 403);
+        };
+
+        // ---- the PIN, for a browser that has not signed up with this link before
+        let pinWasSet = false;
+        let mustSetPin = false;
+        if (pinMode && !c.known) {
+          const existing = await findFamilyAccount(sb, student);
+          // (=== false / === true: this project's type-check narrows a union only on a compared value)
+          if (existing && existing.ok === false) return await blockedStaff();
+          const existingUser = existing && existing.ok === true ? existing.userId : null;
+          let has = false;
+          if (existingUser) {
+            const { data: pinRow, error: pinErr } = await sb.from("parent_signup_pins").select("user_id").eq("user_id", existingUser).maybeSingle();
+            if (pinErr) throw pinErr;
+            has = !!pinRow;
           }
-          await sb.rpc("parent_pin_ok", { p_user: existingUser });
+          if (!has) {
+            // The first sign-up chooses the PIN. Nothing is made until it is chosen.
+            if (!newPin) {
+              if (pin) wrongTry = true;
+              return json({ ok: false, why: "set_pin" }, 401);
+            }
+            const bad = pinProblem(newPin);
+            if (bad) return json({ ok: false, why: "weak_pin", problem: bad }, 400);
+            mustSetPin = true;
+          } else {
+            if (!pin) return json({ ok: false, why: "pin" }, 401);
+            if (!/^[0-9]{4}$/.test(pin)) {
+              wrongTry = true;
+              return json({ ok: false, why: "wrong_pin", left: null }, 401);
+            }
+            const { data: t, error: te } = await sb.rpc("parent_pin_try", { p_user: existingUser });
+            if (te) throw te;
+            const tr = (t ?? {}) as { state?: string; salt?: string; pin_hash?: string; left?: number };
+            if (tr.state === "locked") {
+              wrongTry = true;
+              return json({ ok: false, why: "locked" }, 403);
+            }
+            if (tr.state !== "try" || !tr.salt || !tr.pin_hash) return json({ ok: false, why: "set_pin" }, 401);
+            if (!sameHex(await pinHash(pin, tr.salt), tr.pin_hash)) {
+              wrongTry = true;
+              await sb.from("audit_log").insert({
+                action: "parent_link_wrong_pin", entity: "student", entity_id: student.id, diff: { left: tr.left ?? 0, device: label, ip },
+              });
+              return (tr.left ?? 0) <= 0 ? json({ ok: false, why: "locked" }, 403) : json({ ok: false, why: "wrong_pin", left: tr.left }, 401);
+            }
+            await sb.rpc("parent_pin_ok", { p_user: existingUser });
+          }
         }
+
+        const account = await ensureFamilyAccount(sb, student);
+        if (account.ok === false) {
+          if (account.why === "staff") return await blockedStaff();
+          console.error("parent-link-signup: account", account.why, account.detail ?? "");
+          return json({ ok: false, why: "ask_school" }, 500);
+        }
+
+        if (mustSetPin) {
+          const salt = randomSalt();
+          const { data: set, error: se } = await sb.rpc("parent_pin_set", { p_user: account.userId, p_salt: salt, p_hash: await pinHash(newPin, salt) });
+          if (se) throw se;
+          // Another phone of the family chose a PIN a moment ago: this one must give it.
+          if (!set) return json({ ok: false, why: "pin" }, 401);
+          pinWasSet = true;
+        }
+
+        const { data: noted, error: ne } = await sb.rpc("parent_link_signup_note", {
+          p_student: student.id, p_device_hash: deviceHash, p_device: label, p_capped: !pinMode,
+        });
+        if (ne) throw ne;
+        if (!noted) {
+          if (pinMode) wrongTry = true;
+          return json({ ok: false, why: pinMode ? "no_link" : "full", phones: c.phones ?? null }, pinMode ? 404 : 403);
+        }
+
+        const hash = await signInToken(sb, account.email);
+        if (!hash) return json({ ok: false, why: "try_again" }, 503);
+
+        await sb.from("audit_log").insert({
+          action: account.created ? "parent_link_signup_created" : "parent_link_signup",
+          entity: "student",
+          entity_id: student.id,
+          diff: {
+            student_name: student.full_name, account_from: account.from, known_device: c.known === true,
+            pin_set: pinWasSet, mode: c.mode, device: label, ip,
+          },
+        });
+        return json({ ok: true, token_hash: hash, student_id: student.id, created: account.created, pin_set: pinWasSet });
+      } finally {
+        attempt.finish(wrongTry);
       }
-
-      const account = await ensureFamilyAccount(sb, student);
-      if (account.ok === false) {
-        if (account.why === "staff") return await blockedStaff();
-        console.error("parent-link-signup: account", account.why, account.detail ?? "");
-        return json({ ok: false, why: "ask_school" }, 500);
-      }
-
-      if (mustSetPin) {
-        const salt = randomSalt();
-        const { data: set, error: se } = await sb.rpc("parent_pin_set", { p_user: account.userId, p_salt: salt, p_hash: await pinHash(newPin, salt) });
-        if (se) throw se;
-        // Another phone of the family chose a PIN a moment ago: this one must give it.
-        if (!set) return json({ ok: false, why: "pin" }, 401);
-        pinWasSet = true;
-      }
-
-      const { data: noted, error: ne } = await sb.rpc("parent_link_signup_note", {
-        p_student: student.id, p_device_hash: deviceHash, p_device: label, p_capped: !pinMode,
-      });
-      if (ne) throw ne;
-      if (!noted) return json({ ok: false, why: pinMode ? "no_link" : "full", phones: c.phones ?? null }, pinMode ? 404 : 403);
-
-      const hash = await signInToken(sb, account.email);
-      if (!hash) return json({ ok: false, why: "try_again" }, 503);
-
-      await sb.from("audit_log").insert({
-        action: account.created ? "parent_link_signup_created" : "parent_link_signup",
-        entity: "student",
-        entity_id: student.id,
-        diff: {
-          student_name: student.full_name, account_from: account.from, known_device: c.known === true,
-          pin_set: pinWasSet, mode: c.mode, device: label, ip,
-        },
-      });
-      return json({ ok: true, token_hash: hash, student_id: student.id, created: account.created, pin_set: pinWasSet });
     }
 
     if (action === "renew") {

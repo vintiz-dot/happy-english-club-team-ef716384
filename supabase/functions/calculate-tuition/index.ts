@@ -87,9 +87,9 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    // Rate limit by IP
+    // Shared address at school: check the address before sign-in, then each signed-in person.
     const clientIP = getClientIP(req);
-    const ipLimit = checkRateLimit(clientIP, 30, 60000, "ip");
+    const ipLimit = checkRateLimit(`calculate-tuition:${clientIP}`, 600, 60000, "ip");
 
     if (ipLimit.limited) {
       return rateLimitResponse(ipLimit.resetAt, corsHeaders);
@@ -105,6 +105,12 @@ Deno.serve(async (req) => {
     // Service-to-service calls still pass - see requireRole.
     const gate = await requireRole(req, supabase, ["admin", "student", "family"], corsHeaders);
     if (gate instanceof Response) return gate;
+    if (!gate.isServiceRole) {
+      const userLimit = checkRateLimit(`calculate-tuition:${gate.userId}`, 40, 60000, "user");
+      if (userLimit.limited) {
+        return rateLimitResponse(userLimit.resetAt, corsHeaders);
+      }
+    }
 
     // Validate input
     const InputSchema = z.object({

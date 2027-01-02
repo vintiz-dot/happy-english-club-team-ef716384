@@ -64,3 +64,15 @@ functions to the old hosted project unless `HEC_DEPLOY_TARGET` is explicitly set
 
 ## No mail service yet (2 Jan 2027)
 Our server sends no mail and self sign-up is off. The sign-in page says so: "Forgot password?" points to a school code and `/claim`, and an admin sets a teacher's password in Data > Sign-in accounts > More > "Set a new password" (`manage-admin-users`, `setTeacherPassword`: teachers only, never an administrator). When a mail service is connected, build the website with `VITE_AUTH_MAIL=on` and the reset mail is back. Test: suite "sign in help".
+
+## Shared address at school: sign-in (2 Jan 2027)
+All devices on the school Wi-Fi reach `/auth/v1/token` from one shared internet address (`X-Forwarded-For`, set in
+`scripts/own-server/setup_hec_supabase.py` through `GOTRUE_RATE_LIMIT_HEADER`). GoTrue's setting for `/auth/v1/token`
+is `GOTRUE_RATE_LIMIT_TOKEN_REFRESH`, left unchanged at its default of **150 requests in 5 minutes for each address**
+(shared between password sign-ins and automatic session token renewals).
+
+When 150 requests from that address are reached within 5 minutes:
+- `/auth/v1/token` answers **HTTP 429** until earlier requests age out of the 5-minute window.
+- A person signing in on `/auth` is not signed in yet and sees `"Too many tries in a short time. Wait a few minutes, then try again."` (with the Vietnamese line beneath).
+- A family finishing `/claim` keeps the new password just saved and lands on `/auth` with their login filled in, ready to sign in after waiting.
+- Tabs already signed in keep working until their 1-hour access token expires and retry token renewal with backoff once the 5-minute window moves on.

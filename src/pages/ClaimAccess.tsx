@@ -61,7 +61,7 @@ type ClaimFailure =
   | { kind: "mismatch" }
   | { kind: "code" }
   | { kind: "passwordRefused" }
-  | { kind: "rateLimited"; minutes: number | null }
+  | { kind: "rateLimited"; seconds: number | null }
   | { kind: "unreachable" }
   | { kind: "unknown"; message: string }
   | { kind: "savedNotSignedIn" };
@@ -70,8 +70,9 @@ const SERVER_PASSWORD_REFUSED = "Could not set that password. Please try another
 const SERVER_RATE_LIMITED = "Rate limit exceeded. Please try again later.";
 
 function rateLimited(retryAfter: unknown): ClaimFailure {
-  const seconds = typeof retryAfter === "number" && isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null;
-  return { kind: "rateLimited", minutes: seconds === null ? null : Math.max(1, Math.ceil(seconds / 60)) };
+  const n = typeof retryAfter === "number" ? retryAfter : typeof retryAfter === "string" && retryAfter.trim() !== "" ? Number(retryAfter.trim()) : NaN;
+  const seconds = Number.isFinite(n) && n > 0 ? Math.max(1, Math.ceil(n)) : null;
+  return { kind: "rateLimited", seconds };
 }
 
 /** A sentence the server answered with, matched exactly against the function's own sentences. */
@@ -79,7 +80,7 @@ function classifyServerSentence(sentence: string): ClaimFailure {
   if (sentence === authCopy["claim.error.code"].en) return { kind: "code" };
   if (sentence === authCopy["claim.error.short"].en) return { kind: "short" };
   if (sentence === SERVER_PASSWORD_REFUSED) return { kind: "passwordRefused" };
-  if (sentence === SERVER_RATE_LIMITED) return rateLimited(null);
+  if (sentence === SERVER_RATE_LIMITED || /^Too many requests right now\./i.test(sentence)) return rateLimited(null);
   return { kind: "unknown", message: sentence };
 }
 
@@ -98,7 +99,7 @@ async function readRedeemFailure(fnErr: unknown): Promise<ClaimFailure> {
   const name = typeof err?.name === "string" ? err.name : "";
   if (name === "FunctionsFetchError" || name === "FunctionsRelayError") return { kind: "unreachable" };
   if (typeof navigator !== "undefined" && navigator.onLine === false) return { kind: "unreachable" };
-  const context = err?.context as { status?: unknown; json?: () => Promise<unknown> } | undefined;
+  const context = err?.context as { status?: unknown; headers?: { get?: (name: string) => string | null }; json?: () => Promise<unknown> } | undefined;
   const status = typeof context?.status === "number" ? context.status : null;
   let body: { error?: unknown; retryAfter?: unknown } | null = null;
   try {
@@ -107,7 +108,10 @@ async function readRedeemFailure(fnErr: unknown): Promise<ClaimFailure> {
   } catch {
     body = null; // not JSON, or nothing came back
   }
-  if (status === 429) return rateLimited(body?.retryAfter);
+  if (status === 429) {
+    const headerRetry = typeof context?.headers?.get === "function" ? context.headers.get("Retry-After") : null;
+    return rateLimited(body?.retryAfter ?? headerRetry);
+  }
   const sentence = body && typeof body.error === "string" && body.error.trim() ? body.error : null;
   if (!sentence) return { kind: "unreachable" };
   return classifyServerSentence(sentence);
@@ -146,16 +150,28 @@ function failureWords(f: ClaimFailure, lostEarlier: boolean): FailureWords {
         field: "password",
       };
     case "rateLimited": {
-      const m = f.minutes;
-      const text: BiText =
-        m === null
-          ? authText("claim.error.rateLimitedNoTime")
-          : m === 1
+      const s = f.seconds;
+      let text: BiText;
+      if (s === null) {
+        text = authText("claim.error.rateLimitedNoTime");
+      } else if (s < 60) {
+        text =
+          s === 1
+            ? authText("claim.error.rateLimitedOneSecond")
+            : {
+                en: authCopy["claim.error.rateLimitedSeconds"].en.replace("{seconds}", String(s)),
+                vi: authCopy["claim.error.rateLimitedSeconds"].vi.replace("{seconds}", String(s)),
+              };
+      } else {
+        const m = Math.ceil(s / 60);
+        text =
+          m === 1
             ? authText("claim.error.rateLimitedOne")
             : {
                 en: authCopy["claim.error.rateLimited"].en.replace("{minutes}", String(m)),
                 vi: authCopy["claim.error.rateLimited"].vi.replace("{minutes}", String(m)),
               };
+      }
       return { ...base, text, next: authText("claim.error.rateLimitedNext"), field: null };
     }
     case "unreachable":

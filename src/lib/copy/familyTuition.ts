@@ -38,6 +38,26 @@ export const familyTuitionCopy = {
     vi: "Điều này không có nghĩa là không có khoản cần thanh toán. Vui lòng thử lại hoặc hỏi văn phòng trung tâm.",
     draft: true,
   },
+  "tuition.wait.seconds": {
+    en: "Too many requests right now. Please wait {seconds} seconds, then try again.",
+    vi: "Hiện có quá nhiều yêu cầu. Vui lòng đợi {seconds} giây rồi thử lại.",
+    draft: true,
+  },
+  "tuition.wait.oneSecond": {
+    en: "Too many requests right now. Please wait 1 second, then try again.",
+    vi: "Hiện có quá nhiều yêu cầu. Vui lòng đợi 1 giây rồi thử lại.",
+    draft: true,
+  },
+  "tuition.wait.minutes": {
+    en: "Too many requests right now. Please wait {minutes} minutes, then try again.",
+    vi: "Hiện có quá nhiều yêu cầu. Vui lòng đợi {minutes} phút rồi thử lại.",
+    draft: true,
+  },
+  "tuition.wait.oneMinute": {
+    en: "Too many requests right now. Please wait 1 minute, then try again.",
+    vi: "Hiện có quá nhiều yêu cầu. Vui lòng đợi 1 phút rồi thử lại.",
+    draft: true,
+  },
   "tuition.none.title": { en: "No tuition charged for {month}", vi: "Không có học phí tháng\u00A0{month}", draft: true },
   "tuition.none.body": { en: "There is no charge on the bill for this month.", vi: "Hóa đơn tháng này không có khoản phí nào.", draft: true },
   "tuition.none.openEarlier": { en: "{amount} is still open from earlier months.", vi: "Còn {amount} chưa thanh toán từ các tháng trước.", draft: true },
