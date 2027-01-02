@@ -16,7 +16,7 @@
  * No emoji, no confetti: the reward is the Seal on the finish line and a line of text. Sun Class targets are
  * targets: nothing here promises a band. Tuition stays in the menu.
  */
-import { Split } from "@/components/aurelia";
+import { Section, Split } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { MascotCompanion } from "@/components/student/MascotCompanion";
 import { NextThing } from "@/components/student/home/NextThing";
@@ -24,8 +24,6 @@ import { HomeGameCard, useHomeGames } from "@/components/student/home/HomeGames"
 import { gameWaiting } from "@/lib/arcade/homeGames";
 import { ClassWallets } from "@/components/student/home/ClassWallets";
 import { HomeLeaderboards } from "@/components/student/home/HomeLeaderboards";
-import { CARD } from "@/components/student/nova/ivory";
-import { cn } from "@/lib/utils";
 import { useCopy } from "@/lib/copy/useCopy";
 import { HomeGreeting } from "./HomeGreeting";
 import { ProgressRing } from "./ProgressPanel";
@@ -58,17 +56,13 @@ export function TeenHome({ data }: { data: HomeData }) {
         }
         aside={
           <>
-            {/* The look of January 2027: a card beside the hero, as tall as it, so the two read as one row. */}
-            <section aria-labelledby="home-progress-title" className={cn(CARD, "flex h-full flex-col justify-between gap-5")}>
-              <h2 id="home-progress-title" className="font-display text-hec-h3 text-hec-ink">
-                <Bi k="class.mine" viClassName="hidden" />
-              </h2>
+            <Section title={<Bi k="class.mine" viClassName="hidden" />} size="md">
               <ProgressRing data={data} band="teen" />
-              <div className="flex flex-wrap justify-center gap-x-6 gap-y-1">
-                <JourneyLink />
-                <AchievementsLink />
-              </div>
-            </section>
+            </Section>
+            <div className="flex flex-wrap gap-x-6 gap-y-2">
+              <JourneyLink />
+              <AchievementsLink />
+            </div>
           </>
         }
       />

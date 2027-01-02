@@ -58,7 +58,7 @@ const unitKey = (classId: string) => `hec-speak-unit:${classId}`;
 function Chip({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
   return (
     <li className="inline-flex items-center gap-2 rounded-full border border-hec-line-strong bg-hec-raised px-4 py-2 text-hec-small font-medium text-hec-ink">
-      <span aria-hidden="true" className="inline-flex text-hec-gold">{icon}</span>
+      <span aria-hidden="true" className="inline-flex text-hec-brass">{icon}</span>
       {children}
     </li>
   );
@@ -82,9 +82,9 @@ function ChildFaceBadge({
     return (
       <span
         data-speak-player-badge
-        className="inline-flex items-center gap-2 rounded-full border border-hec-gold/50 bg-hec-raised py-1 pl-1 pr-2.5 text-hec-small font-medium text-hec-ink"
+        className="inline-flex items-center gap-2 rounded-full border border-hec-brass/50 bg-hec-raised py-1 pl-1 pr-2.5 text-hec-small font-medium text-hec-ink"
       >
-        <span className="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full border border-hec-gold bg-hec-sunken text-hec-caption font-bold text-hec-ink">
+        <span className="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full border border-hec-brass bg-hec-sunken text-hec-caption font-bold text-hec-ink">
           {showImg ? (
             <img src={face.src!} alt="" className="h-full w-full object-cover" draggable={false} onError={() => setImgFailed(true)} />
           ) : (
@@ -99,9 +99,9 @@ function ChildFaceBadge({
   return (
     <div
       data-speak-player-badge
-      className="inline-flex items-center gap-3 rounded-full border-2 border-hec-gold/50 bg-hec-surface py-1.5 pl-1.5 pr-4 shadow-hec-1"
+      className="inline-flex items-center gap-3 rounded-full border-2 border-hec-brass/50 bg-hec-surface py-1.5 pl-1.5 pr-4 shadow-hec-1"
     >
-      <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-hec-gold bg-hec-sunken font-display text-hec-h3 font-bold text-hec-ink">
+      <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-hec-brass bg-hec-sunken font-display text-hec-h3 font-bold text-hec-ink">
         {showImg ? (
           <img src={face.src!} alt="" className="h-full w-full object-cover" draggable={false} onError={() => setImgFailed(true)} />
         ) : (
@@ -116,7 +116,7 @@ function ChildFaceBadge({
 /** Speak Sprint crest: winged athletic stopwatch over a curved 3-lane stadium relay track. */
 function SprintCrestSvg() {
   return (
-    <svg viewBox="0 0 88 64" className="h-14 w-20 shrink-0 text-hec-gold" fill="none" aria-hidden="true">
+    <svg viewBox="0 0 88 64" className="h-14 w-20 shrink-0 text-hec-brass" fill="none" aria-hidden="true">
       <path d="M6 52 C24 52 40 44 52 24" stroke="currentColor" strokeWidth="2" strokeOpacity="0.45" />
       <path d="M6 58 C28 58 46 48 60 24" stroke="currentColor" strokeWidth="1.8" strokeDasharray="4 3" strokeOpacity="0.6" />
       <path d="M4 22h14M1 30h15M7 38h11" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeOpacity="0.65" />
@@ -133,7 +133,7 @@ function SprintCrestSvg() {
 /** Treasure Talk crest: 8-point explorer compass rose, dotted stepping-stone trail, and banded wooden chest. */
 function TreasureCrestSvg() {
   return (
-    <svg viewBox="0 0 88 64" className="h-14 w-20 shrink-0 text-hec-gold" fill="none" aria-hidden="true">
+    <svg viewBox="0 0 88 64" className="h-14 w-20 shrink-0 text-hec-brass" fill="none" aria-hidden="true">
       <circle cx="22" cy="24" r="15" className="fill-hec-paper" stroke="currentColor" strokeWidth="2" />
       <polygon points="22,11 25,21 35,24 25,27 22,37 19,27 9,24 19,21" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
       <path d="M24 46 C34 54 44 50 50 42" stroke="currentColor" strokeWidth="2.2" strokeDasharray="3 4" strokeLinecap="round" />
@@ -153,11 +153,11 @@ function CoachCrestSvg() {
       <rect x="10" y="10" width="54" height="44" rx="5" className="fill-hec-paper" stroke="currentColor" strokeWidth="2.2" />
       <path d="M6 18h8M6 28h8M6 38h8M6 46h8" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
       <line x1="20" y1="10" x2="20" y2="54" stroke="currentColor" strokeWidth="1.5" strokeOpacity="0.45" />
-      <rect x="25" y="18" width="14" height="11" rx="2.5" className="fill-hec-gold/20 stroke-hec-gold" strokeWidth="1.8" />
+      <rect x="25" y="18" width="14" height="11" rx="2.5" className="fill-hec-brass/20 stroke-hec-brass" strokeWidth="1.8" />
       <path d="M43 23.5h4M45 21.5v4" className="stroke-hec-ink-soft" strokeWidth="1.8" strokeLinecap="round" />
       <rect x="50" y="18" width="10" height="11" rx="2.5" stroke="currentColor" strokeWidth="1.8" />
       <path d="M25 38h32M25 45h22" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeOpacity="0.6" />
-      <path d="M74 14l8 8-13 24-7 2 2-7 10-27Z" className="fill-hec-paper stroke-hec-gold" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M74 14l8 8-13 24-7 2 2-7 10-27Z" className="fill-hec-paper stroke-hec-brass" strokeWidth="2" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -165,7 +165,7 @@ function CoachCrestSvg() {
 /** Teach Pip postmark crest: wavy postal cancellation marks beside Pip's stamp portrait. */
 function PostmarkSvg() {
   return (
-    <svg viewBox="0 0 96 44" className="h-9 w-20 text-hec-gold/65" fill="none" aria-hidden="true">
+    <svg viewBox="0 0 96 44" className="h-9 w-20 text-hec-brass/65" fill="none" aria-hidden="true">
       <circle cx="22" cy="22" r="16" stroke="currentColor" strokeWidth="1.8" strokeDasharray="3 2.5" />
       <circle cx="22" cy="22" r="11" stroke="currentColor" strokeWidth="1.3" />
       <path d="M44 13c7-4 14 4 21 0s14 4 21 0M44 22c7-4 14 4 21 0s14 4 21 0M44 31c7-4 14 4 21 0s14 4 21 0" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -390,8 +390,8 @@ export function SpeakGames({
       </section>
 
       {streakAtRisk && !dayDone && (
-        <p className="flex items-center gap-2 rounded-hec-md border border-hec-gold/50 bg-hec-gold/10 px-4 py-3 text-hec-body font-medium text-hec-ink" data-speak-streak-keep>
-          <Flame className="h-5 w-5 shrink-0 text-hec-gold" aria-hidden="true" />
+        <p className="flex items-center gap-2 rounded-hec-md border border-hec-brass/50 bg-hec-brass/10 px-4 py-3 text-hec-body font-medium text-hec-ink" data-speak-streak-keep>
+          <Flame className="h-5 w-5 shrink-0 text-hec-brass" aria-hidden="true" />
           <T k="streak.keep" vars={{ n: s.streak }} />
         </p>
       )}
@@ -406,21 +406,21 @@ export function SpeakGames({
               <section
                 key={g.game}
                 data-speak-card="sprint"
-                className="relative flex flex-col overflow-hidden rounded-hec-lg border-2 border-hec-gold/50 bg-hec-surface shadow-hec-1 transition-all duration-hec-2 ease-hec hover:-translate-y-0.5 hover:shadow-hec-2"
+                className="relative flex flex-col overflow-hidden rounded-hec-lg border-2 border-hec-brass/50 bg-hec-surface shadow-hec-1 transition-all duration-hec-2 ease-hec hover:-translate-y-0.5 hover:shadow-hec-2"
               >
-                <div className="flex items-center justify-between gap-3 border-b border-hec-gold/30 bg-hec-sunken/70 px-5 py-3.5">
+                <div className="flex items-center justify-between gap-3 border-b border-hec-brass/30 bg-hec-sunken/70 px-5 py-3.5">
                   <div className="min-w-0">
-                    <span aria-hidden="true" className="inline-flex items-center gap-1.5 rounded-full border border-hec-gold/40 bg-hec-gold/15 px-2.5 py-0.5 text-hec-caption font-semibold tabular-nums text-hec-gold">
+                    <span aria-hidden="true" className="inline-flex items-center gap-1.5 rounded-full border border-hec-brass/40 bg-hec-brass/15 px-2.5 py-0.5 text-hec-caption font-semibold tabular-nums text-hec-brass">
                       90s · x2.0
                     </span>
                     <h2 className="mt-1 font-display text-hec-h2 font-medium text-hec-ink"><T k={g.name} /></h2>
                   </div>
                   {g.crest}
                 </div>
-                <div className="flex flex-1 flex-col gap-4 border-l-4 border-hec-gold p-5">
+                <div className="flex flex-1 flex-col gap-4 border-l-4 border-hec-brass p-5">
                   <p className="flex-1 text-hec-body text-hec-ink-soft"><T k={g.body} /></p>
                   <div className="flex items-center justify-between gap-3 pt-1">
-                    <span className="text-hec-small font-medium tabular-nums text-hec-gold">
+                    <span className="text-hec-small font-medium tabular-nums text-hec-brass">
                       {s.best[g.game] ? <T k="best" vars={{ n: s.best[g.game] ?? 0 }} noVi /> : null}
                     </span>
                     <button type="button" className={BUTTON_BRASS} disabled={!g.ready || opening !== null} onClick={() => void play(g.game)} data-speak-play={g.game}>
@@ -438,10 +438,10 @@ export function SpeakGames({
                 className="relative flex flex-col overflow-hidden rounded-hec-lg border-2 border-hec-line-strong bg-hec-surface p-5 shadow-hec-1 transition-all duration-hec-2 ease-hec hover:-translate-y-0.5 hover:shadow-hec-2"
               >
                 {/* Cartographic corner ticks */}
-                <span aria-hidden="true" className="pointer-events-none absolute left-2 top-2 h-3 w-3 border-l-2 border-t-2 border-hec-gold/60" />
-                <span aria-hidden="true" className="pointer-events-none absolute right-2 top-2 h-3 w-3 border-r-2 border-t-2 border-hec-gold/60" />
-                <span aria-hidden="true" className="pointer-events-none absolute bottom-2 left-2 h-3 w-3 border-b-2 border-l-2 border-hec-gold/60" />
-                <span aria-hidden="true" className="pointer-events-none absolute bottom-2 right-2 h-3 w-3 border-b-2 border-r-2 border-hec-gold/60" />
+                <span aria-hidden="true" className="pointer-events-none absolute left-2 top-2 h-3 w-3 border-l-2 border-t-2 border-hec-brass/60" />
+                <span aria-hidden="true" className="pointer-events-none absolute right-2 top-2 h-3 w-3 border-r-2 border-t-2 border-hec-brass/60" />
+                <span aria-hidden="true" className="pointer-events-none absolute bottom-2 left-2 h-3 w-3 border-b-2 border-l-2 border-hec-brass/60" />
+                <span aria-hidden="true" className="pointer-events-none absolute bottom-2 right-2 h-3 w-3 border-b-2 border-r-2 border-hec-brass/60" />
 
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
@@ -451,7 +451,7 @@ export function SpeakGames({
                           key={stepIdx}
                           className={cn(
                             "inline-block h-2 rounded-full",
-                            stepIdx < 2 ? "w-4 bg-hec-brass-fill" : stepIdx === 2 ? "w-5 border border-hec-gold bg-hec-gold/30" : "w-3 bg-hec-line-strong",
+                            stepIdx < 2 ? "w-4 bg-hec-brass-fill" : stepIdx === 2 ? "w-5 border border-hec-brass bg-hec-brass/30" : "w-3 bg-hec-line-strong",
                           )}
                         />
                       ))}
@@ -461,7 +461,7 @@ export function SpeakGames({
                   {g.crest}
                 </div>
 
-                <div aria-hidden="true" className="my-3 border-t border-dashed border-hec-gold/40" />
+                <div aria-hidden="true" className="my-3 border-t border-dashed border-hec-brass/40" />
 
                 <p className="flex-1 text-hec-body text-hec-ink-soft"><T k={g.body} /></p>
 
@@ -487,7 +487,7 @@ export function SpeakGames({
           data-coach-card
         >
           {/* Spiral notebook binding spine */}
-          <div aria-hidden="true" className="hidden w-9 shrink-0 flex-col items-center justify-around border-r-2 border-hec-gold/35 bg-hec-sunken/80 py-5 sm:flex">
+          <div aria-hidden="true" className="hidden w-9 shrink-0 flex-col items-center justify-around border-r-2 border-hec-brass/35 bg-hec-sunken/80 py-5 sm:flex">
             {[0, 1, 2, 3, 4, 5].map((hole) => (
               <span key={hole} className="h-3 w-3 rounded-full border-2 border-hec-line-strong bg-hec-paper" />
             ))}
@@ -518,7 +518,7 @@ export function SpeakGames({
                       <p className="font-display text-hec-h3 font-medium text-hec-ink">{r.title}</p>
                       <p className="mt-1 flex flex-wrap items-center gap-2 text-hec-small tabular-nums text-hec-ink-soft">
                         <span className="inline-flex gap-0.5" aria-label={en("grammar.stars", { n: p.stars })}>
-                          {[1, 2, 3].map((n) => <Star key={n} className={cn("h-4 w-4", n <= p.stars ? "fill-hec-gold text-hec-gold" : "text-hec-line-strong")} aria-hidden="true" />)}
+                          {[1, 2, 3].map((n) => <Star key={n} className={cn("h-4 w-4", n <= p.stars ? "fill-hec-brass text-hec-brass" : "text-hec-line-strong")} aria-hidden="true" />)}
                         </span>
                         {p.tried === 0
                           ? <T k={r.id === startRule?.id ? "grammar.rule.next" : "grammar.rule.new"} noVi />
@@ -560,7 +560,7 @@ export function SpeakGames({
           <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
             {/* Postage-stamp portrait frame for Pip */}
             <div className="flex shrink-0 flex-col items-center gap-1.5 self-start sm:self-center">
-              <div className="rounded-hec-md border-2 border-dashed border-hec-gold/60 bg-hec-raised p-2 shadow-hec-1">
+              <div className="rounded-hec-md border-2 border-dashed border-hec-brass/60 bg-hec-raised p-2 shadow-hec-1">
                 <PipImage pose="encouraging" size={92} still />
               </div>
               <PostmarkSvg />
@@ -575,7 +575,7 @@ export function SpeakGames({
               ) : (
                 <>
                   <p className="text-hec-body text-hec-ink-soft"><T k="pip.body" /></p>
-                  <p className="inline-flex items-center rounded-full border border-hec-gold/40 bg-hec-gold/10 px-3 py-1 text-hec-small font-medium text-hec-ink">
+                  <p className="inline-flex items-center rounded-full border border-hec-brass/40 bg-hec-brass/10 px-3 py-1 text-hec-small font-medium text-hec-ink">
                     <T k="pip.about" vars={{ title: topic.title }} noVi />
                   </p>
                 </>
@@ -646,7 +646,7 @@ export function SpeakGames({
                   <span className="shrink-0 tabular-nums text-hec-ink-soft"><T k="unit.progress" vars={{ said: p.tried, all: p.tasks, kept: p.mastered }} noVi /></span>
                 </div>
                 <div className="relative mt-1 h-2 overflow-hidden rounded-full bg-hec-line" aria-hidden="true">
-                  <div className="absolute inset-0 origin-left rounded-full bg-hec-gold/40 transition-transform duration-hec-3 ease-hec" style={{ transform: `scaleX(${p.tasks ? p.tried / p.tasks : 0})` }} />
+                  <div className="absolute inset-0 origin-left rounded-full bg-hec-brass/40 transition-transform duration-hec-3 ease-hec" style={{ transform: `scaleX(${p.tasks ? p.tried / p.tasks : 0})` }} />
                   <div className="absolute inset-0 origin-left rounded-full bg-hec-leaf transition-transform duration-hec-3 ease-hec" style={{ transform: `scaleX(${p.tasks ? p.mastered / p.tasks : 0})` }} />
                 </div>
               </li>

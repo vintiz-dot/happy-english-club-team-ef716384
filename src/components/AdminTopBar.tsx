@@ -124,8 +124,8 @@ export function AdminTopBar({ title, rightSlot }: AdminTopBarProps) {
         data-hec-sticky-top=""
         className={
           ivory
-            ? // DESIGN_SYSTEM s.0: a glass bar; the page scrolls under it.
-              "hec-glass sticky top-0 z-40 hidden min-h-14 items-center justify-between gap-4 px-6 py-2 md:flex"
+            ? // DESIGN_SYSTEM s.15 top bar: solid paper and one hairline.
+              "sticky top-0 z-40 hidden min-h-14 items-center justify-between gap-4 border-b border-hec-line bg-hec-paper px-6 py-2 md:flex"
             : "hidden md:flex sticky top-0 z-40 bg-card px-6 py-3 items-center justify-between gap-4 shadow-q1"
         }
       >

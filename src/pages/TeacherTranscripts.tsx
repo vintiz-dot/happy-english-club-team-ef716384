@@ -1556,7 +1556,7 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div>
                           <CardTitle className="flex flex-wrap items-center gap-2">
-                            <Coins className="h-5 w-5 shrink-0 text-hec-gold" />
+                            <Coins className="h-5 w-5 shrink-0 text-hec-brass" />
                             Points called out in class
                             <Badge variant="secondary" className="tabular-nums">
                               {pointSuggestions.filter((s) => s.status === "suggested").length} pending
@@ -1789,7 +1789,7 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
                           <div className="pt-1 space-y-1">
                             {m.highlights.map((h: string, i: number) => (
                               <p key={i} className="text-hec-small text-hec-ink-soft flex gap-2">
-                                <Star className="h-4 w-4 text-hec-gold shrink-0 mt-1" />{h}
+                                <Star className="h-4 w-4 text-hec-brass shrink-0 mt-1" />{h}
                               </p>
                             ))}
                           </div>

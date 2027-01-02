@@ -263,7 +263,7 @@ export function RadarChartTab({ studentId, classId, selectedMonth }: RadarChartT
 
           {hasLeaderSkills && (
             <p className="flex items-center gap-2 text-hec-small font-semibold text-hec-ink">
-              <Crown className="h-4 w-4 text-hec-gold" aria-hidden="true" />
+              <Crown className="h-4 w-4 text-hec-brass" aria-hidden="true" />
               Leading in {leaderSkills.length} skill{leaderSkills.length > 1 ? "s" : ""}
             </p>
           )}
@@ -271,7 +271,7 @@ export function RadarChartTab({ studentId, classId, selectedMonth }: RadarChartT
           {/* Skills Breakdown header */}
           <div className="flex items-center justify-between border-t border-hec-line pt-6">
             <h3 className="flex items-center gap-2 font-display text-hec-h2 font-medium text-hec-ink">
-              <Trophy className="h-5 w-5 text-hec-gold" aria-hidden="true" />Skills Breakdown
+              <Trophy className="h-5 w-5 text-hec-brass" aria-hidden="true" />Skills Breakdown
             </h3>
             <div className="text-hec-caption tabular-nums text-hec-ink-soft">
               Total: <span className="font-semibold text-hec-ink">{studentTotal}</span>
@@ -311,7 +311,7 @@ export function RadarChartTab({ studentId, classId, selectedMonth }: RadarChartT
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-hec-ink">{SKILL_LABELS[skill]}</span>
                           {isLeader && (
-                            <span className="inline-flex items-center gap-1 text-hec-caption font-medium text-hec-gold">
+                            <span className="inline-flex items-center gap-1 text-hec-caption font-medium text-hec-brass">
                               <Crown className="h-4 w-4" aria-hidden="true" />Class leader
                             </span>
                           )}
@@ -364,7 +364,7 @@ export function RadarChartTab({ studentId, classId, selectedMonth }: RadarChartT
 
           {/* Key to the marks */}
           <ul className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-hec-small text-hec-ink">
-            <li className="flex items-center gap-1.5"><Crown className="h-4 w-4 text-hec-gold" aria-hidden="true" />Class leader</li>
+            <li className="flex items-center gap-1.5"><Crown className="h-4 w-4 text-hec-brass" aria-hidden="true" />Class leader</li>
             <li className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-hec-ink-soft" aria-hidden="true" />Class average</li>
             <li className="flex items-center gap-1.5"><TrendingUp className="h-4 w-4 text-hec-leaf" aria-hidden="true" />Up on last month</li>
             <li className="flex items-center gap-1.5"><TrendingDown className="h-4 w-4 text-hec-ink-soft" aria-hidden="true" />Down on last month</li>

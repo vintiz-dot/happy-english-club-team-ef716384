@@ -186,7 +186,7 @@ for (const [name, want] of [["--hec-dur-1", "0.01ms"], ["--hec-dur-2", "0.01ms"]
 }
 // ------------------------------------------------------------------ 3c Project Aurelia tokens
 // docs/project-aurelia/DESIGN_CONTRACT.md s.1-3: the semantic motion tokens, the two new sizes, the
-// display face first in the display stack, and the chart roles pointing at the interface's lines.
+// self-hosted serif first in the display stack, and the chart roles pointing at the interface's lines.
 const AURELIA_MOTION = [
   ["--hec-motion-press", "100ms", "hec-press"],
   ["--hec-motion-hover", "140ms", "hec-hover"],
@@ -219,12 +219,12 @@ for (const [name, value, twPattern] of AURELIA_TYPE) {
 }
 for (const [themeName, map] of [["light", light], ["dark", dark]]) {
   const stack = map.get("--hec-font-display") ?? "";
-  if (!/^-apple-system, BlinkMacSystemFont, "HEC Display",/.test(stack)) fail(`--hec-font-display (${themeName}) should start with -apple-system, BlinkMacSystemFont, "HEC Display", found ${stack || "nothing"}`);
+  if (!/^"Newsreader", "Newsreader Fallback",/.test(stack)) fail(`--hec-font-display (${themeName}) should start with "Newsreader", "Newsreader Fallback", found ${stack || "nothing"}`);
   for (const [role, target] of [["--hec-chart-grid", "--hec-line"], ["--hec-chart-axis", "--hec-ink-faint"], ["--hec-chart-track", "--hec-sunken"]]) {
     if (map.get(role) !== `var(${target})`) fail(`${role} (${themeName}) should be var(${target}), found ${map.get(role) ?? "nothing"}`);
   }
 }
-if (!/font-family:\s*"HEC Display";/.test(css)) fail(`no @font-face for "HEC Display" in src/index.css`);
+if (!/font-family:\s*"Newsreader";/.test(css)) fail(`no @font-face for "Newsreader" in src/index.css`);
 for (let i = 1; i <= 5; i++) {
   if (!new RegExp(`"chart-${i}":\\s*"hsl\\(var\\(--hec-chart-${i}\\) / <alpha-value>\\)"`).test(tw)) fail(`--hec-chart-${i} has no hec-chart-${i} colour in tailwind.config.ts`);
 }
@@ -291,7 +291,7 @@ for (const k of young.keys()) {
 const SURFACES = ["paper", "surface", "raised", "sunken", "honey"];
 const TEXT = 4.5, UI = 3;
 const pairs = [];
-for (const fg of ["ink", "ink-soft", "ink-faint", "brass", "gold", "leaf", "warn", "danger"]) {
+for (const fg of ["ink", "ink-soft", "ink-faint", "brass", "leaf", "warn", "danger"]) {
   for (const bg of SURFACES) pairs.push([fg, bg, TEXT, "text"]);
 }
 pairs.push(
@@ -310,10 +310,9 @@ pairs.push(
 );
 for (const bg of SURFACES) pairs.push(["line-strong", bg, UI, "control border"]);
 for (const bg of SURFACES) pairs.push(["ring", bg, UI, "focus ring"]);
-// The gold fill (brass-fill) has no edge row since 2 Jan 2027: bright gold on white cannot reach 3:1, so it never marks a
-// control by itself. Its dark label does (on-brass, checked above), and words and small icons use `gold`.
 for (const bg of ["paper", "surface", "raised", "honey"]) {
   pairs.push(["action", bg, UI, "primary button edge"]);
+  pairs.push(["brass-fill", bg, UI, "brass button edge"]);
   pairs.push(["danger-fill", bg, UI, "destructive button edge"]);
 }
 pairs.push(["brass", "sunken", UI, "progress fill on its track"]);
@@ -451,7 +450,7 @@ console.log(`Signature tier tokens (${SIGNATURE.map(([n]) => n).join(", ")}) che
 
 console.log("\n## Project Aurelia\n");
 for (const r of chartRows) console.log(`- chart series ${r}`);
-console.log(`Motion tokens (${AURELIA_MOTION.map(([n]) => n).join(", ")}), hero / figure sizes, the display stack and the chart roles checked in both themes and under reduced motion.`);
+console.log(`Motion tokens (${AURELIA_MOTION.map(([n]) => n).join(", ")}), hero / figure sizes, the Newsreader display stack and the chart roles checked in both themes and under reduced motion.`);
 
 console.log(`\n${pairs.length} pairs x 2 themes checked.`);
 if (failures.length) {
