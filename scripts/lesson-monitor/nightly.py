@@ -1617,8 +1617,7 @@ def _main(argv=None) -> int:
                 # A button pressed in Admin > Control center (restart, fresh backup copy, reboot): control.py.
                 _control_look(api)
             if a.watch and not a.list and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
-                if not args.no_upload:
-                    look_after_drafts(api)  # reports made earlier whose save got no answer
+                look_after_drafts(api)  # reports made earlier whose save got no answer
                 _lark_raw(api)  # Lark files sent whole become mic tracks first, so their lessons can go next
             model = _run_batch(api, a, step0, model, progress, transcribe)
             if a.watch and not a.list and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
