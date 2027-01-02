@@ -9,7 +9,6 @@ import { Lock, ArrowRight, KeyRound } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { FOCUS } from "@/components/student/nova/ivory";
-import { UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia/UnderlineTabs";
 import { motionDur, useMotionLevel } from "@/components/fx/motion";
 import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
 import { AuthField, FormAlert, PasswordInput } from "@/components/auth/AuthField";
@@ -21,11 +20,13 @@ import { LINK_BUTTON } from "@/components/auth/recipes";
 import { takeFirstPaintTyping } from "@/lib/firstPaint";
 import { syncRouteMeta } from "@/lib/routeMeta";
 
-// What a visitor may say they are when they join. It is a note for the school
-// and nothing more: the database gives every self-made account the student
-// role and no access to any child until an admin links it (migration
-// 20261113100000). Staff accounts are created by an admin, never here.
-type UserRole = "family" | "student";
+// The school makes every account (2 Jan 2027): self sign-up is off on our server, so this page offers none. An old link
+// that asks for it opens sign-in with one line that says so.
+//
+// Password mail is off too, because no mail leaves our server. "Forgot password?" then says what does work: a code from
+// the school, typed at /claim (families and children), or a new password set by the admin (teachers, Sign-in accounts).
+// VITE_AUTH_MAIL=on at build time brings the reset mail back, as it was, once there is a mail service.
+const AUTH_MAIL = import.meta.env.VITE_AUTH_MAIL === "on";
 
 // The only demo account permitted in this app. It is a student-role sandbox
 // (own-row RLS + enrolled solely in "Demo Class"), locked behind a password
@@ -56,21 +57,27 @@ function initialMode(state: unknown): "login" | "forgot" {
   return state && typeof state === "object" && (state as { mode?: unknown }).mode === "forgot" ? "forgot" : "login";
 }
 
+/** An old link to the removed "Create account" form: ?mode=signup, ?tab=signup, ?signup, #signup or the router's state. */
+function asksForSignup(location: { search: string; hash: string; state: unknown }): boolean {
+  const q = new URLSearchParams(location.search);
+  const asked = [q.get("mode"), q.get("tab"), q.get("view"), (location.state as { mode?: unknown } | null)?.mode, location.hash.slice(1)];
+  return q.has("signup") || asked.some((v) => v === "signup" || v === "register");
+}
+
 const Auth = () => {
   const location = useLocation();
   // Arriving from the access-card page with the password set but not signed in (ClaimAccess, lead's ruling 3).
   const [arrival] = useState(() => readClaimArrival(location.state));
-  const [mode, setMode] = useState<"login" | "signup" | "forgot">(() => (arrival ? "login" : initialMode(location.state)));
+  const [mode, setMode] = useState<"login" | "forgot">(() => (arrival ? "login" : initialMode(location.state)));
   const [email, setEmail] = useState(() => arrival?.email ?? "");
   const [password, setPassword] = useState("");
   const [demoPassword, setDemoPassword] = useState("");
-  const [role, setRole] = useState<UserRole>("student");
   const [loading, setLoading] = useState(false);
   const [showBootstrap, setShowBootstrap] = useState(false);
   const [checkingAdmins, setCheckingAdmins] = useState(true);
   const [bootstrapping, setBootstrapping] = useState(false);
   const [formError, setFormError] = useState<FormError | null>(null);
-  const [notice, setNotice] = useState<BiText | null>(null);
+  const [notice, setNotice] = useState<BiText | null>(() => (asksForSignup(location) ? authText("notice.noSignup") : null));
   // the always-mounted notice region (round 3), and whether the next mode change should focus it
   const noticeRef = useRef<HTMLDivElement>(null);
   const focusNotice = useRef(false);
@@ -152,7 +159,7 @@ const Auth = () => {
   }, []);
 
   useEffect(() => {
-    const title = mode === "signup" ? "Create account" : mode === "forgot" ? "Reset password" : "Sign in";
+    const title = mode === "forgot" ? "Reset password" : "Sign in";
     syncRouteMeta({ title, canonicalPath: "/auth" });
   }, [mode]);
 
@@ -194,7 +201,9 @@ const Auth = () => {
         if (error) throw error;
         toast.success("Welcome back!", { description: authCopy["toast.welcomeBack"].vi });
         navigate(afterAuth());
-      } else if (mode === "forgot") {
+      } else {
+        // Never reached without a mail service: the form that sends it is not drawn.
+        if (!AUTH_MAIL) return;
         // School-issued handles look like hanh@hanh.com — the local part and
         // the domain match. Those domains are NOT owned by the school and
         // have no mailbox, so a reset mail would either vanish or, worse, be
@@ -216,16 +225,6 @@ const Auth = () => {
         focusNotice.current = true;
         setMode("login");
         setNotice(authText("notice.resetSent"));
-      } else {
-        const redirectUrl = oauthNext ? new URL(oauthNext, window.location.origin).href : `${window.location.origin}/`;
-        const { error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: { emailRedirectTo: redirectUrl, data: { role } },
-        });
-        if (error) throw error;
-        toast.success("Account created!", { description: authCopy["toast.accountCreated"].vi });
-        navigate(afterAuth());
       }
     } catch (error: any) {
       // Said in place, beside the form, with the same information the toast carried.
@@ -243,11 +242,12 @@ const Auth = () => {
   const level = useMotionLevel();
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const helpRef = useRef<HTMLDivElement>(null);
   const switched = useRef(false);
   const firstRender = useRef(true);
 
-  // A change of state (sign in, create account, reset) moves focus to the first field of the form now shown,
-  // including a tab chosen from the tab list (lead's ruling 7). On arrival from the access-card page with the
+  // A change of state (sign in, reset) moves focus to the first field of the form now shown
+  // (or to the help that stands in for it). On arrival from the access-card page with the
   // login filled in, the password is the field left to type.
   useEffect(() => {
     if (firstRender.current) {
@@ -260,7 +260,7 @@ const Auth = () => {
       noticeRef.current?.focus();
       return;
     }
-    emailRef.current?.focus();
+    (emailRef.current ?? helpRef.current)?.focus();
   }, [mode]);
 
   /** Typing again means the last refusal no longer describes what is in the fields. */
@@ -269,7 +269,7 @@ const Auth = () => {
   };
 
   /** A change of state chosen by the person: the old message no longer applies. */
-  const switchMode = (next: "login" | "signup" | "forgot") => {
+  const switchMode = (next: "login" | "forgot") => {
     switched.current = true;
     setFormError(null);
     setNotice(null);
@@ -313,11 +313,11 @@ const Auth = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
-  const titleKey = mode === "login" ? "login.title" : mode === "signup" ? "signup.title" : "forgot.title";
-  // One heading, then the tabs: sign-in and sign-up carry no sub-line (the tab and the button already say it).
+  const titleKey = mode === "login" ? "login.title" : "forgot.title";
+  // Sign-in carries no sub-line (the button already says it).
   // Only "forgot" keeps one, because it says something new: a link will be emailed.
-  const submitKey = mode === "login" ? "submit.login" : mode === "signup" ? "submit.signup" : "submit.forgot";
-  const busyKey = mode === "login" ? "submit.loginBusy" : mode === "signup" ? "submit.signupBusy" : "submit.forgotBusy";
+  const submitKey = mode === "login" ? "submit.login" : "submit.forgot";
+  const busyKey = mode === "login" ? "submit.loginBusy" : "submit.forgotBusy";
   const emailError = formError?.field === "email" ? formError.text : null;
   const formLevelError = formError && formError.field !== "email" ? formError : null;
 
@@ -349,7 +349,6 @@ const Auth = () => {
           <AuthField
             id="password"
             label={<BiLine k="field.password" viClassName="text-hec-caption" />}
-            helper={mode === "signup" ? <BiLine k="field.passwordRule6" viClassName="text-hec-caption" /> : undefined}
           >
             {(describedBy) => (
               <PasswordInput
@@ -362,7 +361,7 @@ const Auth = () => {
                 }}
                 required
                 minLength={6}
-                autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                autoComplete="current-password"
                 // round 3 (Minor 3): on arrival from the card page the notice (which login, password saved) is part
                 // of the password field's description, since focus lands here
                 aria-describedby={
@@ -380,46 +379,6 @@ const Auth = () => {
             </div>
           )}
         </div>
-      )}
-
-      {mode === "signup" && (
-        <fieldset className="space-y-2" aria-describedby="signup-role-help">
-          <legend className="mb-2 block text-hec-small font-medium text-hec-ink">
-            <BiLine k="role.legend" viClassName="text-hec-caption" />
-          </legend>
-          <div className="grid grid-cols-2 gap-2">
-            {(["student", "family"] as const).map((value) => (
-              <label key={value} className="relative block min-w-0 cursor-pointer">
-                <input
-                  type="radio"
-                  name="signup-role"
-                  value={value}
-                  checked={role === value}
-                  onChange={() => setRole(value)}
-                  className="peer sr-only"
-                />
-                <span
-                  className={cn(
-                    "flex min-h-hec-target w-full items-center justify-center rounded-hec-md border px-3 py-2 text-center text-hec-small font-medium transition-colors duration-hec-hover ease-hec",
-                    "border-hec-line-strong bg-hec-raised text-hec-ink-soft hover:bg-hec-sunken",
-                    "peer-checked:border-hec-ink peer-checked:bg-hec-surface peer-checked:text-hec-ink peer-checked:shadow-hec-1",
-                    "peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-hec-ring",
-                  )}
-                >
-                  <BiLine k={value === "student" ? "role.student" : "role.family"} viClassName="text-hec-caption" />
-                </span>
-              </label>
-            ))}
-          </div>
-          <div id="signup-role-help" className="space-y-2 text-hec-caption text-hec-ink-soft">
-            <p>
-              <BiLine k={role === "student" ? "role.studentHelp" : "role.familyHelp"} viClassName="text-hec-caption" />
-            </p>
-            <p>
-              <BiLine k="role.staffHelp" viClassName="text-hec-caption" />
-            </p>
-          </div>
-        </fieldset>
       )}
 
       {formLevelError && (
@@ -444,12 +403,31 @@ const Auth = () => {
     </form>
   );
 
+  // No mail service: the two ways that do work, and no address is asked for.
+  const help = (
+    <div ref={helpRef} tabIndex={-1} className="space-y-6 outline-none">
+      <p className="text-hec-body text-hec-ink"><BiLine k="help.family" viClassName="text-hec-small" /></p>
+      <Button asChild className="h-auto w-full whitespace-normal py-3">
+        <Link to={`/claim${nextSearch}`}>
+          <KeyRound aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <BiLine k="card.action" className="text-center" viClassName="text-hec-caption text-current font-normal" />
+        </Link>
+      </Button>
+      <p className="text-hec-small text-hec-ink-soft"><BiLine k="help.teacher" viClassName="text-hec-caption" /></p>
+      <div className="flex justify-center">
+        <button type="button" className={LINK_BUTTON} onClick={() => switchMode("login")}>
+          <BiLine k="back.toSignIn" className="text-center" viClassName="text-hec-caption font-normal" />
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <AuthFrame>
       <div key={`heading-${mode}`} ref={headingBox}>
         <AuthHeading
           title={<BiLine k={titleKey} viClassName="mt-1 font-sans text-hec-small" />}
-          sub={mode === "forgot" ? <BiLine k="forgot.sub" viClassName="text-hec-caption" /> : undefined}
+          sub={mode === "forgot" && AUTH_MAIL ? <BiLine k="forgot.sub" viClassName="text-hec-caption" /> : undefined}
         />
       </div>
 
@@ -502,29 +480,7 @@ const Auth = () => {
         </div>
       )}
 
-      {mode === "forgot" ? (
-        form
-      ) : (
-        <UnderlineTabs
-          label={authEn("tabs.label")}
-          value={mode}
-          onValueChange={(v) => switchMode(v === "signup" ? "signup" : "login")}
-          activationMode="manual"
-          items={[
-            { value: "login", label: <BiLine k="tab.login" viClassName="text-hec-caption" /> },
-            { value: "signup", label: <BiLine k="tab.signup" viClassName="text-hec-caption" /> },
-          ]}
-          listClassName="gap-x-8"
-        >
-          {/* The panels only wrap a form: not a tab stop of their own (Radix gives them tabIndex 0). */}
-          <UnderlineTabsContent value="login" tabIndex={-1}>
-            {mode === "login" ? form : null}
-          </UnderlineTabsContent>
-          <UnderlineTabsContent value="signup" tabIndex={-1}>
-            {mode === "signup" ? form : null}
-          </UnderlineTabsContent>
-        </UnderlineTabs>
-      )}
+      {mode === "forgot" && !AUTH_MAIL ? help : form}
 
       {/* Access card redemption.
           The whole point of the front-desk card is that the family has
@@ -533,7 +489,7 @@ const Auth = () => {
           printed with a web address but nothing here pointed at /claim,
           which left the holder of a valid code with no way in. In "forgot"
           mode this is the likeliest answer, so it is stated plainly. */}
-      {mode !== "signup" && (
+      {(mode === "login" || AUTH_MAIL) && (
         <div className="mt-8 border-t border-hec-line pt-6">
           <Link
             to={`/claim${nextSearch}`}

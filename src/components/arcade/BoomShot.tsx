@@ -20,6 +20,7 @@ import { BoomStage } from "./world/BoomStage";
 import { HushWorld } from "./world/HushWorld";
 import "./hush.css";
 import "./cityModes.css";
+import { useGuards } from "./guards";
 
 interface Aim { deg: number; power: number }
 const clampPower = (v: number) => Math.max(0, Math.min(1, v));
@@ -124,6 +125,7 @@ export function BoomShot(p: ModeProps) {
 
   const [atWall, setAtWall] = useState(false);
   const [paused, setPaused] = useState(false);
+  const guard = useGuards(paused);
   const [sound, setSound] = useState<SoundMode>("all");
   const stageRef = useRef<BoomStage | null>(null);
   const simRef = useRef<BoomSim | null>(null);
@@ -203,8 +205,7 @@ export function BoomShot(p: ModeProps) {
     let done = false;
     const arrive = () => { if (!done) { done = true; setAtWall(true); } };
     world?.ride(arrive);
-    const guard = setTimeout(arrive, 12000);
-    return () => clearTimeout(guard);
+    return guard(arrive, 12000);
   }, [run.phase, run.asked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onAnswer = useCallback((a: { ok: boolean }, ask: { together: boolean; tryNo: number }) => {
@@ -263,8 +264,8 @@ export function BoomShot(p: ModeProps) {
     setFlying(true);
     audioRef.current?.launch();
     const sim = simRef.current;
-    setTimeout(() => { if (flyingRef.current && simRef.current === sim && sim) onRest(sim.freed); }, (SIM.longest + 6) * 1000);
-  }, [onRest]);
+    guard(() => { if (flyingRef.current && simRef.current === sim && sim) onRest(sim.freed); }, (SIM.longest + 6) * 1000);
+  }, [onRest, guard]);
 
   useEffect(() => {
     if (run.phase !== "aim" || !run.shot) return;

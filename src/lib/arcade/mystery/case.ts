@@ -39,7 +39,7 @@
  */
 import { CREW_LOOKS, GEMS, gemsFor } from "../crews";
 import { shuffled } from "../judge";
-import { answerKey, pickBestIndex, pickDueIndex, spaceAnswers } from "../order";
+import { answerKey, backNowIndex, pickBestIndex, pickDueIndex, spaceAnswers } from "../order";
 import type { Band, Plan } from "../levels";
 import type { AnswerBy, Question } from "../types";
 import { cleared, cluesFor, makeCast, type Cast, type JobId, type Size, type TraitId } from "./cast";
@@ -345,6 +345,8 @@ const canTrick = (q: Question) => truthOf(q) != null && (!!q.trap || q.type === 
 function pickQuestion(s: CaseState, form: number, cross: boolean): Question | null {
   const prevQ = s.current?.q ?? (s.recent.length ? question(s, s.recent[s.recent.length - 1]) : null);
   const lastKey = answerKey(prevQ);
+  const back = backNowIndex(s.pool, (id) => question(s, id), lastKey, s.asked, s.rounds * s.locks);
+  if (back >= 0) return question(s, s.pool.splice(back, 1)[0]);
   const due = pickDueIndex(s.missed, (id) => question(s, id), lastKey, (m) => s.asked - m.at >= 4);
   if (due >= 0 && (s.pool.length === 0 || s.asked % 3 === 0)) {
     const [m] = s.missed.splice(due, 1);

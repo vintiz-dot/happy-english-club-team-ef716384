@@ -11,6 +11,9 @@
  *            Lark upload is moving unless {during: true} (the page asks the owner a second time first). Every press is
  *            logged in ops_fix_log ('db_restart') when the database answers.
  *
+ * On our own server (_lib/app-host.ts, since 1 Jan 2027) none of that exists: status says so without asking anyone, and
+ * restart answers 409 "not on this server" and calls nobody.
+ *
  * It has to work while the database is frozen (8 Dec 2026: the app could not even sign in until a restart), because
  * that is when the restart button matters. So the admin check has two ways in:
  *   1. normally, as every function: the session's user (Supabase Auth) and their admin role (user_roles);
@@ -27,6 +30,7 @@
  * Neither ever leaves this function: the page gets answers, never a key.
  */
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
+import { NOT_ON_THIS_SERVER, onOwnServer } from "../_lib/app-host.ts";
 import { keysMatch } from "../_lib/auth.ts";
 import { adminList, jwtClaims, listedAdmin, parseMachine, pickServices, restartVerdict, SERVICES } from "../_lib/ops-control.ts";
 
@@ -154,6 +158,12 @@ Deno.serve(async (req) => {
 
   let body: { action?: string; confirm?: string; during?: boolean } = {};
   try { body = await req.json(); } catch { /* empty */ }
+  if (onOwnServer()) {
+    if (!body.action || body.action === "status") {
+      return json({ at: new Date().toISOString(), host: "own-server", mgmt: false, fallback: false, how: who.how, project: null, services: null, machine: null });
+    }
+    return body.action === "restart" ? json(NOT_ON_THIS_SERVER, 409) : json({ error: "Unknown action" }, 400);
+  }
   const hasToken = !!Deno.env.get("HEC_SUPABASE_MGMT_TOKEN");
 
   if (!body.action || body.action === "status") {

@@ -16,7 +16,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchClassGameProfiles, readTeacherFacePolicy, writeTeacherFacePolicy } from "@/lib/arcade/gameProfilesApi";
 import { resolveStudentGameFace, type TeacherFacePolicy } from "@/lib/arcade/playerAvatars";
-import type { SpeakAnswer } from "@/lib/speakGames/api";
+import { noPlayIdYet, type SpeakAnswer } from "@/lib/speakGames/api";
 import { sw } from "@/lib/speakGames/copy";
 import { useGameVoiceLog } from "@/lib/speakGames/gameVoiceClient";
 import { newGameRunId } from "@/lib/speakGames/gameVoiceLog";
@@ -151,8 +151,10 @@ export function TeacherSpeakContent() {
     setEar(e);
   };
 
-  const onSave = useCallback(async (seconds: number, results: { student_id: string; score: number; answers: SpeakAnswer[] }[]): Promise<ShowdownSave> => {
-    const { data, error } = await db.rpc("speak_class_finish", { p_class: classId, p_game: "showdown", p_seconds: Math.round(seconds), p_results: results });
+  const onSave = useCallback(async (seconds: number, results: { student_id: string; score: number; answers: SpeakAnswer[] }[], playId?: string): Promise<ShowdownSave> => {
+    const send = (id?: string) => db.rpc("speak_class_finish", { p_class: classId, p_game: "showdown", p_seconds: Math.round(seconds), p_results: results, ...(id ? { p_play: id } : {}) });
+    let { data, error } = await send(playId);
+    if (playId && noPlayIdYet(error)) ({ data, error } = await send());
     if (error) throw new Error(error.message);
     const saved = (data?.saved ?? []).length;
     if (runMetaRef.current) runMetaRef.current.saved += saved;

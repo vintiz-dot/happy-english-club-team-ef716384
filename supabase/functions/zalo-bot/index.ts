@@ -26,6 +26,9 @@
 // date, the instructions when there is one homework, the link where the family hands it in). Words: homeworkMessage.
 // Before that migration is in, zalo_homework_claim is not there: the error is passed over and nothing else changes.
 //
+// A LESSON CANCELLED, PUT BACK OR MOVED (2 Jan 2027, migration 20270102061000_lesson_change_alerts.sql): "run" also sends
+// what waits in lesson_notice_sends for Zalo, one message per child. It starts Off and has its own Off / Test / On.
+//
 // NEVER: writes to a chat that did not write to the bot first (Zalo refuses it anyway); hands a token or a secret
 // back to the browser; sends to parents while the mode is not "on".
 
@@ -59,6 +62,7 @@ import {
 } from "../_lib/lesson-pack-run-sheet.ts";
 import { buildPile, runSheetDoc } from "../_lib/lesson-pack-paper.ts";
 import { buildLessonPackPdf, type BuiltPackPdf } from "../_lib/lesson-pack-pdf.ts";
+import { lessonNoticeMessage, type LessonNoticeItem } from "../_lib/lesson-notice-text.ts";
 import { noteSent } from "../_lib/note-sent.ts";
 
 const API = "https://bot-api.zaloplatforms.com/bot";
@@ -412,8 +416,9 @@ async function run(sb: SupabaseClient) {
   const preclass = await runPreclass(sb, byId);
   const staff = await runStaff(sb, byId);
   const teacherAlerts = await runTeacherAlerts(sb, byId);
+  const lessons = await runLessonNotices(sb, byId);
   const homework = await runHomework(sb, byId);
-  return { ...parents, preclass, staff, teacherAlerts, homework };
+  return { ...parents, preclass, staff, teacherAlerts, lessons, homework };
 }
 
 interface HomeworkJobRow {
@@ -465,6 +470,50 @@ async function runHomework(sb: SupabaseClient, byId: Map<number, Bot>) {
       p_ids: j.ids, p_ok: ok, p_gone: gone, p_bad: bad,
       p_error: [...new Set(why)].join("; ").slice(0, 500) || null, p_retry: ok.length === 0 && retry,
     });
+    ok.length ? sent++ : failed++;
+  }
+  return { claimed: jobs.length, sent, failed };
+}
+
+interface LessonNoticeJob { id: string; student_name: string; items: LessonNoticeItem[]; token: string; link_base: string | null; to: Chat[] }
+
+/** A lesson cancelled, put back or moved: one message per child. Before the migration is in there is nothing to do. */
+async function runLessonNotices(sb: SupabaseClient, byId: Map<number, Bot>) {
+  const { data, error } = await sb.rpc("lesson_notice_claim", { p_channel: "zalo", p_limit: 20 });
+  const jobs = (error ? [] : data ?? []) as LessonNoticeJob[];
+  let sent = 0, failed = 0;
+  for (const j of jobs) {
+    const ok: string[] = [], gone: string[] = [], bad: string[] = [];
+    let retry = false;
+    const why: string[] = [];
+    try {
+      const text = lessonNoticeMessage({
+        studentName: j.student_name, items: j.items,
+        link: j.link_base && j.token ? `${j.link_base.replace(/\/+$/, "")}/r/${j.token}` : "",
+      });
+      if (!text) why.push("There is nothing to say");
+      else {
+        for (const c of j.to ?? []) {
+          const bot = byId.get(Number(c.bot));
+          if (!bot?.token) { bad.push(c.id); why.push("The bot is not connected"); continue; }
+          const r = await say(sb, bot, String(c.chat_id), text);
+          if (r.outcome === "ok") ok.push(c.id);
+          else if (r.outcome === "gone") { gone.push(c.id); why.push("The parent removed or blocked the bot"); }
+          else {
+            bad.push(c.id);
+            if (r.outcome === "retry" || r.outcome === "quota") retry = true;
+            why.push(r.outcome === "quota" ? "This month's free messages are used up, or too many at once" : r.why);
+          }
+        }
+      }
+    } catch (e) {
+      retry = true;
+      why.push(String((e as Error)?.message ?? e).slice(0, 300));
+    }
+    await noteSent(() => sb.rpc("lesson_notice_done", {
+      p_id: j.id, p_ok: ok, p_gone: gone, p_bad: bad,
+      p_error: [...new Set(why)].join("; ").slice(0, 500) || null, p_retry: ok.length === 0 && retry,
+    }), `lesson message ${j.id}`);
     ok.length ? sent++ : failed++;
   }
   return { claimed: jobs.length, sent, failed };

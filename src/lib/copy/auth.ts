@@ -20,13 +20,9 @@ export const authCopy = {
   },
 
   // ---------------------------------------------------------------- sign-in page
-  "tabs.label": { en: "Sign in or create an account", vi: "Đăng nhập hoặc tạo tài khoản", draft: true },
-  "tab.login": { en: "Sign in", vi: "Đăng nhập", draft: true },
-  "tab.signup": { en: "Create account", vi: "Tạo tài khoản", draft: true },
 
   // One heading per state; sign-in and sign-up have no sub-line (round 2: the tab and the button say it).
   "login.title": { en: "Welcome back", vi: "Chào mừng bạn quay lại", draft: true },
-  "signup.title": { en: "Join Happy English Club", vi: "Tham gia Happy English Club", draft: true },
   "forgot.title": { en: "Reset your password", vi: "Đặt lại mật khẩu", draft: true },
   "forgot.sub": {
     en: "We will email you a link to choose a new password.",
@@ -39,38 +35,35 @@ export const authCopy = {
   "field.passwordRule6": { en: "At least 6 characters.", vi: "Ít nhất 6 ký tự.", draft: true },
   "field.showPassword": { en: "Show password", vi: "Hiện mật khẩu", draft: true },
 
-  "role.legend": { en: "I am", vi: "Tôi là", draft: true },
-  "role.student": { en: "A student", vi: "Học sinh", draft: true },
-  "role.family": { en: "A family", vi: "Phụ huynh / gia đình", draft: true },
-  "role.studentHelp": {
-    en: "Choose this if you are learning at HEC.",
-    vi: "Chọn mục này nếu bạn đang học tại HEC.",
-    draft: true,
-  },
-  "role.familyHelp": {
-    en: "The school will link your account to your child.",
-    vi: "Nhà trường sẽ liên kết tài khoản của bạn với con.",
-    draft: true,
-  },
-  "role.staffHelp": {
-    en: "Teachers and staff: the school creates your login.",
-    vi: "Giáo viên và nhân viên: nhà trường sẽ tạo tài khoản cho bạn.",
-    draft: true,
-  },
 
   "forgot.link": { en: "Forgot password?", vi: "Quên mật khẩu?", draft: true },
   "back.toSignIn": { en: "Back to sign in", vi: "Quay lại đăng nhập", draft: true },
 
   "submit.login": { en: "Sign in", vi: "Đăng nhập", draft: true },
   "submit.loginBusy": { en: "Signing in...", vi: "Đang đăng nhập...", draft: true },
-  "submit.signup": { en: "Create account", vi: "Tạo tài khoản", draft: true },
-  "submit.signupBusy": { en: "Creating account...", vi: "Đang tạo tài khoản...", draft: true },
   "submit.forgot": { en: "Send reset link", vi: "Gửi đường dẫn đặt lại", draft: true },
   "submit.forgotBusy": { en: "Sending...", vi: "Đang gửi...", draft: true },
 
   "notice.resetSent": {
     en: "Reset email sent. Check your inbox, and the spam folder if it is not there.",
     vi: "Đã gửi email đặt lại. Hãy kiểm tra hộp thư, và cả thư mục spam nếu không thấy.",
+    draft: true,
+  },
+
+  // No mail service and no self sign-up (2 Jan 2027): what does work.
+  "help.family": {
+    en: "Ask the school for a code. With it you choose a new password yourself.",
+    vi: "Hãy xin trường một mã truy cập. Với mã đó, bạn tự đặt mật khẩu mới.",
+    draft: true,
+  },
+  "help.teacher": {
+    en: "Teachers: the admin sets a new password for you.",
+    vi: "Giáo viên: quản trị viên sẽ đặt mật khẩu mới cho bạn.",
+    draft: true,
+  },
+  "notice.noSignup": {
+    en: "The school makes the accounts. Ask the school for yours, then sign in here.",
+    vi: "Nhà trường tạo tài khoản. Hãy xin trường tài khoản của bạn, rồi đăng nhập tại đây.",
     draft: true,
   },
 
@@ -171,7 +164,6 @@ export const authCopy = {
 
   // ---------------------------------------------------------------- toasts (the English is the toast's own text)
   "toast.welcomeBack": { en: "Welcome back!", vi: "Chào mừng bạn quay lại.", draft: true },
-  "toast.accountCreated": { en: "Account created!", vi: "Đã tạo tài khoản.", draft: true },
   "toast.demoWelcome": { en: "Welcome to the demo!", vi: "Chào mừng bạn đến với bản thử.", draft: true },
   "toast.demoFailed": {
     en: "That demo password isn't right, or the demo is currently switched off. Please contact us for access.",

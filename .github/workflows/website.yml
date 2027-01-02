@@ -18,7 +18,8 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # 17 to 31 minutes, depending on the machine GitHub gives. A check that runs out of time holds back the live update.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:

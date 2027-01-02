@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Layout from "@/components/Layout";
 import { Missions, missionsOf } from "@/components/arcade/home/Missions";
 import { CustomAvatarStudio } from "@/components/student/CustomAvatarStudio";
-import { EmptyState, Page, PageHeader, SkeletonRows } from "@/components/aurelia";
+import { EmptyState, ErrorState, Page, PageHeader, SkeletonRows } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
 import { asksLeftChildren, CHILD_PARAM, normalizeChildId } from "@/components/family/childSelection";
 import { FamilyNoChildShown } from "@/components/family/FamilyNoChildShown";
@@ -180,6 +180,12 @@ export default function StudentGames() {
           )}
           {!child || classes.isLoading || now.isLoading || set.isLoading ? (
             view === "own" && !own.isLoading && !child ? <EmptyState kind="none" title={<T k="noBook" />} /> : <SkeletonRows rows={4} label={sw("loading").en} />
+          ) : (classes.isError && !classes.data) || (set.isError && set.data === undefined) ? (
+            // a list that could not be read is not an empty list: never "nothing set"
+            <ErrorState
+              title={<T k="list.failed" />} body={<T k="list.failed.body" />} data-games-list-failed
+              retrying={classes.isFetching || set.isFetching} retryLabel={sw("pip.retry").en} onRetry={() => { void classes.refetch(); void set.refetch(); }}
+            />
           ) : !cls || !store ? (
             <EmptyState kind="none" title={<T k="noBook" />} body={<T k="noBook.body" />} />
           ) : (

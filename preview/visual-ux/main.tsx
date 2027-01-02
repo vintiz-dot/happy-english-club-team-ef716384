@@ -115,6 +115,7 @@ const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
 const ClaimAccess = lazy(() => import("@/pages/ClaimAccess"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 const ParentReports = lazy(() => import("@/pages/ParentReports"));
+const CalendarLink = lazy(() => import("@/pages/CalendarLink"));
 const ZaloConnect = lazy(() => import("@/pages/ZaloConnect"));
 const ParentVideos = lazy(() => import("@/pages/ParentVideos"));
 const ReceptionFeedback = lazy(() => import("@/pages/ReceptionFeedback"));
@@ -178,6 +179,7 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="/auth/reset-password" element={<ResetPassword />} />
                   <Route path="/claim" element={<ClaimAccess />} />
                   <Route path="/r/:token" element={<ParentReports />} />
+                  <Route path="/cal/:token" element={<CalendarLink />} />
                   <Route path="/z/:key" element={<ZaloConnect />} />
                   <Route path="/watch/:token" element={<ParentVideos />} />
                   <Route path="/feedback" element={<ReceptionFeedback />} />

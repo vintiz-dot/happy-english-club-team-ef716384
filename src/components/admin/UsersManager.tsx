@@ -88,6 +88,9 @@ export function UsersManager() {
   const [selectedFamily, setSelectedFamily] = useState("");
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
+  /** A teacher whose password is being set (2 Jan 2027: no mail leaves our server, so the admin sets it). */
+  const [passwordFor, setPasswordFor] = useState<{ userId: string; email: string } | null>(null);
+  const [newPassword, setNewPassword] = useState("");
   const [isLinkOpen, setIsLinkOpen] = useState(false);
   const [isRoleOpen, setIsRoleOpen] = useState(false);
   const [deleteFor, setDeleteFor] = useState<{ userId: string; email: string } | null>(null);
@@ -171,6 +174,17 @@ export function UsersManager() {
     onError: (error: any) => {
       toast.error("Failed to update email: " + error.message);
     },
+  });
+
+  const passwordMutation = useMutation({
+    mutationFn: async (data: { userId: string; password: string }) => callUsersFn({ action: "setTeacherPassword", ...data }),
+    onSuccess: (data: any) => {
+      if (data?.signedOut) toast.success("New password set. Every device signed in with this account is signed out.");
+      else toast.warning("New password set, but devices already signed in may stay signed in for a while.");
+      setPasswordFor(null);
+      setNewPassword("");
+    },
+    onError: (error: any) => { toast.error("The password was not changed: " + error.message); },
   });
 
   const deleteMutation = useMutation({
@@ -369,6 +383,11 @@ export function UsersManager() {
           <DropdownMenuItem className="min-h-hec-target" onSelect={() => openLink(user)}>
             Link to a teacher or family
           </DropdownMenuItem>
+          {user.roles.includes("teacher") && !user.roles.includes("admin") ? (
+            <DropdownMenuItem className="min-h-hec-target" onSelect={() => { setNewPassword(""); setPasswordFor({ userId: user.id, email: user.email }); }}>
+              Set a new password
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuSeparator />
           <DropdownMenuItem
             className="min-h-hec-target text-hec-danger focus:text-hec-danger"
@@ -571,6 +590,31 @@ export function UsersManager() {
           <DialogFooter>
             <Button onClick={handleUpdateEmail} disabled={updateEmailMutation.isPending}>
               {updateEmailMutation.isPending ? "Updating..." : "Update email"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={passwordFor !== null} onOpenChange={(o) => { if (!o) { setPasswordFor(null); setNewPassword(""); } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Set a new password</DialogTitle>
+            <DialogDescription className="break-words">
+              For {passwordFor?.email}. Tell the teacher the new password yourself. Every device signed in with this account is signed out.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            id="teacher-password-form"
+            className="space-y-1.5"
+            onSubmit={(e) => { e.preventDefault(); if (passwordFor && newPassword.length >= 8) passwordMutation.mutate({ userId: passwordFor.userId, password: newPassword }); }}
+          >
+            <Label htmlFor="teacher-new-password">New password, at least 8 characters</Label>
+            <Input id="teacher-new-password" type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} minLength={8} maxLength={72}
+              value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+          </form>
+          <DialogFooter>
+            <Button type="submit" form="teacher-password-form" disabled={passwordMutation.isPending || newPassword.length < 8}>
+              {passwordMutation.isPending ? "Setting..." : "Set password"}
             </Button>
           </DialogFooter>
         </DialogContent>

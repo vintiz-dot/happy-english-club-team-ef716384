@@ -7,6 +7,7 @@
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudUpload, DatabaseBackup, Download, ExternalLink, Loader2, Settings2 } from "lucide-react";
+import { onOwnServer } from "../../../../supabase/functions/_lib/app-host";
 import { StatusBadge, Surface } from "@/components/aurelia";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -38,6 +39,9 @@ function SubLine({ w, label, actions, note }: { w: LineWords; label: string; act
     </div>
   );
 }
+
+/** On our own server the GitHub run would copy the hosted project we left: it is not offered. */
+const own = onOwnServer();
 
 export function BackupCheck() {
   const qc = useQueryClient();
@@ -158,11 +162,13 @@ export function BackupCheck() {
               {busy === "run_backup" ? "Asking…" : "Back up on lesson server"}
             </Button>
           ) : null}
-          <Button size="sm" variant="outline" asChild>
-            <a href={w.link?.url ?? BACKUP_BY_HAND_URL} target="_blank" rel="noreferrer">
-              <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />{w.link?.label ?? "Make the copy on GitHub"}
-            </a>
-          </Button>
+          {own ? null : (
+            <Button size="sm" variant="outline" asChild>
+              <a href={w.link?.url ?? BACKUP_BY_HAND_URL} target="_blank" rel="noreferrer">
+                <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />{w.link?.label ?? "Make the copy on GitHub"}
+              </a>
+            </Button>
+          )}
           {w.runUrl ? (
             <a className="inline-flex items-center gap-1 text-xs text-hec-ink-soft underline" href={w.runUrl} target="_blank" rel="noreferrer">
               <ExternalLink aria-hidden="true" className="h-3 w-3" />The backup run
@@ -203,7 +209,7 @@ export function BackupCheck() {
                   {busy === "sync_gdrive" ? "Asking…" : "Upload to Drive now"}
                 </Button>
               )}
-              {gdriveLine.level !== "ok" ? (
+              {gdriveLine.level !== "ok" && !own ? (
                 <Button size="sm" variant="ghost" asChild>
                   <a href={BACKUP_BY_HAND_URL} target="_blank" rel="noreferrer">
                     <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />Run on GitHub

@@ -19,6 +19,7 @@ import {
   type CloudRunHealth,
   type FilesWorkerHealth,
 } from "@/lib/ops/googleRelief";
+import { onOwnServer } from "../../../../supabase/functions/_lib/app-host";
 import { runCloudRunWatchdog, testCloudRunPdf, testCloudRunVoice } from "./googleData";
 import { CardIcon, ControlRow, Facts, Group, NoteLine, Rings, Spark } from "./parts";
 
@@ -163,7 +164,7 @@ export function GoogleCloudPanel({
               ? "Google Cloud Neural2 (OpenAI fallback)"
               : "Google Cloud Neural2 (1M free chars/mo)",
           },
-          { label: "Nightly database guard", value: "Every day at 4:17 AM Hanoi (Cloud Scheduler)" },
+          ...(onOwnServer() ? [] : [{ label: "Nightly database guard", value: "Every day at 4:17 AM Hanoi (Cloud Scheduler)" }]),
           { label: "Last checked", value: health?.checkedAt ? agoWords(health.checkedAt, now) || "just now" : "Not yet" },
           {
             label: "File service (Cloudflare R2)",
@@ -184,7 +185,8 @@ export function GoogleCloudPanel({
           ) : null
         }
       >
-        <ControlRow
+        {/* Not on our own server: the Google guard looks at, and would restart, the hosted project we left. */}
+        {onOwnServer() ? null : <ControlRow
           label="Check database from outside"
           description="Runs the Google watchdog now. Safe during the day: only restarts if Supabase is frozen."
         >
@@ -198,7 +200,7 @@ export function GoogleCloudPanel({
             <ShieldCheck aria-hidden="true" className="h-4 w-4" />
             {busy === "watchdog" ? "Checking…" : "Run guard"}
           </Button>
-        </ControlRow>
+        </ControlRow>}
 
         <ControlRow
           label="Test game voice & audio cache"
@@ -234,7 +236,7 @@ export function GoogleCloudPanel({
 
         <ControlRow
           label="Google Cloud dashboards"
-          description="Open Cloud Run revisions, the 4:17 AM scheduler, or live worker logs."
+          description="Open Cloud Run revisions, the scheduler, or live worker logs."
         >
           <Button size="sm" variant="outline" asChild>
             <a href={CONSOLE_URLS.cloudRun} target="_blank" rel="noreferrer">

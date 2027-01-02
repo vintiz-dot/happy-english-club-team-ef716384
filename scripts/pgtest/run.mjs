@@ -226,6 +226,10 @@ const SUITES = [
   // New-student adaptive diagnostic tests & placement drafts (26 Dec 2026).
   { name: "adaptive diagnostic db", file: "adaptive-diagnostic-db.test.mjs", migrations: [] },
   // The public sign-up form offers no staff role (audit F-01).
+  // Sign-in without a mail service: no sign-up, no reset mail; the admin sets a teacher's password (2 Jan 2027).
+  // The Control center on our own server: no call or link to the hosted project, only measured facts (2 Jan 2027).
+  { name: "own server control", file: "own-server-control.test.mjs", migrations: [] },
+  { name: "sign in help", file: "sign-in-help.test.mjs", migrations: [] },
   { name: "signup form (F-01)", file: "signup-form.test.mjs", migrations: [] },
   // Bug audit fixes (A31 recovery flow, A34/Minor 5 login streak, Minor 7b teacher+TA class access).
   { name: "bug audit fixes", file: "bug-audit-fixes.test.mjs", migrations: [] },
@@ -704,13 +708,15 @@ const SUITES = [
   { name: "zalo pilot", file: "zalo-pilot.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql", "20261217004500_zalo_homework_notices.sql", "20261214020000_zalo_parent_reminders_and_broadcasts.sql", "20261231171000_zalo_one_class_first.sql"] },
   // A parent connects with no code to copy, and never to another child; the list of classes (owner, 1 Jan 2027).
   { name: "zalo connect", file: "zalo-connect.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql", "20261217004500_zalo_homework_notices.sql", "20261214020000_zalo_parent_reminders_and_broadcasts.sql", "20261231171000_zalo_one_class_first.sql", "20270101020000_zalo_one_tap_connect.sql", "20270102050000_report_link_renewal.sql"] },
+  // A lesson cancelled, put back or moved reaches its families once; the phone reminder the evening before (2 Jan 2027).
+  { name: "lesson notices", file: "lesson-notices.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql", "20261217004500_zalo_homework_notices.sql", "20261214020000_zalo_parent_reminders_and_broadcasts.sql", "20261231171000_zalo_one_class_first.sql", "20270101020000_zalo_one_tap_connect.sql", "20270102050000_report_link_renewal.sql", "20270102061000_lesson_change_alerts.sql", "20270102062000_lesson_reminder.sql"] },
   // Lesson packs: what a lesson needs on paper and in the teacher's hand, the laptop's print
   // claim and record, the 20:00 message to a teacher's Zalo (owner, 10 Dec 2026).
   { name: "lesson packs", file: "lesson-packs.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql", "20261210200000_lesson_packs.sql", "20261222143000_lesson_pack_unsubmitted_homework.sql"] },
   { name: "lesson pack zalo pdf", file: "lesson-pack-pdf.test.mjs", migrations: [] },
   // Calendar sync (owner, 11 Dec 2026): secret links Google, Apple and Outlook calendars read; what each link shows
   // and to whom; the site's /cal/<token> function.
-  { name: "calendar feeds", file: "calendar-feeds.test.mjs", migrations: ["20261212030000_calendar_feeds.sql"] },
+  { name: "calendar feeds", file: "calendar-feeds.test.mjs", migrations: ["20261212030000_calendar_feeds.sql", "20270102060000_closed_days.sql", "20270102063000_report_calendar_link.sql"] },
   { name: "calendar link", file: "calendar-link.test.mjs", migrations: [] },
   // Review quiz sized to each class (owner, 10 Dec 2026, "too easy"): the level from the class's book and ages, the
   // step from the last quizzes, the checks that drop guessable items, the warm up to stretch order.
@@ -794,7 +800,10 @@ const SUITES = [
   // Phase 1 of the research review (11 Dec 2026): missed questions come back next game and right ones a week later,
   // each child's record for the teacher only, every retry with a hint, and ages 4-6 never type or build.
   { name: "games arcade learning rules", file: "arcade-record.test.mjs", migrations: [] },
-  { name: "games arcade db", file: "arcade-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211120000_speak_grammar_coach.sql", "20261211130000_arcade_games.sql"] },
+  // Bug audit, 2 Jan 2027: questions from earlier games are asked in the first half of the next, in every game.
+  { name: "games arcade returning questions", file: "arcade-returning.test.mjs", migrations: [] },
+  { name: "games screens", file: "games-screens.test.mjs", migrations: [] },
+  { name: "games arcade db", file: "arcade-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211120000_speak_grammar_coach.sql", "20261211130000_arcade_games.sql", "20270102073000_speak_games_count_once.sql"] },
   // Lane Dash, the three-lane runner in the arcade: the answer pays, the dash stays small beside it, speed scores
   // nothing, no blocks under ten, the crew behind earns double.
   { name: "games arcade lane dash", file: "arcade-dash.test.mjs", migrations: [] },
@@ -956,6 +965,8 @@ const SUITES = [
       "20261112090000_session_held_evidence.sql",
       "20261112091000_session_cancel_guard.sql",
       "20261231110000_preserve_moved_lessons.sql",
+      "20261212030000_calendar_feeds.sql",
+      "20270102060000_closed_days.sql",
     ],
   },
   {
@@ -1068,8 +1079,19 @@ const run = (suite) =>
 let failed = 0;
 let total = 0;
 
-for (const suite of SUITES.filter((s) => !process.env.ONLY || process.env.ONLY.split(",").includes(s.name))) {
-  const r = await run(suite);
+// The recorder's suite walks through whole lessons and takes 6 to 12 minutes, a third of the run. It goes next to the
+// others, and the rest still go one after another (2 Jan 2027: a slow machine passed the check's 30 minutes).
+const ALONGSIDE = new Set(["recorder engine"]);
+const chosen = SUITES.filter((s) => !process.env.ONLY || process.env.ONLY.split(",").includes(s.name));
+const early = chosen.filter((s) => ALONGSIDE.has(s.name)).map((s) => run(s));
+
+const results = async function* () {
+  for (const suite of chosen) if (!ALONGSIDE.has(suite.name)) yield await run(suite);
+  for (const r of early) yield await r;
+};
+
+for await (const r of results()) {
+  const suite = r;
   const summary = r.out.trim().split("\n").pop() ?? "";
   const counted = /^(\d+) passed, (\d+) failed$/.exec(summary);
   if (counted) total += Number(counted[1]);

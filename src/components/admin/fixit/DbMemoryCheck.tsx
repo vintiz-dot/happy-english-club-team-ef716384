@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
+import { onOwnServer } from "../../../../supabase/functions/_lib/app-host";
 import { StatusBadge, Surface } from "@/components/aurelia";
 import { RESTART_URL, dbMemoryWords, readWords, restartWords } from "@/lib/ops/dbMemoryCheck";
 import { historyWords } from "@/lib/ops/dbMemoryHistory";
@@ -16,7 +17,12 @@ import { readLastRestart } from "./dbMemoryData";
 
 const EVERY_MS = 60_000;
 
+/** Its levels were measured on the hosted project's small server (dbMemoryCheck.ts): our own server is not judged by them. */
 export function DbMemoryCheck() {
+  return onOwnServer() ? null : <HostedMemoryCheck />;
+}
+
+function HostedMemoryCheck() {
   const q = useQuery({ queryKey: ["fix-it", "db-memory-now"], queryFn: readDbMemoryNow, staleTime: 0, refetchInterval: EVERY_MS, refetchOnWindowFocus: true, retry: false });
   const hq = useQuery({ queryKey: ["fix-it", "db-memory-history"], queryFn: readMemoryHistory, staleTime: 10 * 60_000, refetchInterval: 10 * 60_000, retry: false });
   const rq = useQuery({ queryKey: ["fix-it", "db-restart"], queryFn: readLastRestart, staleTime: 10 * 60_000, retry: false });

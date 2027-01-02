@@ -199,3 +199,30 @@ export function pickDueIndex<T extends { id: string }>(
   }
   return fallback;
 }
+
+/**
+ * The index in `pool` of a returning question (record.ts mixIn) to ask NOW, or -1. The engines shuffle and sort their
+ * questions, so the early place mixIn gave them is lost; this keeps the promise instead: every returning question is
+ * asked in the first half of the game. They take every other turn from the second one on, or sooner when only just
+ * enough turns of the half are left, and never straight after a question with the same answer unless it must be.
+ * `asked` counts the turns already taken, out of `total`.
+ */
+export function backNowIndex(
+  pool: readonly string[],
+  lookup: (id: string) => Question | null | undefined,
+  lastKey: string,
+  asked: number,
+  total: number,
+): number {
+  const left = Math.floor(total / 2) - asked;
+  if (left <= 0) return -1;
+  const waiting: number[] = [];
+  pool.forEach((id, i) => { if (lookup(id)?.back) waiting.push(i); });
+  if (!waiting.length) return -1;
+  const must = waiting.length >= left;
+  // one turn to spare, so that the last of them can still wait out a question with its own answer
+  const soon = asked > 0 && waiting.length >= left - 1;
+  if (!must && !soon && asked % 2 === 0) return -1;
+  const free = waiting.find((i) => { const k = answerKey(lookup(pool[i])); return !lastKey || k === "" || k !== lastKey; });
+  return free ?? (must ? waiting[0] : -1);
+}

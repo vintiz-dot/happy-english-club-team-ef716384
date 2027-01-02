@@ -14,7 +14,7 @@
  */
 import { CREW_LOOKS, gemsFor } from "./crews";
 import { shuffled } from "./judge";
-import { answerKey, pickBestIndex, pickDueIndex, separateAdjacentAnswers, spaceAnswers } from "./order";
+import { answerKey, backNowIndex, pickBestIndex, pickDueIndex, separateAdjacentAnswers, spaceAnswers } from "./order";
 import type { Plan } from "./levels";
 import type { AnswerBy, GameAnswers, Question } from "./types";
 import { pickConceptPrompt, type ConceptGameId, type ConceptPrompt } from "./conceptPrompts";
@@ -485,9 +485,12 @@ function nextTurn(s: ConceptState): ConceptState {
     return s;
   }
   const prevKey = answerKey(s.current?.q ?? byId(s, s.log[s.log.length - 1]?.q ?? ""));
+  const backIx = backNowIndex(s.pool, (id) => byId(s, id), prevKey, s.asked, s.total);
   const dueIx = pickDueIndex(s.missed, (id) => byId(s, id), prevKey, (m) => s.asked - m.at >= CONCEPT_RULES.backAfter);
   let qId: string | undefined;
-  if (dueIx >= 0) {
+  if (backIx >= 0) {
+    qId = s.pool.splice(backIx, 1)[0];
+  } else if (dueIx >= 0) {
     qId = s.missed.splice(dueIx, 1)[0].id;
   } else {
     if (!s.pool.length) s.pool = separateAdjacentAnswers(shuffled(s.questions, () => rand(s))).map((q) => q.id);

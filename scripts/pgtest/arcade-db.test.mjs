@@ -17,8 +17,8 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
-const FIRST_FILE = args.find((f) => f.includes("speak_games")), COACH_FILE = args.find((f) => f.includes("speak_grammar_coach")), MINE_FILE = args.find((f) => f.includes("arcade_games"));
-if (!FIRST_FILE || !COACH_FILE || !MINE_FILE) { console.log("usage: arcade-db.test.mjs <speak_games.sql> <speak_grammar_coach.sql> <arcade_games.sql>"); console.log("0 passed, 1 failed"); process.exit(1); }
+const FIRST_FILE = args.find((f) => f.includes("speak_games")), COACH_FILE = args.find((f) => f.includes("speak_grammar_coach")), MINE_FILE = args.find((f) => f.includes("arcade_games")), ONCE_FILE = args.find((f) => f.includes("count_once"));
+if (!FIRST_FILE || !COACH_FILE || !MINE_FILE || !ONCE_FILE) { console.log("usage: arcade-db.test.mjs <speak_games.sql> <speak_grammar_coach.sql> <arcade_games.sql> <count_once.sql>"); console.log("0 passed, 1 failed"); process.exit(1); }
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
 const eq = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want),
@@ -202,6 +202,48 @@ console.log("only the teacher assigns: home games");
   eq("the child's page is told nothing is set", (await told(KID_USER, KID)).rows?.[0]?.r, []);
   allowed("the teacher sets it again (the ended one does not block it)", await give(T1, VENUS, "sprint"));
   allowed("and the child plays", await finish(KID_USER, KID, VENUS, "sprint"));
+}
+
+console.log("a finished game counts once");
+{
+  const P1 = "99999999-0000-4000-8000-000000000001", P2 = "99999999-0000-4000-8000-000000000002", P3 = "99999999-0000-4000-8000-000000000003";
+  const points = async (kid = KID) => (await q(`SELECT coalesce(sum(points), 0)::int AS n FROM public.point_transactions WHERE student_id = $1`, [kid]))[0].n;
+  const coins = async () => (await q(`SELECT coalesce(sum(coins), 0)::int AS n FROM public.speak_players WHERE student_id = $1`, [KID]))[0].n;
+  const ANSWERS = JSON.stringify([{ id: "d1:echo:bb", level: 30, ok: true, stars: 3 }]);
+  const send = (uid, play, { kid = KID, cls = VENUS, game = "sprint" } = {}) => run(uid, `SELECT public.speak_finish(p_student => $1, p_class => $2, p_game => $3, p_seconds => 60, p_score => 900, p_coins => 2, p_answers => $4::jsonb${play ? ", p_play => $5" : ""}) AS r`, play ? [kid, cls, game, ANSWERS, play] : [kid, cls, game, ANSWERS]);
+  // as it was: the same game sent again is a second game
+  const p0 = await points(), n0 = await plays();
+  await send(KID_USER, null); await send(KID_USER, null);
+  eq("before the update the same game sent twice was paid twice", [await plays() - n0, await points() - p0], [2, 10]);
+  let a = null, b = null;
+  const ONCE = readFileSync(ONCE_FILE, "utf8");
+  try { await db.exec(ONCE); } catch (e) { a = e.message; }
+  try { await db.exec(ONCE); } catch (e) { b = e.message; }
+  eq("the update installs, and a second time", [a, b], [null, null]);
+  const p1 = await points(), n1 = await plays(), c1 = await coins();
+  const first = await send(KID_USER, P1), p2 = await points(), c2 = await coins(), again = await send(KID_USER, P1);
+  allowed("a game sent with its id is saved", first);
+  eq("sent again: the first answer comes back, and nothing more is counted", [again.err, JSON.stringify(again.rows[0].r) === JSON.stringify(first.rows[0].r), await plays() - n1, p2 - p1, await points() - p2, c2 > c1, await coins() - c2], [null, true, 1, 5, 0, true, 0]);
+  eq("the next game has its own id and counts", [(await send(KID_USER, P2)).err, await plays() - n1], [null, 2]);
+  eq("a page opened before the update sends no id and works as before", [(await send(KID_USER, null)).err, await plays() - n1], [null, 3]);
+  refused("an id opens no door: another child's game is still refused, even one already saved", await send(OTHER_KID_USER, P1), /not your child/);
+  refused("and a game the teacher has not set", await send(KID_USER, P1, { game: "treasure" }), /Your teacher has not set this game/);
+  // a class game
+  const [{ id: PAL }] = await q(`INSERT INTO public.students (full_name) VALUES ('Ruby') RETURNING id`);
+  await q(`INSERT INTO public.enrollments (student_id, class_id) VALUES ($1, $2)`, [PAL, VENUS]);
+  const results = JSON.stringify([KID, PAL, OTHER].map((id) => ({ student_id: id, score: 100, answers: JSON.parse(ANSWERS) })));
+  const save = (uid, play) => run(uid, `SELECT public.speak_class_finish(p_class => $1, p_game => 'showdown', p_seconds => 300, p_results => $2::jsonb${play ? ", p_play => $3" : ""}) AS r`, play ? [VENUS, results, play] : [VENUS, results]);
+  const n2 = await plays(), one = await save(T1, P3), two = await save(T1, P3);
+  eq("a class game saved twice under one id: each child once, the same answer", [one.err, one.rows[0].r.saved.length, one.rows[0].r.skipped, JSON.stringify(two.rows[0].r) === JSON.stringify(one.rows[0].r), await plays() - n2, await points(PAL)], [null, 2, [OTHER], true, 2, 5]);
+  eq("without an id, as an older page sends it", [(await save(T1, null)).err, await plays() - n2], [null, 4]);
+  refused("another class's teacher still cannot", await save(T2, P3), /Only a teacher of this class/);
+  const can = async (who, fn) => (await q(`SELECT has_function_privilege($1, $2, 'EXECUTE') AS can`, [who, fn]))[0].can;
+  eq("who may call what: the two for signed-in users, never a visitor; the inner one for nobody outside",
+    [await can("authenticated", "public.speak_finish(uuid, uuid, text, integer, integer, integer, jsonb, uuid)"), await can("anon", "public.speak_finish(uuid, uuid, text, integer, integer, integer, jsonb, uuid)"),
+      await can("authenticated", "public.speak_class_finish(uuid, text, integer, jsonb, uuid)"), await can("anon", "public.speak_class_finish(uuid, text, integer, jsonb, uuid)"),
+      await can("authenticated", "public.speak__apply_once(uuid, uuid, text, text, integer, integer, integer, jsonb, uuid, uuid)"), await can("anon", "public.speak__apply_once(uuid, uuid, text, text, integer, integer, integer, jsonb, uuid, uuid)")],
+    [true, false, true, false, false, false]);
+  eq("one form of each, so a call without the id finds it", (await q(`SELECT proname, count(*)::int AS n FROM pg_proc WHERE proname IN ('speak_finish', 'speak_class_finish') GROUP BY 1 ORDER BY 1`)).map((r) => r.n), [1, 1]);
 }
 
 console.log("class games kept");

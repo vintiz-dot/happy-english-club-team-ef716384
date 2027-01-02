@@ -471,17 +471,19 @@ function AckRow({ row, ack, className, disabled, onChange }: { row: BulkRow; ack
 
 type RetryState = Record<string, { busy: boolean; ok?: boolean; code?: string }>;
 
-function BulkResultView({
+export function BulkResultView({
   result,
   rows,
   className,
   onAgain,
+  againLabel = "Start another check",
   onRefreshed,
 }: {
   result: BulkResult;
   rows: Record<string, BulkRow>;
   className: (id?: string) => string;
   onAgain: () => void;
+  againLabel?: string;
   onRefreshed: () => void;
 }) {
   const [retry, setRetry] = useState<RetryState>({});
@@ -580,16 +582,17 @@ function BulkResultView({
         </p>
       )}
       <Button size="lg" className="min-h-12 w-full sm:w-auto" onClick={onAgain}>
-        Start another check
+        {againLabel}
       </Button>
     </div>
   );
 }
 
 /** What bulk-cancel-sessions offers for a batch that needs a second administrator (its `approval`). */
-interface ApprovalOffer { rpc: "cancel_sessions_checked_bulk"; params: Record<string, unknown>; count: number }
+export interface ApprovalOffer { rpc: "cancel_sessions_checked_bulk"; params: Record<string, unknown>; count: number }
 
-function approvalOfferOf(body: any): ApprovalOffer | null {
+// eslint-disable-next-line react-refresh/only-export-components
+export function approvalOfferOf(body: any): ApprovalOffer | null {
   const a = body?.approval;
   if (!a || a.one_request !== true || a.rpc !== "cancel_sessions_checked_bulk" || !a.params || !Array.isArray(a.params.items) || a.params.items.length === 0) return null;
   return { rpc: "cancel_sessions_checked_bulk", params: a.params, count: a.params.items.length };
@@ -601,7 +604,7 @@ function approvalOfferOf(body: any): ApprovalOffer | null {
  * Nothing is cancelled until another administrator approves it; the approval
  * then cancels them all at once and works out their bills.
  */
-function SendBatchForApproval({ offer }: { offer: ApprovalOffer }) {
+export function SendBatchForApproval({ offer }: { offer: ApprovalOffer }) {
   const [state, setState] = useState<{ busy: boolean; sent?: boolean; error?: string }>({ busy: false });
   const send = async () => {
     if (state.busy || state.sent) return;

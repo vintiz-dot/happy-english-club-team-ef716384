@@ -14,6 +14,7 @@
  */
 import { useState } from "react";
 import { CloudUpload, DatabaseBackup, ExternalLink, Power, RefreshCw, RotateCcw, Server, Settings2, ShieldCheck } from "lucide-react";
+import { onOwnServer } from "../../../../supabase/functions/_lib/app-host";
 import { StatusBadge, Surface } from "@/components/aurelia";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { Button } from "@/components/ui/button";
@@ -201,7 +202,8 @@ export function ServerPanel({
         </ControlRow>
       </Group>
 
-      <Group title="Backup copy of the database" footer={footer("backup", sbFix ? { level: "act", text: sbFix } : null)}>
+      {/* Not on our own server: that copy follows the hosted project we left, so it says nothing true about ours. */}
+      {onOwnServer() ? null : <Group title="Backup copy of the database" footer={footer("backup", sbFix ? { level: "act", text: sbFix } : null)}>
         {sb ? (
           <div className="flex items-start gap-3 px-4 py-3" role={sb.level === "act" ? "alert" : "status"}>
             <span aria-hidden="true" className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", STANDBY_DOT[sb.level] ?? STANDBY_DOT.unknown)} />
@@ -217,7 +219,7 @@ export function ServerPanel({
         <ControlRow label={COMMAND_TEXT.fresh_copy.label} description={COMMAND_TEXT.fresh_copy.description}>
           {button("fresh_copy", "Make a copy…", DatabaseBackup)}
         </ControlRow>
-      </Group>
+      </Group>}
 
       <Group title="Nightly backup" footer={footer("nightly")}>
         {gdrive ? (

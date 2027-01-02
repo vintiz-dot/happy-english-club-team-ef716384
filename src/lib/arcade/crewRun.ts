@@ -19,10 +19,10 @@
  * the same thing. Randomness comes from the seed alone.
  */
 import { CREW_LOOKS, GEMS, gemsFor } from "./crews";
-import { afterMiss, secondsFor, type Answer, type Ask } from "./ask";
+import { afterMiss, floorWay, secondsFor, type Answer, type Ask } from "./ask";
 import { shuffled, wayFor } from "./judge";
-import { answerKey, pickBestIndex, pickDueIndex, spaceAnswers } from "./order";
-import type { Plan } from "./levels";
+import { answerKey, backNowIndex, pickBestIndex, pickDueIndex, spaceAnswers } from "./order";
+import { isYoung, type Plan } from "./levels";
 import type { AnswerBy, GameAnswers, Question } from "./types";
 
 export interface RiderIn { id: string; name: string }
@@ -176,6 +176,8 @@ const question = (s: RunState, id: string) => s.questions.find((q) => q.id === i
 function pickQuestion(s: RunState, form: number, boss: boolean): Question | null {
   const prevQ = s.current?.q ?? (s.log.length ? question(s, s.log[s.log.length - 1].q) : null);
   const lastKey = answerKey(prevQ);
+  const back = boss ? -1 : backNowIndex(s.pool, (id) => question(s, id), lastKey, s.gate - 1, s.gates);
+  if (back >= 0) return question(s, s.pool.splice(back, 1)[0]);
   const due = pickDueIndex(s.missed, (id) => question(s, id), lastKey, (m) => boss || s.gate - m.at >= 4);
   if (due >= 0 && (boss || s.pool.length === 0 || s.gate % 4 === 0)) {
     const [m] = s.missed.splice(due, 1);
@@ -213,7 +215,10 @@ function nextTurn(s: RunState, boss: boolean): boolean {
   if (!q) return false;
   crew.next = (crew.next + 1) % crew.riders.length;
   rider.turns++;
-  const way = wayFor(q, s.answers, s.questions, () => rand(s), s.mic && s.plan.mic);
+  // the floor for ages 4-6 as on every other question card (ask.ts floorWay): never typed, never word tiles. Crew
+  // Run picks the way itself and left the floor out until the audit of 12 Dec 2026.
+  const mic = s.mic && s.plan.mic;
+  const way = floorWay(wayFor(q, s.answers, s.questions, () => rand(s), mic), q, s.questions, () => rand(s), isYoung(s.plan), mic);
   s.current = { gate: s.gate, crew: crew.id, rider: rider.id, q, way, tryNo: 1, seconds: secondsFor(s.plan, q), frame: null, struck: [], boss, together: false };
   return true;
 }

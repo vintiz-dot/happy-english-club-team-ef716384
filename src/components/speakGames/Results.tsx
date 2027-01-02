@@ -14,7 +14,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { Award, Coins, Flame, Sparkles, Star, TrendingUp, Zap } from "lucide-react";
 import { BUTTON_BRASS, BUTTON_SECONDARY } from "@/components/student/nova/ivory";
 import type { SpeakItem } from "@/lib/speakGames/bank";
-import type { FinishResult, HomeGame, SpeakStore } from "@/lib/speakGames/api";
+import { newPlayId, type FinishResult, type HomeGame, type SpeakStore } from "@/lib/speakGames/api";
 import { TREASURE_TASKS, modelAnswer, nearBest, speakerRank, type GameLog } from "@/lib/speakGames/games";
 import type { SpeakCopyKey } from "@/lib/speakGames/copy";
 import { sfx } from "@/lib/speakGames/sfx";
@@ -44,12 +44,13 @@ export function Results({
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const once = useRef(false);
+  const playId = useRef(newPlayId());
 
   const save = useCallback(async () => {
     setSaving(true);
     setFailed(false);
     try {
-      setSaved(await store.finish(game, seconds, log.score, log.coins, log.answers));
+      setSaved(await store.finish(game, seconds, log.score, log.coins, log.answers, playId.current));
     } catch {
       setFailed(true);
     } finally {

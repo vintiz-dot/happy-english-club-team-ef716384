@@ -44,7 +44,8 @@ export interface Env {
   /**
    * The private bucket hec-backups: the nightly database backup (owner, 8 Dec 2026). 10 Dec 2026: GitHub never
    * started a scheduled run in this repository, so the lesson server makes the copy (standby/db_backup.py) and
-   * sends it here (PUT /v1/backup). Nothing here reads or lists it; restoring is done by hand (docs/BACKUPS.md).
+   * sends it here (PUT /v1/backup). Nothing here hands a copy out (an admin may ask how
+   * old the newest hourly one is: GET /v1/backup/newest); restoring is done by hand (docs/BACKUPS.md).
    */
   BACKUPS?: R2Bucket;
   SUPABASE_URL: string;
@@ -828,6 +829,25 @@ async function handleBackup(req: Request, env: Env, url: URL, h: Record<string, 
   return json({ stored: true, key, size: put.size, sha256: put.checksums?.sha256 ? hexOf(put.checksums.sha256) : null }, 200, h);
 }
 
+/**
+ * GET /v1/backup/newest: when the newest hourly copy arrived here and how big it is, for Admin > Control center
+ * (2 Jan 2027). Admins only, asked of the database as the caller. It is read from the bucket itself, so it says what
+ * is really stored away from the server, not what the server believes it sent. Never a name, a link or the file.
+ */
+async function handleNewestBackup(req: Request, env: Env, h: Record<string, string>): Promise<Response> {
+  if (!env.BACKUPS) return json({ error: "The backup bucket is not connected to this Worker" }, 501, h);
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const sub = token ? tokenSubject(token) : null;
+  if (!sub) return json({ error: "Sign in first" }, 401, h);
+  const r = await rest(env, token, "rpc/has_role", { method: "POST", body: JSON.stringify({ _user_id: sub, _role: "admin" }) });
+  if (r.status === 401) return json({ error: "Sign in again" }, 401, h);
+  if (!r.ok) return json({ error: "Could not ask the database" }, r.status >= 500 ? 503 : 403, h);
+  if ((await r.json().catch(() => false)) !== true) return json({ error: "Admins only" }, 403, h);
+  const newest = (await env.BACKUPS.list({ prefix: "hourly/", limit: 1000 })).objects
+    .filter((o) => HOURLY_BACKUP_KEY.test(o.key)).sort((a, b) => a.uploaded.getTime() - b.uploaded.getTime()).pop();
+  return json({ hourly: newest ? { at: newest.uploaded.toISOString(), bytes: newest.size } : null }, 200, { ...h, "Cache-Control": "no-store" });
+}
+
 // ---------- the stored files' backup (11 Dec 2026) ----------
 
 /** storage/<bucket>/<path>: a Supabase Storage file's copy (edge function storage-backup). Kept; never deleted here. */
@@ -894,6 +914,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   }
   if (url.pathname === "/v1/sign" && req.method === "POST") return handleSign(req, env, now, h);
   if (url.pathname === "/v1/backup" && req.method === "PUT") return handleBackup(req, env, url, h);
+  if (url.pathname === "/v1/backup/newest" && req.method === "GET") return handleNewestBackup(req, env, h);
   if (url.pathname === "/v1/storage-backup" && req.method === "PUT") return handleStorageBackup(req, env, url, now, h);
   if (url.pathname === "/v1/storage-backup" && req.method === "GET") return handleStorageBackupRead(req, env, url, h);
   if (url.pathname.startsWith("/f/")) {

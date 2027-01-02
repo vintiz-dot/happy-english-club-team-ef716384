@@ -7,6 +7,7 @@
  * Hanoi; a restart empties it (about 90s–4m offline) and applies tuned `shared_buffers = 96MB`.
  *
  * It does nothing:
+ *   - on our own server (_lib/app-host.ts): it answers 409 "not on this server", writes no row and calls nobody;
  *   - outside 20:30-22:30 UTC (03:30-05:30 Hanoi), so a stray call in the day never takes the app down;
  *   - while the server borrows less than 400 MB of disk (swap) AND had a clean restart within the last 44 hours.
  *     (Previously 600 MB with no max-age caused 3 straight skipped nights at 411 -> 442 -> 455 MB before freezing.)
@@ -18,6 +19,7 @@
  * Run workflow, "give-key".
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
+import { NOT_ON_THIS_SERVER, onOwnServer } from "../_lib/app-host.ts";
 import { runnerSecretMatches } from "../_lib/runner-secret.ts";
 
 const REF = "aswgmbefikhsnhogtryv";
@@ -66,6 +68,8 @@ Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const authorized = workerSecretMatches(req) || (await runnerSecretMatches(req, sb));
   if (!authorized) return json({ error: "Unauthorized" }, 401);
+  // Our own server has the memory it needs and no such restart; the address below is the project we left.
+  if (onOwnServer()) return json(NOT_ON_THIS_SERVER, 409);
 
   const note = async (outcome: "restarting" | "skipped" | "failed", detail: string) => {
     await sb.from("ops_db_restarts").insert({ outcome, detail: detail.slice(0, 500) });

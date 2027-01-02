@@ -3,6 +3,21 @@
 Owner, 9 Dec 2026: "build an intuitive interface that shows me and lets me control superbase and oracle vm from the
 admin page. use apple design skills for this. i want a real control center".
 
+**Since 1 Jan 2027 the app runs on our own server.** One setting says so: `APP_HOST` in
+`supabase/functions/_lib/app-host.ts`, read by the page and by the functions. While it is `own-server`:
+
+- the database card is `OwnDatabasePanel.tsx` (words in `src/lib/ops/ownServer.ts`): the database's own figures
+  (`ops_db_vitals`), the newest hourly copy as the file store holds it (`GET /v1/backup/newest` of `hec-files`, admins
+  only; amber past 2 hours, red past 26, "No backup seen" when there is none), the nightly copy and its restore test
+  (`ops_backups`). It has no button and no link;
+- `ops-control` `restart`, `db-nightly-restart` and `rebuild-kit` answer 409 "not on this server" and call nobody;
+- the old server's memory levels, the copy that followed it, its restart history, the Google guard, the by-hand copy on
+  GitHub and the SQL editor are not shown or offered, here or in Fix it: all of them are about the project we left;
+- restarting the lesson server's machine also takes the app offline, and its confirmation says so.
+
+`scripts/pgtest/own-server-control.test.mjs` counts the calls, in both settings. The rest of this page describes the
+hosted setting (`hosted`), which still works and is the way back.
+
 One page (Admin > System > Control center, `/admin?tab=control-center`) for the two machines the app runs on:
 
 | Card | Machine | What it shows | Its buttons |

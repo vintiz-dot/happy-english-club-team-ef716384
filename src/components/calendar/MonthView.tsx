@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Plus, Timer } from "lucide-react";
+import { DoorClosed, Plus, Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { dayjs, nowBangkok } from "@/lib/date";
 import { statusTreatment, type ClassColor } from "@/lib/classColors";
 import { describeVariance } from "@/lib/sessionDuration";
+import { closedName, closedWord, type ClosedDay } from "@/lib/closedDays";
 import { eventAccessibleName } from "./lib/eventLabel";
 import {
   STATUS_ICON,
@@ -275,6 +276,8 @@ interface DayCellProps {
   isAdmin?: boolean;
   dense?: boolean;
   colorFor: ColorFor;
+  closed?: ClosedDay;
+  family?: boolean;
 }
 
 function DayCell({
@@ -287,6 +290,8 @@ function DayCell({
   isAdmin,
   dense,
   colorFor,
+  closed,
+  family = false,
 }: DayCellProps) {
   const dateStr = date.format("YYYY-MM-DD");
   const isToday = date.isSame(nowBangkok(), "day");
@@ -329,7 +334,7 @@ function DayCell({
         <button
           type="button"
           onClick={() => onOpenDay?.(dateStr)}
-          aria-label={`Open ${date.format("D MMMM")}`}
+          aria-label={`Open ${date.format("D MMMM")}${closed ? `, ${closedWord(family)}: ${closedName(closed, family)}` : ""}`}
           className={cn(
             "flex min-h-hec-target min-w-hec-target items-start justify-start rounded-hec-sm p-1 text-hec-small font-semibold tabular-nums transition-colors duration-hec-1 ease-hec max-sm:w-full max-sm:min-w-0 max-sm:justify-center max-sm:px-0",
             FOCUS,
@@ -362,6 +367,17 @@ function DayCell({
           </button>
         )}
       </div>
+
+      {/* The closed day, whole-day and above the lessons; a phone's cell holds the sign only (the name is listed above). */}
+      {closed ? (
+        dense ? (
+          <DoorClosed aria-hidden="true" className="mx-auto mb-1 h-4 w-4 shrink-0 text-hec-ink-soft" />
+        ) : (
+          <p className="mb-1 shrink-0 break-words rounded-hec-sm border border-hec-line bg-hec-sunken px-1.5 py-0.5 text-hec-caption font-medium leading-tight text-hec-ink">
+            {closedWord(family)}: {closedName(closed, family)}
+          </p>
+        )
+      ) : null}
 
       {/* The measured region. No overflow, no scrollbar: capacity is computed
           from this box's real height every time it changes. */}
@@ -427,6 +443,9 @@ interface MonthViewProps {
   isAdmin?: boolean;
   isMobile?: boolean;
   colorFor: ColorFor;
+  /** The closed days by date. */
+  closed?: Map<string, ClosedDay>;
+  family?: boolean;
 }
 
 export default function MonthView({
@@ -438,6 +457,8 @@ export default function MonthView({
   isAdmin,
   isMobile,
   colorFor,
+  closed,
+  family,
 }: MonthViewProps) {
   const cells = useMemo(() => {
     const start = cursor.startOf("month").startOf("isoWeek");
@@ -490,6 +511,8 @@ export default function MonthView({
               isAdmin={isAdmin}
               dense={isMobile}
               colorFor={colorFor}
+              closed={closed?.get(dateStr)}
+              family={family}
             />
           );
         })}

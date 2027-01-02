@@ -33,7 +33,9 @@ import {
   DB_RESTART_TEXT, controlLogWords, databaseGauges, databaseState, overallWords, pushPing, restartAnswerWords, serverGauges, serverState,
   serverVitals, type Level, type ServerCommand,
 } from "@/lib/ops/controlCenter";
-import { isNoAnswer, readCommand, readControlLog, readView, readVitals, requestCommand, restartDatabase, VITALS_TIMEOUT_MS } from "@/components/admin/control/data";
+import { onOwnServer } from "../../../../supabase/functions/_lib/app-host";
+import { OwnDatabasePanel } from "@/components/admin/control/OwnDatabasePanel";
+import { isNoAnswer, readCommand, readControlLog, readHourlyCopy, readView, readVitals, requestCommand, restartDatabase, VITALS_TIMEOUT_MS } from "@/components/admin/control/data";
 import { DatabasePanel, type RestartNote } from "@/components/admin/control/DatabasePanel";
 import { ServerPanel } from "@/components/admin/control/ServerPanel";
 import { SetupSheet } from "@/components/admin/control/SetupSheet";
@@ -46,11 +48,16 @@ import {
   readFirebaseLiveHealth,
   readParentEngagement,
 } from "@/components/admin/control/googleData";
-import { ARCHITECTURE_PILLARS, cloudRunState, firebaseLiveState } from "@/lib/ops/googleRelief";
+import { hourlyWords, ownDatabaseState } from "@/lib/ops/ownServer";
+import { architecturePillars, cloudRunState, firebaseLiveState } from "@/lib/ops/googleRelief";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
 
+/** Our own server: nothing on the page asks, restarts or links to the hosted project the app left on 1 Jan 2027. */
+const OWN = onOwnServer();
+
+const HOURLY_KEY = ["control", "hourly-copy"] as const;
 const PULSE_KEY = ["control", "pulse"] as const;
 const VIEW_KEY = ["control", "view"] as const;
 const COMMAND_KEY = ["control", "command"] as const;
@@ -118,7 +125,7 @@ export default function ControlCenterTab() {
 
   // Supabase's own view: every minute, every 15 s while the database is silent or restarting.
   const fast = silent || (restartedAt != null && now - restartedAt < 10 * 60_000);
-  const view = useQuery({ queryKey: VIEW_KEY, queryFn: readView, retry: false, staleTime: 10_000, refetchInterval: fast ? 15_000 : 60_000 });
+  const view = useQuery({ queryKey: VIEW_KEY, queryFn: readView, enabled: !OWN, retry: false, staleTime: 10_000, refetchInterval: fast ? 15_000 : 60_000 });
 
   const server = useQuery({ queryKey: SERVER_KEY, queryFn: () => readServer(db), retry: false, staleTime: 15_000, refetchInterval: 30_000 });
   const command = useQuery({
@@ -129,7 +136,7 @@ export default function ControlCenterTab() {
     queryKey: UPDATE_KEY, queryFn: () => readServerUpdate(db), retry: false, staleTime: 15_000,
     refetchInterval: (q) => (["waiting", "taken"].includes(String(q.state.data?.state)) ? 20_000 : 120_000),
   });
-  const standby = useQuery({ queryKey: STANDBY_KEY, queryFn: readStandby, retry: false, staleTime: 60_000, refetchInterval: 60_000 });
+  const standby = useQuery({ queryKey: STANDBY_KEY, queryFn: readStandby, enabled: !OWN, retry: false, staleTime: 60_000, refetchInterval: 60_000 });
   const backupJobActive = !!command.data
     && (command.data.command === "run_backup" || command.data.command === "sync_gdrive" || command.data.command === "test_backup")
     && now - Date.parse(command.data.askedAt) < 40 * 60_000;
@@ -138,10 +145,11 @@ export default function ControlCenterTab() {
     staleTime: backupJobActive ? 5_000 : 10 * 60_000,
     refetchInterval: backupJobActive ? 10_000 : false,
   });
+  const hourly = useQuery({ queryKey: HOURLY_KEY, queryFn: readHourlyCopy, enabled: OWN, retry: false, staleTime: 60_000, refetchInterval: 5 * 60_000 });
   const gdriveConfig = useQuery({ queryKey: GDRIVE_KEY, queryFn: readGdriveConfig, retry: false, staleTime: 60_000 });
   const log = useQuery({ queryKey: LOG_KEY, queryFn: readControlLog, retry: false, staleTime: 30_000, refetchInterval: 60_000 });
 
-  // New backend relief stack probes (work independently even when Supabase is slow or restarting)
+  // New backend relief stack probes (work independently even when the database is slow or restarting)
   const cloudRun = useQuery({ queryKey: CLOUDRUN_KEY, queryFn: readCloudRunHealth, retry: false, staleTime: 15_000, refetchInterval: 45_000 });
   const firebase = useQuery({ queryKey: FIREBASE_KEY, queryFn: readFirebaseLiveHealth, retry: false, staleTime: 15_000, refetchInterval: 45_000 });
   const filesWorker = useQuery({ queryKey: FILES_KEY, queryFn: readFilesWorkerHealth, retry: false, staleTime: 30_000, refetchInterval: 60_000 });
@@ -160,7 +168,7 @@ export default function ControlCenterTab() {
   }, [firebase.dataUpdatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const checkAll = () => {
-    for (const q of [pulse, view, server, command, update, standby, backups, gdriveConfig, log, cloudRun, firebase, filesWorker, engagement]) {
+    for (const q of [pulse, ...(OWN ? [hourly] : [view, standby]), server, command, update, backups, gdriveConfig, log, cloudRun, firebase, filesWorker, engagement]) {
       void q.refetch();
     }
   };
@@ -168,7 +176,10 @@ export default function ControlCenterTab() {
   // ---------------------------------------------------------------------------------------------- the database
   const vitals = pulse.data?.vitals ?? null;
   const v = view.data?.kind === "view" ? view.data.view : null;
-  const dbState = databaseState({ vitals, silent, silentSince, view: v, pingMs: pings.length ? pings[pings.length - 1] : null, restartedAt, now });
+  const pingMs = pings.length ? pings[pings.length - 1] : null;
+  const dbState = OWN
+    ? ownDatabaseState({ vitals, silent, silentSince, pingMs, now })
+    : databaseState({ vitals, silent, silentSince, view: v, pingMs, restartedAt, now });
   const dbGauges = databaseGauges(vitals, v?.machine ?? null);
   const vitalsNote = pulse.data === null
     ? "Its own figures start a few minutes after this page's update goes in."
@@ -198,7 +209,7 @@ export default function ControlCenterTab() {
     setRestartNote({ level: w.ok ? "ok" : "watch", text: w.text });
   };
   const restartHere = !!v?.mgmt;
-  const offerRestart = dbState.level === "act" && (dbState.badge === "Not answering" || dbState.badge === "Out of memory");
+  const offerRestart = !OWN && dbState.level === "act" && (dbState.badge === "Not answering" || dbState.badge === "Out of memory");
 
   // ---------------------------------------------------------------------------------------------- the lesson server
   // A read that fails keeps the last one (react-query keeps its data): during a freeze nothing new can be read.
@@ -219,7 +230,8 @@ export default function ControlCenterTab() {
   };
 
   // ---------------------------------------------------------------------------------------------- the line at the top
-  const sb = standby.data ? standbyWords(standby.data.row, now) : null;
+  const hour = OWN ? hourlyWords(hourly.data, now) : null;
+  const sb = !OWN && standby.data ? standbyWords(standby.data.row, now) : null;
   const bk = backups.data ? backupWords(backups.data, now) : null;
   const gd = backups.data ? gdriveWords(backups.data, now, gdriveConfig.data !== undefined ? gdriveConfig.data : undefined) : null;
   const crState = cloudRun.data ? cloudRunState(cloudRun.data) : null;
@@ -230,6 +242,7 @@ export default function ControlCenterTab() {
     ...(crState && cloudRun.data?.configured ? [{ level: crState.level, title: crState.title }] : []),
     ...(fbState && firebase.data?.configured ? [{ level: fbState.level, title: fbState.title }] : []),
     ...(sb ? [{ level: sb.level as Level, title: sb.title }] : []),
+    ...(hour ? [hour] : []),
     ...(bk ? [{ level: bk.level as Level, title: bk.title }] : []),
     ...(gd && gd.level !== "unknown" ? [{ level: gd.level as Level, title: gd.title }] : []),
   ];
@@ -238,14 +251,15 @@ export default function ControlCenterTab() {
   const checkedAt = Math.max(pulse.dataUpdatedAt || 0, pulse.errorUpdatedAt || 0, cloudRun.dataUpdatedAt || 0);
   const checking = pulse.isFetching || view.isFetching || server.isFetching || cloudRun.isFetching || firebase.isFetching;
 
-  const logRows = log.data ?? [];
+  // A restart of the hosted database is that project's history, not this server's.
+  const logRows = (log.data ?? []).filter((r) => !OWN || r.action !== "db_restart");
 
   return (
     <Page variant="workspace" enter={false}>
       <PageHeader
         eyebrow="Admin"
         title="Control center"
-        description="Your school's backend systems (Supabase database, Oracle lesson server, Google Cloud worker, Firebase live updates) plus parent link engagement."
+        description="Your school's backend systems (main database, lesson server, Google Cloud worker, Firebase live updates) plus parent link engagement."
         actionsPlacement="title"
         actions={(
           <div className="flex">
@@ -264,7 +278,7 @@ export default function ControlCenterTab() {
             <div className="min-w-0 space-y-1">
               <p className="font-display text-hec-h1 font-medium leading-tight">{overall.title}</p>
               <p className="text-hec-small text-hec-ink-soft">
-                {needs.length ? `${needs.join(". ")}.` : "Supabase database, Oracle lesson server, Google Cloud worker, Firebase live updates, and backups."}
+                {needs.length ? `${needs.join(". ")}.` : "Main database, lesson server, Google Cloud worker, Firebase live updates, and backups."}
                 {checkedAt ? ` Checked at ${hanoiWhen(new Date(checkedAt).toISOString(), now)}; this page checks again by itself.` : ""}
               </p>
             </div>
@@ -286,7 +300,7 @@ export default function ControlCenterTab() {
 
       {/* 4-pillar backend architecture map */}
       <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Backend architecture overview">
-        {ARCHITECTURE_PILLARS.map((p) => (
+        {architecturePillars(OWN).map((p) => (
           <Surface key={p.key} tone="sunken" padding="sm" className="space-y-1">
             <div className="flex items-baseline justify-between gap-2">
               <p className="text-hec-small font-semibold text-hec-ink">{p.name}</p>
@@ -298,13 +312,20 @@ export default function ControlCenterTab() {
         ))}
       </div>
 
-      {/* Core servers: Supabase + Oracle VM */}
+      {/* Core servers: the main database + the lesson server */}
       <div className="mb-8 grid items-start gap-6 lg:grid-cols-2">
-        <DatabasePanel
-          state={dbState} gauges={dbGauges} pings={pings} silent={silent} vitals={vitals} vitalsNote={vitalsNote}
-          view={view.data} backup={bk} backupRows={backups.data ?? null} now={now}
-          restartNote={restartNote} onAskRestart={askRestart} onSetup={() => setSetupOpen(true)}
-        />
+        {OWN ? (
+          <OwnDatabasePanel
+            state={dbState} pings={pings} silent={silent} vitals={vitals} vitalsNote={vitalsNote}
+            hourly={hourly.data} backupRows={backups.data ?? null} now={now}
+          />
+        ) : (
+          <DatabasePanel
+            state={dbState} gauges={dbGauges} pings={pings} silent={silent} vitals={vitals} vitalsNote={vitalsNote}
+            view={view.data} backup={bk} backupRows={backups.data ?? null} now={now}
+            restartNote={restartNote} onAskRestart={askRestart} onSetup={() => setSetupOpen(true)}
+          />
+        )}
         <ServerPanel
           row={row} state={srvState} gauges={srvGauges} vitals={srvVitals}
           command={command.data} update={update.data} standby={standby.data}
@@ -364,33 +385,37 @@ export default function ControlCenterTab() {
         A single lesson's problem (an upload, a report)? <TextLink to="/admin?tab=fix-it">Open Fix it</TextLink>. Switching LLM APIs, models, or modes? <TextLink to="/admin?tab=llm-models">Open LLM models</TextLink>.
       </p>
 
-      <ConfirmDestructiveDialog
-        open={askFirst}
-        onOpenChange={setAskFirst}
-        title={DB_RESTART_TEXT.confirmTitle}
-        description={DB_RESTART_TEXT.confirmBody}
-        keepLabel={DB_RESTART_TEXT.keep}
-        actionLabel={DB_RESTART_TEXT.confirmAction}
-        busyLabel={DB_RESTART_TEXT.busy}
-        tone="danger"
-        onConfirm={() => restart(false)}
-      />
-      <ConfirmDestructiveDialog
-        open={askLesson !== null}
-        onOpenChange={(o) => { if (!o) setAskLesson(null); }}
-        title={DB_RESTART_TEXT.lessonTitle}
-        description={`${askLesson ?? ""} Restart now only if the app is frozen anyway.`}
-        keepLabel={DB_RESTART_TEXT.keep}
-        actionLabel={DB_RESTART_TEXT.lessonAction}
-        busyLabel={DB_RESTART_TEXT.busy}
-        tone="danger"
-        onConfirm={() => restart(true)}
-      />
-      <SetupSheet
-        open={setupOpen} onOpenChange={setSetupOpen}
-        keyThere={v ? v.mgmt : null} adminsThere={v ? v.fallback : null} myId={user?.id ?? null}
-        onCheck={() => { void view.refetch(); }} checking={view.isFetching}
-      />
+      {OWN ? null : (
+        <>
+          <ConfirmDestructiveDialog
+            open={askFirst}
+            onOpenChange={setAskFirst}
+            title={DB_RESTART_TEXT.confirmTitle}
+            description={DB_RESTART_TEXT.confirmBody}
+            keepLabel={DB_RESTART_TEXT.keep}
+            actionLabel={DB_RESTART_TEXT.confirmAction}
+            busyLabel={DB_RESTART_TEXT.busy}
+            tone="danger"
+            onConfirm={() => restart(false)}
+          />
+          <ConfirmDestructiveDialog
+            open={askLesson !== null}
+            onOpenChange={(o) => { if (!o) setAskLesson(null); }}
+            title={DB_RESTART_TEXT.lessonTitle}
+            description={`${askLesson ?? ""} Restart now only if the app is frozen anyway.`}
+            keepLabel={DB_RESTART_TEXT.keep}
+            actionLabel={DB_RESTART_TEXT.lessonAction}
+            busyLabel={DB_RESTART_TEXT.busy}
+            tone="danger"
+            onConfirm={() => restart(true)}
+          />
+          <SetupSheet
+            open={setupOpen} onOpenChange={setSetupOpen}
+            keyThere={v ? v.mgmt : null} adminsThere={v ? v.fallback : null} myId={user?.id ?? null}
+            onCheck={() => { void view.refetch(); }} checking={view.isFetching}
+          />
+        </>
+      )}
       <GdriveSetupSheet
         open={gdriveOpen}
         onOpenChange={setGdriveOpen}

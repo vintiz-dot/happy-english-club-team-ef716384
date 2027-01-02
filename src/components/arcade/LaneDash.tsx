@@ -18,6 +18,7 @@ import { HushAudio, type SoundMode } from "./world/audio";
 import { HushWorld } from "./world/HushWorld";
 import "./hush.css";
 import "./cityModes.css";
+import { useGuards } from "./guards";
 
 const LANE_NAMES = ["LEFT", "CENTRE", "RIGHT"] as const;
 const LANE_ARIA = ["Left lane", "Middle lane", "Right lane"] as const;
@@ -106,6 +107,7 @@ export function LaneDash(p: ModeProps) {
 
   const [atWall, setAtWall] = useState(false);
   const [paused, setPaused] = useState(false);
+  const guard = useGuards(paused);
   const [sound, setSound] = useState<SoundMode>("all");
   const [sparks, setSparks] = useState(0);
   const [left, setLeft] = useState(0);
@@ -172,8 +174,7 @@ export function LaneDash(p: ModeProps) {
     let done = false;
     const arrive = () => { if (!done) { done = true; setAtWall(true); } };
     world?.ride(arrive);
-    const guard = setTimeout(arrive, 12000);
-    return () => clearTimeout(guard);
+    return guard(arrive, 12000);
   }, [run.phase, run.asked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onAnswer = useCallback((a: { ok: boolean }, ask: { together: boolean; tryNo: number }) => {
@@ -213,8 +214,8 @@ export function LaneDash(p: ModeProps) {
       setLeft(Math.ceil(ds?.left ?? 0));
       if (ds) setActiveLane(ds.lane);
     }, 180);
-    const guard = setTimeout(() => endDash(got), (run.dash.seconds + 6) * 1000);
-    return () => { clearInterval(tick); clearTimeout(guard); };
+    const stop = guard(() => endDash(got), (run.dash.seconds + 6) * 1000);
+    return () => { clearInterval(tick); stop(); };
   }, [run.phase, run.asked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

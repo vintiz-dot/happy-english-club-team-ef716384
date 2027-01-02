@@ -152,9 +152,14 @@ describe("the lesson server's state", () => {
     expect(serverState(checkin({ state: "stopping" }), NOW)).toMatchObject({ level: "act", badge: "Stopped" });
   });
   test("silent for 25 minutes between lessons: not reporting, with where to reboot it", () => {
-    const s = serverState(checkin({ lastSeen: ago(25 * 60_000) }), NOW);
+    const s = serverState(checkin({ lastSeen: ago(25 * 60_000) }), NOW, { own: false });
     expect(s).toMatchObject({ level: "act", badge: "Not reporting" });
     expect(s.why).toContain("Oracle Cloud");
+    // On our own server that restart would take the whole app offline.
+    const own = serverState(checkin({ lastSeen: ago(25 * 60_000) }), NOW);
+    expect(own.badge).toBe("Not reporting");
+    expect(own.why).toContain("takes the app offline");
+    expect(own.why).not.toContain("Reboot");
   });
   test("working on a lesson for an hour is fine", () => {
     const s = serverState(checkin({ state: "working", lastSeen: ago(60 * 60_000), detail: { doing: "lark" } }), NOW);

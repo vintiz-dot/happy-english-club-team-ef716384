@@ -23,7 +23,7 @@
  */
 import { CREW_LOOKS, GEMS, gemsFor } from "../crews";
 import { shuffled } from "../judge";
-import { answerKey, pickBestIndex, pickDueIndex, spaceAnswers } from "../order";
+import { answerKey, backNowIndex, pickBestIndex, pickDueIndex, spaceAnswers } from "../order";
 import type { Plan } from "../levels";
 import type { AnswerBy, Question } from "../types";
 
@@ -144,6 +144,8 @@ const question = (s: Core, id: string) => s.questions.find((q) => q.id === id) ?
 function pickQuestion(s: Core, form: number, boss: boolean): Question | null {
   const prevQ = s.current?.q ?? (s.log.length ? question(s, s.log[s.log.length - 1].q) : null);
   const lastKey = answerKey(prevQ);
+  const back = boss ? -1 : backNowIndex(s.pool, (id) => question(s, id), lastKey, s.gate - 1, s.gates);
+  if (back >= 0) return question(s, s.pool.splice(back, 1)[0]);
   const due = pickDueIndex(s.missed, (id) => question(s, id), lastKey, (m) => boss || s.gate - m.at >= 4);
   if (due >= 0 && (boss || s.pool.length === 0 || s.gate % 4 === 0)) {
     const [m] = s.missed.splice(due, 1);

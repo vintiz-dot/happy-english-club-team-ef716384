@@ -1,6 +1,7 @@
 import { Page, PageHeader, TextLink, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 import { ScheduleStatusCard } from "@/components/admin/ScheduleStatusCard";
 import { BulkSessionDelete } from "@/components/admin/BulkSessionDelete";
+import { ClosedDaysCard } from "@/components/admin/ClosedDaysCard";
 import CancelOverridesReview from "@/components/admin/session-guard/CancelOverridesReview";
 import { MoneyChangesReview } from "@/components/admin/money-guard/MoneyChangesReview";
 import { ApprovalInbox } from "@/components/admin/approvals/ApprovalInbox";
@@ -122,6 +123,13 @@ const AutomationTab = () => {
               description="Checks a date range first, then cancels. Lessons with evidence that they were held need your attention one by one."
             >
               <BulkSessionDelete />
+            </AdvancedSection>
+
+            <AdvancedSection
+              title="Closed days"
+              description="The days the school is shut, shown on every calendar. Shows the lessons on those days and asks before it cancels them."
+            >
+              <ClosedDaysCard />
             </AdvancedSection>
 
             <AdvancedSection

@@ -43,9 +43,11 @@ import { C9LI_SCREENS } from "./c9li";
 import { C10LI_SCREENS } from "./c10li";
 import { C11LI_SCREENS } from "./c11li";
 import { CHILD_PART_SCREENS } from "./childPart";
+import { CLOSED_DAYS_SCREENS } from "./closedDays";
 import { CLASS_HIGHLIGHT_SCREENS } from "./classHighlights";
 import { UXAUDIT_SCREENS } from "./uxaudit";
 import { ZALOFOLD_SCREENS } from "./zalofold";
+import { CONTROL_CENTER_SCREENS } from "./controlcenter";
 import { PARENT_REPORT_FLOW_SCREENS } from "./parentReportFlow";
 import type { ScreenDef } from "./types";
 
@@ -93,10 +95,12 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...C8LI_SCREENS, // C8 LI: R11's states, and the stale approval (approved elsewhere while the page was open)
   ...C9LI_SCREENS, // C9 LI: R12's states; folds that hold (no wait for a dialog to leave), the 375 x 667 and 768 x 1024 bars
   ...C10LI_SCREENS, // C10 LI: a failed check over an approval on record; the loader, offline and error screens (R13)
+  ...CLOSED_DAYS_SCREENS, // closed days on the staff and family calendars, and the admin card that sets them
   ...CHILD_PART_SCREENS, // each child's part of the lesson report: a line used, little heard, nothing heard, absent, taps
   ...C11LI_SCREENS, // C11 LI: What was recorded opened; the database's own refusal with its Details (R14)
   ...CLASS_HIGHLIGHT_SCREENS, // class highlights (1 Dec 2026): clips upload in the background
   ...ZALOFOLD_SCREENS, // Fix it's Zalo parts folded to one line (12 Dec 2026); &problems=1
+  ...CONTROL_CENTER_SCREENS, // the Control center on our own server (2 Jan 2027); &old=1
   ...UXAUDIT_SCREENS, // UX audit (12 Dec 2026): Fix it's parent report pages opened on one class
   ...PARENT_REPORT_FLOW_SCREENS, // Rebuilt parent lesson report flow (/r/<token>), 21 Dec 2026
 };

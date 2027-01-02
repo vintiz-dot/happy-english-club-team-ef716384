@@ -33,7 +33,9 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { dayjs, nowBangkok } from "@/lib/date";
 import { useIsMobile } from "@/hooks/use-mobile";
+import type { ClosedDay } from "@/lib/closedDays";
 import MiniCalendar from "./MiniCalendar";
+import { ClosedDayList } from "./ClosedDayNote";
 import AgendaView from "./AgendaView";
 import MonthView from "./MonthView";
 import TimeGridView from "./TimeGridView";
@@ -78,6 +80,10 @@ export interface RescheduleRequest {
 
 interface PremiumCalendarProps {
   events: CalendarEvent[];
+  /** The days the school is shut, drawn as all-day entries in every view. */
+  closedDays?: ClosedDay[];
+  /** A family reads the closed day's Vietnamese name first. */
+  family?: boolean;
   onSelectEvent?: (event: CalendarEvent) => void;
   onAddSession?: (date: Date) => void;
   onReschedule?: (request: RescheduleRequest) => void;
@@ -110,6 +116,8 @@ interface PremiumCalendarProps {
    */
   singleClass?: boolean;
 }
+
+const NO_CLOSED_DAYS: ClosedDay[] = [];
 
 /** The viewer's own choice to keep the key open (a per-viewer convenience; storage may be blocked). */
 const KEY_OPEN_STORAGE = "hec.calendar.key-open";
@@ -206,6 +214,8 @@ function useUrlFilters(): [CalendarFilterValue, (next: CalendarFilterValue) => v
 
 export default function PremiumCalendar({
   events,
+  closedDays = NO_CLOSED_DAYS,
+  family = false,
   onSelectEvent,
   onAddSession,
   onReschedule,
@@ -421,6 +431,8 @@ export default function PremiumCalendar({
   // Admin motion: precise and subtle. A view change cross-fades over the hover duration; nothing on the
   // first paint (AnimatePresence initial={false}) and nothing at motion level "off" (or reduced motion).
   const transition = level === "off" ? { duration: 0 } : { duration: motionDur.hover };
+  const closedByDate = useMemo(() => new Map(closedDays.map((d) => [d.date, d])), [closedDays]);
+  const closedInView = closedDays.filter((d) => d.date >= range.start && d.date <= range.end);
   const noneInRange = !isLoading && inRange.length === 0;
   const allFiltered = inRange.length > 0 && visible.length === 0;
   const clearFilters = () => setFilters(EMPTY_FILTERS);
@@ -619,6 +631,10 @@ export default function PremiumCalendar({
 
         {/* Body */}
         <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-2 shadow-hec-1 md:p-3">
+          {/* Named in words where the view has no room for the name (a phone's month) or is not drawn (an empty week). */}
+          {closedInView.length > 0 && ((view === "month" && isMobile) || ((view === "week" || view === "day") && (noneInRange || allFiltered))) ? (
+            <ClosedDayList days={closedInView} family={family} />
+          ) : null}
           {isLoading && inRange.length === 0 ? (
             // Shaped like the lessons it is waiting for, not a bare line of text.
             <SkeletonRows rows={6} figure={false} label="Loading the lessons" className="p-2" />
@@ -671,6 +687,8 @@ export default function PremiumCalendar({
                     isAdmin={isAdmin}
                     isMobile={isMobile}
                     colorFor={colorFor}
+                    closed={closedByDate}
+                    family={family}
                   />
                 )}
                 {(view === "week" || view === "day") && (
@@ -686,11 +704,15 @@ export default function PremiumCalendar({
                     // on a class's own page keep the time before the teacher.
                     showVariance={showVarianceChip}
                     timeBeforeTeacher={singleClass}
+                    closed={closedByDate}
+                    family={family}
                   />
                 )}
                 {view === "agenda" && (
                   <AgendaView
                     events={visible}
+                    closedDays={closedDays}
+                    family={family}
                     currentMonth={cursor}
                     onSelectEvent={onSelectEvent!}
                     filtered={allFiltered}
