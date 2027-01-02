@@ -258,6 +258,7 @@ const SUITES = [
   { name: "csp headers", file: "csp-headers.test.mjs", migrations: [] },
   // Who may change a journal membership, which account is the lesson server, how many wrong Zalo codes a day.
   { name: "access gaps", file: "access-gaps.test.mjs", migrations: ["20261231160000_close_access_gaps.sql"] },
+  { name: "visitor table rights", file: "visitor-table-rights.test.mjs", migrations: ["20270102080000_visitor_table_rights.sql"] },
   { name: "journal create", file: "journal-create.test.mjs", migrations: ["20251101045236_004626b2-c170-49ef-84f9-20b957389e14.sql", "20270102052000_journal_create.sql"] },
   { name: "ai gate", file: "ai-gate.test.mjs", migrations: [] },
   { name: "journal invitation", file: "journal-invitation.test.mjs", migrations: ["20261202130100_journal_invitation_names_its_journal.sql"] },
