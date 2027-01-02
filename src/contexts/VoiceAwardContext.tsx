@@ -60,9 +60,16 @@ import { awardPoints, type ActiveSession } from "@/lib/pointsHelper";
 import { newRowId, timeoutSignal } from "@/lib/classroomOutboxLive";
 import { soundManager } from "@/lib/soundManager";
 import { SaveTurns } from "@/lib/voiceAward/saveTurns";
+import {
+  CONFIRM_LINE_MS,
+  formatConfirmedAward,
+  makeOnceUndo,
+  notSavedWords,
+  type ConfirmLang,
+  type ConfirmLineItem,
+} from "@/lib/voiceAward/confirmLine";
 import { removePoints, UndoUnknown } from "@/lib/voiceAward/undo";
 import { undoDeps } from "@/lib/voiceAward/undoLive";
-import { announceVoiceAward } from "@/lib/voiceAward/events";
 import { announceWakeHeard } from "@/lib/voiceAward/wakeHeard";
 import {
   decide,
@@ -146,6 +153,7 @@ import { loadProfile as loadRecorderMics } from "@/lib/recorder/devices";
 import { teacherSideFor } from "@/lib/voiceAward/teacherSide";
 import { PHONE_NO_AUDIO_MS, ScreenKeeper } from "@/lib/recorder/phoneWake";
 import { VoiceAwardCard } from "@/components/voiceAward/VoiceAwardCard";
+import { VoiceConfirmLine } from "@/components/voiceAward/VoiceConfirmLine";
 import { VoiceAwardStatusPill } from "@/components/voiceAward/VoiceAwardStatusPill";
 import { HecHeardBurst } from "@/components/voiceAward/HecHeardBurst";
 import { VoiceListeningStrip } from "@/components/voiceAward/VoiceListeningStrip";
@@ -183,7 +191,7 @@ import {
   type PinkyRunnerBridge,
   type PinkyTeamGroup,
 } from "@/lib/pinky/runner";
-import { speakPinkyReply, stopPinkySpeech } from "@/lib/pinky/speech";
+import { speakPinkyConfirmation, speakPinkyReply, stopPinkySpeech } from "@/lib/pinky/speech";
 import {
   getPinkyUiState,
   isPinkyPlanExpired,
@@ -229,6 +237,10 @@ export interface VoiceCard {
   unsure?: boolean;
   /** The try (in the record of tries) this card came from: its save or cancel belongs to that try, whatever was heard since. */
   tryInfo?: TryInfo;
+  /** True when the database refused the save: the card stays on screen and shows "Not saved". */
+  notSaved?: boolean;
+  /** Device-generated row ids for idempotent retries. */
+  rowIds?: { point: string; skill: string };
 }
 
 /** One try in the record of tries: its steps share the id (tryLog.ts). */
@@ -573,6 +585,13 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const [listenerDetail, setListenerDetail] = useState<string | null>(null);
   const [busy, setBusy] = useState<"asking" | "saving" | null>(null);
   const [card, setCard] = useState<VoiceCard | null>(null);
+  const [confirmations, setConfirmations] = useState<ConfirmLineItem[]>([]);
+  const confirmationsRef = useRef<ConfirmLineItem[]>([]);
+  confirmationsRef.current = confirmations;
+  const confirmTimersRef = useRef<Map<string, number>>(new Map());
+  const confirmFocusedRef = useRef<Set<string>>(new Set());
+  const confirmSeqRef = useRef(0);
+  const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve());
   const [notice, setNoticeState] = useState<Notice | null>(null);
   const [noticeFresh, setNoticeFresh] = useState(false);
   const [commands, setCommands] = useState<VoiceCommandEntry[]>([]);
@@ -689,6 +708,94 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     setTalkKeyState(readTalkKey(userId));
   }, [userId]);
 
+  const clearAllConfirmations = useCallback(() => {
+    confirmTimersRef.current.forEach((t) => window.clearTimeout(t));
+    confirmTimersRef.current.clear();
+    confirmFocusedRef.current.clear();
+    setConfirmations([]);
+  }, []);
+
+  const dismissConfirmation = useCallback((id: string) => {
+    const t = confirmTimersRef.current.get(id);
+    if (t !== undefined) {
+      window.clearTimeout(t);
+      confirmTimersRef.current.delete(id);
+    }
+    confirmFocusedRef.current.delete(id);
+    setConfirmations((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const scheduleConfirmDismiss = useCallback(
+    (id: string, ms = CONFIRM_LINE_MS) => {
+      const prevTimer = confirmTimersRef.current.get(id);
+      if (prevTimer !== undefined) window.clearTimeout(prevTimer);
+      const timer = window.setTimeout(() => {
+        if (confirmFocusedRef.current.has(id)) return;
+        dismissConfirmation(id);
+      }, ms);
+      confirmTimersRef.current.set(id, timer);
+    },
+    [dismissConfirmation],
+  );
+
+  const onConfirmFocusChange = useCallback(
+    (id: string, focused: boolean) => {
+      if (focused) {
+        confirmFocusedRef.current.add(id);
+        const t = confirmTimersRef.current.get(id);
+        if (t !== undefined) {
+          window.clearTimeout(t);
+          confirmTimersRef.current.delete(id);
+        }
+      } else {
+        confirmFocusedRef.current.delete(id);
+        if (confirmationsRef.current.some((c) => c.id === id)) {
+          scheduleConfirmDismiss(id, CONFIRM_LINE_MS);
+        }
+      }
+    },
+    [scheduleConfirmDismiss],
+  );
+
+  const showConfirmedAward = useCallback(
+    (opts: { text: string; lang: ConfirmLang; undo: () => Promise<boolean | void> }) => {
+      const id = `vc-${++confirmSeqRef.current}`;
+      const onceUndo = makeOnceUndo(opts.undo);
+      const item: ConfirmLineItem = {
+        id,
+        text: opts.text,
+        lang: opts.lang,
+        createdAt: Date.now(),
+        onUndo: onceUndo,
+      };
+      setConfirmations((prev) => [...prev, item]);
+      scheduleConfirmDismiss(id, CONFIRM_LINE_MS);
+      speakPinkyConfirmation(opts.text, { lang: opts.lang });
+    },
+    [scheduleConfirmDismiss],
+  );
+
+  const handleConfirmLineUndo = useCallback(
+    (id: string) => {
+      const item = confirmationsRef.current.find((c) => c.id === id);
+      if (!item) return;
+      void Promise.resolve(item.onUndo())
+        .then((did) => {
+          if (did !== false) dismissConfirmation(id);
+        })
+        .catch(() => undefined);
+    },
+    [dismissConfirmation],
+  );
+
+  const enqueueSaveWrite = useCallback(<T,>(fn: () => Promise<T>): Promise<T> => {
+    const next = saveQueueRef.current.then(fn, fn);
+    saveQueueRef.current = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }, []);
   /** Says something: on the pill for about 5 s, to a screen reader, and as a toast when it went wrong. */
   const say = useCallback((text: string | null, kind: "info" | "error" = "info") => {
     if (!text) {
@@ -864,6 +971,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     timerRef.current = null;
     cardRef.current = null;
     setCard(null);
+    clearAllConfirmations();
     setPinkyUiOwner(userId);
     invalidatePinkyRosterCache(true);
     clearSpeculativePinkyPlan();
@@ -1143,40 +1251,36 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   );
 
   /* ----------------------------------------------------------------- save */
+  const undoSpecificSavedRef = useRef<(found: SavedAward, of?: TryInfo) => Promise<boolean>>(async () => false);
+
   const saveNow = useCallback(async (c: VoiceCard) => {
     if (!userId) return;
     if (cardRef.current === c) clearTimer();
     turns.saving = c;
     setSavingFlag(true);
     const a = c.award;
+    const rowIds = c.rowIds ?? { point: newRowId(), skill: newRowId() };
+    c.rowIds = rowIds;
     try {
       // In class: with no answer the award is kept on this device and sent by itself (classroomOutbox.ts).
-      const result = await awardPoints({
-        studentIds: [a.studentId],
-        classId: c.classId,
-        skill: saveKey(a),
-        points: a.points,
-        sessionId: c.sessionId,
-        notes: formatNote(a.skill, a.heard),
-        allowOffline: true,
-        userId,
-      });
-      // The row's id is made on this device; its time is read back for the overlay and for undo.
-      const transactionId: string | null = result.transactionIds[0] ?? null;
-      let txCreatedAt: string | null = null;
-      if (!result.kept && transactionId) try {
-        const { data } = await supabase
-          .from("point_transactions")
-          .select("id, created_at")
-          .eq("id", transactionId)
-          .limit(1);
-        txCreatedAt = (data?.[0]?.created_at as string | undefined) ?? null;
-      } catch {
-        /* the board still plays; undo then uses a compensating row */
-      }
-      savedRef.current.push({
+      const result = await enqueueSaveWrite(() =>
+        awardPoints({
+          studentIds: [a.studentId],
+          classId: c.classId,
+          skill: saveKey(a),
+          points: a.points,
+          sessionId: c.sessionId,
+          notes: formatNote(a.skill, a.heard),
+          allowOffline: true,
+          rowIds: [rowIds],
+          userId,
+        }),
+      );
+      const transactionId: string | null = result.transactionIds[0] ?? rowIds.point;
+      const savedEntry: SavedAward = {
         transactionId,
-        txCreatedAt,
+        skillRowId: writesSkillRow(a) ? rowIds.skill : null,
+        txCreatedAt: null,
         studentId: a.studentId,
         studentName: a.studentName,
         points: a.points,
@@ -1186,39 +1290,46 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         createdBy: userId,
         savedAt: Date.now(),
         undone: false,
-      });
+      };
+      savedRef.current.push(savedEntry);
       rememberSaved();
       if (c.learn) void learnVoice(c.learn, c.tryInfo);
-      // Show "Saved" for a moment, unless another card has taken the place.
-      if (cardRef.current === c) {
-        const done: VoiceCard = { ...c, mode: "saved" };
-        cardRef.current = done;
-        setCard(done);
-        timerRef.current = window.setTimeout(() => {
-          if (cardRef.current === done) closeCard();
-        }, 1600);
-      }
-      invalidate(c.classId);
-      announceVoiceAward({
-        classId: c.classId,
-        studentId: a.studentId,
-        studentName: a.studentName,
-        points: a.points,
-        skill: a.skill,
-        transactionId,
-      });
-      log("saved", cardTitle(a), c.tryInfo);
-      say(result.kept ? `Saved ${cardTitle(a)} on this device. The server is not answering; it will be sent by itself.` : `Saved ${cardTitle(a)}.`);
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "unknown error";
       if (cardRef.current === c) closeCard();
+      invalidate(c.classId);
+      log("saved", cardTitle(a), c.tryInfo);
+      if (result.kept) {
+        say(`Saved ${cardTitle(a)} on this device. The server is not answering; it will be sent by itself.`);
+      } else {
+        const lang = getPinkyPrefs().lang;
+        const confirmText = formatConfirmedAward([{ names: [a.studentName], points: a.points }], lang);
+        showConfirmedAward({
+          text: confirmText,
+          lang,
+          undo: () =>
+            undoSpecificSavedRef.current(savedEntry, {
+              id: newTryId(),
+              trigger: null,
+              classId: c.classId,
+              sessionId: c.sessionId,
+            }),
+        });
+      }
+    } catch {
+      const lang = getPinkyPrefs().lang;
+      const words = notSavedWords(lang);
+      const keptCard: VoiceCard = { ...c, mode: "waiting", notSaved: true, rowIds };
+      if (!cardRef.current || cardRef.current === c) {
+        cardRef.current = keptCard;
+        setCard(keptCard);
+      }
       log("error", `Could not save ${cardTitle(a)}`, c.tryInfo);
-      say(`I could not save ${cardTitle(a)} (${msg}). Nothing was changed.`, "error");
+      say(words, "error");
+      speakPinkyConfirmation(words, { lang });
     } finally {
       turns.saving = null;
       setSavingFlag(false);
     }
-  }, [userId, clearTimer, closeCard, invalidate, log, rememberSaved, setSavingFlag, say, learnVoice, turns]);
+  }, [userId, clearTimer, closeCard, enqueueSaveWrite, invalidate, log, rememberSaved, setSavingFlag, say, learnVoice, showConfirmedAward, turns]);
 
   /**
    * The card on screen is confirmed (its countdown ended, a tap or a "yes"). While another save runs it waits its turn:
@@ -1362,7 +1473,6 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         });
         rememberSaved();
         invalidate(w.classId);
-        announceVoiceAward({ classId: w.classId, studentId: w.studentId, studentName: w.studentName, points: w.points, skill: w.skill, transactionId });
         waitingFailed.current.delete(w.id);
         log("saved", cardTitle(w), of, { afterRegister: true, waitedS: Math.round((Date.now() - w.at) / 1000), ...(result.kept ? { kept: true } : {}) });
         say(result.kept ? `${givenSentence(w)} The server is not answering; it will be sent by itself.` : givenSentence(w));
@@ -1437,6 +1547,79 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   }, [allowed, userId, anyWaiting]);
 
   /* ----------------------------------------------------------------- undo */
+  const undoSpecificSaved = useCallback(
+    async (found: SavedAward, of?: TryInfo): Promise<boolean> => {
+      if (!userId || found.undone || found.createdBy !== userId) return false;
+      found.undone = true;
+      setSavingFlag(true);
+      try {
+        await enqueueSaveWrite(async () => undefined);
+        // Looked for by its id before anything is written against it (undo.ts). No id: nothing can be found out.
+        if (!found.transactionId) throw new UndoUnknown();
+        const still = (await removePoints([found.transactionId], undoDeps(userId))).size > 0;
+        if (writesSkillRow(found) && found.skill) {
+          if (found.skillRowId) {
+            await supabase.from("skill_assessments").delete().eq("id", found.skillRowId).eq("created_by", userId);
+          } else {
+            // Legacy saved entries without skillRowId: match by values AND made within 10 s of it.
+            const txAt = found.txCreatedAt ? Date.parse(found.txCreatedAt) : NaN;
+            let sid: string | undefined;
+            if (Number.isFinite(txAt)) {
+              const { data: rows } = await supabase
+                .from("skill_assessments")
+                .select("id, created_at")
+                .eq("student_id", found.studentId)
+                .eq("class_id", found.classId)
+                .eq("session_id", found.sessionId)
+                .eq("skill", found.skill)
+                .eq("score", skillScoreFor(found.points))
+                .eq("created_by", userId)
+                .order("created_at", { ascending: false })
+                .limit(5);
+              sid = (rows ?? []).find((r) => r.created_at && Math.abs(Date.parse(r.created_at) - txAt) <= 10_000)?.id as string | undefined;
+            }
+            if (sid) await supabase.from("skill_assessments").delete().eq("id", sid);
+            else log("ignored", `Left the ${found.skill} skill score in place: I could not be sure which row was the voice one`, of);
+          }
+        }
+        let keptHere = false;
+        if (still) {
+          // The row is there and may not be deleted: write the opposite instead, under the same ids at every try.
+          found.undoRowIds ??= { point: newRowId(), skill: newRowId() };
+          rememberSaved();
+          const r = await awardPoints({
+            studentIds: [found.studentId],
+            classId: found.classId,
+            skill: "participation",
+            points: -found.points,
+            sessionId: found.sessionId,
+            notes: formatUndoNote(found),
+            allowOffline: true,
+            rowIds: [found.undoRowIds],
+            userId,
+          });
+          keptHere = !!r.kept;
+        }
+        rememberSaved();
+        invalidate(found.classId);
+        log("undone", cardTitle(found), of);
+        say(keptHere ? `${undoSentence(found)} The server is not answering; it will be sent by itself.` : undoSentence(found));
+        return true;
+      } catch (e) {
+        found.undone = false;
+        const msg = e instanceof Error ? e.message : "unknown error";
+        log("error", `Could not undo ${cardTitle(found)}`, of);
+        say(`I could not undo ${cardTitle(found)} (${msg}).`, "error");
+        if (e instanceof UndoUnknown) throw e;
+        return false;
+      } finally {
+        setSavingFlag(false);
+      }
+    },
+    [enqueueSaveWrite, invalidate, log, rememberSaved, say, setSavingFlag, userId],
+  );
+  undoSpecificSavedRef.current = undoSpecificSaved;
+
   const doUndo = useCallback(
     async (sessionId: string | null, of?: TryInfo) => {
       const found = lastUndoable(savedRef.current, { userId, sessionId });
@@ -1492,70 +1675,22 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         log("ignored", "Undo: nothing to undo", of);
         return;
       }
-      setSavingFlag(true);
-      try {
-        // Looked for by its id before anything is written against it (undo.ts). No id: nothing can be found out.
-        if (!found.transactionId) throw new UndoUnknown();
-        const still = (await removePoints([found.transactionId], undoDeps(userId))).size > 0;
-        if (writesSkillRow(found) && found.skill) {
-          // Only the skill row written with this award: same values AND made within 10 s of it.
-          const txAt = found.txCreatedAt ? Date.parse(found.txCreatedAt) : NaN;
-          let sid: string | undefined;
-          if (Number.isFinite(txAt)) {
-            const { data: rows } = await supabase
-              .from("skill_assessments")
-              .select("id, created_at")
-              .eq("student_id", found.studentId)
-              .eq("class_id", found.classId)
-              .eq("session_id", found.sessionId)
-              .eq("skill", found.skill)
-              .eq("score", skillScoreFor(found.points))
-              .eq("created_by", userId)
-              .order("created_at", { ascending: false })
-              .limit(5);
-            sid = (rows ?? []).find((r) => r.created_at && Math.abs(Date.parse(r.created_at) - txAt) <= 10_000)?.id as string | undefined;
-          }
-          if (sid) await supabase.from("skill_assessments").delete().eq("id", sid);
-          else log("ignored", `Left the ${found.skill} skill score in place: I could not be sure which row was the voice one`, of);
-        }
-        let keptHere = false;
-        if (still) {
-          // The row is there and may not be deleted: write the opposite instead, under the same ids at every try.
-          found.undoRowIds ??= { point: newRowId(), skill: newRowId() };
-          rememberSaved();
-          const r = await awardPoints({
-            studentIds: [found.studentId],
-            classId: found.classId,
-            skill: "participation",
-            points: -found.points,
-            sessionId: found.sessionId,
-            notes: formatUndoNote(found),
-            allowOffline: true,
-            rowIds: [found.undoRowIds],
-            userId,
-          });
-          keptHere = !!r.kept;
-        }
-        found.undone = true;
-        rememberSaved();
-        invalidate(found.classId);
-        log("undone", cardTitle(found), of);
-        say(keptHere ? `${undoSentence(found)} The server is not answering; it will be sent by itself.` : undoSentence(found));
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : "unknown error";
-        log("error", `Could not undo ${cardTitle(found)}`, of);
-        say(`I could not undo ${cardTitle(found)} (${msg}).`, "error");
-      } finally {
-        setSavingFlag(false);
-      }
+      await undoSpecificSaved(found, of).catch(() => undefined);
     },
-    [dropWaiting, userId, invalidate, log, rememberSaved, setSavingFlag, say],
+    [dropWaiting, invalidate, log, say, setSavingFlag, undoSpecificSaved, userId],
   );
 
   /* ------------------------------------------------------ what was said */
   const openCard = useCallback(
     (award: PendingAward, cid: string, sid: string, learn?: VoiceCard["learn"], unsure?: boolean, tryInfo?: TryInfo) => {
+      const prev = cardRef.current;
       clearTimer();
+      // If a sure award card was counting down when another award arrived right behind it,
+      // commit the first award into SaveTurns so both are saved and confirmed in order, none lost.
+      if (prev && prev.mode === "counting" && !prev.notSaved && userId) {
+        const turn = turns.confirm(prev, savingRef.current);
+        if (turn === "save") void saveNow(prev);
+      }
       const next: VoiceCard = {
         award,
         mode: award.sure ? "counting" : "waiting",
@@ -1577,7 +1712,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       }
       if (award.sure) timerRef.current = window.setTimeout(() => void saveCard(), VOICE_AWARD_CANCEL_MS);
     },
-    [clearTimer, saveCard],
+    [clearTimer, saveCard, saveNow, turns, userId],
   );
 
   const handleResponse = useCallback(
@@ -1852,6 +1987,10 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       dropWaitingById: (wid: string) => {
         dropWaiting(wid);
       },
+      runSaveTurn: <T,>(fn: () => Promise<T>) => enqueueSaveWrite(fn),
+      onAwardConfirmed: ({ text, lang, undo }) => {
+        showConfirmedAward({ text, lang, undo });
+      },
       invalidateClassQueries: invalidate,
       recheckRegisterWaiting: () => lookRef.current(),
       confirmOpenCard: () => {
@@ -1882,7 +2021,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         pinkyTimerEndQueueRef.current.push(fn);
       },
     }),
-    [cancelCard, doUndo, dropWaiting, invalidate, keepWaiting, log, navigate, openCard, saveCard, say, userId],
+    [cancelCard, doUndo, dropWaiting, enqueueSaveWrite, invalidate, keepWaiting, log, navigate, openCard, saveCard, say, showConfirmedAward, userId],
   );
 
   const executePlannedPinkyTurn = useCallback(
@@ -1920,7 +2059,6 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
               log("ignored", msg, opts.mine);
               return true;
             }
-            patchPinkyUiState({ pendingPlan: null });
             const bridge = makePinkyBridge(opts.cid, opts.sid, opts.roster, opts.mine);
             const done = await executePinkySteps({
               steps: pendingPlan.steps,
@@ -1928,10 +2066,21 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
               immediate: true,
               bridge,
             });
+            if (done.saveRefused) {
+              const words = notSavedWords(prefs.lang);
+              patchPinkyUiState({ pendingPlan: { ...pendingPlan, notSaved: true, at: Date.now() } });
+              say(words, "error");
+              log("error", words, opts.mine);
+              speakPinkyConfirmation(words, { lang: prefs.lang });
+              return true;
+            }
+            patchPinkyUiState({ pendingPlan: null });
             if (opts.learn) void learnVoice(opts.learn, opts.mine);
-            say(done.summary);
-            log("saved", done.summary, opts.mine);
-            if (!done.spokeCustom) void speakPinkyReply(done.summary, { lang: prefs.lang });
+            if (!done.cardDeferred && done.summary) {
+              say(done.summary);
+              log("saved", done.summary, opts.mine);
+            }
+            if (!done.spokeCustom && done.summary) void speakPinkyReply(done.summary, { lang: prefs.lang });
             return true;
           }
           if (/^(no|cancel|stop|never mind|không|hủy|thôi|dừng)$/iu.test(trimmed)) {
@@ -2007,7 +2156,6 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
             log("ignored", msg, opts.mine);
             return true;
           }
-          patchPinkyUiState({ pendingPlan: null });
           const bridge = makePinkyBridge(opts.cid, opts.sid, opts.roster, opts.mine);
           const done = await executePinkySteps({
             steps: livePendingPlan.steps,
@@ -2015,10 +2163,21 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
             immediate: true,
             bridge,
           });
+          if (done.saveRefused) {
+            const words = notSavedWords(prefs.lang);
+            patchPinkyUiState({ pendingPlan: { ...livePendingPlan, notSaved: true, at: Date.now() } });
+            say(words, "error");
+            log("error", words, opts.mine);
+            speakPinkyConfirmation(words, { lang: prefs.lang });
+            return true;
+          }
+          patchPinkyUiState({ pendingPlan: null });
           if (opts.learn) void learnVoice(opts.learn, opts.mine);
-          say(done.summary);
-          log("saved", done.summary, opts.mine);
-          if (!done.spokeCustom) void speakPinkyReply(done.summary, { lang: prefs.lang });
+          if (!done.cardDeferred && done.summary) {
+            say(done.summary);
+            log("saved", done.summary, opts.mine);
+          }
+          if (!done.spokeCustom && done.summary) void speakPinkyReply(done.summary, { lang: prefs.lang });
           return true;
         }
         if (/^(no|cancel|stop|never mind|không|hủy|thôi|dừng)$/iu.test(trimmedHeard)) {
@@ -2225,15 +2384,35 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           immediate: true,
           bridge,
         });
+        if (exec.saveRefused) {
+          const preview = summarizePinkyPlan(planned.steps, opts.roster, prefs.lang);
+          const words = notSavedWords(prefs.lang);
+          patchPinkyUiState({
+            pendingPlan: {
+              summary: preview,
+              steps: planned.steps,
+              heardText: planned.cleanedText,
+              at: Date.now(),
+              userId: turnUserId,
+              notSaved: true,
+            },
+          });
+          say(words, "error");
+          log("error", words, opts.mine);
+          speakPinkyConfirmation(words, { lang: prefs.lang });
+          return true;
+        }
         if (opts.learn && !opts.unsure) void learnVoice(opts.learn, opts.mine);
-        say(exec.summary);
-        log("saved", exec.summary, opts.mine);
-        if (!planned.answer && !exec.spokeCustom) {
+        if (!exec.cardDeferred && exec.summary) {
+          say(exec.summary);
+          log("saved", exec.summary, opts.mine);
+        }
+        if (!planned.answer && !exec.spokeCustom && exec.summary) {
           void speakPinkyReply(planned.say || exec.summary, { lang: prefs.lang });
         }
         pinkyHistoryRef.current = [
           ...pinkyHistoryRef.current.slice(-2),
-          { said: planned.cleanedText, did: exec.summary },
+          { said: planned.cleanedText, did: exec.summary || planned.cleanedText },
         ];
         return true;
       }
@@ -2304,7 +2483,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           );
           return;
         }
-        patchPinkyUiState({ pendingPlan: null, askBusy: true });
+        patchPinkyUiState({ askBusy: true });
         try {
           const pick = await resolveLesson();
           const cid = pick.kind === "one" ? pick.lesson.class_id : null;
@@ -2320,9 +2499,21 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
             immediate: true,
             bridge,
           });
-          say(done.summary);
-          log("saved", done.summary);
-          if (!done.spokeCustom) void speakPinkyReply(done.summary, { lang: getPinkyPrefs().lang });
+          if (done.saveRefused) {
+            const lang = getPinkyPrefs().lang;
+            const words = notSavedWords(lang);
+            patchPinkyUiState({ pendingPlan: { ...pending, notSaved: true, at: Date.now() } });
+            say(words, "error");
+            log("error", words);
+            speakPinkyConfirmation(words, { lang });
+            return;
+          }
+          patchPinkyUiState({ pendingPlan: null });
+          if (!done.cardDeferred && done.summary) {
+            say(done.summary);
+            log("saved", done.summary);
+          }
+          if (!done.spokeCustom && done.summary) void speakPinkyReply(done.summary, { lang: getPinkyPrefs().lang });
         } finally {
           patchPinkyUiState({ askBusy: false });
         }
@@ -3511,6 +3702,14 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       {/* The floating pill only while no header pill is on screen (pages without the app's header). */}
       {allowed && headerPills === 0 && pill.state !== "hidden" && <VoiceAwardStatusPill />}
       {allowed && card && <VoiceAwardCard />}
+      {allowed && confirmations.length > 0 && (
+        <VoiceConfirmLine
+          items={confirmations}
+          cardOpen={!!card}
+          onUndo={handleConfirmLineUndo}
+          onFocusChange={onConfirmFocusChange}
+        />
+      )}
       {allowed && <VoiceListeningStrip />}
       {allowed && <HecHeardBurst />}
       {allowed && <PinkyAssistant onTalk={talk} />}

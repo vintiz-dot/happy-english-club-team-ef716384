@@ -110,6 +110,11 @@ export function PinkyAssistant({ onTalk }: { onTalk?: () => void }) {
                 <p className="whitespace-normal break-words text-hec-small font-semibold leading-snug text-hec-ink">
                   {ui.pendingPlan.summary}
                 </p>
+                {ui.pendingPlan.notSaved && (
+                  <p className="mt-0.5 text-hec-caption font-semibold text-hec-danger" role="alert">
+                    {vi ? "Chưa lưu được" : "Not saved"}
+                  </p>
+                )}
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <button

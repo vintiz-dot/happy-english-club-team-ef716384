@@ -14,7 +14,11 @@ import { refusedBatchText, refusedStudentIds } from "@/lib/attendanceProof";
 import { functionRefusalText } from "@/lib/moneyGuard";
 import { awardPoints, type AwardPointsResult } from "@/lib/pointsHelper";
 import { newRowId } from "@/lib/classroomOutboxLive";
-import { announceVoiceAward } from "@/lib/voiceAward/events";
+import {
+  formatConfirmedAward,
+  notSavedWords,
+  type ConfirmedLegInput,
+} from "@/lib/voiceAward/confirmLine";
 import { removePoints } from "@/lib/voiceAward/undo";
 import { undoDeps } from "@/lib/voiceAward/undoLive";
 import { formatNote, saveKey, signed, skillLabel, skillScoreFor, writesSkillRow } from "@/lib/voiceAward/flow";
@@ -60,6 +64,14 @@ export interface PinkyRunnerBridge {
   }): string | void;
   /** Drops a held waiting award by ID when undoing a class/batch award. */
   dropWaitingById?(id: string): void;
+  /** Runs a points database write in FIFO order alongside open card saves. */
+  runSaveTurn?<T>(fn: () => Promise<T>): Promise<T>;
+  /** Shows the 4s corner confirmation line and speaks it once the database accepted a batch award. */
+  onAwardConfirmed?(opts: {
+    text: string;
+    lang: PinkyLang;
+    undo: () => Promise<boolean | void>;
+  }): void;
   /** Invalidates React Query caches for a class after writes. */
   invalidateClassQueries(classId: string): void;
   /** Checks waiting points right after an attendance mark update. */
@@ -392,6 +404,8 @@ interface BatchPointsUndoLeg {
   heardText: string;
   waitingIds: string[];
   inFlight: Promise<AwardPointsResult | null>;
+  /** Exact skill_assessments row ids made on this device for this leg. */
+  skillRowIds?: string[];
   /** The ids of the opposite rows, by child, when undo had to write them: the same at every try. */
   undoRowIds?: Record<string, { point: string; skill: string }>;
 }
@@ -458,24 +472,10 @@ export function recordPinkyBatchPointsForTest(snap: BatchPointsUndoSnapshot): vo
   }
 }
 
-/**
- * Undoes the most recent class/team/batch points award in the active lesson session
- * for the signed-in teacher: awaits any in-flight save, deletes its `point_transactions`
- * and matching `skill_assessments` rows (or writes a compensating entry if offline/immutable),
- * drops any waiting absent-student awards from the same batch, and refreshes class queries.
- */
-export async function undoLastPinkyBatchPoints(bridge: PinkyRunnerBridge): Promise<string | null> {
-  if (!bridge.userId || !bridge.sessionId) return null;
-  let matchIdx = -1;
-  for (let i = batchPointsUndoStack.length - 1; i >= 0; i--) {
-    const item = batchPointsUndoStack[i];
-    if (item.userId === bridge.userId && item.sessionId === bridge.sessionId) {
-      matchIdx = i;
-      break;
-    }
-  }
-  if (matchIdx < 0) return null;
-  const [snap] = batchPointsUndoStack.splice(matchIdx, 1);
+async function undoTakenPinkyBatchSnap(
+  snap: BatchPointsUndoSnapshot,
+  bridge: PinkyRunnerBridge,
+): Promise<string> {
   const vi = bridge.lang === "vi";
 
   for (const leg of snap.legs) {
@@ -499,30 +499,34 @@ export async function undoLastPinkyBatchPoints(bridge: PinkyRunnerBridge): Promi
     }
 
     if (writesSkillRow({ points: leg.points, skill: leg.skill }) && leg.skill && !settled?.kept) {
-      const studentIds = leg.students.map((s) => s.id);
-      const { data: skillRows } = await supabase
-        .from("skill_assessments")
-        .select("id, student_id, created_at")
-        .in("student_id", studentIds)
-        .eq("class_id", snap.classId)
-        .eq("session_id", snap.sessionId)
-        .eq("skill", leg.skill)
-        .eq("score", skillScoreFor(leg.points))
-        .eq("created_by", bridge.userId)
-        .order("created_at", { ascending: false })
-        .limit(Math.max(10, studentIds.length * 2));
-      const matchedSkillIds: string[] = [];
-      const claimedStudentIds = new Set<string>();
-      for (const row of (skillRows ?? []) as Array<{ id?: string; student_id?: string; created_at?: string }>) {
-        if (!row?.id || !row?.student_id || claimedStudentIds.has(row.student_id)) continue;
-        const createdMs = row.created_at ? Date.parse(row.created_at) : NaN;
-        if (Number.isFinite(createdMs) && Math.abs(createdMs - snap.at) <= 20_000) {
-          claimedStudentIds.add(row.student_id);
-          matchedSkillIds.push(row.id);
+      if (leg.skillRowIds && leg.skillRowIds.length > 0) {
+        await supabase.from("skill_assessments").delete().in("id", leg.skillRowIds);
+      } else {
+        const studentIds = leg.students.map((s) => s.id);
+        const { data: skillRows } = await supabase
+          .from("skill_assessments")
+          .select("id, student_id, created_at")
+          .in("student_id", studentIds)
+          .eq("class_id", snap.classId)
+          .eq("session_id", snap.sessionId)
+          .eq("skill", leg.skill)
+          .eq("score", skillScoreFor(leg.points))
+          .eq("created_by", bridge.userId)
+          .order("created_at", { ascending: false })
+          .limit(Math.max(10, studentIds.length * 2));
+        const matchedSkillIds: string[] = [];
+        const claimedStudentIds = new Set<string>();
+        for (const row of (skillRows ?? []) as Array<{ id?: string; student_id?: string; created_at?: string }>) {
+          if (!row?.id || !row?.student_id || claimedStudentIds.has(row.student_id)) continue;
+          const createdMs = row.created_at ? Date.parse(row.created_at) : NaN;
+          if (Number.isFinite(createdMs) && Math.abs(createdMs - snap.at) <= 20_000) {
+            claimedStudentIds.add(row.student_id);
+            matchedSkillIds.push(row.id);
+          }
         }
-      }
-      if (matchedSkillIds.length > 0) {
-        await supabase.from("skill_assessments").delete().in("id", matchedSkillIds);
+        if (matchedSkillIds.length > 0) {
+          await supabase.from("skill_assessments").delete().in("id", matchedSkillIds);
+        }
       }
     }
 
@@ -554,6 +558,40 @@ export async function undoLastPinkyBatchPoints(bridge: PinkyRunnerBridge): Promi
   bridge.invalidateClassQueries(snap.classId);
 
   return vi ? `Đã hoàn tác: ${snap.summary}.` : `Undid ${snap.summary}.`;
+}
+
+export async function undoPinkyBatchByTurnId(
+  turnId: string,
+  bridge: PinkyRunnerBridge,
+): Promise<boolean> {
+  const matchIdx = batchPointsUndoStack.findIndex(
+    (item) => item.turnId === turnId && item.userId === bridge.userId,
+  );
+  if (matchIdx < 0) return false;
+  const [snap] = batchPointsUndoStack.splice(matchIdx, 1);
+  await undoTakenPinkyBatchSnap(snap, bridge);
+  return true;
+}
+
+/**
+ * Undoes the most recent class/team/batch points award in the active lesson session
+ * for the signed-in teacher: awaits any in-flight save, deletes its `point_transactions`
+ * and matching `skill_assessments` rows (or writes a compensating entry if offline/immutable),
+ * drops any waiting absent-student awards from the same batch, and refreshes class queries.
+ */
+export async function undoLastPinkyBatchPoints(bridge: PinkyRunnerBridge): Promise<string | null> {
+  if (!bridge.userId || !bridge.sessionId) return null;
+  let matchIdx = -1;
+  for (let i = batchPointsUndoStack.length - 1; i >= 0; i--) {
+    const item = batchPointsUndoStack[i];
+    if (item.userId === bridge.userId && item.sessionId === bridge.sessionId) {
+      matchIdx = i;
+      break;
+    }
+  }
+  if (matchIdx < 0) return null;
+  const [snap] = batchPointsUndoStack.splice(matchIdx, 1);
+  return undoTakenPinkyBatchSnap(snap, bridge);
 }
 
 /**
@@ -747,13 +785,16 @@ export async function executePinkySteps(opts: {
   heardText: string;
   immediate: boolean;
   bridge: PinkyRunnerBridge;
-}): Promise<{ summary: string; spokeCustom: boolean }> {
+}): Promise<{ summary: string; spokeCustom: boolean; saveRefused?: boolean; cardDeferred?: boolean }> {
   const { steps, heardText, immediate, bridge } = opts;
   const vi = bridge.lang === "vi";
   const copy = pinkyCopy(bridge.lang, PINKY_CONFIG);
   const outcomes: string[] = [];
   let navigated = false;
   let spokeCustom = false;
+  let saveRefused = false;
+  let cardDeferred = false;
+  const confirmedLegs: ConfirmedLegInput[] = [];
   const totalImmediatePointsSteps = steps.filter(
     (s) => s && typeof s === "object" && s.do === "points" && !s.in && !s.at && !s.when,
   ).length;
@@ -801,7 +842,8 @@ export async function executePinkySteps(opts: {
     switch (st.do) {
       case "confirm_card":
         bridge.confirmOpenCard();
-        outcomes.push(copy.doneSpoken);
+        spokeCustom = true;
+        cardDeferred = true;
         return;
 
       case "cancel_card":
@@ -858,49 +900,73 @@ export async function executePinkySteps(opts: {
         if (pts === 0) return;
         const skill = (st.skill as VoiceAwardSkill | null) ?? null;
 
-        if (targets.length === 1 && totalImmediatePointsSteps <= 1) {
-          const line = await bridge.awardSingleStudent({
+        if (targets.length === 1 && totalImmediatePointsSteps <= 1 && st.to !== "class") {
+          await bridge.awardSingleStudent({
             student: targets[0],
             points: pts,
             skill,
             heard: heardText,
             immediate,
           });
-          if (line) outcomes.push(line);
+          spokeCustom = true;
+          cardDeferred = true;
           return;
         }
 
         // Batch award for multiple students / whole class / team / multi-student turn
         const presentStudents: PinkyRosterStudent[] = [];
-        const waitingIds: string[] = [];
+        const awayStudents: Array<{ student: PinkyRosterStudent; mark: "Absent" | "Excused" }> = [];
         for (const student of targets) {
           if (student.mark === "Absent" || student.mark === "Excused") {
-            const wid = bridge.holdForRegister({
-              student,
-              points: pts,
-              skill,
-              heard: heardText,
-              mark: student.mark,
-            });
-            if (typeof wid === "string" && wid) waitingIds.push(wid);
+            awayStudents.push({ student, mark: student.mark });
           } else {
             presentStudents.push(student);
           }
         }
 
-        if (presentStudents.length > 0 || waitingIds.length > 0) {
+        if (presentStudents.length > 0 || awayStudents.length > 0) {
+          const targetClassId = bridge.classId;
+          const targetSessionId = bridge.sessionId;
+          const skillKey = saveKey({ points: pts, skill });
+          let savedResult: AwardPointsResult | null = null;
+          const rowIds = presentStudents.map(() => ({ point: newRowId(), skill: newRowId() }));
+
           if (presentStudents.length > 0) {
-            presentStudents.slice(0, 3).forEach((s) => {
-              announceVoiceAward({
-                classId: bridge.classId!,
-                studentId: s.id,
-                studentName: s.name,
+            const writeFn = () =>
+              awardPoints({
+                studentIds: presentStudents.map((s) => s.id),
+                classId: targetClassId,
+                skill: skillKey,
                 points: pts,
-                skill,
-                transactionId: null,
+                sessionId: targetSessionId,
+                notes: formatNote(skill, heardText),
+                allowOffline: true,
+                rowIds,
+                userId: bridge.userId,
               });
-            });
+            try {
+              savedResult = bridge.runSaveTurn ? await bridge.runSaveTurn(writeFn) : await writeFn();
+              invalidatePinkyRosterCache();
+              bridge.invalidateClassQueries(targetClassId);
+            } catch {
+              saveRefused = true;
+              spokeCustom = true;
+              return;
+            }
           }
+
+          const waitingIds: string[] = [];
+          for (const away of awayStudents) {
+            const wid = bridge.holdForRegister({
+              student: away.student,
+              points: pts,
+              skill,
+              heard: heardText,
+              mark: away.mark,
+            });
+            if (typeof wid === "string" && wid) waitingIds.push(wid);
+          }
+
           const label =
             presentStudents.length > 0
               ? presentStudents.length <= 3
@@ -912,37 +978,16 @@ export async function executePinkySteps(opts: {
                 ? `${waitingIds.length} học sinh đang chờ điểm danh`
                 : `${waitingIds.length} waiting student${waitingIds.length === 1 ? "" : "s"}`;
           const stepSummary = `${label} ${signed(pts)}${skill ? ` ${skillLabel(skill)}` : ""}`.trim();
-          outcomes.push(stepSummary);
 
-          const targetClassId = bridge.classId;
-          const targetSessionId = bridge.sessionId;
-          const skillKey = saveKey({ points: pts, skill });
-          const inFlight: Promise<AwardPointsResult | null> =
-            presentStudents.length > 0
-              ? awardPoints({
-                  studentIds: presentStudents.map((s) => s.id),
-                  classId: targetClassId,
-                  skill: skillKey,
-                  points: pts,
-                  sessionId: targetSessionId,
-                  notes: formatNote(skill, heardText),
-                  allowOffline: true,
-                  userId: bridge.userId,
-                })
-                  .then((res) => {
-                    invalidatePinkyRosterCache();
-                    bridge.invalidateClassQueries(targetClassId);
-                    return res;
-                  })
-                  .catch(() => {
-                    toast.error(
-                      vi
-                        ? "Chưa lưu được điểm lên máy chủ. Vui lòng kiểm tra kết nối."
-                        : "Could not save points right now. Please check your connection.",
-                    );
-                    return null;
-                  })
-              : Promise.resolve(null);
+          if (presentStudents.length > 0 && savedResult && !savedResult.kept) {
+            confirmedLegs.push({
+              names: presentStudents.map((s) => s.name),
+              points: pts,
+              wholeClass: st.to === "class",
+            });
+          } else {
+            outcomes.push(stepSummary);
+          }
 
           const leg: BatchPointsUndoLeg = {
             students: presentStudents.map((s) => ({ id: s.id, name: s.name })),
@@ -951,7 +996,11 @@ export async function executePinkySteps(opts: {
             skillKey,
             heardText,
             waitingIds,
-            inFlight,
+            inFlight: Promise.resolve(savedResult),
+            skillRowIds:
+              writesSkillRow({ points: pts, skill }) && savedResult && !savedResult.kept
+                ? rowIds.map((r) => r.skill)
+                : [],
           };
           if (!currentTurnBatchSnap) {
             currentTurnBatchSnap = {
@@ -1357,10 +1406,32 @@ export async function executePinkySteps(opts: {
 
   for (const st of steps) {
     await runSingleStep(st);
+    if (saveRefused) break;
+  }
+
+  if (saveRefused) {
+    return {
+      summary: notSavedWords(bridge.lang),
+      spokeCustom: true,
+      saveRefused: true,
+    };
+  }
+
+  if (confirmedLegs.length > 0 && currentTurnBatchSnap) {
+    const confirmText = formatConfirmedAward(confirmedLegs, bridge.lang);
+    const snapTurnId = currentTurnBatchSnap.turnId;
+    bridge.onAwardConfirmed?.({
+      text: confirmText,
+      lang: bridge.lang,
+      undo: () => undoPinkyBatchByTurnId(snapTurnId, bridge),
+    });
+    outcomes.push(confirmText);
+    spokeCustom = true;
   }
 
   return {
-    summary: outcomes.filter(Boolean).join(" • ") || copy.doneSpoken,
+    summary: outcomes.filter(Boolean).join(" • ") || (cardDeferred ? "" : copy.doneSpoken),
     spokeCustom,
+    cardDeferred,
   };
 }
