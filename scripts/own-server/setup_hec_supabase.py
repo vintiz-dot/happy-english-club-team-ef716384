@@ -671,8 +671,7 @@ END $$;
             if fname == "20260712023825_7ddf10d6-c1de-406e-8ce7-e5a535388cfc.sql":
                 script_lines.append(
                     'psql -h 127.0.0.1 -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 -c '
-                    '"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated; '
-                    'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated, service_role;"'
+                    '"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon;"'
                 )
             qfile = shlex.quote(f"{inside_dir}/{fname}")
             qlabel = shlex.quote(fname)
