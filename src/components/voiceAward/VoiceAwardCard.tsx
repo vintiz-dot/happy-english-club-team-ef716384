@@ -27,7 +27,7 @@ import { cardTitle, signed, skillLabel } from "@/lib/voiceAward/flow";
 // Ivory tokens (the card keeps its layout, timings and wording). The sign and the word say plus or minus; colour only helps.
 const LEAF = "hsl(var(--hec-leaf))";
 const DANGER = "hsl(var(--hec-danger))";
-const BRASS = "hsl(var(--hec-gold))";
+const BRASS = "hsl(var(--hec-brass))";
 const TRACK = "hsl(var(--hec-line))";
 const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";

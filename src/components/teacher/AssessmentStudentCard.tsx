@@ -160,7 +160,7 @@ function AssessmentStudentCardImpl({
             aria-hidden="true"
             className={cn(
               "absolute left-2 top-2 grid h-6 w-6 place-items-center rounded-hec-sm border-2",
-              isSelected ? "border-hec-gold bg-hec-brass-fill text-hec-on-brass" : "border-hec-line-strong bg-hec-raised text-transparent",
+              isSelected ? "border-hec-brass bg-hec-brass-fill text-hec-on-brass" : "border-hec-line-strong bg-hec-raised text-transparent",
             )}
           >
             <Check className="h-4 w-4" strokeWidth={3} />

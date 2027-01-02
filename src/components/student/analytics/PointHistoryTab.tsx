@@ -16,9 +16,9 @@ interface PointHistoryTabProps {
 // The type is told by icon and word, so one quiet colour; brass only for the reward-like types.
 const typeConfig: Record<string, { icon: typeof BookOpen; label: string; color: string }> = {
   homework: { icon: BookOpen, label: "Homework", color: "text-hec-ink-soft" },
-  participation: { icon: Zap, label: "Participation", color: "text-hec-gold" },
+  participation: { icon: Zap, label: "Participation", color: "text-hec-brass" },
   reading_theory: { icon: GraduationCap, label: "Reading Theory", color: "text-hec-ink-soft" },
-  bonus: { icon: Star, label: "Bonus", color: "text-hec-gold" },
+  bonus: { icon: Star, label: "Bonus", color: "text-hec-brass" },
   attendance: { icon: Clock, label: "Attendance", color: "text-hec-leaf" },
   manual: { icon: Award, label: "Manual", color: "text-hec-ink-soft" },
 };

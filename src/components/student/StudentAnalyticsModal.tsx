@@ -55,13 +55,13 @@ import { studentPagesCopy as P } from "@/lib/copy/studentPages";
 
 /** A plain ring, brass for the first three. No glow. */
 function getRankGlow(rank: number): string {
-  return rank <= 3 ? "ring-2 ring-hec-gold ring-offset-2 ring-offset-hec-surface" : "ring-1 ring-hec-line-strong";
+  return rank <= 3 ? "ring-2 ring-hec-brass ring-offset-2 ring-offset-hec-surface" : "ring-1 ring-hec-line-strong";
 }
 
 function getRankBadge(rank: number): React.ReactNode {
   const label = rank === 1 ? "#1 CHAMPION" : rank === 2 ? "#2 ELITE" : rank === 3 ? "#3 WARRIOR" : `#${rank}`;
   return (
-    <div className={`absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border px-3 py-1 text-hec-caption font-semibold tabular-nums bg-hec-surface text-hec-ink ${rank <= 3 ? "border-hec-gold/40" : "border-hec-line"}`}>
+    <div className={`absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border px-3 py-1 text-hec-caption font-semibold tabular-nums bg-hec-surface text-hec-ink ${rank <= 3 ? "border-hec-brass/40" : "border-hec-line"}`}>
       {label}
     </div>
   );
@@ -187,9 +187,9 @@ export function StudentAnalyticsModal({ open, onOpenChange, student, classId, se
                     className="flex items-center gap-2 mb-4"
                     {...enter(2)}
                   >
-                    {childView ? null : <Sparkles className={"h-4 w-4 text-hec-gold"} />}
+                    {childView ? null : <Sparkles className={"h-4 w-4 text-hec-brass"} />}
                     <span className={"text-hec-small font-semibold text-hec-ink"}>{lvl ? (levelTitleFor(lvl.level, viewerBand) ? `Level ${lvl.level} — ${levelTitleFor(lvl.level, viewerBand)}` : `Level ${lvl.level}`) : "Level"}</span>
-                    {childView ? null : <Sparkles className={"h-4 w-4 text-hec-gold"} />}
+                    {childView ? null : <Sparkles className={"h-4 w-4 text-hec-brass"} />}
                   </motion.div>
 
                   {/* XP Progress Bar */}

@@ -150,7 +150,7 @@ export function TaskTurn({
       transition={soft}
       className="mx-auto flex w-full max-w-2xl flex-col items-center gap-5 text-center"
     >
-      <p className="text-hec-small font-medium uppercase tracking-wider text-hec-gold"><T k={doKey} viClassName="normal-case tracking-normal" /></p>
+      <p className="text-hec-small font-medium uppercase tracking-wider text-hec-brass"><T k={doKey} viClassName="normal-case tracking-normal" /></p>
 
       <div className="w-full rounded-hec-lg border border-hec-line bg-hec-surface p-5 shadow-hec-2 sm:p-8">
         {item.picture && (phase !== "verdict" || (readAloud && verdict !== null && !verdict.ok)) && (
@@ -172,14 +172,14 @@ export function TaskTurn({
                   {part}
                   {i < all.length - 1 && (verdict && !plain
                     ? <span className="rounded-hec-sm bg-hec-leaf/20 px-2 text-hec-leaf">{item.gap!.answer}</span>
-                    : <span aria-label="gap" className="mx-1 inline-block h-[0.9em] w-16 translate-y-1 rounded-hec-sm border-b-4 border-hec-gold bg-hec-gold/10 align-baseline sm:w-24" />)}
+                    : <span aria-label="gap" className="mx-1 inline-block h-[0.9em] w-16 translate-y-1 rounded-hec-sm border-b-4 border-hec-brass bg-hec-brass/10 align-baseline sm:w-24" />)}
                 </span>
               ))}
             </p>
             {item.gap.options.length > 0 && (!verdict || plain) && (
               <p className="mt-4 flex flex-wrap items-center justify-center gap-3" aria-label="Words to choose from">
                 {item.gap.options.map((o) => (
-                  <span key={o} className="rounded-full border border-hec-gold/60 bg-hec-raised px-4 py-1.5 font-display text-hec-h3 font-medium text-hec-ink">{o}</span>
+                  <span key={o} className="rounded-full border border-hec-brass/60 bg-hec-raised px-4 py-1.5 font-display text-hec-h3 font-medium text-hec-ink">{o}</span>
                 ))}
               </p>
             )}
@@ -265,7 +265,7 @@ export function TaskTurn({
             <span className="flex gap-1" aria-label={`${verdict.stars} of 3 stars`}>
               {[1, 2, 3].map((n) => (
                 <motion.span key={n} initial={still ? false : { scale: 0, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} transition={{ ...reward, delay: still ? 0 : 0.08 * n }}>
-                  <Star className={cn("h-7 w-7", n <= verdict.stars ? "fill-hec-gold text-hec-gold" : "text-hec-line-strong")} aria-hidden="true" />
+                  <Star className={cn("h-7 w-7", n <= verdict.stars ? "fill-hec-brass text-hec-brass" : "text-hec-line-strong")} aria-hidden="true" />
                 </motion.span>
               ))}
             </span>

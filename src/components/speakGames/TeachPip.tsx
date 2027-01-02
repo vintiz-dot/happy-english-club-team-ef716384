@@ -50,7 +50,7 @@ function AirmailStripeBar({ reverse = false }: { reverse?: boolean }) {
 
 function PostcardCancelSvg() {
   return (
-    <svg viewBox="0 0 112 40" className="h-9 w-24 shrink-0 text-hec-gold/65" fill="none" aria-hidden="true">
+    <svg viewBox="0 0 112 40" className="h-9 w-24 shrink-0 text-hec-brass/65" fill="none" aria-hidden="true">
       <circle cx="20" cy="20" r="15" stroke="currentColor" strokeWidth="1.7" strokeDasharray="3 2.5" />
       <circle cx="20" cy="20" r="10" stroke="currentColor" strokeWidth="1.2" />
       <path
@@ -65,7 +65,7 @@ function PostcardCancelSvg() {
 
 function QuillSealSvg() {
   return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-hec-gold" fill="none" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-hec-brass" fill="none" aria-hidden="true">
       <path d="M20 4C14 4 9 8.5 7 14.5L4 20l5.5-3C15.5 15 20 10 20 4Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
       <path d="M8 16l7-7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
@@ -211,13 +211,13 @@ export function TeachPip({
         <div className="flex flex-col items-center gap-5 p-5 text-center sm:p-7">
           {/* Postcard Masthead: Story Journal Topic + Postal Cancellation + Pip Postage Stamp Crest */}
           <div className="flex w-full flex-wrap items-center justify-between gap-3 border-b border-dashed border-hec-line pb-4">
-            <div className="inline-flex items-center gap-2 rounded-full border border-hec-gold/45 bg-hec-gold/10 px-3.5 py-1.5 text-left text-hec-small font-medium text-hec-ink">
+            <div className="inline-flex items-center gap-2 rounded-full border border-hec-brass/45 bg-hec-brass/10 px-3.5 py-1.5 text-left text-hec-small font-medium text-hec-ink">
               <QuillSealSvg />
               <T k="pip.about" vars={{ title: topic.title }} noVi />
             </div>
             <div className="ml-auto flex items-center gap-2">
               <PostcardCancelSvg />
-              <div className="rounded-hec-md border-2 border-dashed border-hec-gold/65 bg-hec-raised p-1.5 shadow-hec-1">
+              <div className="rounded-hec-md border-2 border-dashed border-hec-brass/65 bg-hec-raised p-1.5 shadow-hec-1">
                 <PipImage pose={pose} size={phase === "ended" ? 112 : 84} cheer={phase === "ended"} />
               </div>
             </div>
@@ -241,11 +241,11 @@ export function TeachPip({
                     <motion.div
                       key={pip}
                       initial={calm ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={calm ? undefined : { opacity: 0, y: -8 }} transition={soft}
-                      className="relative rounded-hec-lg border-2 border-hec-gold/45 bg-hec-raised px-5 py-5 text-left shadow-hec-1 sm:px-7 sm:py-6"
+                      className="relative rounded-hec-lg border-2 border-hec-brass/45 bg-hec-raised px-5 py-5 text-left shadow-hec-1 sm:px-7 sm:py-6"
                     >
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute -top-2.5 right-10 h-4 w-4 rotate-45 border-l-2 border-t-2 border-hec-gold/45 bg-hec-raised"
+                        className="pointer-events-none absolute -top-2.5 right-10 h-4 w-4 rotate-45 border-l-2 border-t-2 border-hec-brass/45 bg-hec-raised"
                       />
                       <p
                         className="text-center font-display text-hec-h2 font-medium leading-snug text-hec-ink sm:text-3xl"

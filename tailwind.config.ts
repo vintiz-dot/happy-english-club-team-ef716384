@@ -115,7 +115,6 @@ export default {
             fill: "hsl(var(--hec-brass-fill) / <alpha-value>)",
           },
           "on-brass": "hsl(var(--hec-on-brass) / <alpha-value>)",
-          gold: "hsl(var(--hec-gold) / <alpha-value>)",
           action: "hsl(var(--hec-action) / <alpha-value>)",
           "on-action": "hsl(var(--hec-on-action) / <alpha-value>)",
           leaf: {
@@ -153,16 +152,16 @@ export default {
         serif: ["var(--hec-font-display, ui-serif, serif)"],
       },
       fontSize: {
-        "hec-display": ["var(--hec-text-display)", { lineHeight: "var(--hec-leading-display)", letterSpacing: "-0.026em" }],
-        "hec-h1": ["var(--hec-text-h1)", { lineHeight: "var(--hec-leading-h1)", letterSpacing: "-0.02em" }],
-        "hec-h2": ["var(--hec-text-h2)", { lineHeight: "var(--hec-leading-h2)", letterSpacing: "-0.014em" }],
+        "hec-display": ["var(--hec-text-display)", { lineHeight: "var(--hec-leading-display)", letterSpacing: "-0.01em" }],
+        "hec-h1": ["var(--hec-text-h1)", { lineHeight: "var(--hec-leading-h1)", letterSpacing: "-0.005em" }],
+        "hec-h2": ["var(--hec-text-h2)", { lineHeight: "var(--hec-leading-h2)" }],
         "hec-h3": ["var(--hec-text-h3)", { lineHeight: "var(--hec-leading-h3)" }],
         "hec-body": ["var(--hec-text-body)", { lineHeight: "var(--hec-leading-body)" }],
         "hec-small": ["var(--hec-text-small)", { lineHeight: "var(--hec-leading-small)" }],
         "hec-caption": ["var(--hec-text-caption)", { lineHeight: "var(--hec-leading-caption)" }],
-        // Project Aurelia: hero (one per landing page) and figure (sans, tabular key numbers).
-        "hec-hero": ["var(--hec-text-hero)", { lineHeight: "var(--hec-leading-hero)", letterSpacing: "-0.032em" }],
-        "hec-figure": ["var(--hec-text-figure)", { lineHeight: "var(--hec-leading-figure)", letterSpacing: "-0.022em" }],
+        // Project Aurelia: hero (serif, one per landing page) and figure (sans, tabular key numbers).
+        "hec-hero": ["var(--hec-text-hero)", { lineHeight: "var(--hec-leading-hero)", letterSpacing: "-0.015em" }],
+        "hec-figure": ["var(--hec-text-figure)", { lineHeight: "var(--hec-leading-figure)" }],
       },
       boxShadow: {
         "hec-1": "var(--hec-shadow-1)",

@@ -27,6 +27,9 @@ import { dueKind } from "./dueWords";
 import type { HomeData } from "./types";
 import { PageError } from "@/components/student/looking/PageError";
 
+/** The one ink card of the home (docs/DESIGN_SYSTEM.md s.0): midnight, its action in champagne. */
+const LEAD = "hec-ink-panel border-transparent shadow-hec-3";
+
 function ListenButton({ text, wide }: { text: string; wide?: boolean }) {
   const { speak, supported } = useSpeech();
   if (!supported) return null;
@@ -35,7 +38,7 @@ function ListenButton({ text, wide }: { text: string; wide?: boolean }) {
       type="button"
       onClick={() => speak(text)}
       className={cn(
-        "inline-flex min-h-hec-target min-w-hec-target items-center justify-center gap-2 rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 text-hec-body font-medium text-hec-ink hover:bg-hec-sunken",
+        "inline-flex min-h-hec-target min-w-hec-target items-center justify-center gap-2 rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 py-2 text-hec-body font-medium text-hec-ink hover:bg-hec-sunken",
         pressClass,
         wide && "w-full",
         FOCUS,
@@ -107,7 +110,7 @@ export function NextThing({ data, band, gameWaiting = false }: { data: HomeData;
   if (hw.loading || !hw.ready) {
     // shaped like the hero that replaces it (round 4, item e): eyebrow, the title in its size, class + due, the button
     return (
-      <section role="status" aria-live="polite" className={cn(CARD, "space-y-5 sm:p-8")}>
+      <section role="status" aria-live="polite" className={cn(CARD, LEAD, "space-y-5 sm:p-8")}>
         <span className="sr-only">{en("next.loading")}</span>
         <span aria-hidden className="hec-skeleton block h-3 w-28 rounded-hec-sm bg-hec-sunken" />
         <span aria-hidden className="block space-y-3">
@@ -130,7 +133,7 @@ export function NextThing({ data, band, gameWaiting = false }: { data: HomeData;
     const title = next.title || en("path.homework");
     const others = Math.max(0, hw.todo - 1);
     return (
-      <section aria-labelledby="next-thing-title" className={cn(CARD, "hec-hero space-y-5 sm:p-8")}>
+      <section aria-labelledby="next-thing-title" className={cn(CARD, LEAD, "space-y-5 sm:p-8")}>
         <p className={EYEBROW}>
           <Bi k="next.label" />
         </p>
@@ -192,7 +195,7 @@ export function NextThing({ data, band, gameWaiting = false }: { data: HomeData;
   const today = data.sessions.find((s) => dayjs(s.date).isSame(dayjs(), "day") && s.status === "Scheduled");
   if (today) {
     return (
-      <section aria-labelledby="next-thing-title" className={cn(CARD, "hec-hero space-y-2 sm:p-8")}>
+      <section aria-labelledby="next-thing-title" className={cn(CARD, LEAD, "space-y-2 sm:p-8")}>
         <p className={EYEBROW}>
           <Bi k="next.class" />
         </p>
