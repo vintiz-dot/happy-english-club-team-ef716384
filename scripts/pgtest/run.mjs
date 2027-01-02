@@ -72,6 +72,7 @@ const SUITES = [
   { name: "voice always on", file: "voice-always-on.test.mjs", migrations: [] },
   { name: "lesson monitor voices view", file: "lesson-monitor-voices-view.test.mjs", migrations: [] },
   // Vocabulary: 10 new words a Hanoi day, held by the database; the word bank only through save-word.
+  { name: "vocab pay", file: "vocab-pay.test.mjs", migrations: ["20270102053000_vocab_pay.sql"] },
   { name: "vocab daily cap", file: "vocab-daily-cap.test.mjs", migrations: [] },
   // A bill's paid figure moves only with a payment behind it (audit phase 1).
   { name: "recorded payment guard", file: "recorded-payment-guard.test.mjs", migrations: [] },
@@ -386,6 +387,15 @@ const SUITES = [
       "20261207020000_daily_checkin_points.sql",
     ],
   },
+  // Bug audit, 2 Jan 2027: two points at once, and an attendance tap that comes in late.
+  {
+    name: "points and register races",
+    file: "points-and-register-races.test.mjs",
+    migrations: [
+      "20261207020000_daily_checkin_points.sql",
+      "20270102070000_student_points_one_at_a_time.sql",
+    ],
+  },
   // Security review, 12 Dec 2026: a child's check-in, early bonus and class-cash request pay only what the school
   // decides (1, 5, the class's rate), whatever the browser sent; a deposit gives back only cash the child holds.
   {
@@ -581,7 +591,7 @@ const SUITES = [
   { name: "lesson recording live check", file: "lesson-recording-live-check.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261121130000_lesson_reports.sql", "20261121140000_lesson_speaker_marks.sql", "20261211194000_lesson_recording_live_check.sql"] },
   // 10 Dec 2026 (audit of the recording chain): the report waits for the Lark mics by itself (a hold set when the
   // recording finishes), starts 10 minutes after the last one is in, and is made again by itself for a late mic.
-  { name: "report waits for the lark mics", file: "report-waits-for-mics.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261124120000_lesson_monitor_voiceprints.sql", "20261124140000_recorder_delete_after_transcribed.sql", "20261124150000_recorder_byte_floor_16khz.sql", "20261125090000_recorder_import_recording.sql", "20261125120000_recorder_audio_grace_3h.sql", "20261127090000_recorder_audio_in_r2.sql", "20261127110000_lesson_monitor_report_voice_part.sql", "20261127140000_recorder_audio_kept_for_voice_groups.sql", "20261128120000_recorder_lark_tracks.sql", "20261128180000_lesson_monitor_report_mics_part.sql", "20261130140000_transcribe_stopped_late_recordings.sql", "20261130160000_lark_mics_for_late_stopped_recordings.sql", "20261130190000_lesson_monitor_hold_and_start_now.sql", "20261205170000_lark_raw_uploads.sql", "20261209010000_lark_mics_up_to_8.sql", "20261210090000_report_waits_for_lark_mics.sql"] },
+  { name: "report waits for the lark mics", file: "report-waits-for-mics.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261124120000_lesson_monitor_voiceprints.sql", "20261124140000_recorder_delete_after_transcribed.sql", "20261124150000_recorder_byte_floor_16khz.sql", "20261125090000_recorder_import_recording.sql", "20261125120000_recorder_audio_grace_3h.sql", "20261127090000_recorder_audio_in_r2.sql", "20261127110000_lesson_monitor_report_voice_part.sql", "20261127140000_recorder_audio_kept_for_voice_groups.sql", "20261128120000_recorder_lark_tracks.sql", "20261128180000_lesson_monitor_report_mics_part.sql", "20261130140000_transcribe_stopped_late_recordings.sql", "20261130160000_lark_mics_for_late_stopped_recordings.sql", "20261130190000_lesson_monitor_hold_and_start_now.sql", "20261205170000_lark_raw_uploads.sql", "20261209010000_lark_mics_up_to_8.sql", "20261210090000_report_waits_for_lark_mics.sql", "20270102072000_lark_expected_two_lessons.sql"] },
   { name: "lark mic waits until it may be added", file: "lark-mic-waits.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261124120000_lesson_monitor_voiceprints.sql", "20261124140000_recorder_delete_after_transcribed.sql", "20261124150000_recorder_byte_floor_16khz.sql", "20261125090000_recorder_import_recording.sql", "20261125120000_recorder_audio_grace_3h.sql", "20261127090000_recorder_audio_in_r2.sql", "20261127140000_recorder_audio_kept_for_voice_groups.sql", "20261128120000_recorder_lark_tracks.sql", "20261130160000_lark_mics_for_late_stopped_recordings.sql", "20261205170000_lark_raw_uploads.sql", "20261208090000_recorder_lark_cut.sql", "20261209010000_lark_mics_up_to_8.sql", "20261209130000_lark_chunk_path_free.sql", "20261209140000_lark_chunk_free_path_shape.sql", "20261209150000_lark_import_handover.sql", "20261210210000_lark_mic_waits_until_it_may_be_added.sql"] },
   // A mic sent while the recording is still being saved waits for it on the server (10 Dec 2026: "uploading is more important than transcribing").
   { name: "lark mic waits for the recording", file: "lark-mic-waits-for-recording.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261124120000_lesson_monitor_voiceprints.sql", "20261124140000_recorder_delete_after_transcribed.sql", "20261124150000_recorder_byte_floor_16khz.sql", "20261125090000_recorder_import_recording.sql", "20261125120000_recorder_audio_grace_3h.sql", "20261127090000_recorder_audio_in_r2.sql", "20261127140000_recorder_audio_kept_for_voice_groups.sql", "20261128120000_recorder_lark_tracks.sql", "20261130160000_lark_mics_for_late_stopped_recordings.sql", "20261205170000_lark_raw_uploads.sql", "20261208090000_recorder_lark_cut.sql", "20261209010000_lark_mics_up_to_8.sql", "20261209130000_lark_chunk_path_free.sql", "20261209140000_lark_chunk_free_path_shape.sql", "20261209150000_lark_import_handover.sql", "20261210210000_lark_mic_waits_until_it_may_be_added.sql", "20261211010000_lark_mic_waits_for_the_recording.sql"] },
@@ -645,6 +655,8 @@ const SUITES = [
   // Schedule -> class report page: which transcript belongs to a lesson, talk-time share, per-child rows.
   { name: "session class report", file: "session-class-report.test.mjs", migrations: [] },
   // A phone recording over Whisper's cap goes to R2 and the lesson monitor's engine (owner, 1 Dec 2026).
+  // A note that fails after one message: the rest still go, nothing goes twice (2 Jan 2027).
+  { name: "message batch", file: "message-batch.test.mjs", migrations: [] },
   { name: "phone recording upload", file: "phone-recording-upload.test.mjs", migrations: [] },
   { name: "student progress report", file: "student-report.test.mjs", migrations: [] },
   { name: "voice admin page", file: "voice-admin.test.mjs", migrations: ["20261126090000_voice_admin_overview.sql", "20261128190000_voice_stats_health.sql"] },

@@ -229,6 +229,7 @@ console.log('\n2. every RPC called is pinned');
     stars_sync_try_lock: 'lock', toggle_video_heart: 'no', video_staff_for_class: 'read',
     // Pinned 23 Nov 2026 (read before pinning). Money first:
     record_admin_payment: 'payment: payments row + ledger legs + bill by compare-and-set under FOR UPDATE, one transaction (20261117121000)',
+    vocab_pay: 'points: a saved or practised word, limits and row in one step under a lock on the child, service_role only (20270102053000)',
     record_family_payment: 'family payment: bills FOR UPDATE in id order, one transaction, service_role only; a split made from old figures is refused (20261121130000, 20261231180000)',
     replace_finance_snapshots: 'month close: old figures superseded and new ones saved in one transaction, service_role only (20261231180000)',
     close_payroll_month_apply: 'payroll close in one transaction (20261117153000)',

@@ -517,6 +517,20 @@ eq("stereo is read (mixed to mono when decoded)", parse(makeWav({ samples: sine(
   L.parseTrailingChunks(i, w.subarray(i.afterDataOffset));
   eq("and its timecode is read", [i.meta.ixml?.samplesSinceMidnight, i.meta.ixml?.timecodeRate, L.recordedStart(i).text], [3027456000, "25/1", "17:31:12.000"]);
 }
+{
+  // Power lost while recording (2 Jan 2027): the data size is still 0, the audio is there.
+  const zero = (w) => { const b = Buffer.from(w); b.writeUInt32LE(0, b.indexOf("data") + 4); return new Uint8Array(b); };
+  const said = (w) => (({ frames, truncated }) => [frames, truncated])(parse(w));
+  eq("size 0 in the header: the real audio is read, and flagged", said(zero(makeWav({ samples: sine(4800, 48000) }))), [4800, true]);
+  const rf = Buffer.from(makeWav({ samples: sine(4800, 48000), rf64: true })); rf.fill(0, rf.indexOf("ds64") + 8, rf.indexOf("ds64") + 36);
+  eq("the same when an RF64's own size was never filled in", said(new Uint8Array(rf)), [4800, true]);
+  const big = Buffer.from(makeWav({ samples: sine(4800, 48000) })); big.writeUInt32LE(0xffffffff, big.indexOf("data") + 4);
+  eq("a size of 0xffffffff reads to the end as before", said(new Uint8Array(big)), [4800, true]);
+  const none = msg(() => { const i = parse(makeWav({ samples: [] })); if (i.frames === 0) throw { code: "empty", message: "0 frames" }; });
+  const noneMore = msg(() => { const i = parse(makeWav({ samples: [], trailingIxml: "<BWFXML></BWFXML>" })); if (i.frames === 0) throw { code: "empty", message: "0 frames" }; });
+  eq("a file that is really empty stays empty, also with a note after it", [none, noneMore], [none, none]);
+  ok("(and is never read as audio)", none !== null, none);
+}
 refused("an MP3 is refused as not WAV", msg(() => L.parseWavHeader(new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), 14)), /not_wav/);
 refused("an 8-bit WAV is refused", msg(() => parse(makeWav({ samples: sine(48, 48000), bits: 16, float: false }).map((b, k) => (k === 34 ? 8 : b)))), /unsupported.*8-bit/);
 refused("a compressed (ADPCM) WAV is refused", msg(() => parse(makeWav({ samples: sine(48, 48000), bits: 16, float: false }).map((b, k) => (k === 20 ? 2 : b)))), /unsupported.*compressed/);

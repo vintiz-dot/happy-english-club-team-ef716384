@@ -62,12 +62,20 @@ export interface SpendGate {
 /** Student accounts seen connected to a child: asked of the database once per instance. */
 const connected = new Set<string>();
 
-/** Is this student account connected to a child (students.linked_user_id)? null when it could not be asked. */
+/**
+ * Is this student account connected to a child? By any of the ways the app itself counts (is_family_student,
+ * 20261113130000): the child's login, the child's second login, or the family's main account. null when it could not
+ * be asked.
+ */
 export async function studentConnected(sb: ReturnType<typeof serviceClient>, userId: string): Promise<boolean | null> {
   if (connected.has(userId)) return true;
-  const { data, error } = await sb.from("students").select("id").eq("linked_user_id", userId).limit(1);
-  if (error) return null;
-  if (!data?.length) return false;
+  const own = await sb.from("students").select("id").or(`linked_user_id.eq.${userId},secondary_user_id.eq.${userId}`).limit(1);
+  if (own.error) return null;
+  if (!own.data?.length) {
+    const family = await sb.from("families").select("id, students!inner(id)").eq("primary_user_id", userId).limit(1);
+    if (family.error) return null;
+    if (!family.data?.length) return false;
+  }
   connected.add(userId);
   return true;
 }

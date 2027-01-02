@@ -27,7 +27,8 @@ const CHAIN = ["20260717090000", "20261111110000", "class_recorder", "lesson_mon
   "recorder_audio_kept_for_voice_groups", "recorder_lark_tracks", "report_mics_part", "transcribe_stopped_late",
   "lark_mics_for_late_stopped", "lesson_monitor_hold_and_start_now", "lark_raw_uploads", "lark_mics_up_to_8",
   "report_waits_for_lark_mics"].map(find);
-if (CHAIN.some((f) => !f)) { console.log(`usage: report-waits-for-mics.test.mjs <its ${CHAIN.length} migrations>`); console.log("0 passed, 1 failed"); process.exit(1); }
+const TWO_LESSONS = find("lark_expected_two_lessons");
+if (CHAIN.some((f) => !f) || !TWO_LESSONS) { console.log(`usage: report-waits-for-mics.test.mjs <its ${CHAIN.length} migrations>`); console.log("0 passed, 1 failed"); process.exit(1); }
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
 const eq = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want),
@@ -66,6 +67,7 @@ await db.exec(MINE);
   try { await db.exec(MINE); } catch (e) { again = e.message; }
   ok("installs on the real chain, and a second time", again === null, again ?? "");
 }
+await db.exec(readFileSync(TWO_LESSONS, "utf8"));
 const q = async (s, p) => (await db.query(s, p)).rows;
 const one = async (s, p) => (await q(s, p))[0];
 const raw = async (s, p) => { await db.exec(`SET session_replication_role = replica`); try { return await q(s, p); } finally { await db.exec(`SET session_replication_role = DEFAULT`); } };
@@ -198,6 +200,22 @@ const m1 = await recording(MARS, 9);
   eq("with no mic at all it lapses after 6 hours, like every hold", await onHold(m3), false);
   const m4 = await recording(MARS, 3);
   eq("two lessons in a row without mics: no longer expected", await hold(m4), null);
+
+  // Each lesson recorded twice: the newest lesson's two recordings must not fill both places.
+  const TWICE = await makeClass("Twice");
+  const again = async (rid) => (await raw(
+    `INSERT INTO public.class_recordings (class_id, session_id, armed_session_id, session_date, scheduled_start, scheduled_end, capture_opens_at, capture_closes_at, status,
+       format, max_duration_ms, min_bytes_per_sec, clock_tolerance_ms, late_after_ms, evidence_min_fraction, started_by, started_at, ended_at, delete_after, purpose)
+     SELECT class_id, session_id, armed_session_id, session_date, scheduled_start, scheduled_end, capture_opens_at, capture_closes_at, status,
+       format, max_duration_ms, min_bytes_per_sec, clock_tolerance_ms, late_after_ms, evidence_min_fraction, started_by, started_at + interval '1 minute', ended_at, delete_after, purpose
+       FROM public.class_recordings WHERE id = $1 RETURNING id`, [rid]))[0].id;
+  const t1 = await recording(TWICE, 9);
+  await mic(t1, 1);
+  await again(await recording(TWICE, 7));
+  const t3 = await recording(TWICE, 5);
+  eq("a lesson recorded twice without mics counts as one lesson", (await hold(t3))?.source, "expected");
+  await again(t3);
+  eq("two such lessons in a row: no longer expected", await hold(await recording(TWICE, 3)), null);
 
   const JUP = await makeClass("Jupiter");
   const j1 = await recording(JUP, 6);

@@ -3051,6 +3051,30 @@ console.log("=== 31 Dec 2026: prepared lesson survives a page reload with the in
   await b.r.dispose();
 }
 {
+  // Case A2 (2 Jan 2027): the server takes the question and never answers. The reload still ends, and nothing is lost.
+  clock = Date.parse("2026-11-12T09:48:00.000Z");
+  const w = world({ lessonMs: 60000 });
+  clock -= 5 * 60000; // before its microphones may open
+  const store = new R.MemoryStore();
+  const a = recorder(w, store, new FakeSource());
+  await a.r.prepare();
+  const entry = { sessionId: w.sid, classId: CLASS, date: "2026-11-12", startTime: "17:00", endTime: "17:01" };
+  const armedRow = await a.r.arm(entry);
+  a.r.kill();
+  // Earlier recordings on this laptop, each asked about too: one from before owners were kept, one given up.
+  const kept = await store.getRecording(armedRow.id);
+  await store.putRecording({ ...kept, id: "no-owner", sessionId: "s-old", phase: "stopped", ownerUserId: undefined });
+  await store.putRecording({ ...kept, id: "given-up", sessionId: "s-older", phase: "abandoned" });
+  const silent = new Proxy(w.backend, { get: (t, k) => k === "getRecording" ? () => new Promise(() => {}) : typeof t[k] === "function" ? t[k].bind(t) : t[k] });
+  const b = recorder(w, store, new FakeSource(), { backend: silent, armTimeoutMs: 30 });
+  await b.r.prepare();
+  const ended = await Promise.race([b.r.recover({ resume: true }).then(() => true), new Promise((r) => setTimeout(() => r(false), 3000))]);
+  ok("a server that never answers does not hold the reload", ended);
+  eq("the prepared lesson is still armed, as the same recording", [await b.r.armedSessions(), (await b.r.arm(entry)).id], [[w.sid], armedRow.id]);
+  ok("the earlier ones are still here", !!(await store.getRecording("no-owner")) && !!(await store.getRecording("given-up")));
+  await b.r.dispose();
+}
+{
   // Case B: armed OFFLINE (serverPending) before class, then reloaded OFFLINE -> still armed and records.
   clock = Date.parse("2026-11-12T09:48:00.000Z");
   const w = world({ lessonMs: 60000 });

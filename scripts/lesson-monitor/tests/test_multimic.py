@@ -541,3 +541,18 @@ def test_adult_voice_veto_and_roll_call_span_tagging():
     assert lines[0].get("adult") is True and lines[0].get("who") == "T"
     assert not lines[1].get("adult") and not lines[1].get("enrol")
     assert lines[2].get("enrol") is True
+
+
+def test_a_copy_is_found_beyond_the_first_thousand_tracks():
+    f = {"name": "a.wav", "bytes": 5, "last_modified": "x"}
+    other = [{"recording_id": f"r{i:05d}", "track": "mic1", "source": {"files": [{"name": f"{i}.wav", "bytes": i}]},
+              "import_started_at": "2026-11-01T00:00:00+00:00"} for i in range(1500)]
+    rows = other + [{"recording_id": "zold", "track": "mic4", "source": {"files": [dict(f)]}, "import_started_at": "2026-11-28T00:00:00+00:00"},
+                    {"recording_id": "zz", "track": "mic1", "source": {"files": [dict(f)]}, "import_started_at": "2026-11-29T00:00:00+00:00"}]
+
+    class Api:
+        def select(self, table, q):
+            assert q["order"] == "recording_id,track"
+            a = int(q.get("offset", 0))
+            return rows[a:a + min(1000, int(q.get("limit", 1000)))]
+    assert multimic.copies_of_other_lessons(Api(), "zz", {"mic1": [f]}) == {"mic1": {"a.wav": ("zold", "mic4")}}

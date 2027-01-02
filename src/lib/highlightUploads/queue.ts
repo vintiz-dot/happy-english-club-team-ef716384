@@ -101,6 +101,10 @@ export interface QueueDeps {
   deleteRow(id: string): Promise<void>;
   /** One queue per person per browser: false when another tab already holds it (it resumes saved clips; this one does not). */
   tryLock?(userId: string): Promise<boolean>;
+  /** Signed out: another tab may run this person's queue now. */
+  unlock?(userId: string): void;
+  /** How big the file stored at this address is; null when it cannot be told. */
+  sizeAt?(path: string): Promise<number | null>;
   now?(): number;
   uuid?(): string;
   setTimer?(fn: () => void, ms: number): unknown;
@@ -307,10 +311,17 @@ export function makeHighlightQueue(deps: QueueDeps) {
     pump();
   }
 
+  const isConflict = (e: unknown) => (e as { status?: unknown })?.status === 409 || /\(409\)|already there|holds that name/i.test(messageOf(e));
+
   async function doUpload(id: string, g: number) {
     const it = get(id)!;
     const blob = await sourceOf(id);
-    await withTimeout(deps.upload(it.storagePath!, blob, it.mime), timeoutFor(blob.size));
+    try {
+      await withTimeout(deps.upload(it.storagePath!, blob, it.mime), timeoutFor(blob.size));
+    } catch (e) {
+      // "Already there" at the clip's own address, and as big as the clip: an earlier try whose answer was lost.
+      if (!isConflict(e) || (await deps.sizeAt?.(it.storagePath!).catch(() => null)) !== blob.size) throw e;
+    }
     if (cancelled.delete(id)) { await discard({ ...it, uploaded: true }); return; }
     const cur = get(id);
     if (g !== gen || !cur) {
@@ -344,7 +355,7 @@ export function makeHighlightQueue(deps: QueueDeps) {
     if (!cur) { cancelled.delete(id); return; } // taken out while it ran: nothing to report
     const message = messageOf(e);
     const status = typeof (e as { status?: unknown })?.status === "number" ? (e as { status: number }).status : null;
-    const conflict = step === "upload" && (status === 409 || /\(409\)|already there|holds that name/i.test(message)); // the name is taken: use a new one
+    const conflict = step === "upload" && isConflict(e); // the name is taken: use a new one
     const permanent =
       !conflict &&
       ((e as { permanent?: boolean })?.permanent === true ||
@@ -399,6 +410,7 @@ export function makeHighlightQueue(deps: QueueDeps) {
   function stopInternal() {
     gen++;
     active = false;
+    if (userId) deps.unlock?.(userId); // another tab of theirs may go on with the clips
     userId = null;
     items = [];
     blobs.clear();
@@ -417,7 +429,7 @@ export function makeHighlightQueue(deps: QueueDeps) {
     active = true;
     const g = ++gen;
     const holder = deps.tryLock ? await deps.tryLock(uid).catch(() => true) : true;
-    if (g !== gen) return;
+    if (g !== gen) { if (userId !== uid) deps.unlock?.(uid); return; }
     if (holder) {
       let rows: ClipRecord[] = [];
       try { rows = await deps.store.list(uid); } catch (e) { console.warn("highlight upload: could not read the saved clips", e); }

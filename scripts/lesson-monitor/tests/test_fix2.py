@@ -374,3 +374,54 @@ def test_a_system_exit_inside_a_lesson_still_deletes_the_audio_and_the_draft(pil
     api.download = download
     assert nightly.process_one(api, ROW, FakeModel(), STEP0, keep_local=False) == "failed"
     assert api.saved == [] and pc.files_under(pc.audio_dir()) == [] and pc.files_under(pc.drafts_dir()) == []
+
+
+# ------------------------------------------------------------------ a finished report whose save got no answer
+def test_a_report_kept_when_the_save_got_no_answer_is_sent_at_the_next_look(pilot_root, monkeypatch):
+    monkeypatch.setattr(nightly, "_DRAFTS", {"misses": 0, "at": None})
+    monkeypatch.setattr(nightly, "follow_class_report", lambda *_a: None)
+    api, down, t = FakeApi(keep={REC: True}), [True], [0.0]
+    real = api.rpc
+
+    def rpc(fn, args=None):
+        if fn == "lesson_monitor_save_report" and down[0]:
+            api.calls.append("save")
+            raise ApiError(503, "busy")
+        return real(fn, args)
+    api.rpc = rpc
+    assert nightly.process_one(api, ROW, FakeModel(), STEP0, keep_local=False) == "draft"
+    draft = pc.drafts_dir() / f"{REC}.json"
+    assert draft.exists() and api.saved == []
+    look = lambda: nightly.look_after_drafts(api, clock=lambda: t[0])  # noqa: E731
+    before = api.calls.count("save")
+    assert look() == {"saved": 0, "kept": 1, "deleted": 0} and draft.exists()
+    assert look() is None and api.calls.count("save") == before + 1        # not again at once: no hot loop
+    down[0], t[0] = False, 301.0
+    assert look() == {"saved": 1, "kept": 0, "deleted": 0}
+    assert len(api.saved) == 1 and not draft.exists() and look() is None
+
+
+def test_a_kept_report_goes_unsent_when_consent_is_gone(pilot_root, monkeypatch):
+    monkeypatch.setattr(nightly, "_DRAFTS", {"misses": 0, "at": None})
+    touch(pilot_root / "drafts" / f"{REC}.json", json.dumps({"recording_id": REC, "body": {}}).encode())
+    api = FakeApi(keep={REC: False})
+    assert nightly.look_after_drafts(api) == {"saved": 0, "kept": 0, "deleted": 0}
+    assert api.saved == [] and pc.files_under(pc.drafts_dir()) == []
+
+
+def test_a_draft_cut_short_does_not_hold_up_the_others(pilot_root, monkeypatch):
+    monkeypatch.setattr(nightly, "_DRAFTS", {"misses": 0, "at": None})
+    touch(pilot_root / "drafts" / "0-broken.json", b'{"recording_id": ')
+    touch(pilot_root / "drafts" / f"{REC}.json", json.dumps({"recording_id": REC, "body": {}}).encode())
+    api = FakeApi(keep={REC: True, "0-broken": True})
+    assert nightly.upload_drafts(api) == {"saved": 1, "kept": 1, "deleted": 0}
+
+
+def test_a_report_dropped_at_the_last_look_leaves_its_reason(pilot_root, last_look_clock):
+    api = FakeApi()
+    seen = []
+    real = api.rpc
+    api.rpc = lambda fn, args=None: (seen.append((fn, args)), real(fn, args))[1]
+    model = FakeModel(on_segment=lambda i: answer(api, ["consent_missing"]) if i == 1 else None)
+    assert nightly.process_one(api, ROW, model, STEP0, keep_local=False) == "stopped"
+    assert [a["p_reason"] for f, a in seen if f == "lesson_monitor_record_run"] == ["stopped_before_saving"]

@@ -48,6 +48,8 @@ const blockedStorage: StorageLike = {
 let n = 0;
 const id = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
 
+/** The taps' `at` counts from a minute ago: a tap days old is no longer sent (attendance, 36 hours). */
+const T0 = Date.now() - 60_000;
 function points(at: number, o: Partial<PointsTap> = {}): PointsTap {
   const rowId = id();
   return {
@@ -55,7 +57,7 @@ function points(at: number, o: Partial<PointsTap> = {}): PointsTap {
     id: rowId,
     userId: ME,
     classId: "class-1",
-    at,
+    at: T0 + at,
     tries: 0,
     label: "Quick award +5",
     points: 5,
@@ -67,7 +69,7 @@ function points(at: number, o: Partial<PointsTap> = {}): PointsTap {
 }
 
 function attendance(at: number, status: AttendanceTap["status"], o: Partial<AttendanceTap> = {}): AttendanceTap {
-  return { kind: "attendance", id: id(), userId: ME, classId: "class-1", at, tries: 0, sessionId: "lesson-1", studentId: "kid-1", status, ...o };
+  return { kind: "attendance", id: id(), userId: ME, classId: "class-1", at: T0 + at, tries: 0, sessionId: "lesson-1", studentId: "kid-1", status, ...o };
 }
 
 /**

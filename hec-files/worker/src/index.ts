@@ -717,6 +717,18 @@ export async function keysCheck(env: Env, now: number) {
   return r2 ? { state: "refused" as const, reason: `${got.refused}; keys made here: ${r2}` } : { state: "local" as const, reason: got.refused };
 }
 
+const KEYS_CHECK_MS = 60_000;
+let keysChecked: { set: string; at: number; said: ReturnType<typeof keysCheck> } | null = null;
+/** keysCheck's answer, asked at most once a minute by each running copy, failures too: the address is open to all. */
+function keysCheckOnceAMinute(env: Env, now: number) {
+  const set = [env.R2_PARENT_TOKEN, env.R2_PARENT_KEY_ID, env.CF_ACCOUNT_ID, env.R2_S3_BUCKET].join("|");
+  if (!keysChecked || keysChecked.set !== set || now - keysChecked.at >= KEYS_CHECK_MS || now < keysChecked.at) {
+    const said = keysCheck(env, now).catch(() => ({ state: "refused" as const, reason: "The check did not finish" }));
+    keysChecked = { set, at: now, said: said as ReturnType<typeof keysCheck> };
+  }
+  return keysChecked.said;
+}
+
 const sha256hex = async (t: string | Uint8Array) =>
   hex(await crypto.subtle.digest("SHA-256", typeof t === "string" ? new TextEncoder().encode(t) : t));
 async function hmacRaw(key: ArrayBuffer | Uint8Array, msg: string): Promise<ArrayBuffer> {
@@ -877,7 +889,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
   if (!env.LINK_SECRET || env.LINK_SECRET.length < 32) return json({ error: "Worker not set up (LINK_SECRET)" }, 500, h);
   if (url.pathname === "/healthz") {
-    if (url.searchParams.get("keys") === "1") return json({ ok: true, version: versionOf(env), keys: await keysCheck(env, now) }, 200, h);
+    if (url.searchParams.get("keys") === "1") return json({ ok: true, version: versionOf(env), keys: await keysCheckOnceAMinute(env, now) }, 200, h);
     return json({ ok: true, version: versionOf(env) }, 200, h);
   }
   if (url.pathname === "/v1/sign" && req.method === "POST") return handleSign(req, env, now, h);

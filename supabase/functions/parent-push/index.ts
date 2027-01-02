@@ -16,6 +16,7 @@ import { requireRole } from "../_lib/auth.ts";
 import { runnerSecretMatches } from "../_lib/runner-secret.ts";
 import { allowedEndpoint, makeVapidKeys, sendPush, type VapidKeys } from "../_lib/web-push.ts";
 import { pushPayload, type AlertPayload } from "../_lib/parent-alert.ts";
+import { noteSent } from "../_lib/note-sent.ts";
 
 const SUBJECT = "https://hanoienglish.com";
 
@@ -76,10 +77,9 @@ async function run(sb: SupabaseClient) {
     const payload = pushPayload({ studentName: j.student_name, className: j.class_name, lessonDate: j.lesson_date, token: j.token, reportId: j.report_id });
     const r = await deliver(k, j.subs, payload);
     // Retry only when no phone took it: a retry would ping the phones that already did.
-    const { error: e } = await sb.rpc("parent_push_done", {
+    await noteSent(() => sb.rpc("parent_push_done", {
       p_id: j.id, p_ok: r.ok, p_gone: r.gone, p_bad: r.bad, p_error: r.error, p_retry: r.ok.length === 0 && r.retry,
-    });
-    if (e) throw e;
+    }), `parent-push ${j.id}`);
     r.ok.length ? sent++ : failed++;
   }
   return { claimed: jobs.length, sent, failed };

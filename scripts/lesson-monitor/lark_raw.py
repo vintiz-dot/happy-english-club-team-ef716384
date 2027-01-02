@@ -29,6 +29,7 @@ import hashlib
 import io
 import json
 import math
+import time
 from fractions import Fraction
 
 import numpy as np
@@ -42,6 +43,8 @@ PAD_OUT = 256          # output samples read either side of a part, so the resam
 MAX_ROWS = 4           # tracks made per look; lessons first, the next look takes the rest
 LOOK_ROWS = 24         # rows read per look: a row the server does not hand out yet (too soon) or a failing row must not hold the line
 MAX_TRIES = 3          # set a failing upload aside after 3 tries so later uploads run
+NO_ANSWER_WAITS_S = (60, 300, 900, 1800)  # a file store or database that does not answer: when this row is tried again
+_LATER: dict[str, tuple[int, float]] = {}  # row id -> (looks without an answer, not before this time.monotonic())
 
 
 # ---------------------------------------------------------------- the queue
@@ -212,6 +215,14 @@ def _is_wait(e: Exception) -> bool:
     return any(w in m for w in WAIT_WORDS)
 
 
+def _no_answer(e: Exception) -> bool:
+    """The network, the file store or the database did not answer: it says nothing about the files, so it is not one of
+    their MAX_TRIES (2 Jan 2027: a three-minute outage set good uploads aside). A file that reads short did answer: that
+    one is about the file. lark_raw_expire_stuck still ends a row 24 hours after its upload."""
+    from supa import ApiError, Unreachable, not_answered
+    return isinstance(e, Unreachable) or isinstance(e, ApiError) and not_answered(e.status) and "short read" not in str(e)
+
+
 def _final(e: Exception) -> bool:
     if _is_wait(e):
         return False
@@ -266,13 +277,15 @@ def delete_raw(api, row: dict, log=print) -> int:
     return n
 
 
-def run(api, log=print, stopped=lambda: False, rows: list[dict] | None = None, reader=None) -> int:
+def run(api, log=print, stopped=lambda: False, rows: list[dict] | None = None, reader=None, clock=time.monotonic) -> int:
     """Take the waiting rows in turn until MAX_ROWS tracks are made (up to LOOK_ROWS claims per pass so failing uploads
     never block a good upload behind them; a failing upload is set aside after MAX_TRIES tries). Returns tracks made."""
     made = taken = 0
     for row in rows if rows is not None else waiting(api):
         if stopped() or made >= MAX_ROWS or taken >= LOOK_ROWS:
             break
+        if row["id"] in _LATER and clock() < _LATER[row["id"]][1]:
+            continue
         try:
             if not api.rpc("lark_raw_claim", {"p_id": row["id"]}):
                 continue
@@ -286,6 +299,17 @@ def run(api, log=print, stopped=lambda: False, rows: list[dict] | None = None, r
             api.rpc("lark_raw_done", {"p_id": row["id"], "p_error": "stopped", "p_requeue": True})
             break
         except Exception as e:  # noqa: BLE001
+            if _no_answer(e):
+                n = _LATER.get(row["id"], (0, 0.0))[0] + 1
+                _LATER[row["id"]] = (n, clock() + NO_ANSWER_WAITS_S[min(n, len(NO_ANSWER_WAITS_S)) - 1])
+                log(f"{row['recording_id']} lark raw: mic{row['transmitter']} no answer ({getattr(e, 'status', 0)}), "
+                    f"waits {NO_ANSWER_WAITS_S[min(n, len(NO_ANSWER_WAITS_S)) - 1]} s, not counted as a try")
+                try:  # 'stopped' puts the row back without counting a try (20261231111000)
+                    api.rpc("lark_raw_done", {"p_id": row["id"], "p_error": "stopped", "p_requeue": True})
+                except Exception:  # noqa: BLE001
+                    pass  # the claim goes stale after 2 hours and is taken again
+                continue
+            _LATER.pop(row["id"], None)
             wait = _is_wait(e)
             tries = int(row.get("tries") or 0) + (0 if wait else 1)
             row["tries"] = tries
@@ -299,6 +323,7 @@ def run(api, log=print, stopped=lambda: False, rows: list[dict] | None = None, r
                 pass  # the claim goes stale after 2 hours and is taken again
             continue
         api.rpc("lark_raw_done", {"p_id": row["id"], "p_error": None, "p_requeue": False})
+        _LATER.pop(row["id"], None)
         delete_raw(api, row, log)
         made += 1
     return made

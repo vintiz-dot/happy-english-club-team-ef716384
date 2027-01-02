@@ -85,8 +85,6 @@ const corsHeaders = {
 const DAILY_SAVE_LIMIT = 10;
 const COPY_THRESHOLD = 0.85;
 const MIN_TOKENS = 3;
-const SAVE_POINTS = 10;
-const MAX_POINTS_PER_WORD = 30;
 
 // ─── Anti-cheat: token-bag similarity ────────────────────────────────────
 
@@ -275,46 +273,6 @@ async function resolveStudentAndClass(
     return { kind: "ok", studentId: student.id, classId: classIdHint, classes: activeClasses };
   }
   return { kind: "need_class", classes: activeClasses };
-}
-
-/**
- * Inserts a vocabulary_quiz point_transaction. The existing trigger rolls
- * this into student_points.vocabulary_quiz_points (and total_points).
- */
-async function awardVocabularyPoints(
-  sb: SupabaseClient,
-  studentId: string,
-  classId: string,
-  userId: string,
-  delta: number,
-  word: string,
-): Promise<void> {
-  const today = new Date().toISOString().slice(0, 10);
-  const { error } = await sb.from("point_transactions").insert({
-    student_id: studentId,
-    class_id: classId,
-    points: delta,
-    type: "vocabulary_quiz",
-    date: today,
-    created_by: userId,
-    notes: `vocab save: ${word}`,
-  });
-  if (error) throw error;
-}
-
-async function getWordPointsEarned(
-  sb: SupabaseClient,
-  studentId: string,
-  word: string,
-): Promise<number> {
-  const { data, error } = await sb
-    .from("point_transactions")
-    .select("points")
-    .eq("student_id", studentId)
-    .eq("type", "vocabulary_quiz")
-    .in("notes", [`vocab save: ${word}`, `vocab practice: ${word}`]);
-  if (error) throw error;
-  return (data || []).reduce((sum: number, r: any) => sum + (r.points || 0), 0);
 }
 
 async function countSavesToday(
@@ -654,13 +612,12 @@ Deno.serve(async (req) => {
     let pointsAwarded = 0;
     if (!alreadySaved && studentId && chosenClassId) {
       try {
-        const alreadyEarned = await getWordPointsEarned(sb, studentId, cleanWord);
-        const budget = Math.max(0, MAX_POINTS_PER_WORD - alreadyEarned);
-        const pointsToAward = Math.min(SAVE_POINTS, budget);
-        if (pointsToAward > 0) {
-          await awardVocabularyPoints(sb, studentId, chosenClassId, user_id, pointsToAward, cleanWord);
-          pointsAwarded = pointsToAward;
-        }
+        // The limit (30 a word) and the row are one step in the database (vocab_pay).
+        const { data, error } = await sb.rpc("vocab_pay", {
+          p_student: studentId, p_class: chosenClassId, p_user: user_id, p_word: cleanWord, p_kind: "save",
+        });
+        if (error) throw error;
+        pointsAwarded = Number(data) || 0;
       } catch (e) {
         console.error("award points failed:", e);
       }

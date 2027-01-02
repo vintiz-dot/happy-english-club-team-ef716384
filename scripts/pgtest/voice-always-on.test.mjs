@@ -7,7 +7,7 @@
 //      learnt at enrolment (calibrate.ts).
 // No browser, no network, no database.
 import { build } from "esbuild";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -473,6 +473,67 @@ console.log("which lesson a command is for (the server's rule)");
   const tie = A.pickLesson([a, b], clock(21 * 60));
   eq("two lessons that ended at the same minute: the person picks", [tie.kind, tie.lessons?.map((l) => l.id)], ["choose", ["a", "b"]]);
   eq("before the day's first lesson: none", A.pickLesson([early], clock(8 * 60)).kind, "none");
+
+  // A pick ends when the day moves on (review, 12 Dec 2026): a class picked at 14:00 still took the
+  // commands of the lesson running at 17:30. The fourth argument is when the pick was made.
+  const pickedAt = (m) => Date.UTC(2026, 11, 1, 0, m) - 7 * 3600 * 1000; // that minute of 1 Dec in Hanoi
+  eq("hanoiNow reads the pick's minute", A.hanoiNow(pickedAt(14 * 60)), clock(14 * 60));
+  const stale = A.pickLesson([early, a], clock(17 * 60 + 30), "e", pickedAt(14 * 60));
+  eq("a 14:00 pick does not beat the lesson running at 17:30", [stale.kind, stale.lesson?.id, stale.chosen], ["one", "a", false]);
+  eq("... nor from the minute that lesson's window opens", A.pickLesson([early, a], clock(16 * 60 + 50), "e", pickedAt(14 * 60)).lesson?.id, "a");
+  eq("... but it holds until then", A.pickLesson([early, a], clock(16 * 60 + 49), "e", pickedAt(14 * 60)).chosen, true);
+  const early2 = L("e2", "class-c", "10:35", "12:00");
+  eq("... and it does not come back after that lesson (a laptop that slept through it)", A.pickLesson([early, early2, a], clock(21 * 60), "e", pickedAt(14 * 60)).lesson?.id, "a");
+  eq("with no later lesson a pick holds all day", A.pickLesson([early, early2], clock(23 * 60), "e", pickedAt(14 * 60)).lesson?.id, "e");
+  eq("a pick made after the last lesson holds", A.pickLesson([early, a], clock(22 * 60), "e", pickedAt(21 * 60)).lesson?.id, "e");
+  eq("a pick from another day is no pick", A.pickLesson([early, a], clock(22 * 60), "e", pickedAt(21 * 60) - 86400000).lesson?.id, "a");
+  // Back to back: the first class picked in its ten minutes after the end, for its last points.
+  eq("picked in its late margin: it holds through the margin", A.pickLesson([b1, b2], clock(17 * 60 + 10), "b1", pickedAt(17 * 60 + 5)).lesson?.id, "b1");
+  const over = A.pickLesson([b1, b2], clock(17 * 60 + 11), "b1", pickedAt(17 * 60 + 5));
+  eq("... and the lesson that follows takes over when the margin ends", [over.lesson?.id, over.chosen], ["b2", false]);
+  eq("picked before the next lesson came up: the next lesson has it from its first minute", A.pickLesson([b1, b2], clock(17 * 60), "b1", pickedAt(16 * 60 + 20)).lesson?.id, "b2");
+  eq("... and the picked lesson until then", A.pickLesson([b1, b2], clock(16 * 60 + 59), "b1", pickedAt(16 * 60 + 20)).lesson?.id, "b1");
+  // Five minutes between lessons: the break asks "which class?", the teacher picks the next one, and a third follows.
+  const g1 = L("g1", "class-a", "17:00", "18:00");
+  const g2 = L("g2", "class-b", "18:05", "19:00");
+  const g3 = L("g3", "class-c", "19:05", "20:00");
+  eq("the break: nothing is guessed", A.pickLesson([g1, g2, g3], clock(18 * 60 + 2)).kind, "choose");
+  eq("the next lesson, picked in the break, holds through it", A.pickLesson([g1, g2, g3], clock(18 * 60 + 40), "g2", pickedAt(18 * 60 + 2)).lesson?.id, "g2");
+  eq("... and through the break after it", A.pickLesson([g1, g2, g3], clock(19 * 60 + 2), "g2", pickedAt(18 * 60 + 2)).lesson?.id, "g2");
+  eq("... and the third lesson has its own first minute", A.pickLesson([g1, g2, g3], clock(19 * 60 + 5), "g2", pickedAt(18 * 60 + 2)).lesson?.id, "g3");
+  // Two classes at once (an admin): the pick stands while its lesson is in its window, and after both when they end together.
+  const p1 = L("p1", "class-a", "17:00", "18:30");
+  const p2 = L("p2", "class-b", "17:30", "19:00");
+  eq("two at once: the pick stands in its lesson", A.pickLesson([p1, p2], clock(18 * 60 + 40), "p1", pickedAt(17 * 60 + 30)).lesson?.id, "p1");
+  eq("... and ends when it has left its window and the other is still on", A.pickLesson([p1, p2], clock(18 * 60 + 41), "p1", pickedAt(17 * 60 + 30)).lesson?.id, "p2");
+  eq("... picked again after its class, over the one still on: meant, so it holds", A.pickLesson([p1, p2], clock(19 * 60 + 5), "p1", pickedAt(18 * 60 + 45)).lesson?.id, "p1");
+  eq("... until a new lesson comes up", A.pickLesson([p1, p2, L("p3", "class-c", "19:30", "20:30")], clock(19 * 60 + 20), "p1", pickedAt(18 * 60 + 45)).chosen, false);
+  eq("two that end together: the pick holds after class", A.pickLesson([a, b], clock(21 * 60), "b", pickedAt(17 * 60 + 30)).lesson?.id, "b");
+  eq("pickIsStale: the same answers", [
+    A.pickIsStale([early, a], clock(17 * 60 + 30), early, clock(14 * 60)),
+    A.pickIsStale([early, a], clock(16 * 60 + 49), early, clock(14 * 60)),
+    A.pickIsStale([early], clock(23 * 60), early, clock(14 * 60)),
+  ], [true, false, false]);
+
+  // A class with two lessons today, rows in any order (the card lists classes, not lessons).
+  const m1 = L("m1", "class-a", "09:00", "10:30");
+  const m2 = L("m2", "class-a", "17:00", "18:30");
+  eq("the class's lesson running now, whichever row comes first", [A.lessonOfClass([m1, m2, b], clock(17 * 60 + 30), "class-a")?.id, A.lessonOfClass([m2, b, m1], clock(17 * 60 + 30), "class-a")?.id], ["m2", "m2"]);
+  eq("after both: the one that ended last", A.lessonOfClass([m1, m2], clock(21 * 60), "class-a")?.id, "m2");
+  eq("before the second one's window: the morning one", A.lessonOfClass([m2, m1], clock(14 * 60), "class-a")?.id, "m1");
+  eq("two of one class with both margins open: the one that started last", A.lessonOfClass([L("n1", "class-a", "17:00", "18:00"), L("n2", "class-a", "18:05", "19:00")], clock(18 * 60 + 2), "class-a")?.id, "n2");
+  eq("a class with no lesson open: none", A.lessonOfClass([m2], clock(12 * 60), "class-a"), null);
+}
+
+console.log("the provider gives every lesson decision the pick's time");
+{
+  const src = readFileSync(resolve(repo, "src/contexts/VoiceAwardContext.tsx"), "utf8");
+  const calls = src.match(/pickLesson\([^;]*;/g) ?? [];
+  eq("four decisions: the card, a command heard, an answer coming back, a press of Talk", calls.length, 4);
+  ok("each one passes when the class was picked", calls.every((c) => /chosenAt(Ref\.current)?\)/.test(c)), calls.join(" | "));
+  ok("picking a class notes the time and takes that class's lesson by the rule", /lessonOfClass\(mineNow\([^;]+;\s*setChosenSession\(hit \? hit\.id : null\);\s*setChosenAt\(Date\.now\(\)\);/.test(src));
+  ok("a pick the day has moved on from is taken off the card", /pickIsStale\(lessonsOpenForPoints\(mineNow\(lessonsQ\.data\), now\), now, c, hanoiNow\(chosenAt\)\)\) setChosenSession\(null\)/.test(src));
+  ok("an answer is not dropped for a pick that no longer holds", /const nowPick = lessonNowSync\(\);\s*const picked = nowPick\.kind === "one" && nowPick\.chosen \? nowPick\.lesson\.id : null;/.test(src));
 }
 
 console.log("resampler: precomputed kernels = the old formula");

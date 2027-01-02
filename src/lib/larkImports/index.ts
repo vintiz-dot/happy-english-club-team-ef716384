@@ -203,6 +203,8 @@ export function freeOldLarkCopies(): Promise<void> {
     if (r.records || r.orphans) say(`Lark mics: freed ${Math.round(r.bytes / MB)} MB of old copies kept on this computer (${r.copies} recordings in ${r.records} saved uploads, ${r.orphans} left-over files).`);
     // Never under an upload: it would write into the database while it is being made again.
     if (larkImports.snapshot().some((j) => j.phase !== "done")) return;
+    // Only the window that runs the uploads: no other one may write meanwhile.
+    if (!larkImports.holds()) return;
     let last = 0;
     try { last = Number(localStorage.getItem(REBUILT_KEY)) || 0; } catch { /* private mode */ }
     const before = await indexedDbBytes();

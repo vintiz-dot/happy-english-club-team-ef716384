@@ -339,8 +339,9 @@ console.log("=== s3-keys (rclone in the HEC Classroom app) ===");
     const [h2, p2, s2] = jwt2.split(".");
     eq("a Secret Access Key pasted as the token is used as it is", s2, createHmac("sha256", hexSecret).update(`${h2}.${p2}`).digest("base64url"));
   }
+  const minute = (n) => Date.now() + n * 61_000;
   calls.length = 0;
-  r = await handle(new Request(`${W}/healthz?keys=1`), s3env);
+  r = await handle(new Request(`${W}/healthz?keys=1`), s3env, minute(1));
   eq("Fix it's check, Cloudflare refusing: made here, with Cloudflare's words", (await r.json()).keys,
     { state: "local", reason: "Cloudflare said: 10000 Authentication error (HTTP 403)" });
   const head = calls.find((c) => c.url.includes("r2.cloudflarestorage.com"));
@@ -348,13 +349,21 @@ console.log("=== s3-keys (rclone in the HEC Classroom app) ===");
     [head?.url, head?.auth?.startsWith("AWS4-HMAC-SHA256 Credential=pk/"), head?.auth?.includes("SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token"), !!head?.token],
     ["https://acct.r2.cloudflarestorage.com/hec-files/lark-raw/_fix-it-check", true, true, true]);
   db.r2 = 403;
-  eq("Fix it's check: storage refuses the keys made here too", (await (await handle(new Request(`${W}/healthz?keys=1`), s3env)).json()).keys,
+  eq("Fix it's check: storage refuses the keys made here too", (await (await handle(new Request(`${W}/healthz?keys=1`), s3env, minute(2))).json()).keys,
     { state: "refused", reason: "Cloudflare said: 10000 Authentication error (HTTP 403); keys made here: storage answered HTTP 403" });
   db.r2 = undefined;
   db.cf = undefined;
-  r = await handle(new Request(`${W}/healthz?keys=1`), s3env);
+  r = await handle(new Request(`${W}/healthz?keys=1`), s3env, minute(3));
   eq("Fix it's check: Cloudflare gives keys, and none are shown", (await r.json()).keys, { state: "ok" });
-  r = await handle(new Request(`${W}/healthz?keys=1`), env);
+  {
+    const t = minute(20), ask = async (at) => (await (await handle(new Request(`${W}/healthz?keys=1`), s3env, at)).json()).keys;
+    db.r2 = 403; calls.length = 0;
+    const first = await ask(t), asked = calls.length;
+    db.r2 = undefined;
+    eq("asked again within a minute: the same answer, a failure too, and nothing is asked outside", [asked > 0, await ask(t + 30_000), await ask(t + 59_000), calls.length - asked], [true, first, first, 0]);
+    eq("after a minute it is asked again", [(await ask(t + 60_000)).state, calls.length > asked], ["ok", true]);
+  }
+  r = await handle(new Request(`${W}/healthz?keys=1`), env, minute(4));
   eq("Fix it's check: not set up", (await r.json()).keys, { state: "not_set_up" });
   store.set(`lark-raw/${path}`, { bytes: new Uint8Array(size), type: "audio/wav" });
   db.rows = [{ owner: "22222222-2222-2222-2222-222222222222", size_bytes: size, mime_type: "audio/wav" }];

@@ -534,9 +534,10 @@ console.log("=== Pause and Continue; a stopped import goes again when the connec
   ok("the connection is back: it finishes", await until(() => jobOf(q2)?.phase === "done", 8000), jobOf(q2)?.phase);
   q2.stop();
 
-  // Step 8 (31 Dec 2026): a failing upload is set aside after 3 automatic tries so later uploads run without starvation.
+  // 2 Jan 2027: a failing upload is never set aside for good. It waits longer each time and goes again by the clock.
+  let clock3 = 1_000_000;
   const store3 = Q.memoryLarkStore(), srv3 = server({ uploadMs: 1 });
-  const q3 = tab({ store: store3, keep: keeper("blob"), srv: srv3 });
+  const q3 = tab({ store: store3, keep: keeper("blob"), srv: srv3, now: () => clock3 });
   await q3.start(ME);
   srv3.failUploads = 10000;
   await q3.add(addInput([1]));
@@ -544,14 +545,31 @@ console.log("=== Pause and Continue; a stopped import goes again when the connec
   q3.retryAll();
   ok("try 2 fails and pauses", await until(() => jobOf(q3)?.phase === "paused" && jobOf(q3)?.tries === 2, 8000));
   q3.retryAll();
-  ok("try 3 fails and sets the job aside (wanted = pause)", await until(() => jobOf(q3)?.phase === "paused" && jobOf(q3)?.tries === 3 && jobOf(q3)?.wanted === "pause", 8000));
+  ok("try 3 fails: it stops, but nobody paused it", await until(() => jobOf(q3)?.phase === "paused" && jobOf(q3)?.tries === 3, 8000) && jobOf(q3)?.wanted === "run");
   q3.retryAll();
   await new Promise((r) => setTimeout(r, 30));
-  ok("retryAll leaves a 3-times-failed upload set aside", jobOf(q3)?.phase === "paused" && jobOf(q3)?.wanted === "pause");
+  ok("a blinking connection does not start it a 4th time at once", jobOf(q3)?.phase === "paused" && jobOf(q3)?.tries === 3);
+  eq("it waits 15 minutes now", jobOf(q3)?.retryAt - clock3, 15 * 60000);
+  clock3 += 15 * 60000 - 1; q3.tick();
+  ok("not a moment early", jobOf(q3)?.phase === "paused");
+  clock3 += 1; q3.tick();
+  ok("then it tries again with nobody there, fails, and waits 30 minutes", await until(() => jobOf(q3)?.phase === "paused" && jobOf(q3)?.tries === 4, 8000) && jobOf(q3)?.retryAt - clock3 === 30 * 60000);
   srv3.failUploads = 0;
-  q3.resume(REC);
-  ok("manual Continue resets tries and finishes it", await until(() => jobOf(q3)?.phase === "done", 8000));
+  clock3 += 30 * 60000; q3.tick();
+  ok("the night's connection comes back: it finishes with nobody there", await until(() => jobOf(q3)?.phase === "done", 8000), jobOf(q3)?.phase);
   q3.stop();
+
+  // One the teacher paused stays paused, whatever the clock says.
+  let clock4 = 1_000_000;
+  const srv4 = server({ uploadMs: 3 }), q4 = tab({ store: Q.memoryLarkStore(), keep: keeper("blob"), srv: srv4, now: () => clock4 });
+  await q4.start(ME);
+  srv4.onConfirm = (s) => { if (s.confirms === 1) q4.pause(REC); };
+  await q4.add(addInput([1]));
+  await until(() => jobOf(q4)?.phase === "paused");
+  clock4 += 24 * 3600000; q4.tick();
+  await new Promise((r) => setTimeout(r, 30));
+  ok("paused by the teacher: the clock never starts it", jobOf(q4)?.phase === "paused" && jobOf(q4)?.wanted === "pause");
+  q4.stop();
 }
 
 // ---- 6. chunkReload waits ------------------------------------------------------------------------------------------

@@ -79,7 +79,11 @@ export function waitFor(ms: number): number {
 
 /** A signal that stops a request after `ms` (shorter while the server is not answering: waitFor). */
 export function waitSignal(requestedMs: number): AbortSignal {
-  const ms = waitFor(requestedMs);
+  return timeoutSignal(waitFor(requestedMs));
+}
+
+/** A signal that stops a request after exactly `ms`. */
+export function timeoutSignal(ms: number): AbortSignal {
   const timeout = (AbortSignal as unknown as { timeout?: (ms: number) => AbortSignal }).timeout;
   if (typeof timeout === "function") return timeout.call(AbortSignal, ms);
   const ctl = new AbortController();

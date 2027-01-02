@@ -13,7 +13,10 @@ import { music, type Mood } from "@/components/classroom-tools/generativeMusic";
 import { refusedBatchText, refusedStudentIds } from "@/lib/attendanceProof";
 import { functionRefusalText } from "@/lib/moneyGuard";
 import { awardPoints, type AwardPointsResult } from "@/lib/pointsHelper";
+import { newRowId } from "@/lib/classroomOutboxLive";
 import { announceVoiceAward } from "@/lib/voiceAward/events";
+import { removePoints } from "@/lib/voiceAward/undo";
+import { undoDeps } from "@/lib/voiceAward/undoLive";
 import { formatNote, saveKey, signed, skillLabel, skillScoreFor, writesSkillRow } from "@/lib/voiceAward/flow";
 import { VOICE_AWARD_MAX_POINTS, type VoiceAwardSkill } from "@/lib/voiceAward/types";
 import { PINKY_CONFIG, pinkyCopy } from "./brand";
@@ -109,6 +112,8 @@ function resolveGroupStudents(
     list = list.filter((s) => !refs.has(s.ref));
   }
   const byKey = group.by === "today" ? "today" : "month";
+  // Totals that could not be read rank nobody.
+  if ((Number(group.top) > 0 || Number(group.bottom) > 0) && list.some((s) => s.pts?.[byKey] == null)) return [];
   if (Number(group.top) > 0) {
     list.sort((a, b) => (b.pts?.[byKey] ?? 0) - (a.pts?.[byKey] ?? 0));
     list = list.slice(0, Number(group.top));
@@ -387,6 +392,8 @@ interface BatchPointsUndoLeg {
   heardText: string;
   waitingIds: string[];
   inFlight: Promise<AwardPointsResult | null>;
+  /** The ids of the opposite rows, by child, when undo had to write them: the same at every try. */
+  undoRowIds?: Record<string, { point: string; skill: string }>;
 }
 
 export interface BatchPointsUndoSnapshot {
@@ -479,19 +486,15 @@ export async function undoLastPinkyBatchPoints(bridge: PinkyRunnerBridge): Promi
 
     const settled = await leg.inFlight.catch(() => null);
     const txIds = settled?.transactionIds ?? [];
-    const deletedTxIds = new Set<string>();
-
-    if (txIds.length > 0 && !settled?.kept) {
-      const { data, error } = await supabase
-        .from("point_transactions")
-        .delete()
-        .in("id", txIds)
-        .eq("created_by", bridge.userId)
-        .select("id");
-      if (!error && Array.isArray(data)) {
-        for (const row of data as Array<{ id?: string }>) {
-          if (row?.id) deletedTxIds.add(String(row.id));
-        }
+    // The rows that could not be deleted and are truly there, or still wait on this device (voiceAward/undo.ts).
+    let stillThere = new Set<string>();
+    if (txIds.length > 0) {
+      try {
+        stillThere = await removePoints(txIds, undoDeps(bridge.userId));
+      } catch (e) {
+        // Nothing could be found out: this undo, from this part on, may be asked again.
+        batchPointsUndoStack.push({ ...snap, legs: snap.legs.slice(snap.legs.indexOf(leg)) });
+        throw e;
       }
     }
 
@@ -523,15 +526,16 @@ export async function undoLastPinkyBatchPoints(bridge: PinkyRunnerBridge): Promi
       }
     }
 
-    // Any student whose transaction row was not directly deleted (e.g. offline outbox) gets an exact compensating entry
+    // A child whose point is still there (not deletable, or waiting on this device) gets its exact opposite
     const unremovedStudentIds: string[] = [];
     leg.students.forEach((stu, idx) => {
       const txId = txIds[idx];
-      if (!txId || !deletedTxIds.has(txId)) {
+      if (txId && stillThere.has(txId)) {
         unremovedStudentIds.push(stu.id);
       }
     });
-    if (unremovedStudentIds.length > 0 && settled !== null) {
+    if (unremovedStudentIds.length > 0) {
+      leg.undoRowIds ??= Object.fromEntries(leg.students.map((s) => [s.id, { point: newRowId(), skill: newRowId() }]));
       await awardPoints({
         studentIds: unremovedStudentIds,
         classId: snap.classId,
@@ -540,6 +544,7 @@ export async function undoLastPinkyBatchPoints(bridge: PinkyRunnerBridge): Promi
         sessionId: snap.sessionId,
         notes: `Undo: ${snap.summary}`.slice(0, 120),
         allowOffline: true,
+        rowIds: unremovedStudentIds.map((id) => leg.undoRowIds?.[id]),
         userId: bridge.userId,
       });
     }

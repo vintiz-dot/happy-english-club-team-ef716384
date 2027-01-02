@@ -902,8 +902,21 @@ export function transcriptText(lines: TranscriptLine[]): string {
   return lines.map((l) => `[${mmss(l.t)} t=${Math.round(l.t)}] ${l.teacher ? "T" : l.student ? "S" : "?"}: ${l.text}`).join("\n");
 }
 
+/** The most lines of a transcript one draft reads. */
+export const TRANSCRIPT_MAX_LINES = 2500;
+
+/** The lines a draft reads, and a sentence when that is not all of them (null otherwise). */
+export function cutTranscript(all: TranscriptLine[], max = TRANSCRIPT_MAX_LINES): { lines: TranscriptLine[]; said: string | null } {
+  if (all.length <= max) return { lines: all, said: null };
+  const n = (x: number) => x.toLocaleString("en-US");
+  return {
+    lines: all.slice(0, max),
+    said: `The transcript is very long: only its first ${n(max)} of ${n(all.length)} lines were read, so what happened after that is not in this draft.`,
+  };
+}
+
 /** The lesson monitor report's lines, in order. `groups` maps voice group keys (G1...) to teacher answers. */
-export function readTranscript(body: unknown, maxLines = 2500, groups: Record<string, string> = {}): TranscriptLine[] {
+export function readTranscript(body: unknown, maxLines = TRANSCRIPT_MAX_LINES, groups: Record<string, string> = {}): TranscriptLine[] {
   // A line is the teacher's when the teacher named its voice group as "teacher", the adult-voice veto marked it, or
   // the report says the teacher wore the "teacher" microphone and the line came from it (who:"T" or src:"teacher").
   // A line is verified student speech ("S") only when a child was tapped (`m`) or its voice group was answered as a child/several.
@@ -969,7 +982,7 @@ export function pastedLabelIsTeacher(label: string, teacherNames: string[]): boo
  * A line with no clock time gets its position as its time, so order is kept and a quote can still be found.
  * Plain text with no speaker labels is read line by line, every line someone else's.
  */
-export function readPastedTranscript(raw: unknown, teacherNames: string[] = [], maxLines = 2500): TranscriptLine[] {
+export function readPastedTranscript(raw: unknown, teacherNames: string[] = [], maxLines = TRANSCRIPT_MAX_LINES): TranscriptLine[] {
   const lines = String(typeof raw === "string" ? raw : "").split(/\r?\n/).map((l) => l.trim());
   const seen = new Map<string, number>();
   for (const line of lines) {

@@ -60,9 +60,9 @@ export interface LarkJobRecord {
   files: LarkJobFile[];
   /** Each transmitter's last state, so a reload shows where it was. */
   states: Record<number, TxState>;
-  /** "pause": the teacher pressed Pause (or set aside after 3 failed runs); nothing starts until Continue. */
+  /** "pause": the teacher pressed Pause; nothing starts until Continue. */
   wanted: "run" | "pause";
-  /** Automatic run attempts that failed in a row; set aside after MAX_AUTO_TRIES (3) so later uploads are not starved. */
+  /** Automatic run attempts that failed in a row: each waits longer (RETRY_AFTER_MS), so later uploads are not starved. */
   tries?: number;
   /** Whole-file uploads under way (5 Dec 2026), by R2 path: where each got to, so a reload carries on. */
   raw?: Record<string, { uploadId: string; parts: Record<number, string> }>;
@@ -92,6 +92,8 @@ export interface LarkJobItem extends LarkJobRecord {
   lanes: { encoders: number; uploads: number } | null;
   /** Why it stopped, when it was not the teacher's Pause. */
   error: string | null;
+  /** When it goes again by itself after a fault (`tick`), or null. */
+  retryAt?: number | null;
 }
 
 export interface LarkJobStore {
@@ -214,7 +216,11 @@ export const DONE_KEPT_MS = 7 * 24 * 3600 * 1000;
  */
 export const STUCK_ENDED_MS = 2 * 60 * 1000;
 export const STUCK_CHECKING_MS = 10 * 60 * 1000;
+/** So many tries on the spot (the connection is back, the app is in front again); after that only by the clock. */
 export const MAX_AUTO_TRIES = 3;
+/** And by the clock, with nobody there (2 Jan 2027): after 1, 5 and 15 minutes, then every 30 minutes. */
+export const RETRY_AFTER_MS = [1, 5, 15, 30].map((m) => m * 60_000);
+const retryWait = (tries: number) => RETRY_AFTER_MS[Math.min(Math.max(tries, 1), RETRY_AFTER_MS.length) - 1];
 
 /** A transmitter that needs no more work. */
 export const txEnded = (s: TxState | undefined) => s?.kind === "done" || s?.kind === "refused";
@@ -447,13 +453,12 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
           if (allEnded(cur)) { await finished(id); return; }
           const stoppedBy = Object.values(cur.states).find((s) => s.kind === "paused" && s.error !== deps.pausedByTeacher) as { error: string } | undefined;
           const nextTries = cur.wanted === "pause" || !stoppedBy ? (cur.tries ?? 0) : (cur.tries ?? 0) + 1;
-          const setAside = cur.wanted !== "pause" && !!stoppedBy && nextTries >= MAX_AUTO_TRIES;
           const updated = patch(id, {
             phase: "paused",
             pausing: false,
             lanes: null,
             tries: nextTries,
-            ...(setAside ? { wanted: "pause" as const } : {}),
+            retryAt: cur.wanted !== "pause" && stoppedBy ? nowFn() + retryWait(nextTries) : null,
             error: cur.wanted === "pause" ? null : stoppedBy?.error ?? null,
           });
           if (updated) await persist(updated);
@@ -522,13 +527,12 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
       if (allEnded(cur)) { await finished(id); return; }
       const stoppedBy = Object.values(cur.states).find((s) => s.kind === "paused" && s.error !== deps.pausedByTeacher) as { error: string } | undefined;
       const nextTries = cur.wanted === "pause" || !stoppedBy ? (cur.tries ?? 0) : (cur.tries ?? 0) + 1;
-      const setAside = cur.wanted !== "pause" && !!stoppedBy && nextTries >= MAX_AUTO_TRIES;
       const updated = patch(id, {
         phase: "paused",
         pausing: false,
         lanes: null,
         tries: nextTries,
-        ...(setAside ? { wanted: "pause" as const } : {}),
+        retryAt: cur.wanted !== "pause" && stoppedBy ? nowFn() + retryWait(nextTries) : null,
         error: cur.wanted === "pause" ? null : stoppedBy?.error ?? null,
       });
       if (updated) await persist(updated);
@@ -739,11 +743,29 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
   }
 
   /**
+   * Called every minute by `tick`: an upload that stopped on a fault goes again when its wait is over, with nobody at
+   * the laptop. A failing one waits longer each time, so it never keeps the others from running. Never one a person
+   * paused.
+   */
+  function retryDue() {
+    if (!active || !holder) return;
+    let any = false;
+    for (const i of items) {
+      if (i.phase === "paused" && i.wanted === "run" && i.error && i.retryAt != null && nowFn() >= i.retryAt) {
+        patch(i.id, { phase: "queued", error: null, retryAt: null });
+        any = true;
+      }
+    }
+    if (any) pump();
+  }
+
+  /**
    * Called every minute: a job that holds the line while another waits, and has not moved for a while although it has
    * nothing left to send (or is stuck checking its files), is let go: the queue starts again from what this device
    * saved, exactly as a reload does, so the waiting job runs. Returns true when it did.
    */
   function tick(): boolean {
+    retryDue();
     if (!active || !holder || !running || !userId) return false;
     if (!items.some((i) => i.phase === "queued")) return false;
     const cur = get(running);
@@ -787,6 +809,8 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
     joiningOf: (id: string): number[] => (joining.get(id)?.layouts ?? []).map((l) => l.transmitter),
     /** True while a job's parts are being made and uploaded in this tab. */
     busy: () => running != null && get(running)?.phase === "running",
+    /** True when this window is the one that runs the uploads. */
+    holds: () => active && holder,
     snapshot: (): readonly LarkJobItem[] => items,
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
   };

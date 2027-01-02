@@ -12,6 +12,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { files } from "@/lib/files";
 import { shrinkForTv } from "@/lib/video/shrinkForTv";
 import { videoExt } from "@/lib/receptionMedia";
+import { timeoutSignal } from "@/lib/classroomOutboxLive";
+import { makeTabLock, type LockManagerLike } from "@/lib/larkImports/tabLock";
 import { makeHighlightQueue, MAX_CLIP_BYTES, type PreparedClip } from "./queue";
 import { indexedDbClipStore, memoryClipStore, type ClipStore } from "./store";
 
@@ -42,15 +44,20 @@ async function prepare(blob: Blob, name: string, onProgress: (f: number) => void
 }
 
 /** One queue per person per browser: a second tab does not resume the clips the first one is already uploading. */
-async function tryLock(userId: string): Promise<boolean> {
-  const locks = typeof navigator !== "undefined" ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
-  if (!locks?.request) return true;
-  return new Promise<boolean>((resolve) => {
-    void locks.request(`hec-highlight-uploads:${userId}`, { ifAvailable: true }, (lock) => {
-      resolve(!!lock);
-      return lock ? new Promise<void>(() => { /* held until this tab closes */ }) : undefined;
-    }).catch(() => resolve(true));
-  });
+const tryLock = makeTabLock(
+  () => (typeof navigator !== "undefined" ? (navigator as Navigator & { locks?: LockManager }).locks as unknown as LockManagerLike | undefined : undefined),
+  (userId) => `hec-highlight-uploads:${userId}`,
+);
+
+/** The size of a file that is already stored, or null when it cannot be told. */
+async function sizeAt(path: string): Promise<number | null> {
+  const url = await files.signedUrl(HIGHLIGHT_BUCKET, path, 300);
+  if (!url) return null;
+  // One byte is asked for; "Content-Range: bytes 0-0/<size>" says how big the whole file is.
+  const r = await fetch(url, { headers: { Range: "bytes=0-0" }, cache: "no-store", signal: timeoutSignal(15_000) });
+  void r.body?.cancel().catch(() => undefined);
+  const n = Number(/\/(\d+)$/.exec(r.headers.get("Content-Range") ?? "")?.[1]);
+  return r.status === 206 && n > 0 ? n : null;
 }
 
 /** IndexedDB where there is one; otherwise the queue carries on from memory (a reload then loses what is not yet sent). */
@@ -75,6 +82,8 @@ export const highlightQueue = makeHighlightQueue({
     if (error) throw new Error(error.message);
   },
   tryLock,
+  unlock: tryLock.release,
+  sizeAt,
 });
 
 /** The signed-in person's clips on their way (a re-render on every change). */

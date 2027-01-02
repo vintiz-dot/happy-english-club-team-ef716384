@@ -878,8 +878,21 @@ export function followUser(userId: string | null) {
   lastUser = userId;
 }
 
-export interface BootDeps { userId: string; createRecorder(): Promise<RecorderLike>; day: DayDeps }
+export interface BootDeps { userId: string; createRecorder(): Promise<RecorderLike>; day: DayDeps; /** For tests. */ recoverWaitMs?: number }
 let booting: Promise<void> | null = null;
+
+/** How long the day waits for earlier audio to be looked through before the next lesson is prepared. */
+export const RECOVER_WAIT_MS = 45_000;
+/**
+ * Waits for `recover`, but never for ever (2 Jan 2027): a server that did not answer kept the page here, and the
+ * day's lessons were never prepared. `recover` itself is not cut off: it goes on saving what it found.
+ */
+export function waitForRecover(p: Promise<unknown>, ms = RECOVER_WAIT_MS): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const t = setTimeout(resolve, ms);
+    p.then(() => { clearTimeout(t); resolve(); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
 
 /**
  * A page loaded (any page) with this teacher's Ready set for today, or with
@@ -915,7 +928,7 @@ export async function boot(deps: BootDeps): Promise<void> {
       }
       if (current?.rec !== rec) return;   // replaced while preparing
       // 23 Nov 2026: a lesson that was capturing when the page went carries on (same recording).
-      await rec.recover({ resume: true }).catch(() => null);
+      await waitForRecover(rec.recover({ resume: true }), deps.recoverWaitMs).catch(() => null);
       if (current?.rec !== rec) return;
       if (sendOnly) {
         const armed = rec.armedSessions ? await rec.armedSessions().catch(() => []) : [];

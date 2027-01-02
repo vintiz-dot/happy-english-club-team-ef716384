@@ -26,15 +26,19 @@ from __future__ import annotations
 
 import base64
 import io
+import re
 from datetime import datetime, timedelta, timezone
 from fractions import Fraction
 
 import numpy as np
 
+from supa import ApiError, Unreachable, not_answered
+
 BUCKET = "class-highlights"
 VERSION = 3  # 2: the engine's words carry their text under "w". 3: picture_end (where a clip's picture stops). Older rows are made again.
 MAX_ROWS = 3
 STALE_MIN = 60
+NO_ANSWER_TRIES = 3  # a clip is given up on after this many goes without an answer, one each STALE_MIN
 SR_AUDIO = 44100
 SR_ASR = 16000
 POSTER_W = 1280
@@ -59,7 +63,7 @@ def waiting(api, limit: int = MAX_ROWS) -> list[dict]:
         "or": f"(backup_state.is.null,and(backup_state.eq.working,backup_at.lt.{stale}),"
               f"and(backup_state.eq.ready,backup->>v.lt.{VERSION}))",
         "and": f"(or(show_until.is.null,show_until.gte.{today}))",
-        "select": "id,class_id,storage_path,backup_state,backup_at,backup->>v",
+        "select": "id,class_id,storage_path,backup_state,backup_at,backup_error,backup->>v",
         "order": "approved_at.desc.nullslast", "limit": str(limit)})
 
 
@@ -372,10 +376,16 @@ def run(api, transcribe, log, stopped=lambda: False, rows=None) -> int:
             done += 1
         except Exception as e:  # noqa: BLE001 - one clip never stops the others
             code = (type(e).__name__ + (f":{e}" if isinstance(e, ValueError) else ""))[:80]
-            log(f"highlight backup: {row['id']} failed ({code})")
+            state = "failed"
+            if isinstance(e, Unreachable) or isinstance(e, ApiError) and not_answered(e.status):
+                # The network says nothing about the clip: left claimed, so it is taken again when the claim is stale.
+                m = re.fullmatch(r"no_answer_(\d)", str(row.get("backup_error") or ""))
+                n = (int(m.group(1)) if m else 0) + 1
+                code, state = f"no_answer_{n}", "working" if n < NO_ANSWER_TRIES else "failed"
+            log(f"highlight backup: {row['id']} {'failed' if state == 'failed' else 'tried again later'} ({code})")
             try:
                 api.update("class_highlights", {"id": f"eq.{row['id']}"},
-                           {"backup_state": "failed", "backup_at": now_iso(), "backup_error": code})
+                           {"backup_state": state, "backup_at": now_iso(), "backup_error": code})
             except Exception:  # noqa: BLE001
                 pass
     return done

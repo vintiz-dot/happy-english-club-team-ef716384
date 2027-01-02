@@ -16,6 +16,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { freeOldLarkCopies, larkImports, useLarkImports } from "@/lib/larkImports";
+import { MAX_AUTO_TRIES } from "@/lib/larkImports/queue";
 import { LARK_PAGE, toastFor, toastKey } from "@/lib/larkImports/words";
 import { keepAwake } from "@/lib/keepAwake";
 import { runStudentChannel } from "@/lib/studentChannel";
@@ -69,7 +70,7 @@ export function LarkImportsBoot() {
   // after its tries): on the classroom laptop "busy" also means the app neither installs an update nor quits without
   // asking, so an unfinished upload can never be dropped quietly (Venus, 7 Dec: it sat for hours unnoticed).
   const going = jobs.some((j) => j.phase === "running" || j.phase === "checking_files" || j.phase === "queued"
-    || j.phase === "needs_permission" || j.phase === "needs_files" || (j.phase === "paused" && j.wanted === "run"));
+    || j.phase === "needs_permission" || j.phase === "needs_files" || (j.phase === "paused" && j.wanted === "run" && (j.tries ?? 0) < MAX_AUTO_TRIES));
   useEffect(() => { keepAwake("lark-import", going); }, [going]);
   useEffect(() => () => keepAwake("lark-import", false), []);
 

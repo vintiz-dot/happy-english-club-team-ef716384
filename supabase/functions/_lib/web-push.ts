@@ -132,6 +132,7 @@ export async function sendPush(
         Urgency: "normal",
       },
       body,
+      signal: AbortSignal.timeout(10_000), // one service that hangs must not hold the alerts behind it
     });
     const detail = res.ok ? "" : (await res.text().catch(() => "")).slice(0, 200);
     return { outcome: pushOutcome(res.status), status: res.status, detail };

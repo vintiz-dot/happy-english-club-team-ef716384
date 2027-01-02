@@ -57,7 +57,11 @@ import { useAuth } from "@/hooks/useAuth";
 import { useTimer } from "@/contexts/TimerContext";
 import { useNoiseMeter } from "@/contexts/NoiseMeterContext";
 import { awardPoints, type ActiveSession } from "@/lib/pointsHelper";
+import { newRowId, timeoutSignal } from "@/lib/classroomOutboxLive";
 import { soundManager } from "@/lib/soundManager";
+import { SaveTurns } from "@/lib/voiceAward/saveTurns";
+import { removePoints, UndoUnknown } from "@/lib/voiceAward/undo";
+import { undoDeps } from "@/lib/voiceAward/undoLive";
 import { announceVoiceAward } from "@/lib/voiceAward/events";
 import { announceWakeHeard } from "@/lib/voiceAward/wakeHeard";
 import {
@@ -73,6 +77,9 @@ import {
   writesSkillRow,
   type PendingAward,
   type SavedAward,
+  ANSWER_WAIT_MS,
+  TOO_SLOW_SENTENCE,
+  answerWaitLeft,
 } from "@/lib/voiceAward/flow";
 import type { ClipTrigger, CloseMicInfo, CommandClip, ListenerEvents, ListenerHandle, ListenerModule, ListenerState, RejectReason, VoiceprintProfile } from "@/lib/voiceAward/listenerApi";
 import { newTryId, TRY_RULES, TryLog, type TryRow, type TryStep } from "@/lib/voiceAward/tryLog";
@@ -88,6 +95,7 @@ import {
   removeWaiting,
   settleWaiting,
   waitingSentence,
+  withRowIds,
   writeWaiting,
   WAITING_LOOK_MS,
   WAITING_STORE,
@@ -113,7 +121,7 @@ import {
   type PillState,
 } from "@/lib/voiceAward/alwaysOn";
 import { claimMic, exclusiveClaimOwner, subscribeMicClaims } from "@/lib/voiceAward/micClaims";
-import { hanoiNow, lessonsInWindow, lessonsOpenForPoints, minutesOf, nextLessonToday, pickLesson, type LessonPick, type LessonRow } from "@/lib/voiceAward/lessonNow";
+import { hanoiNow, lessonOfClass, lessonsInWindow, lessonsOpenForPoints, minutesOf, nextLessonToday, pickIsStale, pickLesson, type LessonPick, type LessonRow } from "@/lib/voiceAward/lessonNow";
 import {
   closeVoiceContext,
   ensureVoiceContext,
@@ -426,6 +434,8 @@ export const NO_LESSON_SENTENCE = "No lesson of today is open for points yet (th
 /** Hold duration (ms) above which pressing Talk or the talk key acts as walkie-talkie hold-to-talk. */
 export const HOLD_TALK_MIN_MS = 400;
 const NOTICE_MS = 5000;
+/** How long a question like "Who?" waits for its answer. */
+const REPLY_FRESH_MS = 90_000;
 const SAVED_KEY = (uid: string) => `hec-voice-award-saved:${uid}`;
 const QUERY_KEYS_AFTER_SAVE = [
   "monthly-leader",
@@ -567,6 +577,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const [noticeFresh, setNoticeFresh] = useState(false);
   const [commands, setCommands] = useState<VoiceCommandEntry[]>([]);
   const [chosenSession, setChosenSession] = useState<string | null>(null);
+  /** When the class was picked: a pick ends when a later lesson comes up (lessonNow.pickIsStale, 12 Dec 2026). */
+  const [chosenAt, setChosenAt] = useState(0);
   const [profile, setProfile] = useState<VoiceProfileBox>({ state: "unknown", profile: null });
   const [setupOpen, setSetupOpen] = useState(false);
   const [setupMounted, setSetupMounted] = useState(false);
@@ -586,11 +598,15 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const cardRef = useRef<VoiceCard | null>(null);
   const busyRef = useRef<"asking" | "saving" | null>(null);
   const savingRef = useRef(false);
+  /** The card being saved now, and the ones confirmed meanwhile, in the order they were confirmed (2 Jan 2027). */
+  const turns = useRef(new SaveTurns<VoiceCard>()).current;
+  const nextSaveRef = useRef<() => void>(() => {});
   const savedRef = useRef<SavedAward[]>([]);
   const timerRef = useRef<number | null>(null);
   const cmdId = useRef(0);
   const profileRef = useRef<VoiceProfileBox>(profile);
   const chosenRef = useRef<string | null>(null);
+  const chosenAtRef = useRef(0);
   const handleRef = useRef<ListenerHandle | null>(null);
   const startToken = useRef(0);
   const startBusy = useRef(false);
@@ -614,6 +630,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   cardRef.current = card;
   profileRef.current = profile;
   chosenRef.current = chosenSession;
+  chosenAtRef.current = chosenAt;
 
   // "asking" is a request with the listening service; saving has its own flag so
   // a clip or a finished request can never clear it.
@@ -624,6 +641,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const setSavingFlag = useCallback((on: boolean) => {
     savingRef.current = on;
     setBusy(on ? "saving" : busyRef.current);
+    // A card confirmed while that was being saved goes next.
+    if (!on) window.setTimeout(() => nextSaveRef.current(), 0);
   }, []);
 
   /**
@@ -831,6 +850,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Another person signed in (or out): nothing of the last one may remain, including Pinky answers, pending plans, rosters, or undo stacks.
     savedRef.current = [];
+    turns.clear();
     const none: VoiceProfileBox = { state: "unknown", profile: null };
     profileRef.current = none;
     setProfile(none);
@@ -954,9 +974,9 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  /** A teacher: does this class count as theirs (default teacher, substitute, slot teacher)? Cached. */
+  /** A teacher: does this class count as theirs (default teacher, substitute, slot teacher)? Cached; null: could not check. */
   const teaches = useCallback(
-    async (classId: string): Promise<boolean> => {
+    async (classId: string): Promise<boolean | null> => {
       if (role === "admin") return true;
       if (!userId) return false;
       const key = `${userId}:${classId}`;
@@ -964,14 +984,13 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       if (known !== undefined) return known;
       try {
         const r = await supabase.rpc("is_teacher_of_class", { user_id: userId, class_id: classId });
+        if (r.error) return null; // could not check: not the same as "no" (2 Jan 2027)
         const yes = r.data === true;
-        if (!r.error) {
-          teachCache.current.set(key, yes);
-          setTeachVersion((v) => v + 1);
-        }
+        teachCache.current.set(key, yes);
+        setTeachVersion((v) => v + 1);
         return yes;
       } catch {
-        return false;
+        return null;
       }
     },
     [role, userId],
@@ -996,8 +1015,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     const rows = lessonsQ.data;
     if (!rows) return { kind: "none" };
     void teachVersion; // the teacher cache changed
-    return pickLesson(mineNow(rows), hanoiNow(tick), chosenSession);
-  }, [lessonsQ.data, tick, chosenSession, mineNow, teachVersion]);
+    return pickLesson(mineNow(rows), hanoiNow(tick), chosenSession, chosenAt);
+  }, [lessonsQ.data, tick, chosenSession, chosenAt, mineNow, teachVersion]);
 
   /** At the moment a command is heard: the lesson it is for, by the server's rule. */
   const resolveLesson = useCallback(async (): Promise<Resolved> => {
@@ -1007,15 +1026,19 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     const now = hanoiNow();
     const open = lessonsOpenForPoints(rows, now);
     if (!open.length) return { kind: "none" };
-    if (role !== "admin") await Promise.all(open.map((r) => teaches(r.class_id)));
-    return pickLesson(mineNow(rows), now, chosenRef.current);
+    if (role !== "admin") {
+      const ask = async (r: LessonRow) => (await teaches(r.class_id)) ?? teaches(r.class_id); // once more after a failed read
+      // One class that could not be checked may be the one running now: never guess beside it.
+      if ((await Promise.all(open.map(ask))).includes(null)) return { kind: "unknown" };
+    }
+    return pickLesson(mineNow(rows), now, chosenRef.current, chosenAtRef.current);
   }, [role, teaches, mineNow]);
 
   /** The same from what is cached, without waiting (an answer coming back, an undo tap). */
   const lessonNowSync = useCallback((): LessonPick => {
     const rows = lessonsRef.current.rows;
     if (!rows) return { kind: "none" };
-    return pickLesson(mineNow(rows), hanoiNow(), chosenRef.current);
+    return pickLesson(mineNow(rows), hanoiNow(), chosenRef.current, chosenAtRef.current);
   }, [mineNow]);
 
   /** A lesson of this person's is running at this moment (an admin: any lesson), not merely open for points after class. */
@@ -1064,20 +1087,26 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         setChosenSession(null);
         return;
       }
-      const rows = lessonsRef.current.rows ?? [];
-      const open = lessonsOpenForPoints(mineNow(rows), hanoiNow());
-      const hit = open.find((r) => r.class_id === id);
+      // A class with two lessons today: the one running now, else the one that ended last
+      // (12 Dec 2026; it used to be whichever row the server sent first).
+      const hit = lessonOfClass(mineNow(lessonsRef.current.rows ?? []), hanoiNow(), id);
       setChosenSession(hit ? hit.id : null);
+      setChosenAt(Date.now());
     },
     [mineNow],
   );
 
-  // A picked lesson is forgotten once it is over (the pick is for that lesson only).
+  // A picked lesson is forgotten once it is over (the pick is for that lesson only), and once
+  // the day has moved on to another lesson of this person's (12 Dec 2026: a class picked at
+  // 14:00 still took the commands of the lesson running at 17:30). pickLesson already leaves
+  // such a pick out at the moment a command is heard; this takes it off the card too.
   useEffect(() => {
     if (!chosenSession || !lessonsQ.data) return;
-    const open = lessonsOpenForPoints(lessonsQ.data, hanoiNow(tick));
-    if (!open.some((r) => r.id === chosenSession)) setChosenSession(null);
-  }, [chosenSession, lessonsQ.data, tick]);
+    void teachVersion; // the teacher cache changed
+    const now = hanoiNow(tick);
+    const c = lessonsOpenForPoints(lessonsQ.data, now).find((r) => r.id === chosenSession);
+    if (!c || pickIsStale(lessonsOpenForPoints(mineNow(lessonsQ.data), now), now, c, hanoiNow(chosenAt))) setChosenSession(null);
+  }, [chosenSession, chosenAt, lessonsQ.data, tick, mineNow, teachVersion]);
 
   // A card's own lesson left its window while the card was open: close it (nothing was saved).
   // Another lesson becoming the one commands go to (back to back, or the person's pick) leaves it be.
@@ -1114,10 +1143,10 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   );
 
   /* ----------------------------------------------------------------- save */
-  const saveCard = useCallback(async () => {
-    const c = cardRef.current;
-    if (!c || c.mode === "saved" || !userId || savingRef.current) return;
-    clearTimer();
+  const saveNow = useCallback(async (c: VoiceCard) => {
+    if (!userId) return;
+    if (cardRef.current === c) clearTimer();
+    turns.saving = c;
     setSavingFlag(true);
     const a = c.award;
     try {
@@ -1186,9 +1215,39 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       log("error", `Could not save ${cardTitle(a)}`, c.tryInfo);
       say(`I could not save ${cardTitle(a)} (${msg}). Nothing was changed.`, "error");
     } finally {
+      turns.saving = null;
       setSavingFlag(false);
     }
-  }, [userId, clearTimer, closeCard, invalidate, log, rememberSaved, setSavingFlag, say, learnVoice]);
+  }, [userId, clearTimer, closeCard, invalidate, log, rememberSaved, setSavingFlag, say, learnVoice, turns]);
+
+  /**
+   * The card on screen is confirmed (its countdown ended, a tap or a "yes"). While another save runs it waits its turn:
+   * it used to be dropped without a word (2 Jan 2027).
+   */
+  const saveCard = useCallback(async () => {
+    const c = cardRef.current;
+    if (!c || c.mode === "saved" || !userId) return;
+    const turn = turns.confirm(c, savingRef.current);
+    if (turn === "waits") clearTimer();
+    if (turn === "save") await saveNow(c);
+  }, [userId, clearTimer, saveNow, turns]);
+  nextSaveRef.current = () => {
+    const next = turns.next(savingRef.current);
+    if (next) void saveNow(next);
+  };
+
+  /** Cancels the card on screen, unless it is the one being saved at this moment. */
+  const cancelCard = useCallback(() => {
+    const c = cardRef.current;
+    if (!c || c.mode === "saved") return;
+    if (!turns.cancel(c)) {
+      say(ALREADY_SAVED);
+      return;
+    }
+    log("cancelled", cardTitle(c.award), c.tryInfo);
+    closeCard();
+    say("Cancelled.");
+  }, [closeCard, log, say, turns]);
 
   /* ------------------------------------- points that wait for the register */
   // Owner, 11 Dec 2026 ("Give at once, hold absent children"): a sure command for a child the register
@@ -1260,11 +1319,15 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     async (id: string) => {
       if (!userId) return;
       // Off the list BEFORE the save, so two windows can never both give it.
-      const w = takeWaiting(id);
-      if (!w) return;
+      const taken = takeWaiting(id);
+      if (!taken) return;
+      // The same row ids at every try (12 Dec 2026). A save that half-failed (the skill row stored, the
+      // point row not) or whose answer was lost went back on the list and was given again at the next
+      // look under new ids: the child got the points twice. Now the rows are inserted "ignoring a row
+      // already stored" (allowOffline, as a card saves), so sending them again changes nothing.
+      const w = withRowIds(taken, newRowId);
       const of = waitingTry(w);
       try {
-        // The register was read a moment ago, so the server is there: no "kept on this device" here.
         const result = await awardPoints({
           studentIds: [w.studentId],
           classId: w.classId,
@@ -1272,11 +1335,13 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           points: w.points,
           sessionId: w.sessionId,
           notes: formatNote(w.skill, w.heard),
+          allowOffline: true,
+          rowIds: [w.rowIds],
           userId,
         });
         const transactionId: string | null = result.transactionIds[0] ?? null;
         let txCreatedAt: string | null = null;
-        if (transactionId) try {
+        if (!result.kept && transactionId) try {
           const { data } = await supabase.from("point_transactions").select("id, created_at").eq("id", transactionId).limit(1);
           txCreatedAt = (data?.[0]?.created_at as string | undefined) ?? null;
         } catch {
@@ -1299,10 +1364,10 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         invalidate(w.classId);
         announceVoiceAward({ classId: w.classId, studentId: w.studentId, studentName: w.studentName, points: w.points, skill: w.skill, transactionId });
         waitingFailed.current.delete(w.id);
-        log("saved", cardTitle(w), of, { afterRegister: true, waitedS: Math.round((Date.now() - w.at) / 1000) });
-        say(givenSentence(w));
+        log("saved", cardTitle(w), of, { afterRegister: true, waitedS: Math.round((Date.now() - w.at) / 1000), ...(result.kept ? { kept: true } : {}) });
+        say(result.kept ? `${givenSentence(w)} The server is not answering; it will be sent by itself.` : givenSentence(w));
       } catch (e) {
-        // Back on the list: the next look tries again.
+        // Back on the list with its ids: the next look tries again, and what was stored is not stored twice.
         keepWaiting(w);
         if (!waitingFailed.current.has(w.id)) {
           waitingFailed.current.add(w.id);
@@ -1329,7 +1394,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
               .select("session_id, student_id, status, marked_by, marked_at")
               .in("session_id", [...new Set(list.map((w) => w.sessionId))])
               .in("student_id", [...new Set(list.map((w) => w.studentId))]);
-            if (error) return null; // the register could not be read: only "too old" is settled
+            if (error) return null; // the register could not be read: nothing is settled
             const marks = new Map<string, RegisterMark>();
             for (const r of data ?? []) marks.set(markKey(r.session_id, r.student_id), { status: r.status, markedBy: r.marked_by, markedAt: r.marked_at });
             return marks;
@@ -1429,16 +1494,9 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       }
       setSavingFlag(true);
       try {
-        let removed = false;
-        if (found.transactionId) {
-          const { data, error } = await supabase
-            .from("point_transactions")
-            .delete()
-            .eq("id", found.transactionId)
-            .eq("created_by", userId)
-            .select("id");
-          removed = !error && (data?.length ?? 0) > 0;
-        }
+        // Looked for by its id before anything is written against it (undo.ts). No id: nothing can be found out.
+        if (!found.transactionId) throw new UndoUnknown();
+        const still = (await removePoints([found.transactionId], undoDeps(userId))).size > 0;
         if (writesSkillRow(found) && found.skill) {
           // Only the skill row written with this award: same values AND made within 10 s of it.
           const txAt = found.txCreatedAt ? Date.parse(found.txCreatedAt) : NaN;
@@ -1460,22 +1518,29 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           if (sid) await supabase.from("skill_assessments").delete().eq("id", sid);
           else log("ignored", `Left the ${found.skill} skill score in place: I could not be sure which row was the voice one`, of);
         }
-        if (!removed) {
-          // The row could not be deleted (or was never found): write the opposite instead.
-          await awardPoints({
+        let keptHere = false;
+        if (still) {
+          // The row is there and may not be deleted: write the opposite instead, under the same ids at every try.
+          found.undoRowIds ??= { point: newRowId(), skill: newRowId() };
+          rememberSaved();
+          const r = await awardPoints({
             studentIds: [found.studentId],
             classId: found.classId,
             skill: "participation",
             points: -found.points,
             sessionId: found.sessionId,
             notes: formatUndoNote(found),
+            allowOffline: true,
+            rowIds: [found.undoRowIds],
+            userId,
           });
+          keptHere = !!r.kept;
         }
         found.undone = true;
         rememberSaved();
         invalidate(found.classId);
         log("undone", cardTitle(found), of);
-        say(undoSentence(found));
+        say(keptHere ? `${undoSentence(found)} The server is not answering; it will be sent by itself.` : undoSentence(found));
       } catch (e) {
         const msg = e instanceof Error ? e.message : "unknown error";
         log("error", `Could not undo ${cardTitle(found)}`, of);
@@ -1549,7 +1614,9 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       }, mine);
       const rows = lessonsRef.current.rows;
       const stillOpen = !rows || lessonsOpenForPoints(rows, hanoiNow()).some((r) => r.id === asked.sessionId);
-      const picked = chosenRef.current;
+      // The person's pick as it stands now: one the day has moved on from (lessonNow.pickIsStale) is no pick.
+      const nowPick = lessonNowSync();
+      const picked = nowPick.kind === "one" && nowPick.chosen ? nowPick.lesson.id : null;
       if (!stillOpen || (picked && picked !== asked.sessionId)) {
         log("ignored", "Dropped an answer: the class or lesson changed meanwhile", mine);
         return;
@@ -1594,6 +1661,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
             skill: a.skill,
             heard: a.heard,
             mark: action.mark,
+            // Its rows' ids, made now and kept with it: however often the save is tried, it is stored once.
+            rowIds: { point: newRowId(), skill: newRowId() },
           };
           keepWaiting(w);
           const msg = waitingSentence(w);
@@ -1605,13 +1674,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           void saveCard();
           break;
         case "drop":
-          if (savingRef.current) {
-            say(ALREADY_SAVED);
-            break;
-          }
-          if (c) log("cancelled", cardTitle(c.award), c.tryInfo);
-          closeCard();
-          say("Cancelled.");
+          cancelCard();
           break;
         case "undo":
           void doUndo(asked.sessionId, mine);
@@ -1622,7 +1685,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           break;
       }
     },
-    [closeCard, doUndo, keepWaiting, log, openCard, saveCard, say, track],
+    [cancelCard, doUndo, keepWaiting, lessonNowSync, log, openCard, saveCard, say, track],
   );
 
   /* ------------------------------------------------------ Pinky runtime state & runner bridge */
@@ -1630,7 +1693,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const pinkyTeamsRef = useRef<PinkyTeamGroup[]>([]);
   const pinkyPickedRef = useRef<string | null>(null);
   const pinkyHistoryRef = useRef<PinkyHistoryTurn[]>([]);
-  const pinkyReplyToRef = useRef<{ asked: string; answered: string } | null>(null);
+  const pinkyReplyToRef = useRef<{ asked: string; answered: string; at: number } | null>(null);
   const pinkyTimerEndQueueRef = useRef<Array<() => void>>([]);
   const liveDictationRef = useRef<LiveCommandDictation>(new LiveCommandDictation());
   const timerRefState = useRef(timerCtx);
@@ -1656,7 +1719,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       if (!alive) return;
       pinkyRosterRef.current = students;
       setActiveLiveRoster(students);
-    });
+    }, () => undefined);
     return () => {
       alive = false;
     };
@@ -1796,12 +1859,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         if (c && c.mode !== "saved") void saveCard();
       },
       cancelOpenCard: () => {
-        const c = cardRef.current;
-        if (c && c.mode !== "saved") {
-          log("cancelled", cardTitle(c.award), c.tryInfo);
-          closeCard();
-          say("Cancelled.");
-        }
+        cancelCard();
       },
       undoLastAward: () => doUndo(sid, of),
       openClassroomTools: (toolId?: string) => {
@@ -1824,7 +1882,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         pinkyTimerEndQueueRef.current.push(fn);
       },
     }),
-    [closeCard, doUndo, invalidate, keepWaiting, log, navigate, openCard, saveCard, say, userId],
+    [cancelCard, doUndo, dropWaiting, invalidate, keepWaiting, log, navigate, openCard, saveCard, say, userId],
   );
 
   const executePlannedPinkyTurn = useCallback(
@@ -1900,6 +1958,9 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           ? [{ id: opts.cid, ref: "c1", name: "Current Class", now: true }]
           : [];
 
+      // A question from long ago is not answered by what is said now.
+      const replyTo = pinkyReplyToRef.current;
+      if (replyTo && Date.now() - replyTo.at > REPLY_FRESH_MS) pinkyReplyToRef.current = null;
       const planned = await planPinkyInstruction({
         userId: turnUserId,
         rawText: opts.text,
@@ -2182,7 +2243,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         log("ignored", planned.say, opts.mine);
         void speakPinkyReply(planned.say, { lang: prefs.lang });
         if (planned.say.includes("?")) {
-          pinkyReplyToRef.current = { asked: planned.cleanedText, answered: planned.say };
+          pinkyReplyToRef.current = { asked: planned.cleanedText, answered: planned.say, at: Date.now() };
         }
         return true;
       }
@@ -2224,6 +2285,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
             sentAt: Date.now(),
             fromVoice: false,
           });
+        } catch {
+          say(getPinkyPrefs().lang === "vi" ? "Tôi chưa đọc được danh sách lớp. Thầy cô thử lại nhé." : "I could not read the class list just now. Please try again.", "error");
         } finally {
           patchPinkyUiState({ askBusy: false });
         }
@@ -2388,10 +2451,14 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         });
         if (handled) return;
         // Fallback to direct audio parse on voice-award if transcription service returned empty
-        const { data, error } = await supabase.functions.invoke("voice-award", { body });
+        const { data, error } = await supabase.functions.invoke("voice-award", {
+          body,
+          signal: timeoutSignal(answerWaitLeft(sentAt, Date.now())),
+        });
         if (error || !data) {
-          track("answer", { ok: false, code: "unreachable", waitedMs: Date.now() - sentAt }, mine);
-          const msg = "I could not reach the listening service. Check the connection, or use the buttons.";
+          const slow = Date.now() - sentAt >= ANSWER_WAIT_MS;
+          track("answer", { ok: false, code: slow ? "too_slow" : "unreachable", waitedMs: Date.now() - sentAt }, mine);
+          const msg = slow ? TOO_SLOW_SENTENCE : "I could not reach the listening service. Check the connection, or use the buttons.";
           say(msg, "error");
           log("error", msg, mine);
           return;
@@ -2996,7 +3063,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         const openAll = lessonsOpenForPoints(rows, nowClock);
         const cacheReady = role === "admin" || openAll.every((r) => teachCache.current.has(`${userId}:${r.class_id}`));
         if (cacheReady) {
-          const pick = pickLesson(mineNow(rows), nowClock, chosenRef.current);
+          const pick = pickLesson(mineNow(rows), nowClock, chosenRef.current, chosenAtRef.current);
           if (pick.kind === "none") {
             pressOnly("no_lesson", NO_LESSON_SENTENCE, "error");
             return;
@@ -3301,25 +3368,13 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     const c = cardRef.current;
     if (c && c.mode !== "saved") void saveCard();
   }, [saveCard]);
-  const cancel = useCallback(() => {
-    const c = cardRef.current;
-    if (!c || c.mode === "saved") return;
-    if (savingRef.current) {
-      say(ALREADY_SAVED);
-      return;
-    }
-    log("cancelled", cardTitle(c.award), c.tryInfo);
-    closeCard();
-    say("Cancelled.");
-  }, [closeCard, log, say]);
+  const cancel = cancelCard;
   const undo = useCallback(() => {
     if (busyRef.current === "asking" || savingRef.current) return;
     const c = cardRef.current;
     // A card that is still open is cancelled; undo never removes an older award behind it.
     if (c && c.mode !== "saved") {
-      log("cancelled", cardTitle(c.award), c.tryInfo);
-      closeCard();
-      say("Cancelled.");
+      cancelCard();
       return;
     }
     const now = lessonNowSync();
@@ -3329,7 +3384,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     }
     // A tap, not a command: a try of its own in the record, so the "undone" lands on no spoken command.
     void doUndo(now.lesson.id, { id: newTryId(), trigger: null, classId: now.lesson.class_id, sessionId: now.lesson.id });
-  }, [closeCard, doUndo, log, say, lessonNowSync]);
+  }, [cancelCard, doUndo, say, lessonNowSync]);
   const openTool = useCallback(() => {
     window.dispatchEvent(new CustomEvent(OPEN_VOICE_TOOL_EVENT));
   }, []);

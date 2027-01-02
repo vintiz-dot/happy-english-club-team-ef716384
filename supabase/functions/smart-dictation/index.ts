@@ -3,6 +3,7 @@
 // The OPENAI_API_KEY must be set in Supabase Dashboard → Edge Functions → Secrets.
 
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
+import { DICTATION_CHARS, textRefused, WORD_CHARS } from "../_lib/text-limit.ts";
 import { LlmKeyMissingError, runLlmText } from "../_lib/llm-router.ts";
 
 // A signed-in account holding a role, and no more than 40 calls per
@@ -25,6 +26,8 @@ Deno.serve(async (req) => {
 
   try {
     const { rawText, targetLanguage } = await req.json();
+    const refused = textRefused({ rawText: [rawText, DICTATION_CHARS], targetLanguage: [targetLanguage, WORD_CHARS] }, corsHeaders);
+    if (refused) return refused;
 
     if (!rawText || typeof rawText !== "string") {
       return new Response(

@@ -177,6 +177,12 @@ export const REFUSALS: Record<string, { title: string; why: string; fix: string;
   },
 };
 
+/** Codes of a failed run that need more than the code itself (nightly.py _say_why_no_report). */
+const FAILED_WHY: Record<string, string> = {
+  stopped_before_saving: "The report was made, but at the last check the server could not confirm that the class is switched on and every child has consent, so nothing was kept.",
+  report_refused: "The report was made, but the app refused to save it. A consent or the class's switch may have changed while it was being made.",
+};
+
 export type RawErrorKind = "someone_else" | "missing_file" | "consent" | "recording_off" | "wrong_files" | "partial" | "other";
 
 /** What a whole-file upload's error means, what to do, and which button fits. Unknown errors are shown as they are. */
@@ -196,6 +202,11 @@ export function rawErrorWords(error: string | null | undefined): { kind: RawErro
     kind: "partial",
     why: "Some of the transmitter's files had not finished uploading.",
     fix: "Press the button, then plug the transmitter into the classroom laptop with HEC Classroom open. It sends the rest.",
+  };
+  if (/^\s*stopped\s*$/i.test(e)) return {
+    kind: "other",
+    why: "The lesson server could not finish this mic within a day: it was stopped, or its file store or database did not answer.",
+    fix: "Press Try again. If it happens again, check the lesson server at the top of this page.",
   };
   if (/switched off/i.test(e)) return {
     kind: "recording_off",
@@ -360,7 +371,7 @@ export function lessonHealth(input: HealthInput): LessonHealth {
       add("failed", {
         level: "act", action: { kind: "retry_run", label: "Try again" },
         title: "Making the report failed",
-        why: `The server stopped with "${run.reason ?? "no reason given"}"${run.at ? ` at ${hanoiWhen(run.at, now)}` : ""}.`,
+        why: FAILED_WHY[run.reason ?? ""] ?? `The server stopped with "${run.reason ?? "no reason given"}"${run.at ? ` at ${hanoiWhen(run.at, now)}` : ""}.`,
         fix: "Press Try again to put the lesson back in the queue.",
       });
       continue;

@@ -556,5 +556,23 @@ const quiet = () => !logged.some((l) => secret().some((w) => l.includes(w)));
   world = garden();
 }
 
+console.log("=== a transcript longer than one draft reads ===");
+{
+  world = garden();
+  const body = world.tables.lesson_monitor_reports(null, null, true)[0].body;
+  const long = { ...body, lines: [...body.lines, ...Array.from({ length: 2600 }, (_, i) => ({ t: 200 + i, e: 201 + i, text: `line ${i}`, src: "room" }))] };
+  world.tables.lesson_monitor_reports = [{ id: REPORT, body: long, recording_id: null }];
+  claude.calls = [];
+  await call(person("teacher", true), { session_id: SESSION });
+  const note = saved().p_body.sources.transcript_note, n = long.lines.length.toLocaleString("en-US");
+  eq("the draft says it read only the first 2,500 lines", [note, saved().p_body.sources.transcript_lines],
+    [`The transcript is very long: only its first 2,500 of ${n} lines were read, so what happened after that is not in this draft.`, 2500]);
+  eq("and so does what the model is given", promptOf(mainCalls()[0]).startsWith("NOTE: The transcript is very long"), true);
+  world = garden();
+  claude.calls = [];
+  await call(person("teacher", true), { session_id: SESSION });
+  eq("a lesson of the usual length says nothing", [saved().p_body.sources.transcript_note ?? null, promptOf(mainCalls()[0]).startsWith("EVIDENCE")], [null, true]);
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

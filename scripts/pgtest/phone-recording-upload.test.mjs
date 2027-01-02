@@ -4,7 +4,9 @@
 //   - supabase/functions/_lib/engine-segments.ts: the lesson monitor's segments as transcribe-lesson-audio reads them;
 //   - the same queue stage in the page, the edge function's module and the VM job (scripts/lesson-monitor/phone_uploads.py);
 //   - the 100 MB in the page, the hec-files Worker and the class-recordings bucket (20261201090000);
-//   - transcribe-lesson-audio takes segments only from an admin sign-in and then skips its own download and Whisper.
+//   - transcribe-lesson-audio takes segments only from an admin sign-in and then skips its own download and Whisper;
+//   - supabase/functions/_lib/lesson-audio-vtt.ts (12 Dec 2026): the time on each transcript line is rounded once, and
+//     the lesson monitor's long transcripts are labelled past the 2,400th segment, with what was left said in the text.
 import { build } from "esbuild";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -21,6 +23,7 @@ async function load(rel, name) {
 }
 const P = await load("src/lib/phoneRecording.ts", "phone.mjs");
 const E = await load("supabase/functions/_lib/engine-segments.ts", "engine.mjs");
+const V = await load("supabase/functions/_lib/lesson-audio-vtt.ts", "vtt.mjs");
 const text = (rel) => readFileSync(resolve(repo, rel), "utf8");
 
 let failed = 0, passed = 0;
@@ -92,6 +95,85 @@ ok("segments are read only after the admin check", adminCheck > 0 && readCall > 
 ok("a teacher sending segments gets 403", /Only the lesson monitor sends a transcript here\." \}, 403\)/.test(fn));
 ok("with segments, no download and no Whisper", /if \(!given\) \{[^]*?\.from\("class-recordings"\)[^]*?\.download/.test(fn) && /given\s*\?\s*\{ text: given\.segments/.test(fn));
 ok("the pipeline gets them", /runAudioPipeline\(sb, tr, key, given\)/.test(fn));
+
+// ---- 7. the time on a transcript line (12 Dec 2026: 754.9997 s was written 00:12:34.1000)
+eq("a fraction that rounds up carries into the seconds", V.formatVttTimestamp(754.9997), "00:12:35.000");
+eq("and into the minutes", V.formatVttTimestamp(59.9996), "00:01:00.000");
+eq("and into the hours", V.formatVttTimestamp(3599.9995), "01:00:00.000");
+eq("a plain time", V.formatVttTimestamp(3723.456), "01:02:03.456");
+eq("the start", V.formatVttTimestamp(0), "00:00:00.000");
+eq("a fraction that rounds down", V.formatVttTimestamp(1.0004), "00:00:01.000");
+eq("not a number is the start, never NaN in the file", V.formatVttTimestamp(Number.NaN), "00:00:00.000");
+{
+  let bad = "";
+  for (let i = 0; i < 20000 && !bad; i++) {
+    const t = (i * 7919.137) % 21600 + (i % 7 === 0 ? 0.9996 : 0);
+    const got = V.formatVttTimestamp(t);
+    const m = /^(\d{2}):([0-5]\d):([0-5]\d)\.(\d{3})$/.exec(got);
+    if (!m || Math.abs((+m[1] * 3600 + +m[2] * 60 + +m[3]) * 1000 + +m[4] - t * 1000) > 0.5001) bad = `${t} -> ${got}`;
+  }
+  ok("every time is HH:MM:SS.mmm and within half a millisecond of the real one", !bad, bad);
+}
+
+// ---- 8. the speaker labeller reaches the whole of a long recording (12 Dec 2026: it stopped at 2,400 segments)
+{
+  const segs = (n) => Array.from({ length: n }, (_, i) => ({ id: i, start: i * 2, end: i * 2 + 1, text: `line ${i}` }));
+  const everyone = async (batch) => new Map(batch.map((s) => [s.id, "Teacher"]));
+  const whisper = { batchSize: 120, maxBatches: 20, concurrency: 8, contextTail: 8, budgetMs: null, waveMs: 40_000 };
+  const engine = { ...whisper, maxBatches: null, budgetMs: 110_000 };
+
+  // The lesson monitor's segments: every batch, while the clock allows.
+  const calls = [];
+  const all = await V.labelInWaves(segs(5000), engine, async (batch, context, leftMs) => { calls.push({ n: batch.length, context, leftMs }); return everyone(batch); }, () => 0);
+  eq("5,000 segments from the lesson monitor: every one is labelled", [all.labelById.size, all.skipped, all.firstSkipped], [5000, 0, null]);
+  eq("in 42 calls of at most 120", [calls.length, Math.max(...calls.map((c) => c.n)), calls[41].n], [42, 120, 80]);
+  ok("the first call has no lines before it, the others the eight just before", calls[0].context === "" && calls[1].context === segs(120).slice(-8).map((s) => s.text).join("\n"));
+  ok("each call is told how long it has", calls.every((c) => c.leftMs === 110_000));
+
+  // The clock: each wave takes 30 s here, so waves start at 0, 30, 60 s and not at 90 s (under 40 s left).
+  // (The clock is read once at the start and once before each wave.)
+  let reads = 0; const lefts = [];
+  const slow = await V.labelInWaves(segs(5000), engine, async (batch, _c, leftMs) => { lefts.push(leftMs); return everyone(batch); },
+    () => Math.max(0, reads++ - 1) * 30_000);
+  eq("a slow day: three waves are labelled and the rest is counted", [slow.labelById.size, slow.skipped, slow.firstSkipped?.id], [2880, 2120, 2880]);
+  eq("the calls of each wave are told what is left of the time", [...new Set(lefts)], [110_000, 80_000, 50_000]);
+  const note = V.unlabelledNote(slow.skipped, 5000, slow.firstSkipped.start);
+  eq("what was left is one NOTE line with where it starts", note, "NOTE The speakers were not worked out for 2120 of 5000 lines, the first at 01:36:00: this recording is too long to do in one go. Those lines say Unknown.");
+  ok("a NOTE line never holds an arrow or a line break (WebVTT)", !note.includes("-->") && !note.includes("\n"));
+  eq("nothing left, no note", V.unlabelledNote(0, 5000, null), "");
+  let once = 0;
+  const late = await V.labelInWaves(segs(200), { ...engine, budgetMs: 10 }, everyone, () => (once++ ? 1_000_000 : 0));
+  eq("the first wave always runs, however late", [late.labelById.size, late.skipped], [200, 0]);
+  // A call the clock cut off answers null: its lines are counted with the ones no call was made for. Here the
+  // second wave (calls 9 to 16) starts with 50 s left and calls 10 and 12 do not finish; no third wave starts.
+  let n = 0, tick = 0;
+  const cut = await V.labelInWaves(segs(5000), engine, async (batch) => { n++; return n === 10 || n === 12 ? null : everyone(batch); },
+    () => Math.max(0, tick++ - 1) * 60_000);
+  eq("lines of a call that was cut off are counted too, from the first of them", [cut.labelById.size, cut.skipped, cut.firstSkipped?.id], [1680, 3320, 1080]);
+  // A call that failed for another reason answers an empty list, as before: Unknown lines, no note.
+  const failed = await V.labelInWaves(segs(240), engine, async (batch) => (batch[0].id === 0 ? new Map() : everyone(batch)), () => 0);
+  eq("a call that failed is not the clock's doing", [failed.labelById.size, failed.skipped, failed.firstSkipped], [120, 0, null]);
+
+  // A Whisper upload is as it was: 20 calls and no clock; more than 2,400 would now be said.
+  const w = await V.labelInWaves(segs(2500), whisper, async (batch, _c, leftMs) => { if (leftMs !== null) throw new Error("a clock on the Whisper path"); return everyone(batch); });
+  eq("a Whisper upload: 20 calls, no clock", [w.labelById.size, w.skipped, w.firstSkipped?.id], [2400, 100, 2400]);
+
+  ok("the function labels through it, the lesson monitor's segments without the 20-call cap",
+    /await labelInWaves\(/.test(fn) && /maxBatches: fromEngine \? null : SEGMENT_BATCH_LIMIT/.test(fn) && /budgetMs: fromEngine \? ENGINE_LABEL_BUDGET_MS : null/.test(fn)
+    && !/\.slice\(0, SEGMENT_BATCH_LIMIT\)/.test(fn));
+  ok("the pipeline says which path it is and writes the note into the transcript",
+    /diarizeSegments\(key, segments, rosterNames, teacherNames, !!given\)/.test(fn) && /toLabeledVtt\(utterances, note\)/.test(fn));
+  ok("the function no longer has its own time formatter", !/function formatVttTimestamp/.test(fn));
+  ok("a call the clock cut off answers null, any other failure an empty list as before",
+    /const routed = await withinMs\(asked, leftMs\);\s*if \(routed === null\) \{[^}]*return null;/.test(fn));
+  eq("no clock: the answer, however late", await V.withinMs(new Promise((r) => setTimeout(() => r("x"), 20)), null), "x");
+  eq("a clock that runs out answers null", await V.withinMs(new Promise((r) => setTimeout(() => r("x"), 3000)), 1), null);
+  eq("a refusal in time is passed on", await V.withinMs(Promise.reject(new Error("no")), 5000).catch((e) => e.message), "no");
+  // The three readers of these transcripts skip a NOTE line.
+  for (const rel of ["supabase/functions/analyze-transcript/index.ts", "supabase/functions/_lib/lesson-report-draft.ts", "src/lib/sessionClassReport.ts"]) {
+    ok(`${rel} skips a NOTE line`, /\/\^NOTE\\b\//.test(text(rel)));
+  }
+}
 
 console.log(`phone recording upload: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

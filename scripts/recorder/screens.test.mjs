@@ -319,6 +319,18 @@ await S.endSession();
   await S.endSession(); S.followUser(null);
 }
 {
+  // 2 Jan 2027: looking through earlier audio never ends (a server that does not answer): the next lesson is armed.
+  store.m.clear(); T = H("09:45");
+  S.pressReady("t-a", DATE);
+  const r = armRec("idle"); r.recover = () => new Promise(() => {});
+  await S.boot({ userId: "t-a", createRecorder: async () => r, day: day([L("s1", "10:00", "11:00")]), recoverWaitMs: 20 }); await flush();
+  ok("earlier audio still being looked through: the next lesson is armed all the same", r.arms.length === 1, String(r.arms.length));
+  await S.endSession();
+  let why = null;
+  await S.waitForRecover(Promise.reject(new Error("store")), 20).catch((e) => { why = e.message; });
+  ok("a fault in it is still told at once", why === "store");
+}
+{
   // A second tab: the engine there cannot take the recorder (prepare refuses): nothing is armed from it.
   store.m.clear(); T = H("09:45");
   S.pressReady("t-a", DATE);

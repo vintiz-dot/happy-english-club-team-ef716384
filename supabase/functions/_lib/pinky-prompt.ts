@@ -8,6 +8,17 @@
  */
 
 import {
+  holdAwardToSentence,
+  isPlanAboutPoints,
+  isPlanAboutRegister,
+  isPoliteCommand,
+  looksVietnamese,
+  notDoneSentence,
+  readSimpleAward,
+  splitReason,
+  whoSentence,
+} from "./pinky-command-rules.ts";
+import {
   PromptConfigValidationError,
   computeConfigHash,
   foldName,
@@ -559,9 +570,11 @@ export function isNonCommandPinkyQuestionOrHypothetical(
 ): boolean {
   const cleaned = stripWakePrefix(String(rawText ?? ""), cfg).trim();
   if (!cleaned) return false;
-  if (cleaned.includes("?")) return true;
+  // "Can you give Bobby 5 points?" is a command; any other question mark is a question.
+  const polite = isPoliteCommand(cleaned) && !/\?\s*\S/u.test(cleaned);
+  if (cleaned.includes("?") && !polite) return true;
 
-  const noTrail = cleaned.replace(/[.!]+$/g, "").trim();
+  const noTrail = cleaned.replace(polite ? /[.!?\s]+$/g : /[.!]+$/g, "").trim();
   if (
     /^(?:who|what|which|how|why|when(?!\s+the\s+timer\b)|where|is|are|was|were|did|does|do\s+(?:we|i|you|they)|has|have|had|should|shall|would\s+(?:i|we|they|it)|might|may\s+(?:i|we)|can\s+(?:i|we)|could\s+(?:i|we)|isn't|isnt|aren't|arent|wasn't|wasnt|weren't|werent|didn't|didnt|doesn't|doesnt|haven't|havent|hasn't|hasnt)(?![\p{L}\p{N}])/iu.test(
       noTrail,
@@ -579,19 +592,19 @@ export function isNonCommandPinkyQuestionOrHypothetical(
   }
 
   if (
-    /(?<![\p{L}\p{N}])có\s+nên(?![\p{L}\p{N}])/iu.test(noTrail) ||
+    !polite && (/(?<![\p{L}\p{N}])có\s+nên(?![\p{L}\p{N}])/iu.test(noTrail) ||
     /(?<![\p{L}\p{N}])có\s+[\p{L}\p{N}\s]{1,45}\s+không(?:\s+ạ|\s+nhỉ)?$/iu.test(noTrail) ||
     /(?<![\p{L}\p{N}])đã\s+[\p{L}\p{N}\s]{1,45}\s+chưa(?:\s+ạ|\s+nhỉ)?$/iu.test(noTrail) ||
     /(?<![\p{L}\p{N}])(?:phải\s+không|đúng\s+không|hay\s+không|hay\s+sao|chưa\s+nhỉ|không\s+nhỉ|hả|hở|nhỉ|ư|chưa)$/iu.test(
       noTrail,
-    )
+    ))
   ) {
     return true;
   }
 
   if (
     /(?<![\p{L}\p{N}])(?:if|unless|whether|suppose|assuming|in\s+case|might|maybe|perhaps|probably|possibly|nếu|giả\s+sử|nhỡ|lỡ\s+như|có\s+thể|có\s+lẽ|hình\s+như|dường\s+như|biết\s+đâu)(?![\p{L}\p{N}])/iu.test(
-      noTrail,
+      polite ? noTrail.replace(/^(?:bạn|em|con)?\s*có\s+thể\s/iu, "") : noTrail,
     )
   ) {
     return true;
@@ -666,12 +679,16 @@ export function isNonCommandPinkyPointsSpeech(
   const cleaned = stripWakePrefix(String(rawText ?? ""), cfg).replace(/[.!]+$/g, "").trim();
   if (!cleaned) return false;
   if (isNonCommandPinkyQuestionOrHypothetical(cleaned, cfg)) return true;
-  if (NON_TODAY_TIME_RE.test(cleaned)) return true;
+  // What comes after "for" or "because" is the reason: "for not giving up", "for yesterday's homework".
+  const head = splitReason(cleaned, rosterStudents).head;
+  if (NON_TODAY_TIME_RE.test(head) || isPlanAboutPoints(cleaned, rosterStudents)) return true;
+  // "5 points to Ruby", "Ruby gets 5 points", "Bobby cộng 5 điểm": one target, one amount, nothing else.
+  if (readSimpleAward(cleaned, rosterStudents)) return false;
 
   // Inspect main head before any "except / ngoại trừ / không tính" exclusion tail
-  const headBeforeExcept = EXCEPTION_TAIL_SPLIT_RE.test(cleaned)
-    ? (cleaned.split(EXCEPTION_TAIL_SPLIT_RE, 2)[0] || "").trim()
-    : cleaned;
+  const headBeforeExcept = EXCEPTION_TAIL_SPLIT_RE.test(head)
+    ? (head.split(EXCEPTION_TAIL_SPLIT_RE, 2)[0] || "").trim()
+    : head;
 
   // 1. Explicit negation in English or Vietnamese
   if (
@@ -687,10 +704,10 @@ export function isNonCommandPinkyPointsSpeech(
 
   // Strip trailing "for <reason> / because <reason> / vì <reason>" before checking descriptive/task verbs
   // so valid commands like "give X 10 points for writing" or "for reading page 5" keep working.
-  const headBeforeReason = headBeforeExcept.replace(
-    /(?<![\p{L}\p{N}])(?:for|because|vì)\s+[\p{L}\p{N}\s]{2,40}$/iu,
-    "",
-  ).trim();
+  const headBeforeReason = headBeforeExcept
+    .replace(/(?<![\p{L}\p{N}])(?:for|because|vì)\s+[\p{L}\p{N}\s]{2,40}$/iu, "")
+    .replace(/^(?:(?:i|we|cô|thầy|tôi|mình)\s+)?(?:want\s+to|need\s+(?:you\s+)?to|need\s+you\s+to|want\s+you\s+to|muốn)\s+(?=(?:give|add|award|take|deduct|cộng|thưởng|cho|tặng|trừ)(?![\p{L}\p{N}]))/iu, "")
+    .trim();
 
   // 2. Descriptive / wish / possession / past / 3rd-person narrative statements
   if (
@@ -707,7 +724,7 @@ export function isNonCommandPinkyPointsSpeech(
 
   // 3. Essay / rubric / discussion "points about ..." & classroom task/reporting directives ("ask X to give 3 points...", "write three points...")
   if (
-    /(?<![\p{L}\p{N}])(?:points?\s+(?:about|on|of|against|from\s+(?:the|this|that|your|our|chapter|unit|lesson|story|book|text|passage|article|paragraph|video)|in\s+(?:the|a|an|this|that|your|his|her|their|our|story|book|text|essay|paragraph|picture|article)|that\b|why\b|how\b)|(?:main|key|bullet|good|strong|important|talking|discussion|summary|grammar|story|different|similar)\s+points?)(?![\p{L}\p{N}])/iu.test(
+    /(?<![\p{L}\p{N}])(?:points?\s+(?:about|on|of|against|from\s+(?!(?:the|this|that|our|today's)\s+(?:[\p{L}]+\s+){0,2}(?:game|games|quiz|test|activity|challenge|contest|competition|race|round|warm-?up|homework)(?![\p{L}\p{N}]))(?:the|this|that|your|our|chapter|unit|lesson|story|book|text|passage|article|paragraph|video)|in\s+(?:the|a|an|this|that|your|his|her|their|our|story|book|text|essay|paragraph|picture|article)|that\b|why\b|how\b)|(?:main|key|bullet|good|strong|important|talking|discussion|summary|grammar|story|different|similar)\s+points?)(?![\p{L}\p{N}])/iu.test(
       cleaned,
     ) ||
     /(?<![\p{L}\p{N}])điểm\s+(?:về|khác(?:\s+nhau|\s+biệt)?|giống(?:\s+nhau)?|chung|chính|quan\s+trọng|nổi\s+bật|mới|lưu\s+ý|cần\s+nhớ|ngữ\s+pháp|trong\s+(?:bài|câu\s+chuyện|đoạn|bức\s+tranh|sách))(?![\p{L}\p{N}])/iu.test(
@@ -750,11 +767,12 @@ export function isNonCommandPinkyPointsSpeech(
 export function isNonCommandPinkyRegisterSpeech(
   rawText: string,
   cfg: AssistantBrandConfig = PINKY_CONFIG,
+  rosterStudents: ReadonlyArray<{ name: string; nicknames?: string[] }> = [],
 ): boolean {
   const cleaned = stripWakePrefix(String(rawText ?? ""), cfg).replace(/[.!]+$/g, "").trim();
   if (!cleaned) return false;
   if (isNonCommandPinkyQuestionOrHypothetical(cleaned, cfg)) return true;
-  if (NON_TODAY_TIME_RE.test(cleaned)) return true;
+  if (NON_TODAY_TIME_RE.test(cleaned) || isPlanAboutRegister(cleaned, rosterStudents)) return true;
 
   if (
     /^(?:please\s+)?(?:don't|dont|do\s+not|never|đừng|chớ|không)\s+(?:mark|set|put|record|đánh\s+dấu|điểm\s+danh|ghi(?:\s+nhận)?)\b/iu.test(
@@ -1475,6 +1493,8 @@ export function normalizePinkyPlan(
     instruction?: string;
     allowPointsWithoutKeyword?: boolean;
     allowRegisterWithoutKeyword?: boolean;
+    /** The question and answer this instruction replies to. */
+    replyContext?: string;
   } = {},
 ): NormalizedPlanResult {
   const checkedInstruction = typeof opts.instruction === "string" ? opts.instruction.trim() : "";
@@ -1491,7 +1511,11 @@ export function normalizePinkyPlan(
     !hasExplicitAttendanceWord(checkedInstruction);
   const blockUnintendedRegister =
     Boolean(checkedInstruction) &&
-    isNonCommandPinkyRegisterSpeech(checkedInstruction);
+    isNonCommandPinkyRegisterSpeech(checkedInstruction, PINKY_CONFIG, ctx.students);
+  // A reply to "Who?" is read together with the command it completes.
+  const saidInAll = [opts.replyContext ?? "", checkedInstruction].join(" ").trim();
+  let askWho = false;
+  let held: "points" | "register" | null = null;
   const instructionHasNegatedAbsent =
     Boolean(checkedInstruction) &&
     !/(?:except|apart\s+from|other\s+than|but\s+not|ngoại\s+trừ|trừ\s+bạn|trừ\s+em|không\s+tính)/iu.test(
@@ -1591,6 +1615,17 @@ export function normalizePinkyPlan(
   });
 
   const cleanOne = (x: any): any => {
+    const op = String(x?.do || "").trim();
+    if (op === "points" && blockUnintendedPoints) held = "points";
+    if (op === "register" && blockUnintendedRegister) held ??= "register";
+    const made = shapeOne(x);
+    if (made?.do !== "points" || !checkedInstruction) return made;
+    const sure = holdAwardToSentence(made, checkedInstruction, ctx.students, saidInAll);
+    if (sure.who) askWho = true;
+    return sure.step;
+  };
+
+  const shapeOne = (x: any): any => {
     if (!x || typeof x !== "object") return null;
     const op = String(x.do || "").trim();
     const w = cleanWait(x, LATER_OPS.has(op));
@@ -1870,6 +1905,8 @@ export function normalizePinkyPlan(
       !nfPerStep[i].length &&
       x &&
       typeof x === "object" &&
+      !(askWho && x.do === "points") &&
+      !(held && (x.do === "points" || x.do === "register")) &&
       !["none", "say", "answer", "reply", "ask"].includes(String(x.do)),
   );
 
@@ -1893,11 +1930,14 @@ export function normalizePinkyPlan(
         )
     : [];
 
+  const vi = looksVietnamese(checkedInstruction);
   const honest = (t: string) => (steps.length ? t : honestPinkySay(t, checkedInstruction));
+  // Nothing was done on purpose: one true line, never the AI's "Done!" and never silence.
+  const line = askWho ? whoSentence(vi) : held && !steps.length && !so?.answer ? notDoneSentence(held, vi) : null;
   const lost = bad.map((x: any) => clipText(x?.do, 24) || "step").slice(0, 5);
 
   return {
-    say: honest(clipText(so?.say, 320)),
+    say: line ?? honest(clipText(so?.say, 320)),
     ...(clipText(so?.answer, 2400) ? { answer: honest(clipText(so.answer, 2400)) } : {}),
     steps,
     asks: sure ? asks : [],

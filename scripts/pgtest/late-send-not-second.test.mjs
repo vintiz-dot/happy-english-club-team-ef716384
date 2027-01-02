@@ -73,6 +73,13 @@ await db.exec(MINE);
     `SELECT has_function_privilege('anon', '${SIG}', 'EXECUTE') AS anon, has_function_privilege('authenticated', '${SIG}', 'EXECUTE') AS auth,
             has_function_privilege('authenticated', 'public.recorder__late_send_check(uuid,uuid,timestamptz,timestamptz,timestamptz)', 'EXECUTE') AS helper`),
     { anon: false, auth: true, helper: false });
+  // 2 Jan 2027: two windows at once take turns (20270102071000).
+  const TURNS = readFileSync(resolve(here, "../../supabase/migrations/20270102071000_late_send_one_at_a_time.sql"), "utf8");
+  await db.exec(TURNS); await db.exec(TURNS);
+  const turned = (await one(`SELECT pg_get_functiondef('${SIG}'::regprocedure) d`)).d;
+  const lock = "  PERFORM pg_advisory_xact_lock(hashtextextended('recorder_late_begin:' || p_session::text, 0));\n";
+  eq("one window at a time: the turn is there once after two installs, and nothing else changed", [turned.split(lock).length - 1, turned.replace(lock, "") === after], [1, true]);
+  ok("the turn is taken before the lesson is read and the check is made", turned.indexOf(lock) < turned.indexOf("FROM public.sessions") && turned.indexOf(lock) < turned.indexOf("recorder__late_send_check"));
 }
 
 // ---------------------------------------------------------------- people, class, consent
@@ -146,6 +153,16 @@ console.log("=== Jupiter, 10 Dec 2026: the app recorded the lesson; the Chrome w
   eq("the page reads it as 'not needed'; a page from before this change reads its last words as final",
     [classifyRefusal(a.error), /takes no more audio/.test(a.error)], ["already_recorded", true]);
   refused("asked again, refused again", (await late(S, RID)).error ?? null, NOT_NEEDED);
+}
+
+console.log("=== both windows send the next day: one at a time, for two hours (2 Jan 2027) ===");
+{
+  const S = await lesson(), A = await newId(), B = await newId();
+  ok("the first window's copy is taken", !!(await late(S, A)).r);
+  refused("the second window's copy waits while the first is still being sent", (await late(S, B)).error ?? null, WAIT);
+  ok("the first carries on", (await late(S, A)).r?.resumed === true);
+  await set(A, `imported_at = now() - interval '121 minutes'`);
+  ok("two hours on and the first never finished: the second is taken, no audio is stranded", !!(await late(S, B)).r);
 }
 
 console.log("=== the other screen has not finished: the copy waits ===");

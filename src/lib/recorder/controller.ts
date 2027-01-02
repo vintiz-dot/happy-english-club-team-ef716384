@@ -764,7 +764,7 @@ export class Recorder {
         // local copy goes too. Otherwise confirmed bytes are freed, any
         // rescuable unsent audio within 7 days is sent, and past that the
         // unconfirmed audio stays until its 14-day expiry or an explicit Discard.
-        const row = await this.o.backend.getRecording(rec.id).catch(() => undefined);
+        const row = await withTimeout(this.o.backend.getRecording(rec.id), this.o.armTimeoutMs).catch(() => undefined);
         if (row && (row.status === "deleted" || SAID_NO_ABANDON_REASONS.includes((row.abandon_reason ?? "").trim().toLowerCase()))) {
           await this.o.store.purgeRecording(rec.id, { allowUnconfirmed: true });
           continue;
@@ -1194,7 +1194,8 @@ export class Recorder {
   private async adoptLegacy() {
     for (const r of await this.o.store.listRecordings()) {
       if (r.ownerUserId) continue;
-      const row = await this.o.backend.getRecording(r.id).catch(() => null);
+      // No answer in time is "could not read": it stays as it is and is asked about at the next load.
+      const row = await withTimeout(this.o.backend.getRecording(r.id), this.o.armTimeoutMs).catch(() => null);
       if (row && row.started_by && row.started_by === this.o.userId) {
         r.ownerUserId = this.o.userId;
         await this.o.store.putRecording(r);
@@ -2192,7 +2193,9 @@ export class Recorder {
     const now = this.serverNow();
     const stopAt = Math.min(rec.plannedStopAt ?? Infinity, ms(rec.captureClosesAt) - STOP_MARGIN_MS);
     if (now >= stopAt - 10000) return false;
-    const row = await this.o.backend.getRecording(rec.id).catch(() => undefined);
+    const row = await withTimeout(this.o.backend.getRecording(rec.id), this.o.armTimeoutMs).catch(() => undefined);
+    // Another lesson was armed while the server was asked: that one keeps the microphones.
+    if (this.active && this.active.rec.phase !== "complete" && this.active.rec.phase !== "abandoned") return false;
     if (row === undefined) return true;
     return !!row && row.status === "recording" && !row.stop_requested_at;
   }

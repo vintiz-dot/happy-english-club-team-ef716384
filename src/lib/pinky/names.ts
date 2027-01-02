@@ -183,7 +183,12 @@ export function matchRosterStudents(
   targetSegment: string,
   roster: PinkyRosterStudent[],
 ): RosterMatchResult {
-  const clean = foldVi(targetSegment);
+  // "năm điểm" is five points, not the child Nam: an accented number before its unit names nobody.
+  const clean = foldVi(
+    targetSegment
+      .normalize("NFC")
+      .replace(/(?<![\p{L}\p{N}])(?:một|bốn|tư|năm|lăm|sáu|bảy|tám|chín|mười)(?=\s+(?:điểm|sao|phút|giây|trăm|mươi|nghìn|ngàn)(?![\p{L}\p{N}]))/giu, " "),
+  );
   if (!clean || !roster.length) {
     return { matched: [], ambiguous: false };
   }

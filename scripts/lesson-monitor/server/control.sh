@@ -31,6 +31,7 @@ main() {
   local USR=${HEC_CONTROL_USER:-hecmon}
   local SYSTEMCTL=${HEC_CONTROL_SYSTEMCTL:-systemctl}
   local DOCKER=${HEC_CONTROL_DOCKER:-docker}
+  local TMPROOT=${HEC_CONTROL_TMP:-/var/lib}  # the same disk as $DIR, so the move is one step; only root writes there
   local STANDBY=${HEC_CONTROL_STANDBY:-/var/lib/hec-standby}
   local CONTAINER=${HEC_CONTROL_CONTAINER:-hec-standby-db}
   local SYNC_UNIT=${HEC_CONTROL_SYNC_UNIT:-/etc/systemd/system/hec-standby-sync.service}
@@ -57,12 +58,15 @@ main() {
   esac
 
   finish() {  # $1 ok (true|false), $2 note (one of the fixed codes above): the result for the monitor
-    local out
-    out=$(mktemp "$DIR/.result.XXXXXX") || { echo "control $rid: could not write the result"; return 0; }
+    # Written and handed over in a folder only root can enter, then moved into place: $DIR is the monitor's own.
+    local tmp out
+    tmp=$(mktemp -d "$TMPROOT/hec-control.XXXXXX") || { echo "control $rid: could not write the result"; return 0; }
+    out="$tmp/result.json"
     printf '{"request": "%s", "ok": %s, "note": "%s", "command": "%s"}\n' "$rid" "$1" "$2" "$cmd" > "$out"
     chown "$USR:$USR" "$out" 2>/dev/null || true
     chmod 0600 "$out"
     mv -fT "$out" "$DIR/result.json"
+    rm -rf "$tmp"
     echo "control $rid: $cmd ok=$1 note=$2"
   }
 

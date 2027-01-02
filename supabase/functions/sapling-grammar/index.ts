@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
+import { SENTENCE_CHARS, textRefused } from "../_lib/text-limit.ts";
 import { isGeminiStandinEnabled } from "../_lib/ai-standin.ts";
 
 // A signed-in account holding a role, and no more than 90 calls per
@@ -27,6 +28,8 @@ serve(async (req) => {
 
   try {
     const { sentence } = await req.json();
+    const refused = textRefused({ sentence: [sentence, SENTENCE_CHARS] }, corsHeaders);
+    if (refused) return refused;
 
     if (!sentence) {
       return new Response(JSON.stringify({ error: "Missing sentence" }), {

@@ -104,6 +104,13 @@ function readMetaChunk(id: string, b: Uint8Array, o: number, size: number, meta:
   else if (id === "iXML") readIxml(b, o, size, meta);
 }
 
+/** After an empty data chunk: does another chunk follow (so there is really no audio), or sound? */
+function anotherChunk(head: Uint8Array, o: number, fileSize: number): boolean {
+  if (o + 8 > head.length) return o + 8 > fileSize;
+  const v = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  return /^(?:LIST|bext|iXML|id3 |ID3 |fact|cue |smpl|inst|junk|JUNK|PAD |FLLR|_PMX|axml|levl|data)$/.test(ascii(head, o, 4)) && o + 8 + u32(v, o + 4) <= fileSize + 1;
+}
+
 /**
  * Parse a WAV file's header from its first bytes (`head`, ideally WAV_HEAD_BYTES of it) and its size.
  * Throws LarkFileError for anything that is not a WAV the import can read.
@@ -150,11 +157,13 @@ export function parseWavHeader(head: Uint8Array, fileSize: number): WavInfo {
       const blockAlign = fmt.align || bytesPerSample * fmt.ch;
       if (blockAlign !== bytesPerSample * fmt.ch) throw new LarkFileError("unsupported", "This WAV file's sample layout is not one the import reads");
       const inFile = Math.max(0, fileSize - body);
-      const claimed = size;
+      // Power lost while recording: the size was never filled in, and the audio runs to the end of the file.
+      const unfinished = size === 0 && inFile >= blockAlign && !anotherChunk(head, body, fileSize);
+      const claimed = unfinished ? inFile : size;
       let dataBytes = Math.min(claimed, inFile);
       dataBytes -= dataBytes % blockAlign;
       const frames = dataBytes / blockAlign;
-      const truncated = claimed > inFile + blockAlign;
+      const truncated = unfinished || claimed > inFile + blockAlign;
       const end = body + claimed + (claimed % 2);
       return {
         container, formatTag: fmt.tag, isFloat, bitDepth: fmt.bits, bytesPerSample, channels: fmt.ch, sampleRate: fmt.rate,

@@ -20,7 +20,8 @@
 //   - the class figures: commands that worked in lessons, times the room set it off, points taken back and the
 //     likely wrong child, the talk key from another window, before and after the register was saved.
 import { build, transform } from "esbuild";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -127,6 +128,10 @@ console.log("what waits: given, dropped or still waiting");
   ok("a mark nobody saved (the one every child starts with) never drops it", v(m("Absent", null, later)).kind === "wait");
   ok("the register could not be read: waits", v(null).kind === "wait");
   ok("36 hours on, nothing waits any more", JSON.stringify(v(m("Absent", "t1", earlier), at + W.WAITING_MAX_AGE_MS + 1)) === '{"kind":"drop","why":"too_old"}' && v(null, at + W.WAITING_MAX_AGE_MS + 1).kind === "drop");
+  ok("... but a child now marked Present gets them, however long they waited (2 Jan 2027)", v(m("Present", "t1", later), at + 37 * 3600_000).kind === "give" && v(m("Late", "t1", later), at + 37 * 3600_000).kind === "give");
+  ok("... and 37 hours on, still Absent: dropped", v(m("Absent", "t1", earlier), at + 37 * 3600_000).kind === "drop");
+  const after = (s) => new Date(at + s * 1000).toISOString();
+  ok("this device's clock and the server's may differ by two minutes: a register saved that near does not drop them", v(m("Absent", "t1", after(90))).kind === "wait" && v(m("Absent", "t1", after(150))).kind === "drop");
   ok("...but a child marked Present just inside that time still gets it", v(m("Present", "t1", later), at + W.WAITING_MAX_AGE_MS - 1).kind === "give");
   ok("a mark with a time that cannot be read does not drop it", v(m("Absent", "t1", "not a time")).kind === "wait");
 }
@@ -150,7 +155,7 @@ console.log("one look at the register");
   ok("nothing waits: the register is not read", r.did.length === 0 && r.left.waiting === 0);
   const marks = new Map([
     [W.markKey("s1", "k1"), { status: "Present", markedBy: "t1", markedAt: "2026-12-11T11:00:30Z" }],
-    [W.markKey("s1", "k2"), { status: "Absent", markedBy: "t1", markedAt: "2026-12-11T11:00:30Z" }],
+    [W.markKey("s1", "k2"), { status: "Absent", markedBy: "t1", markedAt: "2026-12-11T11:05:00Z" }],
     [W.markKey("s1", "k3"), { status: "Absent", markedBy: "t1", markedAt: "2026-12-11T10:00:00Z" }],
   ]);
   r = await run([one("a", "k1"), one("b", "k2"), one("c", "k3"), one("d", "k4")], marks);
@@ -160,7 +165,9 @@ console.log("one look at the register");
   r = await run([one("a", "k1")], "throws");
   ok("a read that throws is the same", r.left.waiting === 1 && r.left.given === 0, r);
   r = await run([one("a", "k1"), one("b", "k2")], null, at + W.WAITING_MAX_AGE_MS + 1);
-  ok("...except what is too old, which is dropped", r.did.join("; ") === "read 2; drop a too_old; drop b too_old", r);
+  ok("... not even what is too old: the child may be marked Present by now", r.did.join("; ") === "read 2" && r.left.waiting === 2, r);
+  r = await run([one("a", "k1"), one("d", "k4")], marks, at + W.WAITING_MAX_AGE_MS + 1);
+  ok("37 hours on, with the register read: Present is given, no mark at all is dropped", r.did.join("; ") === "read 2; give a; drop d too_old", r);
   r = await run([one("a", "k1"), one("b", "k2")], marks, at + 60_000, true);
   ok("a save that fails still waits, and the others are settled", JSON.stringify(r.left) === '{"given":0,"dropped":1,"waiting":1}', r);
   r = await run([one("a", "k1", { sessionId: "s2" })], marks);
@@ -202,7 +209,219 @@ console.log("the list on the device");
   ok("no sentence uses a dash or an arrow as punctuation", [s1, s2, s3, s4, s5, s6].every((s) => !/[—–]|->/.test(s)));
 }
 
+// ---------------------------------------------------------------- saved once, however often it is tried
+// Review, 12 Dec 2026: what waited was saved with new row ids at every look and a plain insert, so a save that
+// half-failed (the skill row stored, the point row not) or whose answer was lost was given again 20 s later.
+console.log("what waited is stored once, however often the save is tried");
+{
+  const one = (over = {}) => ({ id: "try-1", at: 1000, trigger: "phrase", classId: "c1", sessionId: "s1", studentId: "k1", studentName: "Bảo", points: 5, skill: "speaking", heard: "add five to Bao", mark: "Absent", ...over });
+  let n = 0;
+  const newId = () => `new-${++n}`;
+  const made = W.withRowIds(one(), newId);
+  ok("an entry with no ids gets a pair", made.rowIds.point === "new-1" && made.rowIds.skill === "new-2");
+  ok("an entry with ids keeps them at every try", W.withRowIds(made, newId) === made && W.withRowIds(W.withRowIds(made, newId), newId).rowIds.point === "new-1" && n === 2);
+  const mem = new Map();
+  const store = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => void mem.set(k, v), removeItem: (k) => void mem.delete(k) };
+  W.writeWaiting("u1", W.addWaiting([], made), store);
+  ok("the ids are kept with the entry (a reload, the entry put back after a failed save)", JSON.stringify(W.readWaiting("u1", store)[0].rowIds) === '{"point":"new-1","skill":"new-2"}');
+  mem.set(W.WAITING_STORE("u1"), JSON.stringify([one({ id: "old" }), one({ id: "odd", at: 2000, rowIds: { point: 7 } })]));
+  const older = W.readWaiting("u1", store);
+  ok("an entry kept before this, or with ids that cannot be read, still waits (ids are made at its give)", older.length === 2 && older.every((w) => w.rowIds === undefined) && W.withRowIds(older[1], newId).rowIds.point === "new-3");
+
+  // awardPoints itself, against a pretend server that stores rows by id and "ignores a row already stored".
+  const fake = (globalThis.hecVoiceInLessonsFake = { tables: { skill_assessments: new Map(), point_transactions: new Map() }, script: [], calls: [] });
+  const STUBS = {
+    "@/integrations/supabase/client": `
+      const f = globalThis.hecVoiceInLessonsFake;
+      const answer = (table, rows, how) => {
+        f.calls.push(table + ":" + how);
+        if (how === "refused") return { error: { message: "not yours", code: "42501" }, status: 403 };
+        if (how === "nothing") return { error: { message: "TypeError: Failed to fetch" }, status: 0 };
+        for (const r of rows) if (!f.tables[table].has(r.id)) f.tables[table].set(r.id, r);
+        return how === "lost" ? { error: { message: "TypeError: Failed to fetch" }, status: 0 } : { error: null, status: 201 };
+      };
+      export const supabase = {
+        from: (table) => ({
+          upsert: (rows, o) => ({ abortSignal: async () => answer(table, rows, o && o.onConflict === "id" && o.ignoreDuplicates ? (f.script.shift() ?? "ok") : "refused") }),
+          insert: async (rows) => answer(table, rows.map((r) => ({ ...r, id: r.id + "#" + f.calls.length })), f.script.shift() ?? "ok"),
+        }),
+        auth: { getSession: async () => ({ data: { session: null } }) },
+      };`,
+    "@/lib/moneyGuard": "export const functionRefusalText = async () => '';",
+  };
+  const alias = { name: "alias", setup(b) {
+    b.onResolve({ filter: /^@\/(integrations\/supabase\/client|lib\/moneyGuard)$/ }, (a) => ({ path: a.path, namespace: "stub" }));
+    b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ contents: STUBS[a.path], loader: "js" }));
+    b.onResolve({ filter: /^@\// }, (a) => {
+      const base = resolve(repo, "src", a.path.slice(2));
+      for (const ext of [".ts", ".tsx", "/index.ts"]) if (existsSync(base + ext)) return { path: base + ext };
+      return { path: base };
+    });
+  } };
+  const built = await build({ entryPoints: [resolve(repo, "src/lib/pointsHelper.ts")], bundle: true, write: false, format: "esm", platform: "node", logLevel: "silent", plugins: [alias] });
+  const file = join(work, "pointsHelper.mjs");
+  writeFileSync(file, built.outputFiles[0].text);
+  const P = await import(pathToFileURL(file).href);
+  const give = (rowIds) => P.awardPoints({ studentIds: ["k1"], classId: "c1", skill: "speaking", points: 5, sessionId: "s1", notes: "Voice: Speaking", allowOffline: true, userId: "u1", ...(rowIds ? { rowIds: [rowIds] } : {}) });
+  const stored = () => [fake.tables.skill_assessments.size, fake.tables.point_transactions.size].join("+");
+  const reset = (...script) => { fake.tables.skill_assessments.clear(); fake.tables.point_transactions.clear(); fake.calls.length = 0; fake.script = script; };
+  const ids = { point: "11111111-1111-4111-8111-111111111111", skill: "22222222-2222-4222-8222-222222222222" };
+
+  reset();
+  let r = await give(ids);
+  ok("the rows carry the entry's ids", r.transactionIds[0] === ids.point && fake.tables.point_transactions.has(ids.point) && fake.tables.skill_assessments.has(ids.skill), r);
+  reset("ok", "nothing");
+  let threw = "";
+  try { await give(ids); } catch (e) { threw = e.message; }
+  ok("half a save (the skill row stored, the point row not) says it failed", /may or may not have been saved/.test(threw) && stored() === "1+0", threw);
+  r = await give(ids);
+  ok("... and the next try stores the point row and no second skill row", r.success === true && stored() === "1+1", stored());
+  reset("ok", "lost");
+  try { await give(ids); threw = ""; } catch (e) { threw = e.message; }
+  ok("a save whose answer was lost says it failed, though the rows are stored", threw !== "" && stored() === "1+1", threw);
+  await give(ids);
+  await give(ids);
+  ok("... and trying it again, twice, gives the child nothing more", stored() === "1+1" && [...fake.tables.point_transactions.values()][0].points === 5, stored());
+  reset("ok", "lost");
+  try { await give(); } catch { /* the lost answer */ }
+  await give();
+  ok("(without kept ids the same two tries store it twice: why the ids are kept)", stored() === "2+2", stored());
+
+  // With this device's storage: no answer keeps it in the classroom outbox under the same ids.
+  const ls = new Map();
+  globalThis.window = { localStorage: { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => void ls.set(k, v), removeItem: (k) => void ls.delete(k) }, dispatchEvent: () => true };
+  reset("nothing");
+  r = await give(ids);
+  const kept = JSON.parse([...ls.values()][0] ?? "[]");
+  ok("no answer at all: kept on this device under the same ids, to be sent by itself", r.kept === true && kept.length === 1 && kept[0].pointRows[0].id === ids.point && kept[0].skillRows[0].id === ids.skill, kept);
+  delete globalThis.window;
+
+  const ctx = read("src", "contexts", "VoiceAwardContext.tsx");
+  const waitCase = (/case "wait": \{[\s\S]*?\n        \}\n/.exec(ctx) ?? [""])[0];
+  ok("the ids are made when the command is kept", /rowIds: \{ point: newRowId\(\), skill: newRowId\(\) \},\s*\};\s*keepWaiting\(w\);/.test(waitCase));
+  const giveSrc = (/const giveWaiting = useCallback\([\s\S]*?\n  \);\n/.exec(ctx) ?? [""])[0];
+  ok("the give sends them, ignoring rows already stored", /const w = withRowIds\(taken, newRowId\);/.test(giveSrc) && /allowOffline: true,\s*rowIds: \[w\.rowIds\],/.test(giveSrc));
+  ok("what goes back on the list after a failed save is the entry WITH its ids", /catch \(e\) \{[\s\S]*?keepWaiting\(w\);/.test(giveSrc) && !/keepWaiting\(taken\)/.test(giveSrc));
+  ok("kept on this device is said so, and its time is not read from a server that is not answering", /if \(!result\.kept && transactionId\) try/.test(giveSrc) && /result\.kept \? `\$\{givenSentence\(w\)\} The server is not answering; it will be sent by itself\.`/.test(giveSrc));
+}
+
 // ---------------------------------------------------------------- the record and the figures
+console.log("undo never leaves a child below where they started (2 Jan 2027)");
+{
+  const U = await load("src/lib/voiceAward/undo.ts");
+  // A pretend server with the child's +5 in it, and every way the delete can go.
+  const play = async ({ row = true, remove = "works", read = "works", waiting = false, tries = 1 }) => {
+    const rows = new Map(row ? [["p1", 5]] : []);
+    let opposite = false, unknown = 0;
+    for (let i = 0; i < tries; i++) {
+      try {
+        const need = await U.removePoints(["p1"], {
+          waitingHere: (ids) => (waiting ? ids : []),
+          remove: async (ids) => {
+            if (remove === "refused") return { ids: [], answered: true };
+            if (remove === "lost before") return { ids: [], answered: false };
+            const had = ids.filter((x) => rows.delete(x));
+            return remove === "answer lost" ? { ids: [], answered: false } : { ids: had, answered: true };
+          },
+          stored: async (ids) => (read === "works" ? ids.filter((x) => rows.has(x)) : null),
+        });
+        if (need.has("p1")) opposite = true; // stored once: the same id at every try
+      } catch (e) { if (!(e instanceof U.UndoUnknown)) throw e; unknown++; }
+    }
+    return { total: [...rows.values()].reduce((a, b) => a + b, 0) + (waiting ? 5 : 0) - (opposite ? 5 : 0), unknown };
+  };
+  const is = (r, total, unknown = 0) => r.total === total && r.unknown === unknown;
+  let r;
+  ok("the delete works: back to 0", is((r = await play({})), 0), r);
+  ok("the row was already gone: 0, not minus 5", is((r = await play({ row: false })), 0), r);
+  ok("the delete worked and its answer was lost: 0, not minus 5", is((r = await play({ remove: "answer lost" })), 0), r);
+  ok("the delete is refused: the opposite is written, 0", is((r = await play({ remove: "refused" })), 0), r);
+  ok("... and asked twice it is still 0", is((r = await play({ remove: "refused", tries: 2 })), 0), r);
+  ok("the delete got no answer and the row is still there: nothing is written (it may yet be deleted)", is((r = await play({ remove: "lost before" })), 5, 1), r);
+  ok("nothing can be read: it says so and changes nothing", is((r = await play({ remove: "refused", read: "fails" })), 5, 1), r);
+  ok("the point still waits on this device: its opposite goes after it, 0", is((r = await play({ row: false, waiting: true })), 0), r);
+
+  const ctx = read("src", "contexts", "VoiceAwardContext.tsx"), runner = read("src", "lib", "pinky", "runner.ts");
+  ok("one child's undo and a whole group's both go by it, and write an opposite under ids they keep",
+    /removePoints\(\[found\.transactionId\], undoDeps\(userId\)\)/.test(ctx) && /rowIds: \[found\.undoRowIds\]/.test(ctx)
+      && /removePoints\(txIds, undoDeps\(bridge\.userId\)\)/.test(runner) && /rowIds: unremovedStudentIds\.map/.test(runner));
+}
+
+console.log("a card confirmed while another is being saved (2 Jan 2027)");
+{
+  const { SaveTurns } = await load("src/lib/voiceAward/saveTurns.ts");
+  const saved = [];
+  let busy = false;
+  const turns = new SaveTurns();
+  const save = async (c) => { busy = true; turns.saving = c; await new Promise((r) => setTimeout(r, 30)); saved.push(c); turns.saving = null; busy = false; const n = turns.next(busy); if (n) await save(n); };
+  const confirm = (c) => (turns.confirm(c, busy) === "save" ? save(c) : undefined);
+  const first = confirm("A");
+  await new Promise((r) => setTimeout(r, 5));
+  confirm("B"); confirm("B"); confirm("A"); confirm("C"); confirm("D");
+  const late = turns.cancel("A"), cancelled = turns.cancel("C");
+  await first;
+  ok("all are saved once, in order; a cancelled one is not, and the one being saved cannot be cancelled", saved.join("") === "ABD" && late === false && cancelled === true, saved);
+  turns.confirm("E", true); turns.clear();
+  ok("another person signing in empties the line", turns.next(false) === null);
+  const ctx = read("src", "contexts", "VoiceAwardContext.tsx");
+  ok("the page goes by it, and looks for the next one after every save and undo",
+    /const turn = turns\.confirm\(c, savingRef\.current\);/.test(ctx) && /if \(!on\) window\.setTimeout\(\(\) => nextSaveRef\.current\(\), 0\);/.test(ctx) && !/savingRef\.current\) return;\s*clearTimer/.test(ctx));
+}
+
+console.log("a command that gets no answer in time (2 Jan 2027)");
+{
+  ok("15 seconds, then a second ask gets what is left, at least 5", F.ANSWER_WAIT_MS === 15000 && F.answerWaitLeft(0, 0) === 15000 && F.answerWaitLeft(0, 4000) === 11000 && F.answerWaitLeft(0, 14000) === 5000 && F.answerWaitLeft(9000, 0) === 15000);
+  const ctx = read("src", "contexts", "VoiceAwardContext.tsx");
+  ok("both listening services are asked with the limit",
+    /invoke\("voice-award", \{\s*body,\s*signal: timeoutSignal\(answerWaitLeft\(sentAt, Date\.now\(\)\)\),/.test(ctx)
+      && (read("src", "lib", "pinky", "planner.ts").match(/signal: timeoutSignal\(ANSWER_WAIT_MS\)/g) ?? []).length === 2);
+  // The planner itself, a thousand times faster: an answer with points in it that comes after 20 seconds.
+  const fake = (globalThis.hecSlow = { after: 0 });
+  const stubs = {
+    "@/integrations/supabase/client": `export const supabase = { functions: { invoke: (_n, o) => new Promise((done) => {
+      const t = setTimeout(() => done({ data: { heard: "give Potato ten points for the reading", steps: [{ do: "points", who: ["s1"], points: 10 }], say: "Done" }, error: null }), globalThis.hecSlow.after / 100);
+      o.signal?.addEventListener("abort", () => { clearTimeout(t); done({ data: null, error: { name: "FunctionsFetchError" } }); });
+    }) }, from: () => ({}), auth: { getSession: async () => ({ data: { session: null } }) } };`,
+  };
+  const alias = { name: "alias", setup(b) {
+    b.onResolve({ filter: /^@\// }, (a) => {
+      if (stubs[a.path]) return { path: a.path, namespace: "stub" };
+      const base = resolve(repo, "src", a.path.slice(2));
+      for (const ext of [".ts", ".tsx", "/index.ts"]) if (existsSync(base + ext)) return { path: base + ext };
+      return { path: base };
+    });
+    b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ contents: stubs[a.path], loader: "js" }));
+  } };
+  const built = await build({ entryPoints: [resolve(repo, "src/lib/pinky/planner.ts")], bundle: true, write: false, format: "cjs", platform: "node", packages: "external", jsx: "automatic", logLevel: "silent", define: { "import.meta.env": "{}" }, plugins: [alias],
+    loader: { ".mp3": "empty", ".wasm": "empty" } });
+  const file = join(mkdtempSync(join(repo, "node_modules", ".planner-")), "planner.cjs");
+  writeFileSync(file, built.outputFiles[0].text);
+  const real = { timeout: AbortSignal.timeout, now: performance.now };
+  AbortSignal.timeout = (ms) => real.timeout.call(AbortSignal, ms / 100);
+  performance.now = () => real.now.call(performance) * 100;
+  try {
+    const { planPinkyInstruction } = createRequire(import.meta.url)(file);
+    const ask = (rawText) => planPinkyInstruction({ userId: "t1", rawText, lang: "en", roster: [{ id: "k1", ref: "s1", name: "Potato", nicknames: [], here: true, mark: "Present" }], classes: [{ id: "c1", ref: "c1", name: "Class", now: true }], teams: [], pickedStudentRef: null, timer: null, undoDescription: "", hasOpenCard: false, pathname: "/", history: [], replyTo: null });
+    fake.after = 2000;
+    let r = await ask("could Potato please have ten for that lovely reading just now");
+    ok("an answer in time is used", r.steps.length === 1, r);
+    fake.after = 20000;
+    r = await ask("could Potato please have ten for that lovely reading a moment ago");
+    ok("an answer after 20 seconds gives no points, and the teacher is told it was too slow", r.steps.length === 0 && r.say === F.TOO_SLOW_SENTENCE, r);
+  } finally {
+    AbortSignal.timeout = real.timeout; performance.now = real.now;
+    rmSync(dirname(file), { recursive: true, force: true });
+  }
+}
+
+console.log("whose lesson is it: a failed read is not a no (2 Jan 2027)");
+{
+  const ctx = read("src", "contexts", "VoiceAwardContext.tsx");
+  ok("a read that failed answers 'could not check', is asked once more, and then nothing is guessed",
+    /if \(r\.error\) return null;/.test(ctx) && /\} catch \{\s*return null;\s*\}\s*\},\s*\[role, userId\],/.test(ctx)
+      && /\(await teaches\(r\.class_id\)\) \?\? teaches\(r\.class_id\)/.test(ctx) && /\.includes\(null\)\) return \{ kind: "unknown" \};/.test(ctx));
+}
+
 console.log("the record of tries");
 {
   ok("no new step: the table's own list is unchanged", T.TRY_STEPS.join() === "listening,heard,not_sent,sent,answer,saved,cancelled,undone,ignored,error");
