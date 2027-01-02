@@ -42,7 +42,16 @@ jobs:
       # The server's own list (server/setup_oracle_vm.sh) without torch, speechbrain and sherpa-onnx: no test loads a
       # speaker model. psycopg is for the database backup's tests.
       - name: Python packages
-        run: pip install "faster-whisper==1.2.1" soundfile scipy numpy cryptography onnxruntime pytest "psycopg[binary]"
+        run: pip install "faster-whisper==1.2.1" soundfile scipy numpy cryptography onnxruntime pytest pyflakes "psycopg[binary]"
+      # A name that does not exist only fails when its line runs, and some lines run only on the server.
+      # Two false alarms are left out: 'np' behind a globals() check, and 'tracks' in lambdas that run before its del.
+      - name: No undefined names
+        run: |
+          python -m pyflakes scripts/lesson-monitor scripts/own-server > "$RUNNER_TEMP/pyflakes.txt" || true
+          grep "undefined name" "$RUNNER_TEMP/pyflakes.txt" \
+            | grep -vE "highlights_live.py:.* 'np'$|micfirst_probe.py:.* 'tracks'$" > "$RUNNER_TEMP/undefined.txt" || true
+          cat "$RUNNER_TEMP/undefined.txt"
+          [ -s "$RUNNER_TEMP/pyflakes.txt" ] && [ ! -s "$RUNNER_TEMP/undefined.txt" ]
       - name: Engine tests
         working-directory: scripts/lesson-monitor
         run: python -m pytest tests -q -p no:cacheprovider -rs
