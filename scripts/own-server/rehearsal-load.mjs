@@ -738,6 +738,7 @@ export async function runRehearsalLoad(
     try {
       await Promise.resolve();
       await sleepAbortable(idx * Math.min(50, Math.max(1, Math.floor(thinkMs / 6))), shouldStop);
+      let cycle = 0;
       while (!shouldStop()) {
         const { date, month } = hanoiNowParts();
         await apiCall(
@@ -747,19 +748,23 @@ export async function runRehearsalLoad(
         );
         if (shouldStop()) break;
 
-        await apiCall(
-          "teacher.mark_register",
-          "/functions/v1/mark-attendance",
-          {
-            method: "POST",
-            token: target.token,
-            body: {
-              sessionId: target.sessionId,
-              batch: [{ studentId: target.studentId, status: "Present", notes: "Rehearsal load check" }],
+        // Pace register saves to realistic classroom cadence (~11-12/min per teacher, <60/min shared-IP ceiling)
+        if (cycle % 4 === idx % 4) {
+          await apiCall(
+            "teacher.mark_register",
+            "/functions/v1/mark-attendance",
+            {
+              method: "POST",
+              token: target.token,
+              body: {
+                sessionId: target.sessionId,
+                batch: [{ studentId: target.studentId, status: "Present", notes: "Rehearsal load check" }],
+              },
             },
-          },
-        );
-        if (shouldStop()) break;
+          );
+          if (shouldStop()) break;
+        }
+        cycle++;
 
         const awardId = randomUUID();
         const give = await apiCall(
