@@ -44,10 +44,15 @@ export function numberWords(n: number): string {
   return SMALL[Math.floor(n / 100)] + " hundred" + (rest ? " " + numberWords(rest) : "");
 }
 
-/** One spelling for both sides: lower case, no punctuation, contractions opened, digits as words. */
+/**
+ * One spelling for both sides: lower case, no punctuation, contractions opened, digits as words. Letters with marks
+ * become plain ones ("Hà Nội" is "ha noi", never "h n i"), and a number written in groups is one number ("20,000").
+ */
 export function normalise(text: string | null | undefined): string {
   const raw = String(text ?? "")
     .toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d")
+    .replace(/\b\d{1,3}(?:[,.]\d{3})+\b(?![,.]?\d)/g, (n) => n.replace(/[,.]/g, ""))
     .replace(/[‘’ʼ`]/g, "'")
     .replace(/[–—-]+/g, " ")
     .replace(/[^a-z0-9'\s]+/g, " ");
@@ -58,6 +63,8 @@ export function normalise(text: string | null | undefined): string {
     if (WHOLE[w]) { out.push(WHOLE[w]); continue; }
     if (ORDINALS[w]) { out.push(ORDINALS[w]); continue; }
     if (/^\d{1,3}$/.test(w)) { out.push(numberWords(Number(w))); continue; }
+    // whole thousands are said as they are written in words; anything else longer (a year) stays as digits on both sides
+    if (/^[1-9]\d{0,2}000$/.test(w)) { out.push(numberWords(Number(w.slice(0, -3))), "thousand"); continue; }
     let m: RegExpExecArray | null;
     if ((m = /^(.+)n't$/.exec(w))) { out.push(m[1], "not"); continue; }
     if ((m = /^(.+)'m$/.exec(w))) { out.push(m[1], "am"); continue; }

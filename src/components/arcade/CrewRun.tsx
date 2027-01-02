@@ -19,6 +19,7 @@ import { HushAudio, type SoundMode } from "./world/audio";
 import { HushWorld } from "./world/HushWorld";
 import "./hush.css";
 import "./cityModes.css";
+import { useGuards } from "./guards";
 
 /** Crew Run takes what every mode takes (modes/mode.ts). */
 export type CrewRunProps = ModeProps;
@@ -114,6 +115,7 @@ export function CrewRun(p: CrewRunProps) {
 
   const [shake, setShake] = useState(false);
   const [paused, setPaused] = useState(false);
+  const guard = useGuards(paused);
   const [sound, setSound] = useState<SoundMode>("all");
   const [meter, setMeter] = useState(0);
   const [saved, setSaved] = useState<"" | "saving" | "saved" | string>("");
@@ -214,6 +216,11 @@ export function CrewRun(p: CrewRunProps) {
     setRun(next);
   }, []);
 
+  // set where the phase changes, before the next key can arrive
+  const shoutAt = useRef(0);
+  const wasPhase = useRef(run.phase);
+  if (wasPhase.current !== run.phase) { wasPhase.current = run.phase; if (run.phase === "shout") shoutAt.current = Date.now(); }
+
   const wake = useCallback(() => {
     const before = runRef.current;
     if (before.phase !== "shout") return;
@@ -267,8 +274,7 @@ export function CrewRun(p: CrewRunProps) {
     let done = false;
     const arriveNow = () => { if (done) return; done = true; const next = arrive(runRef.current); runRef.current = next; setRun(next); };
     world?.ride(arriveNow, run.current.boss);
-    const guard = setTimeout(arriveNow, 12000);
-    return () => clearTimeout(guard);
+    return guard(arriveNow, 12000);
   }, [run.phase, run.gate, run.current?.q.id, run.log.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -337,7 +343,8 @@ export function CrewRun(p: CrewRunProps) {
       if (s.phase === "ready" && space) go();
       else if (s.phase === "prize" && (space || k === "arrowright")) goOn();
       else if (s.phase === "crate" && ["1", "2", "3"].includes(k)) choose(Number(k) - 1);
-      else if (s.phase === "shout" && space) wake();
+      // the key that marks the last answer must not also end the class shout: a held key never does, nor one in its first half second
+      else if (s.phase === "shout" && space && !e.repeat && Date.now() - shoutAt.current >= 500) wake();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

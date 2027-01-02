@@ -68,9 +68,11 @@ const DAY = 86_400_000;
 
 /**
  * Which earlier questions come back in a game that asks `slots` questions. `history` in any order. `current` is the
- * set about to be played: its own questions are played anyway, so they are not picked twice.
+ * set about to be played: its own missed questions are picked too, so that mixIn brings them forward (a long set could
+ * end before it reached them); its week-old right ones are not, they are in the game anyway. `usable` says whether a
+ * question can still be asked (its set may be gone): one that cannot never takes the place of one that can.
  */
-export function reviewPicks(history: PlayRecord[], now: Date, slots: number, current: { setId: string | null } = { setId: null }): ReviewPick[] {
+export function reviewPicks(history: PlayRecord[], now: Date, slots: number, current: { setId: string | null } = { setId: null }, usable: (p: { setId: string; q: string }) => boolean = () => true): ReviewPick[] {
   const seen = new Map<string, { setId: string; q: string; last: number; lastClean: boolean; times: number }>();
   const plays = history.slice().sort((a, b) => Date.parse(a.playedAt) - Date.parse(b.playedAt));
   for (const p of plays) {
@@ -89,14 +91,14 @@ export function reviewPicks(history: PlayRecord[], now: Date, slots: number, cur
   const missed: { p: ReviewPick; at: number }[] = [];
   const week: { p: ReviewPick; at: number }[] = [];
   for (const v of seen.values()) {
-    if (v.setId === current.setId) continue;
     const age = (t - v.last) / DAY;
     if (age < 0) continue;
     if (!v.lastClean && age <= SPACING.missedFor) missed.push({ p: { setId: v.setId, q: v.q, why: "missed" }, at: v.last });
-    else if (v.lastClean && age >= SPACING.weekMin && age <= SPACING.weekMax && v.times < SPACING.enough) week.push({ p: { setId: v.setId, q: v.q, why: "week" }, at: v.last });
+    else if (v.setId !== current.setId && v.lastClean && age >= SPACING.weekMin && age <= SPACING.weekMax && v.times < SPACING.enough) week.push({ p: { setId: v.setId, q: v.q, why: "week" }, at: v.last });
   }
+  const ready = [...missed.sort((a, b) => a.at - b.at), ...week.sort((a, b) => a.at - b.at)].map((x) => x.p).filter(usable);
   const n = Math.min(SPACING.max, Math.max(1, Math.round(slots * SPACING.share)));
-  return [...missed.sort((a, b) => a.at - b.at), ...week.sort((a, b) => a.at - b.at)].slice(0, n).map((x) => x.p);
+  return ready.slice(0, n);
 }
 
 /** Where a question in a mixed game came from, by the id it plays under. */
@@ -105,16 +107,19 @@ export type Origins = Map<string, { s: string | null; q: string; why?: ReviewPic
 /**
  * The game's questions: the set's own, with the earlier ones mixed in near the front (the 2nd, 5th, 8th ... place),
  * so a short game reaches them in every mode. A returning question plays under a new id ("r1-q4") so it never
- * clashes with the set's own.
+ * clashes with the set's own; one of the set's own that was missed last time is moved forward under its own id, never
+ * asked twice. Each is marked `back`, for the engines that order the questions themselves (order.ts backNowIndex).
  */
 export function mixIn(own: Question[], setId: string | null, back: { pick: ReviewPick; q: Question }[]): { questions: Question[]; origins: Origins } {
   const origins: Origins = new Map();
   for (const q of own) origins.set(q.id, { s: setId, q: q.id });
-  const out = own.slice();
+  const mine = (b: { pick: ReviewPick; q: Question }) => setId !== null && b.pick.setId === setId;
+  const moved = new Set(back.filter(mine).map((b) => b.q.id));
+  const out = own.filter((q) => !moved.has(q.id));
   back.forEach((b, i) => {
-    const id = `r${i + 1}-${b.q.id}`;
+    const id = mine(b) ? b.q.id : `r${i + 1}-${b.q.id}`;
     origins.set(id, { s: b.pick.setId, q: b.q.id, why: b.pick.why });
-    out.splice(Math.min(out.length, 1 + i * 3), 0, { ...b.q, id });
+    out.splice(Math.min(out.length, 1 + i * 3), 0, { ...b.q, id, back: true });
   });
   return { questions: out, origins };
 }

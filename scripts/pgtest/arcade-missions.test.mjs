@@ -141,7 +141,8 @@ console.log("a mission");
   const c = (o = {}) => ({ shift: 0, answers: "question", clock: "auto", ...o });
   eq("a microphone is asked for where the class's plan uses one", [M.missionWantsMic(4, c(), 900), M.missionWantsMic(2, c(), 1)], [true, true]);
   eq("never when the teacher chose quiet, and never when the day's listening is used up", [M.missionWantsMic(4, c({ answers: "quiet" }), 900), M.missionWantsMic(4, c(), 0), M.missionWantsMic(4, c({ answers: "say" }), 0)], [false, false, false]);
-  eq("the youngest classes play by hand unless the teacher chose 'everything aloud'", [M.missionWantsMic(0, c(), 900), M.missionWantsMic(0, c({ answers: "say" }), 900), M.missionWantsMic(0, c({ shift: 1 }), 900)], [false, true, true]);
+  // the last one was `true` until the audit of 12 Dec 2026: "Harder" moves the questions, the children are still 4 to 6
+  eq("the youngest classes play by hand unless the teacher chose 'everything aloud', on Harder too", [M.missionWantsMic(0, c(), 900), M.missionWantsMic(0, c({ answers: "say" }), 900), M.missionWantsMic(0, c({ shift: 1 }), 900)], [false, true, false]);
   const withMic = M.missionSetup(4, c(), SET, true), without = M.missionSetup(4, c(), SET, false);
   eq("with a microphone: eight questions, the teacher's choice of answers", [withMic.questions.length, withMic.answers, withMic.plan.solo, withMic.plan.mic, withMic.playable, withMic.gates], [8, "question", true, true, true, 8]);
   eq("without: six, all by hand, even if the teacher chose 'everything aloud'", [without.questions.length, without.answers, without.plan.mic, M.missionSetup(4, c({ answers: "say" }), SET, false).answers, without.gates], [6, "quiet", false, "quiet", 6]);

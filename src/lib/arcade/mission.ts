@@ -8,7 +8,7 @@
  * Pure: the suite loads it with ask.ts, judge.ts and levels.ts (scripts/pgtest/arcade.test.mjs).
  */
 import { soloQuestions } from "./ask";
-import { planFor, soloPlan, withChoices, type Plan, type Shift } from "./levels";
+import { isYoung, planFor, soloPlan, withChoices, type Plan, type Shift } from "./levels";
 import type { GameAnswers, Question } from "./types";
 
 export const MISSION = {
@@ -22,8 +22,8 @@ export interface MissionChoices { shift: Shift; answers: GameAnswers; clock: "au
 
 /**
  * Should the page open a microphone for this mission? Never when the teacher chose "quiet"; never when the day's
- * listening time is used up; and for the youngest classes (whose plan keeps the microphone off) only when the
- * teacher chose "everything aloud".
+ * listening time is used up; and for the youngest classes (whose plan keeps the microphone off, at "Harder" too:
+ * levels.ts planFor) only when the teacher chose "everything aloud".
  */
 export function missionWantsMic(level: number, c: MissionChoices, micLeft: number): boolean {
   if (c.answers === "quiet" || micLeft <= 0) return false;
@@ -46,7 +46,8 @@ export function missionSetup(level: number, c: MissionChoices, set: Question[], 
   const plan = soloPlan(withChoices(base, { clock: base.seconds == null || c.clock === "auto" ? null : c.clock }), mic);
   // with no microphone every answer is by hand, whatever each question says
   const answers: GameAnswers = mic ? c.answers : "quiet";
-  const questions = soloQuestions(set, answers, mic, plan.band === 0);
+  // the floor is the class's own (levels.ts isYoung), not the band this mission is played at
+  const questions = soloQuestions(set, answers, mic, isYoung(plan));
   return { plan, questions, gates: Math.max(1, Math.min(MISSION.gates, Math.max(questions.length, 5))), answers, playable: questions.length >= MISSION.fewest };
 }
 

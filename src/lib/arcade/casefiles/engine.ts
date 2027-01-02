@@ -30,7 +30,7 @@
  */
 import { CREW_LOOKS, gemsFor } from "../crews";
 import { shuffled } from "../judge";
-import { answerKey, pickBestIndex, pickDueIndex, spaceAnswers } from "../order";
+import { answerKey, backNowIndex, pickBestIndex, pickDueIndex, spaceAnswers } from "../order";
 import type { Plan } from "../levels";
 import type { AnswerBy, Question } from "../types";
 import type { CaseFile, Contradiction, Evidence, ReportLine, Statement } from "./types";
@@ -216,6 +216,8 @@ function pickQuestion(s: FileState): Question | null {
   const find = (id: string) => s.questions.find((q) => q.id === id) ?? null;
   const prevQ = s.current?.q ?? (s.log.length ? find(s.log[s.log.length - 1].q) : null);
   const lastKey = answerKey(prevQ);
+  const back = backNowIndex(s.pool, find, lastKey, s.asked, s.turns);
+  if (back >= 0) return find(s.pool.splice(back, 1)[0]);
   const due = pickDueIndex(s.missed, find, lastKey, (m) => s.asked - m.at >= 3);
   let id: string | undefined;
   if (due >= 0 && (s.pool.length === 0 || s.asked % 2 === 0)) id = s.missed.splice(due, 1)[0].id;
