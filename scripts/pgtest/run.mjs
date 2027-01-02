@@ -1079,8 +1079,19 @@ const run = (suite) =>
 let failed = 0;
 let total = 0;
 
-for (const suite of SUITES.filter((s) => !process.env.ONLY || process.env.ONLY.split(",").includes(s.name))) {
-  const r = await run(suite);
+// The recorder's suite walks through whole lessons and takes 6 to 12 minutes, a third of the run. It goes next to the
+// others, and the rest still go one after another (2 Jan 2027: a slow machine passed the check's 30 minutes).
+const ALONGSIDE = new Set(["recorder engine"]);
+const chosen = SUITES.filter((s) => !process.env.ONLY || process.env.ONLY.split(",").includes(s.name));
+const early = chosen.filter((s) => ALONGSIDE.has(s.name)).map((s) => run(s));
+
+const results = async function* () {
+  for (const suite of chosen) if (!ALONGSIDE.has(suite.name)) yield await run(suite);
+  for (const r of early) yield await r;
+};
+
+for await (const r of results()) {
+  const suite = r;
   const summary = r.out.trim().split("\n").pop() ?? "";
   const counted = /^(\d+) passed, (\d+) failed$/.exec(summary);
   if (counted) total += Number(counted[1]);
