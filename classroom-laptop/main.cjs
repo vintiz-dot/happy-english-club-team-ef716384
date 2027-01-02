@@ -111,7 +111,16 @@ function createWindow(hidden) {
   // Pages of the website open in the app (a pop-up such as the board window gets its own window, without the
   // desktop bridge); anything else opens in the normal browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (sameSite(url, settings.site)) return { action: "allow", overrideBrowserWindowOptions: { autoHideMenuBar: true, icon: icon() } };
+    if (sameSite(url, settings.site)) {
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: {
+          autoHideMenuBar: true,
+          icon: icon(),
+          webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true },
+        },
+      };
+    }
     if (externalOk(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
@@ -121,12 +130,12 @@ function createWindow(hidden) {
 
   // A full page load starts the page's state again; it says again what it is doing once loaded.
   win.webContents.on("did-start-navigation", (details) => {
-    if (details.isMainFrame && !details.isSameDocument) { power.clear(); talkKey.clear(); lark = { lesson: null, lines: [] }; refreshTray(); }
+    if (details.isMainFrame && !details.isSameDocument) { power.clear("page"); talkKey.clear(); lark = { lesson: null, lines: [] }; refreshTray(); }
   });
   // The page crashed or hung: load it again (the website's queues carry on from what they saved).
   win.webContents.on("render-process-gone", (_e, d) => {
     log(`page process gone (${d.reason}); loading the page again`);
-    power.clear();
+    power.clear("page");
     talkKey.clear();
     if (!quitting) setTimeout(() => win && !win.isDestroyed() && win.loadURL(settings.site), 3000);
   });
@@ -174,7 +183,7 @@ const rclone = makeRclone({
   // An empty config of its own: never read or write a config another program keeps on this PC.
   configFile: path.join(userData, "rclone.conf"),
   onProgress: (p) => { if (win && !win.isDestroyed()) win.webContents.send("hec:rclone-progress", p); },
-  onBusy: (on) => power.set("lark-rclone", on),
+  onBusy: (on) => power.set("lark-rclone", on, "app"),
 });
 
 ipcMain.on("hec:rclone-here", (e) => { e.returnValue = !!win && e.sender === win.webContents && rcloneHere(); });
@@ -234,7 +243,7 @@ const printing = makePrinting({
   printHtml, queue: windowsQueue(), log,
   getChosen: () => settings.printer || null,
   setChosen: (name) => { settings.printer = name; save(); refreshTray(); },
-  onBusy: (on) => power.set("printing", on),
+  onBusy: (on) => power.set("printing", on, "app"),
 });
 const fromPage = (e) => !!win && e.sender === win.webContents;
 ipcMain.handle("hec:print-list", async (e) => {
@@ -252,7 +261,7 @@ ipcMain.on("hec:is-main", (e) => { e.returnValue = !!win && e.sender === win.web
 ipcMain.on("hec:version", (e) => { e.returnValue = app.getVersion(); });
 ipcMain.on("hec:busy", (e, reason, on) => {
   if (!win || e.sender !== win.webContents) return;
-  power.set(String(reason).slice(0, 40), !!on);
+  power.set(String(reason).slice(0, 40), !!on, "page");
 });
 let lastLarkSaid = "";
 ipcMain.on("hec:lark", (e, r) => {
@@ -277,10 +286,21 @@ ipcMain.handle("hec:talk-key-set", async (e, code) => {
   if (!win || e.sender !== win.webContents) return { ok: false, anyWindow: false, why: "window" };
   return talkKey.set(typeof code === "string" ? code : "");
 });
+ipcMain.on("hec:talk-typing", (e, on) => {
+  if (win && !win.isDestroyed() && e.sender === win.webContents) return;
+  talkKey.setTyping(!!on, e.sender.id);
+});
 // The app's other windows (the board window): a press of the talk key there goes to the page that listens.
 app.on("browser-window-created", (_e, w) => {
+  const id = w.webContents.id;
+  const clearTyping = () => talkKey.setTyping(false, id);
+  w.webContents.on("did-start-navigation", (d) => { if (d.isMainFrame && !d.isSameDocument) clearTyping(); });
+  w.webContents.on("render-process-gone", clearTyping);
+  w.on("blur", clearTyping);
+  w.on("closed", clearTyping);
   w.webContents.on("before-input-event", (ev, input) => {
     if (win && !win.isDestroyed() && w === win) return;        // the main window's page hears its own keys
+    talkKey.atWindow(id);
     if (talkKey.fromWindow(input)) ev.preventDefault();
   });
 });

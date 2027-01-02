@@ -28,12 +28,18 @@ function run(cmd, args) {
 }
 
 function makePower({ powerSaveBlocker, restoreFile, log, platform = process.platform }) {
-  let reasons = new Set();
+  const byOwner = new Map();
   let blocker = null;
   let lidWanted = true;
   let lidHeld = false;
   let lidBusy = Promise.resolve();
   const listeners = new Set();
+
+  const allReasons = () => {
+    const all = new Set();
+    for (const set of byOwner.values()) for (const r of set) all.add(r);
+    return all;
+  };
 
   const readRestore = () => { try { return JSON.parse(fs.readFileSync(restoreFile, "utf8")); } catch { return null; } };
 
@@ -62,6 +68,7 @@ function makePower({ powerSaveBlocker, restoreFile, log, platform = process.plat
   }
 
   function sync() {
+    const reasons = allReasons();
     const busy = reasons.size > 0;
     if (busy && blocker == null) blocker = powerSaveBlocker.start("prevent-app-suspension");
     if (!busy && blocker != null) { try { powerSaveBlocker.stop(blocker); } catch {} blocker = null; }
@@ -73,14 +80,30 @@ function makePower({ powerSaveBlocker, restoreFile, log, platform = process.plat
   return {
     /** At start: a lid setting left changed by a stopped app is put back. */
     recover: () => { lidBusy = lidBusy.then(releaseLid); return lidBusy; },
-    set(reason, on) { const next = applyReason(reasons, reason, on); if (next.size === reasons.size && [...next].every((x) => reasons.has(x))) return; reasons = next; sync(); },
-    clear() { if (!reasons.size) return; reasons = new Set(); sync(); },
-    reasons: () => [...reasons],
-    busy: () => reasons.size > 0,
+    set(reason, on, owner = "page") {
+      const key = String(owner || "page");
+      const prev = allReasons();
+      const next = applyReason(byOwner.get(key) || new Set(), reason, on);
+      if (next.size) byOwner.set(key, next); else byOwner.delete(key);
+      const now = allReasons();
+      if (now.size === prev.size && [...now].every((x) => prev.has(x))) return;
+      sync();
+    },
+    clear(owner = "page") {
+      const key = String(owner || "page");
+      if (!byOwner.has(key)) return;
+      const prev = allReasons();
+      byOwner.delete(key);
+      const now = allReasons();
+      if (now.size === prev.size && [...now].every((x) => prev.has(x))) return;
+      sync();
+    },
+    reasons: () => [...allReasons()],
+    busy: () => allReasons().size > 0,
     setLidWanted(v) { lidWanted = !!v; sync(); },
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
     /** Before quitting: let go of everything (and wait for the lid to be put back). */
-    async shutdown() { reasons = new Set(); sync(); await lidBusy; },
+    async shutdown() { byOwner.clear(); sync(); await lidBusy; },
   };
 }
 
