@@ -542,6 +542,7 @@ const SUITES = [
   { name: "recorder engine", file: "../recorder/unit.test.mjs", migrations: [] },
   { name: "recorder screens logic", file: "../recorder/ui.test.mjs", migrations: [] },
   { name: "recorder screens render", file: "../recorder/screens.test.mjs", migrations: [] },
+  { name: "recorder boot polling", file: "recorder-boot-polling.test.mjs", migrations: [] },
   // 2 Dec 2026: a Stop is sent at once, never behind the upload queue (1 Dec: queued 1 h 52 min, recording abandoned).
   { name: "recorder stop not queued", file: "recorder-stop-not-queued.test.mjs", migrations: [] },
   // 2 Dec 2026: registration in its own lane, up to 3 uploads per track at once, per-leg timings (1 Dec: 50 min behind).
