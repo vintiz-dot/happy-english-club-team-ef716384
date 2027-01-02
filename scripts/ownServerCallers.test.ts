@@ -451,9 +451,9 @@ describe("Callers: reception-tv/config.js, index.html, public/_headers, and draf
 
 describe("rehearsal-walk.mjs: safety rails and full 4-role synthetic walk", () => {
   const baseSyntheticConfig = {
-    supabaseBaseUrl: "https://rehearsal.happy-class-mate.pages.dev/sb",
-    calendarBaseUrl: "https://rehearsal.happy-class-mate.pages.dev",
-    filesBaseUrl: "https://rehearsal.happy-class-mate.pages.dev/hec-files",
+    supabaseBaseUrl: "http://127.0.0.1:18000",
+    calendarBaseUrl: "http://127.0.0.1:18000",
+    filesBaseUrl: "http://127.0.0.1:18000/hec-files",
     anonKey: "synthetic-anon-key",
     accounts: {
       admin: { email: "rehearsal-admin@synthetic.hec.invalid", password: "synthetic-pw-admin" },
@@ -474,10 +474,14 @@ describe("rehearsal-walk.mjs: safety rails and full 4-role synthetic walk", () =
     },
   };
 
-  test("refuses live/old Supabase domains and any non-synthetic email address", () => {
+  test("refuses live/old Supabase domains, preview domains, and any non-synthetic email address", () => {
     expect(() =>
       validateRehearsalConfig({ ...baseSyntheticConfig, supabaseBaseUrl: "https://aswgmbefikhsnhogtryv.supabase.co" }),
-    ).toThrow(/protected host/);
+    ).toThrow(/127\.0\.0\.1:18000|Refusing/i);
+
+    expect(() =>
+      validateRehearsalConfig({ ...baseSyntheticConfig, supabaseBaseUrl: "https://rehearsal.happy-class-mate.pages.dev/sb" }),
+    ).toThrow(/127\.0\.0\.1:18000|Refusing/i);
 
     expect(() =>
       validateRehearsalConfig({
@@ -514,20 +518,24 @@ describe("rehearsal-walk.mjs: safety rails and full 4-role synthetic walk", () =
       const role = roleByToken[bearer] || "anon";
       const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
 
+      if (u.pathname === "/rest/v1/hec_rehearsal_marker") {
+        return json([{ id: 1, stack: "rehearsal" }], 200);
+      }
+
       // Calendar .ics
-      if (u.pathname === `/cal/${fx.calendarToken}.ics`) {
+      if (u.pathname === "/functions/v1/calendar-feed" || u.pathname === `/cal/${fx.calendarToken}.ics`) {
         return new Response("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n", { status: 200 });
       }
 
-      // Mock R2 file service (/hec-files)
+      // Mock R2 file service (/hec-files) on allowed local rehearsal origin
       if (u.pathname === "/hec-files/v1/sign") {
         const body = JSON.parse(String(init.body));
         if (body.op === "write") {
-          return json({ url: `https://rehearsal.happy-class-mate.pages.dev/hec-files/f/${body.bucket}/${body.path}?o=w` });
+          return json({ url: `http://127.0.0.1:18000/hec-files/f/${body.bucket}/${body.path}?o=w` });
         }
         if (body.op === "read") {
           const urls: Record<string, string> = {};
-          for (const p of body.paths) urls[p] = `https://rehearsal.happy-class-mate.pages.dev/hec-files/f/${body.bucket}/${p}?o=r`;
+          for (const p of body.paths) urls[p] = `http://127.0.0.1:18000/hec-files/f/${body.bucket}/${p}?o=r`;
           return json({ urls });
         }
         if (body.op === "delete") {
