@@ -50,7 +50,7 @@ const SUITES = [
   // Who's speaking on the recorder screen: tap on / off, two or more = conversation, present children only.
   { name: "speaker board", file: "speaker-board.test.mjs", migrations: [] },
   { name: "voice award", file: "voice-award.test.mjs", migrations: [] },
-  { name: "voice award overlay", file: "voice-award-overlay.test.mjs", migrations: [] },
+  { name: "voice confirm line", file: "voice-confirm-line.test.mjs", migrations: [] },
   { name: "voice wake heard animation", file: "voice-wake-heard.test.mjs", migrations: [] },
   { name: "voice card clickable over a sheet", file: "voice-card-clickable.test.mjs", migrations: [] },
   { name: "voice learn from confirm", file: "voice-learn.test.mjs", migrations: [] },

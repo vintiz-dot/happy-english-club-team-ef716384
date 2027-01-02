@@ -50,7 +50,7 @@ function AfterSignIn({ children }: { children: ReactNode }) {
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { dropFirstPaint, isFirstPaintPath } from "@/lib/firstPaint";
 import { IvoryScope } from "@/components/theme/IvoryScope";
-import { VoiceAwardProvider, useVoiceAward } from "./contexts/VoiceAwardContext";
+import { VoiceAwardProvider } from "./contexts/VoiceAwardContext";
 
 // Lazy-load every route — keeps initial bundle small and speeds up navigation
 const Index = lazy(() => import("./pages/Index"));
@@ -189,7 +189,6 @@ function AppContent() {
             <FirstPaintGuard />
             {/* Voice points ("HEC add 30 to Minh for writing"): staff only; the listener loads when switched on. */}
             <VoiceAwardProvider>
-            <Suspense fallback={null}><StaffVoiceAwardOverlay /></Suspense>
             {/* The "Ivory" design system on migrated routes + the theme choice (src/lib/ivoryScope.ts) */}
             <IvoryScope>
             <NavProgress />
@@ -354,13 +353,6 @@ function FirstPaintGuard() {
     return () => window.clearTimeout(t);
   }, []);
   return null;
-}
-
-const VoiceAwardOverlay = lazyRetry(() => import("./components/voiceAward/VoiceAwardOverlay").then((m) => ({ default: m.VoiceAwardOverlay })));
-/** The board overlay plays saved voice awards, on staff screens only. */
-function StaffVoiceAwardOverlay() {
-  const { allowed } = useVoiceAward();
-  return allowed ? <VoiceAwardOverlay /> : null;
 }
 
 const App = () => (

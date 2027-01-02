@@ -4,13 +4,18 @@
  * Wraps every spoken output in `beginAppSpeech()` (`src/lib/voiceAward/ttsActivity.ts`)
  * so Pinky's own voice never triggers the wake-phrase listener, and supports instant
  * barge-in cancellation whenever the teacher speaks or taps Talk.
+ *
+ * Point confirmations (`speakPinkyConfirmation`) always use the browser's own
+ * `speechSynthesis` immediately with zero server calls (and queue back-to-back
+ * confirmations in FIFO order so rapid awards never cut each other off).
  */
 import { supabase } from "@/integrations/supabase/client";
 import { voiceAudioContext } from "@/lib/voiceAward/device";
 import { beginAppSpeech } from "@/lib/voiceAward/ttsActivity";
 import { getPinkyPrefs, type PinkyLang } from "./prefs";
 
-let activeStopper: (() => void) | null = null;
+let activeNeuralStopper: (() => void) | null = null;
+const activeBrowserGuards = new Set<() => void>();
 
 // ── In-memory LRU neural PCM cache + short-lived access-token cache ──────────
 const MAX_NEURAL_PCM_CACHE = 36;
@@ -30,6 +35,14 @@ async function getFastAccessToken(): Promise<string | null> {
   return token;
 }
 
+function stopNeuralOnly(): void {
+  if (activeNeuralStopper) {
+    const fn = activeNeuralStopper;
+    activeNeuralStopper = null;
+    fn();
+  }
+}
+
 function playFloatPcm24k(floats: Float32Array): Promise<boolean> {
   const Ctor =
     window.AudioContext ||
@@ -40,7 +53,7 @@ function playFloatPcm24k(floats: Float32Array): Promise<boolean> {
   const endGuard = beginAppSpeech();
   let audioSrc: AudioBufferSourceNode | null = null;
   let aborted = false;
-  activeStopper = () => {
+  const stopper = () => {
     aborted = true;
     try {
       audioSrc?.stop();
@@ -49,6 +62,7 @@ function playFloatPcm24k(floats: Float32Array): Promise<boolean> {
     }
     endGuard();
   };
+  activeNeuralStopper = stopper;
 
   return (async () => {
     if (ctx.state === "suspended") await ctx.resume().catch(() => undefined);
@@ -64,18 +78,18 @@ function playFloatPcm24k(floats: Float32Array): Promise<boolean> {
       src.start();
     });
     endGuard();
-    if (activeStopper) activeStopper = null;
+    if (activeNeuralStopper === stopper) activeNeuralStopper = null;
     return true;
   })();
 }
 
 /** Immediately stops any spoken Pinky reply currently playing. */
 export function stopPinkySpeech(): void {
-  if (activeStopper) {
-    const fn = activeStopper;
-    activeStopper = null;
-    fn();
+  stopNeuralOnly();
+  for (const finish of [...activeBrowserGuards]) {
+    finish();
   }
+  activeBrowserGuards.clear();
   try {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
@@ -116,13 +130,63 @@ function pickBestBrowserVoice(lang: PinkyLang): SpeechSynthesisVoice | null {
   return [...matching].sort((a, b) => scoreVoice(b) - scoreVoice(a))[0] ?? matching[0];
 }
 
+function speakWithBrowserVoice(
+  clean: string,
+  lang: PinkyLang,
+  opts: { queue?: boolean } = {},
+): void {
+  stopNeuralOnly();
+  if (!opts.queue) {
+    stopPinkySpeech();
+  }
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  try {
+    const utter = new SpeechSynthesisUtterance(clean);
+    utter.lang = lang === "vi" ? "vi-VN" : "en-US";
+    const best = pickBestBrowserVoice(lang);
+    if (best) utter.voice = best;
+    utter.rate = lang === "vi" ? 1.02 : 1.04;
+    utter.pitch = 1.05;
+
+    const endGuard = beginAppSpeech();
+    const finish = () => {
+      activeBrowserGuards.delete(finish);
+      endGuard();
+    };
+    activeBrowserGuards.add(finish);
+    utter.onend = finish;
+    utter.onerror = finish;
+    window.speechSynthesis.speak(utter);
+  } catch {
+    /* synthesis unavailable */
+  }
+}
+
+/**
+ * Speaks a point confirmation or refusal ("Confirmed: ..." / "Not saved") immediately
+ * using the browser's own voice only — zero server requests, queued in FIFO order.
+ */
+export function speakPinkyConfirmation(
+  rawText: string,
+  opts: { force?: boolean; lang?: PinkyLang } = {},
+): void {
+  const prefs = getPinkyPrefs();
+  if (!opts.force && !prefs.speakReplies) return;
+  const clean = String(rawText ?? "")
+    .replace(/[*_`#]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return;
+  const lang = detectUtteranceLang(clean, opts.lang ?? prefs.lang);
+  speakWithBrowserVoice(clean, lang, { queue: true });
+}
+
 async function speakViaNeuralServer(text: string, lang: PinkyLang): Promise<boolean> {
   try {
     const clipped = text.slice(0, 480);
     const cacheKey = `${lang}:${clipped}`;
     const cachedFloats = neuralPcmCache.get(cacheKey);
     if (cachedFloats) {
-      // Refresh LRU position and play immediately in <10 ms with 0 network hops
       neuralPcmCache.delete(cacheKey);
       neuralPcmCache.set(cacheKey, cachedFloats);
       return await playFloatPcm24k(cachedFloats);
@@ -134,15 +198,15 @@ async function speakViaNeuralServer(text: string, lang: PinkyLang): Promise<bool
     if (!token || !supabaseUrl) return false;
 
     const ac = new AbortController();
-    // Short confirmations fall back to zero-latency local speechSynthesis if neural TTS takes >1.6s
-    const maxWaitMs = clipped.length <= 80 ? 1_600 : 4_500;
+    const maxWaitMs = 4_500;
     const timeoutId = window.setTimeout(() => ac.abort(), maxWaitMs);
     const endGuard = beginAppSpeech();
-    activeStopper = () => {
+    const stopper = () => {
       window.clearTimeout(timeoutId);
       ac.abort();
       endGuard();
     };
+    activeNeuralStopper = stopper;
 
     let res: Response;
     try {
@@ -165,13 +229,13 @@ async function speakViaNeuralServer(text: string, lang: PinkyLang): Promise<bool
     }
     if (!res.ok) {
       endGuard();
-      activeStopper = null;
+      if (activeNeuralStopper === stopper) activeNeuralStopper = null;
       return false;
     }
 
     const pcmBytes = new Uint8Array(await res.arrayBuffer());
     endGuard();
-    activeStopper = null;
+    if (activeNeuralStopper === stopper) activeNeuralStopper = null;
     if (pcmBytes.byteLength < 480 || ac.signal.aborted) {
       return false;
     }
@@ -183,7 +247,6 @@ async function speakViaNeuralServer(text: string, lang: PinkyLang): Promise<bool
       floats[i] = dv.getInt16(i * 2, true) / 32768;
     }
 
-    // Cache phrases <= 160 chars so recurring classroom confirmations never re-fetch
     if (clipped.length <= 160) {
       while (neuralPcmCache.size >= MAX_NEURAL_PCM_CACHE) {
         const oldest = neuralPcmCache.keys().next().value;
@@ -204,7 +267,7 @@ async function speakViaNeuralServer(text: string, lang: PinkyLang): Promise<bool
  */
 export async function speakPinkyReply(
   rawText: string,
-  opts: { force?: boolean; lang?: PinkyLang } = {},
+  opts: { force?: boolean; lang?: PinkyLang; localOnly?: boolean } = {},
 ): Promise<void> {
   const prefs = getPinkyPrefs();
   if (!opts.force && !prefs.speakReplies) return;
@@ -214,33 +277,18 @@ export async function speakPinkyReply(
     .trim();
   if (!clean) return;
 
-  stopPinkySpeech();
   const lang = detectUtteranceLang(clean, opts.lang ?? prefs.lang);
+  if (opts.localOnly) {
+    speakWithBrowserVoice(clean, lang, { queue: true });
+    return;
+  }
+
+  stopPinkySpeech();
 
   if (prefs.liveVoice) {
     const ok = await speakViaNeuralServer(clean, lang);
     if (ok) return;
   }
 
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  try {
-    const utter = new SpeechSynthesisUtterance(clean);
-    utter.lang = lang === "vi" ? "vi-VN" : "en-US";
-    const best = pickBestBrowserVoice(lang);
-    if (best) utter.voice = best;
-    utter.rate = lang === "vi" ? 1.02 : 1.04;
-    utter.pitch = 1.05;
-
-    const endGuard = beginAppSpeech();
-    const finish = () => {
-      endGuard();
-      if (activeStopper === finish) activeStopper = null;
-    };
-    activeStopper = finish;
-    utter.onend = finish;
-    utter.onerror = finish;
-    window.speechSynthesis.speak(utter);
-  } catch {
-    /* synthesis unavailable */
-  }
+  speakWithBrowserVoice(clean, lang, { queue: false });
 }

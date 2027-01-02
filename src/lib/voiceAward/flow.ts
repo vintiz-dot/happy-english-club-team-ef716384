@@ -87,6 +87,8 @@ export function formatUndoNote(original: Pick<PendingAward, "studentName" | "poi
 /** What a saved voice award remembers, for "HEC undo". */
 export interface SavedAward {
   transactionId: string | null;
+  /** Exact skill_assessments.id made on this device with the award, so undo needs no timestamp query. */
+  skillRowId?: string | null;
   studentId: string;
   studentName: string;
   points: number;

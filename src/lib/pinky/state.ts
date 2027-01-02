@@ -21,6 +21,7 @@ export interface PinkyPendingPlan {
   at: number;
   ttlMs?: number;
   userId?: string | null;
+  notSaved?: boolean;
 }
 
 export interface PinkyRejectedVoice {
