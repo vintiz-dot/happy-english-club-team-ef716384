@@ -10,12 +10,6 @@ on:
         description: "Concurrent load test duration in seconds (default 180 = 3 minutes)"
         required: false
         default: "180"
-  pull_request:
-    paths:
-      - "scripts/own-server/rehearsal*"
-      - "scripts/own-server/setup_hec_supabase.py"
-      - "scripts/rehearsalLoad.test.ts"
-      - ".github/workflows/rehearsal-load.yml"
 
 permissions:
   contents: read
