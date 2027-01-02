@@ -1061,6 +1061,7 @@ const SUITES = [
       "20261231113000_leaderboard_hide_photo_privacy.sql",
     ],
   },
+  { name: "shared address at school", file: "shared-address-at-school.test.mjs", migrations: [] },
 ];
 
 const run = (suite) =>
