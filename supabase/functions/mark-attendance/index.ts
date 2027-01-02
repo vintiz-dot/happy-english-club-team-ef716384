@@ -34,8 +34,9 @@ Deno.serve(async (req) => {
   }
 
   try {
+    // Shared address at school: check the address first, then each signed-in person.
     const clientIP = getClientIP(req);
-    const ipLimit = checkRateLimit(clientIP, 60, 60000, 'ip');
+    const ipLimit = checkRateLimit(`mark-attendance:${clientIP}`, 600, 60000, 'ip');
     if (ipLimit.limited) return rateLimitResponse(ipLimit.resetAt, corsHeaders);
 
     const supabase = createClient(
@@ -58,7 +59,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    const userLimit = checkRateLimit(user.id, 40, 60000, 'user');
+    const userLimit = checkRateLimit(`mark-attendance:${user.id}`, 40, 60000, 'user');
     if (userLimit.limited) return rateLimitResponse(userLimit.resetAt, corsHeaders);
 
     const { data: roles } = await supabase

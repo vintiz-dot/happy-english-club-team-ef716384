@@ -354,6 +354,16 @@ export const authCopy = {
     vi: "Đã thử quá nhiều lần từ kết nối này. Hãy đợi 1 phút rồi thử lại một lần.",
     draft: true,
   },
+  "claim.error.rateLimitedSeconds": {
+    en: "Too many tries from this connection. Wait {seconds} seconds, then try once more.",
+    vi: "Đã thử quá nhiều lần từ kết nối này. Hãy đợi {seconds} giây rồi thử lại một lần.",
+    draft: true,
+  },
+  "claim.error.rateLimitedOneSecond": {
+    en: "Too many tries from this connection. Wait 1 second, then try once more.",
+    vi: "Đã thử quá nhiều lần từ kết nối này. Hãy đợi 1 giây rồi thử lại một lần.",
+    draft: true,
+  },
   "claim.error.rateLimitedNoTime": {
     en: "Too many tries from this connection. Wait about 10 minutes, then try once more.",
     vi: "Đã thử quá nhiều lần từ kết nối này. Hãy đợi khoảng 10 phút rồi thử lại một lần.",

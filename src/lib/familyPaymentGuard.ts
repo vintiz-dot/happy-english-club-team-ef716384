@@ -335,7 +335,7 @@ export const FAMILY_PAYMENT_WAIT_WHY_VI = "Quá nhiều khoản trong một phú
  */
 export function waitSentence(message: string | null | undefined): string {
   const m = String(message ?? "").trim();
-  return m === "" || /^Rate limit exceeded\b/i.test(m) ? FAMILY_PAYMENT_WAIT_WHY : monthsInWords(m);
+  return m === "" || /^(Rate limit exceeded|Too many requests right now)\b/i.test(m) ? FAMILY_PAYMENT_WAIT_WHY : monthsInWords(m);
 }
 
 /**
