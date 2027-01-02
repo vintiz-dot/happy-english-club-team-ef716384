@@ -610,13 +610,21 @@ END $$;
 
     deadline = time.time() + 120
     ready = False
+    probe_py = (
+        "import urllib.request\n"
+        f"r1 = urllib.request.urlopen('http://{AUTH_CONTAINER}:9999/health', timeout=3).status\n"
+        f"r2 = urllib.request.urlopen('http://{STORAGE_CONTAINER}:5000/status', timeout=3).status\n"
+        "assert r1 == 200 and r2 == 200\n"
+    )
     while time.time() < deadline:
         check = psql(
             pw,
             "SELECT ("
             "to_regclass('auth.users') IS NOT NULL "
             "AND to_regclass('auth.identities') IS NOT NULL "
-            "AND to_regclass('storage.buckets') IS NOT NULL "
+            "AND (SELECT count(*) FROM information_schema.columns "
+            "     WHERE table_schema = 'storage' AND table_name = 'buckets' "
+            "       AND column_name IN ('public', 'file_size_limit', 'allowed_mime_types')) = 3 "
             "AND EXISTS ("
             "  SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
             "  WHERE n.nspname = 'storage' AND c.relname = 'objects' AND c.relrowsecurity"
@@ -624,11 +632,13 @@ END $$;
             ");",
         ).strip()
         if check == "t":
-            ready = True
-            break
+            http_ok = run(["docker", "exec", "-i", DB_CONTAINER, "python3", "-c", probe_py], check=False)
+            if http_ok.returncode == 0:
+                ready = True
+                break
         time.sleep(1.5)
     if not ready:
-        raise RuntimeError("Rehearsal auth/storage baseline tables did not initialize in time")
+        raise RuntimeError("Rehearsal auth/storage baseline services and migrations did not initialize in time")
 
     migrations_dir = HERE.parent.parent / "supabase" / "migrations"
     inside_dir = "/tmp/hec-reh-migrations"
