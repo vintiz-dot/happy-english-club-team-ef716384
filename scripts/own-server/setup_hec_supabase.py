@@ -588,6 +588,7 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 DO $$ BEGIN CREATE EXTENSION IF NOT EXISTS pg_net; EXCEPTION WHEN OTHERS THEN NULL; END $$;
 DO $$ BEGIN CREATE EXTENSION IF NOT EXISTS pg_cron; EXCEPTION WHEN OTHERS THEN NULL; END $$;
+ALTER ROLE postgres SET search_path TO "$user", public, extensions;
 GRANT supabase_auth_admin, supabase_storage_admin TO postgres;
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
@@ -652,6 +653,20 @@ END $$;
             "set -euo pipefail",
             f"export PGPASSWORD={shlex.quote(pw)}",
         ]
+        # One Oct-2025 table was created in the early SQL editor between 20251012110051 and 20251013195616.
+        hw_sub_bootstrap_sql = (
+            "CREATE TABLE IF NOT EXISTS public.homework_submissions ("
+            "id uuid PRIMARY KEY DEFAULT gen_random_uuid(), "
+            "homework_id uuid NOT NULL REFERENCES public.homeworks(id) ON DELETE CASCADE, "
+            "student_id uuid NOT NULL REFERENCES public.students(id) ON DELETE CASCADE, "
+            "status text NOT NULL DEFAULT 'pending', "
+            "submission_text text, file_name text, file_size integer, storage_key text, "
+            "submitted_at timestamptz, grade text, teacher_feedback text, graded_at timestamptz, "
+            "created_at timestamptz NOT NULL DEFAULT now(), "
+            "updated_at timestamptz NOT NULL DEFAULT now(), "
+            "UNIQUE (homework_id, student_id)); "
+            "ALTER TABLE public.homework_submissions ENABLE ROW LEVEL SECURITY;"
+        )
         for fname in mig_names:
             if fname == "20260712023825_7ddf10d6-c1de-406e-8ce7-e5a535388cfc.sql":
                 script_lines.append(
@@ -665,6 +680,10 @@ END $$;
                 f"psql -h 127.0.0.1 -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 -f {qfile} >/dev/null "
                 f"|| {{ echo 'Migration failed:' {qlabel} >&2; exit 1; }}"
             )
+            if fname == "20251012110051_906fecf6-f2cf-44da-a036-6afc3bea4db5.sql":
+                script_lines.append(
+                    f"psql -h 127.0.0.1 -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 -c {shlex.quote(hw_sub_bootstrap_sql)} >/dev/null"
+                )
         proc = subprocess.run(
             ["docker", "exec", "-i", DB_CONTAINER, "bash", "-s"],
             input=("\n".join(script_lines) + "\n").encode("utf-8"),
