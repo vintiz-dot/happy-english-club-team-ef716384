@@ -1,5 +1,5 @@
-// Table and view privilege list for role anon in schema public, scripts/own-server/rights.sql extension filter,
-// and signed-out queries and RPCs before and after 20270102080000_visitor_table_rights.sql.
+// Visitor table list in schema public, scripts/own-server/rights.sql extension filter,
+// missing-relation handling, migration cutoff split at 20270104010000, and signed-out queries and RPCs.
 import { PGlite } from "@electric-sql/pglite";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -8,13 +8,15 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..", "..");
 const migDir = join(root, "supabase", "migrations");
-const MIG = process.argv.slice(2).find((f) => f.includes("20270102080000_visitor_table_rights"))
-  ?? join(migDir, "20270102080000_visitor_table_rights.sql");
+const MIG_NAME = "20270104010000_visitor_table_rights.sql";
+const CUTOFF_VERSION = "20270104010000";
+const MIG = process.argv.slice(2).find((f) => f.endsWith(".sql"))
+  ?? join(migDir, MIG_NAME);
 
 let pass = 0;
 let fail = 0;
 const ok = (n, c, x = "") => {
-  console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`);
+  console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${!c && x ? " :: " + x : ""}`);
   if (c) pass++;
   else fail++;
 };
@@ -30,61 +32,168 @@ const eq = (n, got, want) => {
   ok(n, g === w, g === w ? "" : `got ${g}, want ${w}`);
 };
 
-// Discover every public table and view from src/integrations/supabase/types.ts and supabase/migrations/*.sql.
-function discoverPublicRelations() {
+const stripSqlComments = (sql) =>
+  sql.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, " ");
+
+const SQL_KEYWORDS = new Set([
+  "if", "not", "exists", "only", "table", "view", "public", "temp", "temporary", "unlogged", "materialized",
+  "or", "replace", "on", "to", "from", "all", "tables", "in", "schema", "sequence", "sequences", "function", "functions",
+]);
+
+function cleanPublicName(raw) {
+  if (!raw) return null;
+  const s = raw.replace(/"/g, "").trim();
+  if (s.includes(".")) {
+    const [sch, rel] = s.split(".");
+    return sch.toLowerCase() === "public" ? rel.toLowerCase() : null;
+  }
+  return s.toLowerCase();
+}
+
+function parseRelationsFromSql(rawSql) {
+  const sql = stripSqlComments(rawSql);
+  const tables = new Set();
+  const views = new Set();
+  for (const m of sql.matchAll(/\bCREATE\s+(?:(TEMP|TEMPORARY|UNLOGGED)\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-zA-Z0-9_."]+)\s*(?:\(|PARTITION\s+OF|AS\b)/gi)) {
+    if (m[1] && /temp/i.test(m[1])) continue;
+    const name = cleanPublicName(m[2]);
+    if (name && !SQL_KEYWORDS.has(name)) tables.add(name);
+  }
+  for (const m of sql.matchAll(/\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:(TEMP|TEMPORARY)\s+)?(?:MATERIALIZED\s+)?VIEW\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-zA-Z0-9_."]+)\s+(?:WITH\b|AS\b|\()/gi)) {
+    if (m[1] && /temp/i.test(m[1])) continue;
+    const name = cleanPublicName(m[2]);
+    if (name && !SQL_KEYWORDS.has(name)) views.add(name);
+  }
+  for (const v of views) tables.delete(v);
+  return { tables, views };
+}
+
+// Baseline tables present in types.ts that predate the migration files.
+const PRE_MIGRATION_TABLES = [
+  "attendance_restore_2026_07",
+  "homework_submissions",
+  "invoice_restore_2026_07",
+];
+
+function readTypesPublicRelations() {
   const typesSrc = readFileSync(join(root, "src", "integrations", "supabase", "types.ts"), "utf8");
   const publicIdx = typesSrc.indexOf("public: {");
   const afterPublic = typesSrc.slice(publicIdx);
   const tablesIdx = afterPublic.indexOf("Tables: {");
   const viewsIdx = afterPublic.indexOf("Views: {");
   const funcsIdx = afterPublic.indexOf("Functions: {");
-
-  const tables = new Set(
-    [...afterPublic.slice(tablesIdx, viewsIdx).matchAll(/^\s{6}([a-zA-Z0-9_]+):\s*\{/gm)].map((m) => m[1]),
-  );
-  const views = new Set(
-    [...afterPublic.slice(viewsIdx, funcsIdx).matchAll(/^\s{6}([a-zA-Z0-9_]+):\s*\{/gm)].map((m) => m[1]),
-  );
-
-  const kw = new Set([
-    "if", "not", "exists", "only", "table", "view", "public", "temp", "temporary", "unlogged", "materialized",
-    "or", "replace", "on", "to", "from", "all", "tables", "in", "schema", "sequence", "sequences", "function", "functions",
-  ]);
-  const clean = (raw) => {
-    if (!raw) return null;
-    const s = raw.replace(/"/g, "").trim();
-    if (s.includes(".")) {
-      const [sch, rel] = s.split(".");
-      return sch.toLowerCase() === "public" ? rel.toLowerCase() : null;
-    }
-    return s.toLowerCase();
+  return {
+    tables: [...afterPublic.slice(tablesIdx, viewsIdx).matchAll(/^\s{6}([a-zA-Z0-9_]+):\s*\{/gm)].map((m) => m[1]),
+    views: [...afterPublic.slice(viewsIdx, funcsIdx).matchAll(/^\s{6}([a-zA-Z0-9_]+):\s*\{/gm)].map((m) => m[1]),
   };
-
-  for (const f of readdirSync(migDir).filter((x) => x.endsWith(".sql") && !x.includes("20270102080000_visitor_table_rights")).sort()) {
-    const sql = readFileSync(join(migDir, f), "utf8")
-      .replace(/--[^\n]*/g, "")
-      .replace(/\/\*[\s\S]*?\*\//g, " ");
-    for (const m of sql.matchAll(/\bCREATE\s+(?:(TEMP|TEMPORARY|UNLOGGED)\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-zA-Z0-9_."]+)\s*(?:\(|PARTITION\s+OF|AS\b)/gi)) {
-      if (m[1] && /temp/i.test(m[1])) continue;
-      const name = clean(m[2]);
-      if (name && !kw.has(name)) tables.add(name);
-    }
-    for (const m of sql.matchAll(/\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:(TEMP|TEMPORARY)\s+)?(?:MATERIALIZED\s+)?VIEW\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-zA-Z0-9_."]+)\s+(?:WITH\b|AS\b|\()/gi)) {
-      if (m[1] && /temp/i.test(m[1])) continue;
-      const name = clean(m[2]);
-      if (name && !kw.has(name)) views.add(name);
-    }
-  }
-  for (const v of views) tables.delete(v);
-  return { tables: [...tables].sort(), views: [...views].sort() };
 }
 
-const { tables: ALL_TABLES, views: ALL_VIEWS } = discoverPublicRelations();
+const TYPES_RELATIONS = readTypesPublicRelations();
+
+const REPO_MIGRATION_ENTRIES = readdirSync(migDir)
+  .filter((f) => f.endsWith(".sql") && !f.includes("_visitor_table_rights.sql"))
+  .sort()
+  .map((file) => ({ file, sql: readFileSync(join(migDir, file), "utf8") }));
+
+// Split public tables and views by migration file name at CUTOFF_VERSION (20270104010000):
+// - migrations up to 20270104010000 must be named in 20270104010000_visitor_table_rights.sql;
+// - migrations after 20270104010000 run after it and rely on default privileges (anon holds nothing).
+function splitMigrationsByCutoff(entries) {
+  const sorted = [...entries]
+    .filter((e) => !e.file.includes("_visitor_table_rights.sql"))
+    .sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+
+  const upToTables = new Set(PRE_MIGRATION_TABLES);
+  const upToViews = new Set();
+  const laterCreatedTables = new Set();
+  const laterCreatedViews = new Set();
+  const laterEntries = [];
+
+  for (const entry of sorted) {
+    const ver = entry.file.split("_")[0];
+    const parsed = parseRelationsFromSql(entry.sql);
+    if (ver <= CUTOFF_VERSION) {
+      for (const t of parsed.tables) upToTables.add(t);
+      for (const v of parsed.views) upToViews.add(v);
+    } else {
+      for (const t of parsed.tables) {
+        if (!upToTables.has(t) && !upToViews.has(t)) laterCreatedTables.add(t);
+      }
+      for (const v of parsed.views) {
+        if (!upToViews.has(v) && !upToTables.has(v)) laterCreatedViews.add(v);
+      }
+      laterEntries.push({
+        file: entry.file,
+        sql: entry.sql,
+        newTables: [...parsed.tables].filter((t) => !upToTables.has(t) && !upToViews.has(t)),
+        newViews: [...parsed.views].filter((v) => !upToViews.has(v) && !upToTables.has(v)),
+      });
+    }
+  }
+
+  // Include baseline types.ts relations unless they were introduced only in migrations after CUTOFF_VERSION.
+  for (const v of TYPES_RELATIONS.views) {
+    if (!laterCreatedViews.has(v)) upToViews.add(v);
+  }
+  for (const t of TYPES_RELATIONS.tables) {
+    if (!laterCreatedTables.has(t) && !upToViews.has(t)) upToTables.add(t);
+  }
+  for (const v of upToViews) upToTables.delete(v);
+
+  return {
+    beforeTables: [...upToTables].sort(),
+    beforeViews: [...upToViews].sort(),
+    laterTables: [...laterCreatedTables].sort(),
+    laterViews: [...laterCreatedViews].sort(),
+    laterEntries,
+  };
+}
+
+function parseMigrationStructure(rawSql) {
+  const clean = stripSqlComments(rawSql);
+  const doBlocks = [...clean.matchAll(/\bDO\s+(\$[A-Za-z0-9_]*\$)([\s\S]*?)\1\s*;/gi)];
+  const body = doBlocks.length === 1 ? doBlocks[0][2] : "";
+  const hasToRegclass = /to_regclass\(\s*'public\.'\s*\|\|\s*quote_ident\(/i.test(body);
+  const hasRaiseNotice = /\bRAISE\s+NOTICE\b/i.test(body);
+
+  const extractArray = (varName) => {
+    const m = new RegExp(`\\b${varName}\\b[^;]*?:=\\s*ARRAY\\s*\\[([\\s\\S]*?)\\]\\s*;`, "i").exec(body);
+    if (!m) return [];
+    return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
+  };
+
+  const insertOnly = extractArray("insert_only");
+  const selectOnly = extractArray("select_only");
+  const closedList = extractArray("closed_relations");
+  const namedClosed = new Set(closedList);
+
+  // Fallback for pre-DO-block SQL so pre-fix runs isolate which names are absent.
+  if (doBlocks.length === 0) {
+    for (const m of clean.matchAll(/REVOKE\s+SELECT,\s*INSERT,\s*UPDATE,\s*DELETE\s+ON\s+(?:TABLE\s+)?public\."?([a-zA-Z0-9_]+)"?\s+FROM\s+anon\s*;/gi)) {
+      namedClosed.add(m[1].toLowerCase());
+    }
+  }
+
+  return {
+    singleDoBlock: doBlocks.length === 1,
+    hasToRegclass,
+    hasRaiseNotice,
+    insertOnly,
+    selectOnly,
+    closedList,
+    namedClosed,
+  };
+}
+
+const INITIAL_SPLIT = splitMigrationsByCutoff(REPO_MIGRATION_ENTRIES);
+const BEFORE_TABLES = INITIAL_SPLIT.beforeTables;
+const BEFORE_VIEWS = INITIAL_SPLIT.beforeViews;
 
 const VISITOR_INSERT_ONLY = ["reception_feedback", "website_signups"];
 const VISITOR_SELECT_ONLY = ["site_announcements"];
 const VISITOR_ALLOWED = new Set([...VISITOR_INSERT_ONLY, ...VISITOR_SELECT_ONLY]);
-const FULL_REVOKE_TABLES = ALL_TABLES.filter((t) => !VISITOR_ALLOWED.has(t));
+const FULL_REVOKE_TABLES = BEFORE_TABLES.filter((t) => !VISITOR_ALLOWED.has(t));
+const PR_270_TABLES = ["closed_days", "lesson_changes", "lesson_notice_sends", "lesson_notice_settings"];
 
 const db = new PGlite();
 const q = async (sql, params) => (await db.query(sql, params)).rows;
@@ -125,7 +234,7 @@ await db.exec(`
 
   GRANT USAGE ON SCHEMA public, extensions, auth, storage TO anon, authenticated, service_role;
 
-  -- Platform default privileges before 20270102080000_visitor_table_rights.sql.
+  -- Platform default privileges before 20270104010000_visitor_table_rights.sql.
   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated, service_role;
@@ -472,7 +581,7 @@ await db.exec(`
   GRANT SELECT (email, phone) ON public.teaching_assistants TO service_role;
 `);
 
-// Apply the real visitor-facing feature migrations.
+// Apply the real visitor-facing feature migrations (including closed_days and parent_link_calendar from PR 270).
 const VISITOR_MIGRATIONS = [
   "20251122083343_aecb5487-3603-425a-aec3-8405e6e3a2d1.sql",
   "20260210150027_9d569fcd-86a0-412e-bc6c-b1ade252a15f.sql",
@@ -498,26 +607,31 @@ const VISITOR_MIGRATIONS = [
   "20261221050000_parent_report_flow_state.sql",
   "20270101020000_zalo_one_tap_connect.sql",
   "20270102050000_report_link_renewal.sql",
+  "20270102060000_closed_days.sql",
+  "20270102063000_report_calendar_link.sql",
 ];
 for (const file of VISITOR_MIGRATIONS) {
   await db.exec(readFileSync(join(migDir, file), "utf8"));
 }
 
-// Create every remaining public table and view from the repo schema inventory with RLS enabled.
-for (const tbl of ALL_TABLES) {
+// Create every remaining public table and view from migrations up to 20270104010000 with RLS enabled.
+for (const tbl of BEFORE_TABLES) {
   await db.exec(`
     CREATE TABLE IF NOT EXISTS public."${tbl}" (id uuid PRIMARY KEY DEFAULT gen_random_uuid());
     ALTER TABLE public."${tbl}" ENABLE ROW LEVEL SECURITY;
   `);
 }
-for (const vw of ALL_VIEWS) {
+for (const vw of BEFORE_VIEWS) {
   await db.exec(`
     CREATE OR REPLACE VIEW public."${vw}" WITH (security_invoker = true) AS
       SELECT id FROM public.classes WHERE false;
   `);
 }
+// Ensure closed_days also starts with anon SELECT so 20270104010000_visitor_table_rights.sql must revoke it
+// (leaving authenticated and service_role untouched).
+await db.exec(`GRANT SELECT ON public.closed_days TO anon;`);
 
-// Seed synthetic rehearsal data for signed-out pages and hanoienglish.com.
+// Seed made-up data (Ruby, Leo, Bobby, Daisy) for signed-out pages and hanoienglish.com.
 const ADMIN_ID = "11111111-1111-4111-8111-111111111111";
 const FAMILY_ID = "22222222-2222-4222-8222-222222222222";
 const CHILD_ID = "33333333-3333-4333-8333-333333333333";
@@ -531,10 +645,10 @@ const CAL_TOKEN = "0123456789abcdef0123456789abcdef";
 
 await db.exec(`
   INSERT INTO public.user_roles (user_id, role) VALUES ('${ADMIN_ID}', 'admin');
-  INSERT INTO public.families (id, name, phone) VALUES ('${FAMILY_ID}', 'Sample Family', '0900111222');
+  INSERT INTO public.families (id, name, phone) VALUES ('${FAMILY_ID}', 'Ruby Family', '0900111222');
   INSERT INTO public.students (id, family_id, full_name, is_active) VALUES
-    ('${CHILD_ID}', '${FAMILY_ID}', 'Sample Child A', true),
-    ('${MATE_ID}', NULL, 'Sample Child B', true);
+    ('${CHILD_ID}', '${FAMILY_ID}', 'Ruby', true),
+    ('${MATE_ID}', NULL, 'Leo', true);
 
   INSERT INTO public.classes (id, name, curriculum, age_range, max_students, session_rate_vnd, schedule_template, is_active) VALUES
     ('${JUPITER_ID}', 'Jupiter', 'Reach Higher 3', '8-10', 12, 210000,
@@ -589,15 +703,27 @@ await db.exec(`
 const REPORT_TOKEN = (await one(`SELECT public.report_parent_link_token($1) AS t`, [CHILD_ID])).t;
 
 async function asRole(dbRole, uid, fn) {
-  await db.exec("BEGIN");
+  const nested = db.isInTransaction();
+  await db.exec(nested ? "SAVEPOINT sp_as_role" : "BEGIN");
   await db.query(`SELECT set_config('test.uid', $1, true), set_config('test.role_name', $2, true)`, [uid ?? "", dbRole]);
   await db.exec(`SET LOCAL ROLE ${dbRole}`);
   try {
     const out = await fn();
-    await db.exec("COMMIT");
+    if (nested) {
+      await db.exec("RESET ROLE");
+      await db.query(`SELECT set_config('test.uid', '', true), set_config('test.role_name', '', true)`);
+      await db.exec("RELEASE SAVEPOINT sp_as_role");
+    } else {
+      await db.exec("COMMIT");
+    }
     return out;
   } catch (e) {
-    await db.exec("ROLLBACK");
+    if (nested) {
+      await db.exec("ROLLBACK TO SAVEPOINT sp_as_role");
+      await db.exec("RELEASE SAVEPOINT sp_as_role");
+    } else {
+      await db.exec("ROLLBACK");
+    }
     throw e;
   }
 }
@@ -610,15 +736,23 @@ const tryAsRole = async (dbRole, uid, fn) => {
   }
 };
 
+const safeAsRole = async (dbRole, uid, fn) => {
+  try {
+    return await asRole(dbRole, uid, fn);
+  } catch (e) {
+    return { __error: e.message };
+  }
+};
+
 // Snapshot signed-out visitor reads and RPCs (deterministic fields compared before vs after).
 async function runVisitorReads(tag) {
   const endpoint = `https://fcm.googleapis.com/fcm/send/visitor-endpoint-${tag}`;
   const askSecret = tag === "before" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" : "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
-  const websiteClasses = await asRole("anon", null, async () =>
+  const websiteClasses = await safeAsRole("anon", null, async () =>
     (await db.query(`SELECT * FROM public.website_classes() ORDER BY name`)).rows,
   );
-  const announcements = await asRole("anon", null, async () =>
+  const announcements = await safeAsRole("anon", null, async () =>
     (await db.query(
       `SELECT title, body, placement, target_audience
          FROM public.site_announcements
@@ -626,54 +760,57 @@ async function runVisitorReads(tag) {
         ORDER BY priority DESC`,
     )).rows,
   );
-  const summary = await asRole("anon", null, async () =>
+  const summary = await safeAsRole("anon", null, async () =>
     (await db.query(`SELECT public.parent_link_summary($1) AS j`, [REPORT_TOKEN])).rows[0].j,
   );
-  const child = await asRole("anon", null, async () =>
+  const child = await safeAsRole("anon", null, async () =>
     (await db.query(`SELECT * FROM public.parent_link_child($1)`, [REPORT_TOKEN])).rows,
   );
-  const reportState = await asRole("anon", null, async () =>
+  const reportState = await safeAsRole("anon", null, async () =>
     (await db.query(`SELECT public.parent_link_report_state($1) AS j`, [REPORT_TOKEN])).rows[0].j,
   );
-  const reports = await asRole("anon", null, async () =>
+  const reports = await safeAsRole("anon", null, async () =>
     (await db.query(`SELECT * FROM public.lesson_reports_by_parent_link($1)`, [REPORT_TOKEN])).rows,
   );
-  const clips = await asRole("anon", null, async () =>
+  const clips = await safeAsRole("anon", null, async () =>
     (await db.query(`SELECT * FROM public.lesson_report_clips_by_link($1, $2::uuid[])`, [REPORT_TOKEN, [REPORT_ID]])).rows,
   );
-  const linkClasses = await asRole("anon", null, async () =>
+  const linkClasses = await safeAsRole("anon", null, async () =>
     (await db.query(`SELECT * FROM public.parent_link_classes($1)`, [REPORT_TOKEN])).rows,
   );
-  const linkBoard = await asRole("anon", null, async () =>
+  const linkBoard = await safeAsRole("anon", null, async () =>
     (await db.query(`SELECT public.parent_link_leaderboard($1, $2, 'month', current_date, 'overall') AS j`, [REPORT_TOKEN, JUPITER_ID])).rows[0].j,
   );
-  const endpointOk = await asRole("anon", null, async () =>
+  const childCalToken = await safeAsRole("anon", null, async () =>
+    (await db.query(`SELECT public.parent_link_calendar($1) AS t`, [REPORT_TOKEN])).rows[0].t,
+  );
+  const endpointOk = await safeAsRole("anon", null, async () =>
     (await db.query(`SELECT public.parent_push_endpoint_ok($1) AS ok`, [endpoint])).rows[0].ok,
   );
-  const pushSub = await asRole("anon", null, async () =>
+  const pushSub = await safeAsRole("anon", null, async () =>
     (await db.query(
       `SELECT public.parent_push_subscribe($1, $2, 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', 'tBHItJI5svbpez7KI4CCXg', 'Phone') AS ok`,
       [REPORT_TOKEN, endpoint],
     )).rows[0].ok,
   );
-  const seen = await asRole("anon", null, async () =>
+  const seen = await safeAsRole("anon", null, async () =>
     (await db.query(`SELECT public.parent_link_seen($1, $2) AS j`, [REPORT_TOKEN, endpoint])).rows[0].j,
   );
-  const pushUnsub = await asRole("anon", null, async () =>
+  const pushUnsub = await safeAsRole("anon", null, async () =>
     (await db.query(`SELECT public.parent_push_unsubscribe($1, $2) AS ok`, [REPORT_TOKEN, endpoint])).rows[0].ok,
   );
-  const zaloStatus = await asRole("anon", null, async () =>
+  const zaloStatus = await safeAsRole("anon", null, async () =>
     (await db.query(`SELECT (public.parent_link_zalo($1)) - 'code' AS j`, [REPORT_TOKEN])).rows[0].j,
   );
-  const zaloAsk = await asRole("anon", null, async () =>
+  const zaloAsk = await safeAsRole("anon", null, async () =>
     (await db.query(`SELECT public.parent_zalo_ask($1, $2) AS ok`, [REPORT_TOKEN, askSecret])).rows[0].ok,
   );
-  const zaloFinishInvalid = await asRole("anon", null, async () =>
+  const zaloFinishInvalid = await safeAsRole("anon", null, async () =>
     (await db.query(`SELECT public.parent_zalo_finish($1, 'cccccccccccccccccccccccccccccccc') AS j`, [askSecret])).rows[0].j,
   );
-  const calFeed = await asRole("service_role", null, async () => {
+  const calFeed = await safeAsRole("service_role", null, async () => {
     const r = (await db.query(`SELECT public.calendar_feed_read($1, false) AS j`, [CAL_TOKEN])).rows[0].j;
-    return { ok: r.ok, kind: r.kind, class_name: r.class_name, lessons: r.lessons?.length ?? 0 };
+    return { ok: r.ok, kind: r.kind, name: r.name, events: r.events?.length ?? 0 };
   });
 
   return {
@@ -690,6 +827,7 @@ async function runVisitorReads(tag) {
     clips,
     linkClasses,
     linkBoardRows: (linkBoard?.rows ?? []).map((r) => ({ full_name: r.full_name, total: r.total, rank: r.rank })),
+    childCalTokenValid: /^[0-9a-f]{32}$/.test(String(childCalToken ?? "")),
     endpointOk,
     pushSub,
     seenOk: seen?.ok,
@@ -742,6 +880,14 @@ async function snapshotRoleRights(roleName) {
   return rows.map((r) => r.item);
 }
 
+async function snapshotAllRoles() {
+  return {
+    anon: await snapshotRoleRights("anon"),
+    authenticated: await snapshotRoleRights("authenticated"),
+    service_role: await snapshotRoleRights("service_role"),
+  };
+}
+
 console.log("=== Part A: scripts/own-server/rights.sql pg_depend classid filter ===");
 {
   const rightsSql = readFileSync(join(root, "scripts", "own-server", "rights.sql"), "utf8");
@@ -780,7 +926,6 @@ const visitorBefore = await runVisitorReads("before");
 const authRightsBefore = await snapshotRoleRights("authenticated");
 const serviceRightsBefore = await snapshotRoleRights("service_role");
 
-// Also verify pre-migration visitor INSERTs on website_signups and reception_feedback.
 ok(
   "before: hanoienglish.com camp INSERT into website_signups succeeds as anon",
   (await tryAsRole("anon", null, () =>
@@ -788,8 +933,8 @@ ok(
       `INSERT INTO public.website_signups
          (kind, camp_year, parent_name, phone, email, contact_by, children, returning_family, message, lang, page)
        VALUES
-         ('camp', 2027, 'Sample Parent 1', '0975 111 222', 'parent1@example.com', 'zalo',
-          '[{"name":"Child One","grade":"3"}]', false, 'morning group', 'vi', '/summer-camp.html')`,
+         ('camp', 2027, 'Bobby Parent', '0975 111 222', 'bobby@example.com', 'zalo',
+          '[{"name":"Bobby","grade":"3"}]', false, 'morning group', 'vi', '/summer-camp.html')`,
     ),
   )) === null,
 );
@@ -798,23 +943,142 @@ ok(
   (await tryAsRole("anon", null, () =>
     db.query(
       `INSERT INTO public.reception_feedback (name, relation, rating, message, may_show)
-       VALUES ('Sample Visitor', 'parent', 5, 'Helpful lesson update', true)`,
+       VALUES ('Daisy Parent', 'parent', 5, 'Helpful lesson update', true)`,
     ),
   )) === null,
 );
 
-console.log("=== Migration 20270102080000_visitor_table_rights.sql ===");
+console.log(`=== Migration ${MIG_NAME} and Fix 1 (missing relations + idempotency) ===`);
 const hasMigrationFile = existsSync(MIG);
-ok("migration file 20270102080000_visitor_table_rights.sql exists", hasMigrationFile, hasMigrationFile ? "" : `missing ${MIG}`);
-let migSql = "";
-if (hasMigrationFile) {
-  migSql = readFileSync(MIG, "utf8");
-  let firstErr = null;
-  let secondErr = null;
-  try { await db.exec(migSql); } catch (e) { firstErr = e.message; }
-  try { await db.exec(migSql); } catch (e) { secondErr = e.message; }
-  ok("migration applies cleanly", firstErr === null, firstErr ?? "");
-  ok("migration applies a second time cleanly (idempotent)", secondErr === null, secondErr ?? "");
+ok(`migration file ${MIG_NAME} exists`, hasMigrationFile, hasMigrationFile ? "" : `missing ${MIG}`);
+const migSql = hasMigrationFile ? readFileSync(MIG, "utf8") : "";
+const parsedMig = parseMigrationStructure(migSql);
+
+ok(
+  "migration uses one DO block with to_regclass('public.' || quote_ident(name)) and RAISE NOTICE for full and partial lists",
+  parsedMig.singleDoBlock &&
+    parsedMig.hasToRegclass &&
+    parsedMig.hasRaiseNotice &&
+    canon([...parsedMig.insertOnly].sort()) === canon([...VISITOR_INSERT_ONLY].sort()) &&
+    canon([...parsedMig.selectOnly].sort()) === canon([...VISITOR_SELECT_ONLY].sort()),
+);
+
+// Fix 1 test: drop two listed tables and one listed view before running the migration;
+// it still runs, emits RAISE NOTICE naming the missing relations, closes all others, and running it twice changes nothing.
+{
+  const dropped = ["attendance_restore_2026_07", "invoice_restore_2026_07", "v_projected_base"];
+  await db.exec("BEGIN");
+  try {
+    await db.exec(`
+      DROP TABLE public.attendance_restore_2026_07, public.invoice_restore_2026_07;
+      DROP VIEW public.v_projected_base;
+    `);
+    const notices1 = [];
+    let missingRunErr = hasMigrationFile ? null : `missing ${MIG}`;
+    if (hasMigrationFile) {
+      await db.exec("SAVEPOINT sp_fix1_run1");
+      try {
+        await db.exec(migSql, { onNotice: (n) => notices1.push(String(n.message ?? "")) });
+        await db.exec("RELEASE SAVEPOINT sp_fix1_run1");
+      } catch (e) {
+        missingRunErr = e.message;
+        await db.exec("ROLLBACK TO SAVEPOINT sp_fix1_run1");
+        await db.exec("RELEASE SAVEPOINT sp_fix1_run1");
+      }
+    }
+    ok(
+      "Fix 1: migration runs cleanly when two listed tables and one view are dropped beforehand",
+      missingRunErr === null,
+      missingRunErr ?? "",
+    );
+    const noticedMissing = dropped.filter((name) => notices1.some((msg) => msg.includes(name)));
+    eq("Fix 1: RAISE NOTICE names each missing table and view", noticedMissing, dropped);
+
+    const remainingOpen = await q(
+      `
+      SELECT c.relname, p
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) p
+       WHERE n.nspname = 'public'
+         AND c.relkind IN ('r','v','m','p')
+         AND c.relname <> ALL($1::text[])
+         AND (has_table_privilege('anon', c.oid, p)
+              OR (p IN ('SELECT','INSERT','UPDATE') AND has_any_column_privilege('anon', c.oid, p)))
+       ORDER BY c.relname, p
+      `,
+      [[...VISITOR_ALLOWED]],
+    );
+    eq(
+      "Fix 1: all other non-visitor tables and views are closed when two tables and one view are missing",
+      remainingOpen,
+      [],
+    );
+
+    const snapRun1 = await snapshotAllRoles();
+    const notices2 = [];
+    let secondMissingErr = hasMigrationFile ? null : `missing ${MIG}`;
+    if (hasMigrationFile) {
+      await db.exec("SAVEPOINT sp_fix1_run2");
+      try {
+        await db.exec(migSql, { onNotice: (n) => notices2.push(String(n.message ?? "")) });
+        await db.exec("RELEASE SAVEPOINT sp_fix1_run2");
+      } catch (e) {
+        secondMissingErr = e.message;
+        await db.exec("ROLLBACK TO SAVEPOINT sp_fix1_run2");
+        await db.exec("RELEASE SAVEPOINT sp_fix1_run2");
+      }
+    }
+    const snapRun2 = await snapshotAllRoles();
+    ok(
+      "Fix 1: running the migration twice with missing relations changes nothing",
+      secondMissingErr === null && canon(snapRun2) === canon(snapRun1),
+      secondMissingErr ?? "privilege snapshot changed on second run",
+    );
+
+    // Also check a missing partial visitor table raises NOTICE and does not stop the update.
+    await db.exec(`DROP TABLE public.reception_feedback CASCADE;`);
+    const noticesPartial = [];
+    let partialMissingErr = hasMigrationFile ? null : `missing ${MIG}`;
+    if (hasMigrationFile) {
+      await db.exec("SAVEPOINT sp_fix1_partial");
+      try {
+        await db.exec(migSql, { onNotice: (n) => noticesPartial.push(String(n.message ?? "")) });
+        await db.exec("RELEASE SAVEPOINT sp_fix1_partial");
+      } catch (e) {
+        partialMissingErr = e.message;
+        await db.exec("ROLLBACK TO SAVEPOINT sp_fix1_partial");
+        await db.exec("RELEASE SAVEPOINT sp_fix1_partial");
+      }
+    }
+    ok(
+      "Fix 1: a missing partial visitor table also raises NOTICE and does not stop the migration",
+      partialMissingErr === null && noticesPartial.some((msg) => msg.includes("reception_feedback")),
+      partialMissingErr ?? `notices=${JSON.stringify(noticesPartial)}`,
+    );
+  } finally {
+    await db.exec("ROLLBACK");
+  }
+}
+
+// Now apply the migration on the full schema and verify running it twice changes nothing.
+{
+  let firstErr = hasMigrationFile ? null : `missing ${MIG}`;
+  let secondErr = hasMigrationFile ? null : `missing ${MIG}`;
+  if (hasMigrationFile) {
+    try { await db.exec(migSql); } catch (e) { firstErr = e.message; }
+  }
+  const afterFirst = await snapshotAllRoles();
+  if (hasMigrationFile) {
+    try { await db.exec(migSql); } catch (e) { secondErr = e.message; }
+  }
+  const afterSecond = await snapshotAllRoles();
+  ok("migration applies cleanly on full schema", firstErr === null, firstErr ?? "");
+  ok(
+    "running the migration twice on full schema changes nothing",
+    secondErr === null && canon(afterSecond) === canon(afterFirst),
+    secondErr ?? "privilege snapshot changed on second run",
+  );
 }
 
 console.log("=== Parts B & C: signed-out pages and hanoienglish.com draw the same before and after ===");
@@ -828,6 +1092,7 @@ eq("/r/:token lesson_reports_by_parent_link identical before and after", visitor
 eq("/r/:token lesson_report_clips_by_link identical before and after", visitorAfter.clips, visitorBefore.clips);
 eq("/r/:token parent_link_classes identical before and after", visitorAfter.linkClasses, visitorBefore.linkClasses);
 eq("/r/:token parent_link_leaderboard identical before and after", visitorAfter.linkBoardRows, visitorBefore.linkBoardRows);
+eq("/r/:token parent_link_calendar works identically before and after", visitorAfter.childCalTokenValid, visitorBefore.childCalTokenValid);
 eq("/r/:token push & visit & Zalo RPCs identical before and after", {
   endpointOk: visitorAfter.endpointOk,
   pushSub: visitorAfter.pushSub,
@@ -854,8 +1119,8 @@ ok(
       `INSERT INTO public.website_signups
          (kind, camp_year, parent_name, phone, email, contact_by, children, returning_family, message, lang, page)
        VALUES
-         ('camp', 2027, 'Sample Parent 2', '0975 333 444', 'parent2@example.com', 'zalo',
-          '[{"name":"Child Two","grade":"4"}]', true, 'sibling', 'vi', '/summer-camp.html')`,
+         ('camp', 2027, 'Leo Parent', '0975 333 444', 'leo@example.com', 'zalo',
+          '[{"name":"Leo","grade":"4"}]', true, 'sibling', 'vi', '/summer-camp.html')`,
     ),
   )) === null,
 );
@@ -864,7 +1129,7 @@ ok(
   (await tryAsRole("anon", null, () =>
     db.query(
       `INSERT INTO public.website_signups (kind, parent_name, phone, program, children, lang, page)
-       VALUES ('enquiry', 'Sample Parent 3', '+84 912 555 666', 'Primary English', '[{"name":"Child Three","grade":"2"}]', 'en', '/index.html')`,
+       VALUES ('enquiry', 'Ruby Parent', '+84 912 555 666', 'Primary English', '[{"name":"Ruby","grade":"2"}]', 'en', '/index.html')`,
     ),
   )) === null,
 );
@@ -873,19 +1138,26 @@ ok(
   (await tryAsRole("anon", null, () =>
     db.query(
       `INSERT INTO public.reception_feedback (name, relation, rating, message, may_show)
-       VALUES ('Sample Visitor 2', 'parent', 5, 'Friendly reception team', true)`,
+       VALUES ('Bobby Parent', 'parent', 5, 'Friendly reception team', true)`,
     ),
   )) === null,
 );
 
-console.log("=== Part B.2: anon refused on every revoked table and view ===");
+console.log("=== Part B.2 & Fix 2: anon refused on every revoked table and view up to 20270104010000 ===");
 {
-  const missingNamed = [];
-  for (const rel of [...FULL_REVOKE_TABLES, ...ALL_VIEWS]) {
-    const re = new RegExp(`REVOKE\\s+SELECT,\\s*INSERT,\\s*UPDATE,\\s*DELETE\\s+ON\\s+(?:TABLE\\s+)?public\\."?${rel}"?\\s+FROM\\s+anon\\s*;`, "i");
-    if (!re.test(migSql)) missingNamed.push(rel);
-  }
-  eq("every non-visitor table and view in public is named one by one in the migration", missingNamed, []);
+  const missingPr270 = PR_270_TABLES.filter((t) => !parsedMig.namedClosed.has(t));
+  eq(
+    "Fix 2: all four PR 270 tables (closed_days, lesson_changes, lesson_notice_sends, lesson_notice_settings) are named",
+    missingPr270,
+    [],
+  );
+
+  const missingNamed = [...FULL_REVOKE_TABLES, ...BEFORE_VIEWS].filter((rel) => !parsedMig.namedClosed.has(rel));
+  eq(
+    `every non-visitor table and view from migrations up to ${CUTOFF_VERSION} is named one by one`,
+    missingNamed,
+    [],
+  );
 
   const stillGranted = await q(
     `
@@ -905,14 +1177,14 @@ console.log("=== Part B.2: anon refused on every revoked table and view ===");
   eq("zero SELECT/INSERT/UPDATE/DELETE privileges remain for anon on non-visitor tables and views", stillGranted, []);
 
   const notPermissionDenied = [];
-  for (const rel of [...FULL_REVOKE_TABLES, ...ALL_VIEWS]) {
+  for (const rel of [...FULL_REVOKE_TABLES, ...BEFORE_VIEWS]) {
     const err = await tryAsRole("anon", null, () => db.query(`SELECT 1 FROM public."${rel}" LIMIT 1`));
     if (!err || !/permission denied/i.test(err)) {
       notPermissionDenied.push(`${rel}: ${err ?? "allowed"}`);
     }
   }
   eq(
-    `anon SELECT is refused with permission denied on every revoked table and view (${FULL_REVOKE_TABLES.length + ALL_VIEWS.length})`,
+    `anon SELECT is refused with permission denied on every revoked table and view (${FULL_REVOKE_TABLES.length + BEFORE_VIEWS.length})`,
     notPermissionDenied,
     [],
   );
@@ -981,39 +1253,160 @@ console.log("=== Part B.2: authenticated and service_role rights unchanged ===")
   eq("service_role full privilege list is identical before and after", { lost: svcOnlyBefore, gained: svcOnlyAfter }, { lost: [], gained: [] });
 }
 
-console.log("=== Part B.2: default privileges on a new table and view give anon nothing ===");
-{
-  await db.exec(`
-    CREATE TABLE public.after_tidy_sample_table (
-      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-      note text
+console.log(`=== Part B.2 & Fix 3: default privileges and migrations after ${CUTOFF_VERSION} ===`);
+async function auditMigrationSet(extraMigrations = []) {
+  const split = splitMigrationsByCutoff([...REPO_MIGRATION_ENTRIES, ...extraMigrations]);
+  const beforeFullRevoke = split.beforeTables.filter((t) => !VISITOR_ALLOWED.has(t));
+  const missingNamed = [...beforeFullRevoke, ...split.beforeViews].filter((rel) => !parsedMig.namedClosed.has(rel));
+
+  for (const entry of split.laterEntries) {
+    await db.exec("SAVEPOINT sp_later_mig");
+    try {
+      await db.exec(entry.sql);
+      await db.exec("RELEASE SAVEPOINT sp_later_mig");
+    } catch {
+      await db.exec("ROLLBACK TO SAVEPOINT sp_later_mig");
+      await db.exec("RELEASE SAVEPOINT sp_later_mig");
+      for (const tbl of entry.newTables) {
+        await db.exec(`
+          CREATE TABLE IF NOT EXISTS public."${tbl}" (id uuid PRIMARY KEY DEFAULT gen_random_uuid());
+          ALTER TABLE public."${tbl}" ENABLE ROW LEVEL SECURITY;
+        `);
+      }
+      for (const vw of entry.newViews) {
+        await db.exec(`
+          CREATE OR REPLACE VIEW public."${vw}" WITH (security_invoker = true) AS
+            SELECT id FROM public.classes WHERE false;
+        `);
+      }
+      const cleanLater = stripSqlComments(entry.sql);
+      for (const stmt of cleanLater.split(";")) {
+        if (/^\s*(?:GRANT|REVOKE|ALTER\s+DEFAULT\s+PRIVILEGES)\b/i.test(stmt)) {
+          try { await db.exec(stmt + ";"); } catch { /* unrelated object signature */ }
+        }
+      }
+    }
+  }
+
+  const laterRelations = [...split.laterTables, ...split.laterViews].filter((r) => !VISITOR_ALLOWED.has(r));
+  const openRows = laterRelations.length === 0
+    ? []
+    : await q(
+      `
+      SELECT DISTINCT c.relname
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) p
+       WHERE n.nspname = 'public'
+         AND c.relkind IN ('r','v','m','p')
+         AND c.relname = ANY($1::text[])
+         AND (has_table_privilege('anon', c.oid, p)
+              OR (p IN ('SELECT','INSERT','UPDATE','REFERENCES') AND has_any_column_privilege('anon', c.oid, p)))
+       ORDER BY c.relname
+      `,
+      [laterRelations],
     );
-    ALTER TABLE public.after_tidy_sample_table ENABLE ROW LEVEL SECURITY;
-    CREATE VIEW public.after_tidy_sample_view WITH (security_invoker = true) AS
-      SELECT id, note FROM public.after_tidy_sample_table;
-  `);
-  const newAnonPrivs = await q(
-    `SELECT c, p
-       FROM unnest(ARRAY['public.after_tidy_sample_table', 'public.after_tidy_sample_view']) c
-       CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) p
-      WHERE has_table_privilege('anon', c, p)
-      ORDER BY c, p`,
+  const anonOpenTables = openRows.map((r) => r.relname);
+
+  return {
+    ok: missingNamed.length === 0 && anonOpenTables.length === 0,
+    missingNamed,
+    anonOpenTables,
+  };
+}
+
+// 1. Audit any real migrations after 20270104010000 currently in supabase/migrations/.
+{
+  const realLater = await auditMigrationSet([]);
+  eq(
+    `any real migrations after ${CUTOFF_VERSION} leave anon with zero table privileges without being named`,
+    realLater,
+    { ok: true, missingNamed: [], anonOpenTables: [] },
   );
-  eq("a new table and view created after the migration give anon zero privileges", newAnonPrivs, []);
-  ok(
-    "anon SELECT on the new table is refused with permission denied",
-    /permission denied/i.test(
-      (await tryAsRole("anon", null, () => db.query(`SELECT 1 FROM public.after_tidy_sample_table`))) ?? "",
-    ),
-  );
-  const newAuthService = await one(
-    `SELECT has_table_privilege('authenticated', 'public.after_tidy_sample_table', 'SELECT') AS auth_sel,
-            has_table_privilege('service_role', 'public.after_tidy_sample_table', 'SELECT') AS svc_sel`,
-  );
-  eq("authenticated and service_role default privileges on new tables remain unchanged", newAuthService, {
-    auth_sel: true,
-    svc_sel: true,
-  });
+}
+
+// 2. Default privileges directly on a new table and view created after the migration.
+{
+  await db.exec("BEGIN");
+  try {
+    await db.exec(`
+      CREATE TABLE public.after_tidy_sample_table (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        note text
+      );
+      ALTER TABLE public.after_tidy_sample_table ENABLE ROW LEVEL SECURITY;
+      CREATE VIEW public.after_tidy_sample_view WITH (security_invoker = true) AS
+        SELECT id, note FROM public.after_tidy_sample_table;
+    `);
+    const newAnonPrivs = await q(
+      `SELECT c, p
+         FROM unnest(ARRAY['public.after_tidy_sample_table', 'public.after_tidy_sample_view']) c
+         CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) p
+        WHERE has_table_privilege('anon', c, p)
+        ORDER BY c, p`,
+    );
+    eq("a new table and view created after the migration give anon zero privileges", newAnonPrivs, []);
+    ok(
+      "anon SELECT on the new table is refused with permission denied",
+      /permission denied/i.test(
+        (await tryAsRole("anon", null, () => db.query(`SELECT 1 FROM public.after_tidy_sample_table`))) ?? "",
+      ),
+    );
+    const newAuthService = await one(
+      `SELECT has_table_privilege('authenticated', 'public.after_tidy_sample_table', 'SELECT') AS auth_sel,
+              has_table_privilege('service_role', 'public.after_tidy_sample_table', 'SELECT') AS svc_sel`,
+    );
+    eq("authenticated and service_role default privileges on new tables remain unchanged", newAuthService, {
+      auth_sel: true,
+      svc_sel: true,
+    });
+  } finally {
+    await db.exec("ROLLBACK");
+  }
+}
+
+// 3. Fix 3 test: a made-up later migration (> 20270104010000) with a new table passes without being named;
+//    the same file with GRANT SELECT ... TO anon fails and names the table.
+{
+  const LATER_FILE = "20270105090000_sample_future_notes.sql";
+  const LATER_TABLE = "sample_future_notes";
+  const baseLaterSql = `
+    CREATE TABLE public.${LATER_TABLE} (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      note text NOT NULL DEFAULT ''
+    );
+    ALTER TABLE public.${LATER_TABLE} ENABLE ROW LEVEL SECURITY;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.${LATER_TABLE} TO authenticated;
+    GRANT ALL ON public.${LATER_TABLE} TO service_role;
+  `;
+
+  await db.exec("BEGIN");
+  try {
+    const cleanRes = await auditMigrationSet([{ file: LATER_FILE, sql: baseLaterSql }]);
+    const anonSelErr = await tryAsRole("anon", null, () => db.query(`SELECT 1 FROM public.${LATER_TABLE}`));
+    ok(
+      "Fix 3: made-up later migration (> 20270104010000) with a new table passes without being named in the migration",
+      !parsedMig.namedClosed.has(LATER_TABLE) &&
+        cleanRes.ok &&
+        /permission denied/i.test(anonSelErr ?? ""),
+      `res=${canon(cleanRes)}, err=${anonSelErr}`,
+    );
+  } finally {
+    await db.exec("ROLLBACK");
+  }
+
+  await db.exec("BEGIN");
+  try {
+    const openLaterSql = `${baseLaterSql}\nGRANT SELECT ON public.${LATER_TABLE} TO anon;\n`;
+    const badRes = await auditMigrationSet([{ file: LATER_FILE, sql: openLaterSql }]);
+    ok(
+      "Fix 3: the same made-up later migration with GRANT SELECT ... TO anon fails and names the table",
+      badRes.ok === false && canon(badRes.anonOpenTables) === canon([LATER_TABLE]),
+      `got ${canon(badRes)}`,
+    );
+  } finally {
+    await db.exec("ROLLBACK");
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
