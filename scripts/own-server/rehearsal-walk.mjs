@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Whole-app rehearsal walk against a preview / self-hosted backend using MADE-UP accounts only (PLAN.md Step 6).
+// Whole-app rehearsal walk against the isolated local rehearsal stack using MADE-UP accounts only.
 //
 // Exercises:
 //   1. Sign in as synthetic admin, teacher, family, and student; verify role isolation and anon denial.
@@ -9,10 +9,11 @@
 //   5. Open one bill (invoices) as admin and family and compare its total against the expected reference figure.
 //   6. Record 3 minutes of lesson audio (18 x 10 s chunks = 180,000 ms) through the real class-recorder RPC + storage
 //      flow (arm -> start -> track -> register/upload/readback/confirm chunks -> stop -> counts -> manifest -> complete).
-//   7. Upload, read back (SHA-256 verified), and clean up a synthetic file through the file service (/hec-files or storage).
+//   7. Upload, read back (SHA-256 verified), and clean up a synthetic file through storage.
 //
 // Safety rails:
-//   - Refuses to run against the live/old hosted Supabase project (aswgmbefikhsnhogtryv / yxdcngazogqmrffllbkl).
+//   - Strict allowlist: refuses every target URL except http://127.0.0.1:18000 before the first network request.
+//   - Practice marker check: refuses unless the database behind http://127.0.0.1:18000 carries public.hec_rehearsal_marker.
 //   - Refuses to run unless every account email ends with @synthetic.hec.invalid or @rehearsal.hec.test.
 //   - Never prints tokens, passwords, keys, or personal data.
 
@@ -20,6 +21,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+export const ALLOWED_REHEARSAL_URL = "http://127.0.0.1:18000";
+export const REHEARSAL_MARKER_PATH = "/rest/v1/hec_rehearsal_marker?select=id,stack&limit=1";
 
 export const FORBIDDEN_HOSTS = new Set([
   "aswgmbefikhsnhogtryv.supabase.co",
@@ -32,19 +36,92 @@ export function sha256Hex(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-export function validateRehearsalConfig(cfg) {
-  if (!cfg || typeof cfg !== "object") throw new Error("Rehearsal config is required");
-  const baseRaw = String(cfg.supabaseBaseUrl ?? "").trim().replace(/\/+$/, "");
-  if (!baseRaw) throw new Error("supabaseBaseUrl is required (e.g. https://<preview>.happy-class-mate.pages.dev/sb)");
+export function isAllowedRehearsalUrl(rawUrl, { allowSubpath = false } = {}) {
+  if (typeof rawUrl !== "string") return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
   let parsed;
   try {
-    parsed = new URL(baseRaw);
+    parsed = new URL(trimmed);
   } catch {
-    throw new Error(`Invalid supabaseBaseUrl: ${baseRaw}`);
+    return false;
   }
-  if (FORBIDDEN_HOSTS.has(parsed.hostname.toLowerCase())) {
-    throw new Error(`Refusing to run rehearsal walk against protected host: ${parsed.hostname}`);
+  if (parsed.protocol !== "http:") return false;
+  if (parsed.hostname !== "127.0.0.1") return false;
+  if (parsed.port !== "18000") return false;
+  if (parsed.username !== "" || parsed.password !== "") return false;
+  if (parsed.origin !== ALLOWED_REHEARSAL_URL) return false;
+  if (parsed.search !== "" || parsed.hash !== "") return false;
+  if (!trimmed.startsWith(`${ALLOWED_REHEARSAL_URL}`)) return false;
+  if (!allowSubpath) {
+    return trimmed === ALLOWED_REHEARSAL_URL || trimmed === `${ALLOWED_REHEARSAL_URL}/`;
   }
+  const rest = trimmed.slice(ALLOWED_REHEARSAL_URL.length);
+  return rest === "" || rest.startsWith("/");
+}
+
+export function assertAllowedRehearsalUrl(rawUrl, fieldName, { allowSubpath = false } = {}) {
+  if (!isAllowedRehearsalUrl(rawUrl, { allowSubpath })) {
+    throw new Error(
+      `Refusing rehearsal ${fieldName}: only ${ALLOWED_REHEARSAL_URL} is allowed`,
+    );
+  }
+  return String(rawUrl).trim().replace(/\/+$/, "") || ALLOWED_REHEARSAL_URL;
+}
+
+export async function assertRehearsalDatabaseMarker(cfg, fetchImpl = fetch) {
+  const baseUrl = assertAllowedRehearsalUrl(cfg?.supabaseBaseUrl, "supabaseBaseUrl");
+  if (!cfg?.anonKey || typeof cfg.anonKey !== "string") {
+    throw new Error("anonKey is required to verify rehearsal practice marker");
+  }
+  let res;
+  try {
+    res = await fetchImpl(`${baseUrl}${REHEARSAL_MARKER_PATH}`, {
+      method: "GET",
+      headers: {
+        apikey: cfg.anonKey,
+        Accept: "application/json",
+      },
+    });
+  } catch (e) {
+    throw new Error(
+      `Refusing rehearsal: could not verify practice marker on ${baseUrl} (${e instanceof Error ? e.message : String(e)})`,
+    );
+  }
+  if (!res || res.status !== 200) {
+    throw new Error(
+      `Refusing rehearsal: database at ${baseUrl} does not carry the practice marker (HTTP ${res ? res.status : "no response"})`,
+    );
+  }
+  let rows;
+  try {
+    rows = await res.json();
+  } catch {
+    throw new Error("Refusing rehearsal: invalid practice marker response");
+  }
+  if (!Array.isArray(rows) || rows.length !== 1 || rows[0]?.id !== 1 || rows[0]?.stack !== "rehearsal") {
+    throw new Error("Refusing rehearsal: database practice marker is missing or invalid");
+  }
+}
+
+export function validateRehearsalConfig(cfg) {
+  if (!cfg || typeof cfg !== "object") throw new Error("Rehearsal config is required");
+  const rawBase = String(cfg.supabaseBaseUrl ?? "").trim();
+  if (!rawBase) {
+    throw new Error(`supabaseBaseUrl is required (${ALLOWED_REHEARSAL_URL})`);
+  }
+  const supabaseBaseUrl = assertAllowedRehearsalUrl(rawBase, "supabaseBaseUrl");
+
+  let calendarBaseUrl = null;
+  if (cfg.calendarBaseUrl !== undefined && cfg.calendarBaseUrl !== null && String(cfg.calendarBaseUrl).trim() !== "") {
+    calendarBaseUrl = assertAllowedRehearsalUrl(String(cfg.calendarBaseUrl), "calendarBaseUrl");
+  }
+
+  let filesBaseUrl = null;
+  if (cfg.filesBaseUrl !== undefined && cfg.filesBaseUrl !== null && String(cfg.filesBaseUrl).trim() !== "") {
+    filesBaseUrl = assertAllowedRehearsalUrl(String(cfg.filesBaseUrl), "filesBaseUrl", { allowSubpath: true });
+  }
+
   if (!cfg.anonKey || typeof cfg.anonKey !== "string") {
     throw new Error("anonKey (public publishable key) is required");
   }
@@ -72,9 +149,9 @@ export function validateRehearsalConfig(cfg) {
   }
 
   return {
-    supabaseBaseUrl: baseRaw,
-    calendarBaseUrl: cfg.calendarBaseUrl ? String(cfg.calendarBaseUrl).trim().replace(/\/+$/, "") : null,
-    filesBaseUrl: cfg.filesBaseUrl ? String(cfg.filesBaseUrl).trim().replace(/\/+$/, "") : null,
+    supabaseBaseUrl,
+    calendarBaseUrl,
+    filesBaseUrl,
     anonKey: cfg.anonKey,
     accounts: cfg.accounts,
     fixtures: {
@@ -102,6 +179,8 @@ function makeSyntheticAudioChunk(seq, byteLength = 4096) {
  */
 export async function runRehearsalWalk(rawConfig, { fetchImpl = fetch, log = () => {}, realTime = false } = {}) {
   const cfg = validateRehearsalConfig(rawConfig);
+  await assertRehearsalDatabaseMarker(cfg, fetchImpl);
+
   const startedAt = Date.now();
   const steps = [];
 
@@ -219,8 +298,11 @@ export async function runRehearsalWalk(rawConfig, { fetchImpl = fetch, log = () 
     });
     await expectJson(lbRes, "class-leaderboard", [200]);
 
-    if (cfg.calendarBaseUrl && cfg.fixtures.calendarToken) {
-      const calRes = await fetchImpl(`${cfg.calendarBaseUrl}/cal/${cfg.fixtures.calendarToken}.ics`);
+    if (cfg.fixtures.calendarToken) {
+      const calRes = await api("/functions/v1/calendar-feed?plain=1", {
+        method: "GET",
+        headers: { "X-Calendar-Token": cfg.fixtures.calendarToken },
+      });
       const ics = await calRes.text();
       if (calRes.status !== 200 || !ics.startsWith("BEGIN:VCALENDAR")) {
         throw new Error(`calendar feed answered HTTP ${calRes.status}`);
@@ -380,7 +462,7 @@ export async function runRehearsalWalk(rawConfig, { fetchImpl = fetch, log = () 
   await record("recorder: record 3 minutes of synthetic chunks and verify status=complete", async () => {
     const totalSeconds = cfg.fixtures.recordingSeconds;
     const chunkSeconds = cfg.fixtures.chunkSeconds;
-    const chunkMs = chunkSeconds * 1000;
+    const chunkMs = Math.max(10_000, Math.round(chunkSeconds * 1000));
     const totalChunks = Math.max(1, Math.round(totalSeconds / chunkSeconds));
     const recordingId = randomUUID();
     const token = sessions.teacher.token;
@@ -441,9 +523,10 @@ export async function runRehearsalWalk(rawConfig, { fetchImpl = fetch, log = () 
 
     let totalBytes = 0;
     const recordingSince = Date.now();
+    const waitChunkMs = Math.round(chunkSeconds * 1000);
     for (let seq = 0; seq < totalChunks; seq++) {
       // The server refuses more audio than the time that has passed.
-      const due = recordingSince + (seq + 1) * chunkMs + 1000 - Date.now();
+      const due = recordingSince + (seq + 1) * waitChunkMs + 1000 - Date.now();
       if (realTime && due > 0) await new Promise((ok) => setTimeout(ok, due));
       const bytes = makeSyntheticAudioChunk(seq, 4096);
       const sha = sha256Hex(bytes);
@@ -484,7 +567,8 @@ export async function runRehearsalWalk(rawConfig, { fetchImpl = fetch, log = () 
       totalBytes += bytes.byteLength;
     }
 
-    const endedIso = new Date(Date.parse(startedIso) + totalChunks * chunkMs).toISOString();
+    const totalMs = totalChunks * chunkMs;
+    const endedIso = new Date(Date.parse(startedIso) + totalMs).toISOString();
     await expectJson(
       await api(`/rest/v1/class_recordings?id=eq.${recordingId}`, {
         method: "PATCH",
@@ -496,7 +580,6 @@ export async function runRehearsalWalk(rawConfig, { fetchImpl = fetch, log = () 
       [200],
     );
 
-    const totalMs = totalChunks * chunkMs;
     await expectJson(
       await api(`/rest/v1/class_recording_tracks?recording_id=eq.${recordingId}&track=eq.teacher`, {
         method: "PATCH",
@@ -565,7 +648,7 @@ async function uploadAndVerifyBytes(
   const wantSha = sha256Hex(bytes);
 
   if (cfg.filesBaseUrl) {
-    // R2 Worker flow (/hec-files/v1/sign)
+    // R2 Worker flow (/hec-files/v1/sign) when bound to allowed local rehearsal origin
     const signWrite = await fetchImpl(`${cfg.filesBaseUrl}/v1/sign`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -573,6 +656,7 @@ async function uploadAndVerifyBytes(
     });
     if (!signWrite.ok) throw new Error(`hec-files sign write (${bucket}): HTTP ${signWrite.status}`);
     const { url: putUrl } = await signWrite.json();
+    assertAllowedRehearsalUrl(new URL(putUrl).origin, "signed write URL");
     const putRes = await fetchImpl(`${putUrl}${putUrl.includes("?") ? "&" : "?"}sha256=${wantSha}`, {
       method: "PUT",
       headers: { "Content-Type": contentType, "Content-Length": String(bytes.byteLength) },
@@ -589,6 +673,7 @@ async function uploadAndVerifyBytes(
     const { urls } = await signRead.json();
     const readUrl = urls?.[path];
     if (!readUrl) throw new Error(`hec-files returned no read link for ${bucket}/${path}`);
+    assertAllowedRehearsalUrl(new URL(readUrl).origin, "signed read URL");
     const getRes = await fetchImpl(readUrl);
     if (!getRes.ok) throw new Error(`hec-files GET (${bucket}): HTTP ${getRes.status}`);
     const gotBytes = new Uint8Array(await getRes.arrayBuffer());
@@ -652,7 +737,8 @@ if (isCli) {
   try {
     const res = await runRehearsalWalk(raw, { log: (line) => console.log(line), realTime: true });
     console.log(`\nRehearsal walk passed: ${res.steps.length} steps in ${(res.durationMs / 1000).toFixed(1)} s.`);
-  } catch {
+  } catch (e) {
+    console.error(`Rehearsal walk failed: ${e instanceof Error ? e.message : String(e)}`);
     process.exit(1);
   }
 }

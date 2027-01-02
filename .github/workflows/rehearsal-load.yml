@@ -1,0 +1,110 @@
+name: Rehearsal load test
+run-name: Isolated rehearsal walk and 40-person load test
+
+# Isolated practice copy rehearsal (HEC_STACK=rehearsal on 127.0.0.1:18000, structure only, made-up accounts only).
+# Never connects to any external database or messaging service, and removes all hec-reh-* resources on exit.
+on:
+  workflow_dispatch:
+    inputs:
+      duration_seconds:
+        description: "Concurrent load test duration in seconds (default 180 = 3 minutes)"
+        required: false
+        default: "180"
+  pull_request:
+    paths:
+      - "scripts/own-server/rehearsal*"
+      - "scripts/own-server/setup_hec_supabase.py"
+      - "scripts/rehearsalLoad.test.ts"
+      - ".github/workflows/rehearsal-load.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rehearsal-load-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rehearsal:
+    name: Practice copy up, synthetic walk, 3-minute 40-person load, copy down
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Start unrelated container to verify selective teardown
+        run: |
+          docker rm -f keep-alive-probe >/dev/null 2>&1 || true
+          docker run -d --name keep-alive-probe alpine:3.20 sleep 3600
+          [ "$(docker inspect -f '{{.State.Running}}' keep-alive-probe)" = "true" ]
+
+      - name: Bring up isolated rehearsal copy (HEC_STACK=rehearsal)
+        run: |
+          sudo HEC_STACK=rehearsal python3 scripts/own-server/setup_hec_supabase.py
+          docker ps --filter "name=^hec-reh-" --format "table {{.Names}}\t{{.Ports}}\t{{.Status}}"
+
+      - name: Seed synthetic accounts and rehearsal fixtures
+        run: |
+          cfg="$RUNNER_TEMP/rehearsal-config.json"
+          install -m 0600 /dev/null "$cfg"
+          sudo HEC_STACK=rehearsal python3 scripts/own-server/rehearsal_setup.py --load http://127.0.0.1:18000 > "$cfg"
+          test -s "$cfg"
+          echo "Synthetic rehearsal fixtures created."
+
+      - name: Run 4-role rehearsal walk
+        run: |
+          node scripts/own-server/rehearsal-walk.mjs --config "$RUNNER_TEMP/rehearsal-config.json"
+
+      - name: Run 3-minute 40-person concurrent load rehearsal
+        env:
+          DURATION_SECONDS: ${{ inputs.duration_seconds || '180' }}
+        run: |
+          node scripts/own-server/rehearsal-load.mjs \
+            --config "$RUNNER_TEMP/rehearsal-config.json" \
+            --duration-seconds "${DURATION_SECONDS}" \
+            --chunk-seconds 10
+
+      - name: Collect container status on failure (scrubbed)
+        if: failure()
+        run: |
+          docker ps -a --format "table {{.Names}}\t{{.Status}}"
+          for c in $(docker ps -a --format '{{.Names}}' | grep '^hec-reh-' || true); do
+            echo "=== $c (last 25 lines, tokens scrubbed) ==="
+            docker logs --tail 25 "$c" 2>&1 | sed -E 's/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/[REDACTED_JWT]/g; s/(PASSWORD|SECRET|KEY)=[^[:space:]]+/\1=[REDACTED]/gi' || true
+          done
+
+      - name: Tear down isolated rehearsal copy (down)
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/rehearsal-config.json"
+          sudo HEC_STACK=rehearsal python3 scripts/own-server/setup_hec_supabase.py down
+
+      - name: Verify zero hec-reh-* resources remain and unrelated container still runs
+        if: always()
+        run: |
+          docker ps -a --format "table {{.Names}}\t{{.Status}}"
+          rem_containers=$(docker ps -a --format '{{.Names}}' | grep '^hec-reh-' || true)
+          rem_networks=$(docker network ls --format '{{.Name}}' | grep '^hec-reh-' || true)
+          if [ -n "$rem_containers" ] || [ -n "$rem_networks" ]; then
+            echo "Leftover rehearsal Docker resources found: containers=[$rem_containers] networks=[$rem_networks]" >&2
+            exit 1
+          fi
+          for dir in /etc/hec-rehearsal /opt/hec-rehearsal /var/lib/hec-rehearsal; do
+            if sudo test -e "$dir"; then
+              echo "Leftover rehearsal directory found: $dir" >&2
+              exit 1
+            fi
+          done
+          probe_running=$(docker inspect -f '{{.State.Running}}' keep-alive-probe)
+          echo "keep-alive-probe still running after down: $probe_running"
+          [ "$probe_running" = "true" ]
+          docker rm -f keep-alive-probe >/dev/null
+          echo "Teardown verified: zero hec-reh-* containers, networks, or folders left; keep-alive-probe kept running."

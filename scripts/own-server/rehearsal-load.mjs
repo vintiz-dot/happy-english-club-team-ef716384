@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Concurrent 40-person rehearsal load test against a preview / self-hosted backend using MADE-UP accounts only.
+// Concurrent 40-person rehearsal load test against the isolated local rehearsal stack using MADE-UP accounts only.
 //
 // Workload (40 concurrent workers for 3 minutes by default):
 //   - 30 children browsing student pages (profile, points summary, schedule, homework, class leaderboard)
@@ -13,8 +13,15 @@
 //   - the middle time (median / p50, ms)
 //   - the slowest 5 in 100 (p95, ms)
 //
+// Pass mark (prints PASS or FAIL and exits non-zero on FAIL):
+//   - 0 failed requests
+//   - 40 people active together
+//   - 2 recordings with 18 confirmed parts each (completed)
+//   - slowest 5 in 100 (p95) under 2,000 ms for each request kind, and under 5,000 ms for a recording part upload
+//
 // Safety rails:
-//   - Refuses to run against the live site (*.hanoienglish.com, *.hanoienglish.vip) or any hosted *.supabase.co project.
+//   - Strict allowlist: refuses every target URL except http://127.0.0.1:18000 before the first network request.
+//   - Practice marker check: refuses unless the database behind http://127.0.0.1:18000 carries public.hec_rehearsal_marker.
 //   - Refuses any account email outside @synthetic.hec.invalid or @rehearsal.hec.test.
 //   - Scrubs all passwords, tokens, keys, and JWTs so secrets are never printed.
 
@@ -23,16 +30,15 @@ import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { FORBIDDEN_HOSTS, SYNTHETIC_EMAIL_RE, sha256Hex, validateRehearsalConfig } from "./rehearsal-walk.mjs";
-
-export const LIVE_SITE_HOSTS = new Set([
-  "hanoienglish.com",
-  "www.hanoienglish.com",
-  "user.hanoienglish.com",
-  "hanoienglish.vip",
-  "www.hanoienglish.vip",
-  "user.hanoienglish.vip",
-]);
+import {
+  ALLOWED_REHEARSAL_URL,
+  SYNTHETIC_EMAIL_RE,
+  assertAllowedRehearsalUrl,
+  assertRehearsalDatabaseMarker,
+  isAllowedRehearsalUrl,
+  sha256Hex,
+  validateRehearsalConfig,
+} from "./rehearsal-walk.mjs";
 
 export const DEFAULT_COUNTS = Object.freeze({
   children: 30,
@@ -41,30 +47,14 @@ export const DEFAULT_COUNTS = Object.freeze({
   parents: 4,
 });
 
+export const MAX_P95_REGULAR_MS = 2000;
+export const MAX_P95_RECORDING_PART_MS = 5000;
+
 const JWT_RE = /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g;
 const BEARER_RE = /Bearer\s+[A-Za-z0-9._~+/=-]+/gi;
 
-export function isForbiddenLoadHost(hostname) {
-  const h = String(hostname ?? "").trim().toLowerCase().replace(/\.$/, "");
-  if (!h) return true;
-  if (FORBIDDEN_HOSTS.has(h) || LIVE_SITE_HOSTS.has(h)) return true;
-  if (h.endsWith(".supabase.co") || h.endsWith(".supabase.in")) return true;
-  if (h.endsWith(".hanoienglish.com") || h.endsWith(".hanoienglish.vip")) return true;
-  return false;
-}
-
-function assertSafeUrl(rawUrl, fieldName) {
-  if (!rawUrl) return null;
-  let parsed;
-  try {
-    parsed = new URL(String(rawUrl));
-  } catch {
-    throw new Error(`Invalid ${fieldName} URL`);
-  }
-  if (isForbiddenLoadHost(parsed.hostname)) {
-    throw new Error(`Refusing to run rehearsal load test against live or hosted-Supabase host (${fieldName}): ${parsed.hostname}`);
-  }
-  return String(rawUrl).trim().replace(/\/+$/, "");
+export function isForbiddenLoadHost(urlOrHost) {
+  return !isAllowedRehearsalUrl(String(urlOrHost ?? ""));
 }
 
 function assertSyntheticAccount(acct, label) {
@@ -119,9 +109,9 @@ export function redactSecrets(input, secretSet = new Set()) {
 
 export function validateLoadConfig(rawConfig) {
   const base = validateRehearsalConfig(rawConfig);
-  assertSafeUrl(base.supabaseBaseUrl, "supabaseBaseUrl");
-  if (base.calendarBaseUrl) assertSafeUrl(base.calendarBaseUrl, "calendarBaseUrl");
-  if (base.filesBaseUrl) assertSafeUrl(base.filesBaseUrl, "filesBaseUrl");
+  assertAllowedRehearsalUrl(base.supabaseBaseUrl, "supabaseBaseUrl");
+  if (base.calendarBaseUrl) assertAllowedRehearsalUrl(base.calendarBaseUrl, "calendarBaseUrl");
+  if (base.filesBaseUrl) assertAllowedRehearsalUrl(base.filesBaseUrl, "filesBaseUrl", { allowSubpath: true });
 
   const pool = rawConfig?.loadPool ?? null;
   if (pool) {
@@ -172,6 +162,66 @@ export function computeLatencyStats(samples) {
   };
 }
 
+/**
+ * Evaluates explicit pass marks:
+ *  - > 0 total requests and 0 failed requests
+ *  - expected active workers active together (default 40)
+ *  - expected recordings completed with expected confirmed parts each (default 2 x 18)
+ *  - p95 < 2000 ms for each request kind, and p95 < 5000 ms for recorder.upload_chunk
+ */
+export function evaluateLoadPassMark(report) {
+  const reasons = [];
+  const totalCount = Number(report?.totals?.count ?? 0);
+  const totalFailed = Number(report?.totals?.failed ?? 0);
+  if (totalCount <= 0) {
+    reasons.push("no requests were recorded");
+  }
+  if (totalFailed > 0) {
+    reasons.push(`${totalFailed} request(s) failed`);
+  }
+
+  const wantPeople = Number(report?.expectedActiveWorkers ?? report?.concurrency?.total ?? DEFAULT_COUNTS.children + DEFAULT_COUNTS.teachers + DEFAULT_COUNTS.recordings + DEFAULT_COUNTS.parents);
+  const gotPeople = Number(report?.peakActiveWorkers ?? 0);
+  if (gotPeople !== wantPeople) {
+    reasons.push(`active people together was ${gotPeople} (expected ${wantPeople})`);
+  }
+
+  const rec = report?.recordingsSummary;
+  if (!rec) {
+    reasons.push("recording summary missing");
+  } else {
+    const wantRecs = Number(rec.expectedRecordings ?? 0);
+    const gotRecs = Number(rec.completedRecordings ?? 0);
+    const wantParts = Number(rec.expectedPartsPerRecording ?? 0);
+    const gotParts = Array.isArray(rec.confirmedPartsPerRecording) ? rec.confirmedPartsPerRecording : [];
+    if (gotRecs !== wantRecs) {
+      reasons.push(`completed recordings was ${gotRecs}/${wantRecs}`);
+    }
+    if (gotParts.length !== wantRecs || gotParts.some((n) => Number(n) !== wantParts)) {
+      reasons.push(
+        `confirmed recording parts [${gotParts.join(", ")}] did not match ${wantRecs} x ${wantParts}`,
+      );
+    }
+  }
+
+  for (const k of report?.kinds ?? []) {
+    if (!k || Number(k.count) <= 0) continue;
+    if (Number(k.failed) > 0 && totalFailed === 0) {
+      reasons.push(`${k.kind} had ${k.failed} failed request(s)`);
+    }
+    const limitMs = k.kind === "recorder.upload_chunk" ? MAX_P95_RECORDING_PART_MS : MAX_P95_REGULAR_MS;
+    if (Number(k.p95Ms) >= limitMs) {
+      reasons.push(`${k.kind} p95 ${Number(k.p95Ms).toFixed(1)} ms >= ${limitMs} ms limit`);
+    }
+  }
+
+  return {
+    ok: reasons.length === 0,
+    verdict: reasons.length === 0 ? "PASS" : "FAIL",
+    reasons,
+  };
+}
+
 export function formatLoadReport(report) {
   const rows = report.kinds.map((r) => [
     r.kind,
@@ -192,11 +242,35 @@ export function formatLoadReport(report) {
   const widths = headers.map((h, col) => Math.max(h.length, ...rows.map((r) => r[col].length)));
   const pad = (val, col) => (col === 0 ? val.padEnd(widths[col]) : val.padStart(widths[col]));
 
+  const rec = report.recordingsSummary ?? {
+    expectedRecordings: 0,
+    completedRecordings: 0,
+    expectedPartsPerRecording: 0,
+    confirmedPartsPerRecording: [],
+  };
+  const signIn = report.signInSummary;
+  const signInNote = signIn
+    ? `Sign-ins: ${signIn.succeeded}/${signIn.attempted} succeeded (statuses: ${
+        Object.entries(signIn.statusCounts ?? {})
+          .map(([k, v]) => `${k}:${v}`)
+          .join(", ") || "none"
+      }) | `
+    : "";
+  const partsNote = (rec.confirmedPartsPerRecording ?? [])
+    .map((n) => `${n}/${rec.expectedPartsPerRecording}`)
+    .join(", ");
+  const verdict = report.verdict ?? (report.ok ? "PASS" : "FAIL");
+  const reasons = Array.isArray(report.failureReasons) && report.failureReasons.length > 0
+    ? ` (${report.failureReasons.join("; ")})`
+    : "";
+
   const lines = [
-    `Rehearsal load summary: ${report.concurrency.total} people at once (${report.concurrency.children} children, ${report.concurrency.teachers} teachers, ${report.concurrency.recordings} recordings, ${report.concurrency.parents} parents) over ${(report.durationMs / 1000).toFixed(1)}s`,
+    `Rehearsal load summary: ${report.concurrency.total} people configured (${report.concurrency.children} children, ${report.concurrency.teachers} teachers, ${report.concurrency.recordings} recordings, ${report.concurrency.parents} parents) over ${(report.durationMs / 1000).toFixed(1)}s`,
+    `${signInNote}Active together: ${report.peakActiveWorkers}/${report.expectedActiveWorkers ?? report.concurrency.total} | Recordings confirmed: ${rec.completedRecordings}/${rec.expectedRecordings} (${partsNote || "0"} parts)`,
     headers.map((h, i) => pad(h, i)).join("  "),
     widths.map((w) => "-".repeat(w)).join("  "),
     ...rows.map((r) => r.map((c, i) => pad(c, i)).join("  ")),
+    `Result: ${verdict}${reasons}`,
   ];
   return lines.join("\n");
 }
@@ -242,7 +316,7 @@ function sleepAbortable(ms, shouldStop) {
 }
 
 /**
- * Runs the 40-person concurrent load rehearsal and returns structured per-request-kind metrics.
+ * Runs the 40-person concurrent load rehearsal and returns structured per-request-kind metrics + PASS/FAIL verdict.
  */
 export async function runRehearsalLoad(
   rawConfig,
@@ -261,6 +335,7 @@ export async function runRehearsalLoad(
   let cfg;
   try {
     cfg = validateLoadConfig(rawConfig);
+    await assertRehearsalDatabaseMarker(cfg, fetchImpl);
   } catch (e) {
     const clean = redactSecrets(e instanceof Error ? e.message : String(e), secrets);
     throw new Error(clean);
@@ -291,7 +366,8 @@ export async function runRehearsalLoad(
     try {
       const res = await fetchImpl(url, init);
       const ok = validateResp ? await validateResp(res) : res.status >= 200 && res.status < 400;
-      const ms = performance.now() - t0;
+      const syntheticMs = typeof res?.__syntheticDurationMs === "number" ? res.__syntheticDurationMs : null;
+      const ms = syntheticMs !== null ? syntheticMs : performance.now() - t0;
       recordSample(kind, Boolean(ok), ms);
       return { ok: Boolean(ok), res, ms };
     } catch {
@@ -315,24 +391,38 @@ export async function runRehearsalLoad(
     return timedRequest(kind, `${cfg.supabaseBaseUrl}${path}`, { method, headers: h, body: payload }, validateResp);
   };
 
-  // Sign-in cache deduplicated by email so shared synthetic credentials sign in once and tokens are scrubbed immediately.
+  // Sign-in cache deduplicated by email; records every HTTP status so rate-limiting is measured truthfully, never hidden.
   const tokenByEmail = new Map();
+  const signInStatusCounts = {};
+  let signInAttempted = 0;
+  let signInSucceeded = 0;
+  let signInFailed = 0;
+
   const signInAccount = async (acct) => {
     const email = String(acct.email).trim();
     if (tokenByEmail.has(email)) return tokenByEmail.get(email);
+    signInAttempted++;
     const { ok, res } = await apiCall(
       "auth.sign_in",
       "/auth/v1/token?grant_type=password",
       { method: "POST", body: { email, password: acct.password } },
       async (r) => r.status === 200,
     );
+    const statusKey = res ? String(res.status) : "network_error";
+    signInStatusCounts[statusKey] = (signInStatusCounts[statusKey] || 0) + 1;
+
     if (!ok || !res) {
-      throw new Error(`Synthetic sign-in failed for ${email}`);
+      signInFailed++;
+      tokenByEmail.set(email, null);
+      return null;
     }
-    const data = await res.json();
+    const data = await res.json().catch(() => null);
     if (!data?.access_token || !data?.user?.id) {
-      throw new Error(`Synthetic sign-in returned no session for ${email}`);
+      signInFailed++;
+      tokenByEmail.set(email, null);
+      return null;
     }
+    signInSucceeded++;
     secrets.add(String(data.access_token));
     if (data.refresh_token) secrets.add(String(data.refresh_token));
     const session = { token: data.access_token, userId: data.user.id };
@@ -349,68 +439,43 @@ export async function runRehearsalLoad(
 
   const childTargets = [];
   for (let i = 0; i < numChildren; i++) {
-    if (poolStudents) {
-      const entry = poolStudents[i % poolStudents.length];
-      const sess = await signInAccount(entry);
+    const entry = poolStudents ? poolStudents[i % poolStudents.length] : cfg.accounts.student;
+    const sess = await signInAccount(entry);
+    if (sess) {
       childTargets.push({
         token: sess.token,
         userId: sess.userId,
-        studentId: entry.studentId || cfg.fixtures.studentId,
-        classId: entry.classId || cfg.fixtures.classId,
-      });
-    } else {
-      const sess = await signInAccount(cfg.accounts.student);
-      childTargets.push({
-        token: sess.token,
-        userId: sess.userId,
-        studentId: cfg.fixtures.studentId,
-        classId: cfg.fixtures.classId,
+        studentId: (poolStudents ? entry.studentId : null) || cfg.fixtures.studentId,
+        classId: (poolStudents ? entry.classId : null) || cfg.fixtures.classId,
       });
     }
   }
 
   const teacherTargets = [];
   for (let i = 0; i < numTeachers; i++) {
-    if (poolTeachers) {
-      const entry = poolTeachers[i % poolTeachers.length];
-      const sess = await signInAccount(entry);
+    const entry = poolTeachers ? poolTeachers[i % poolTeachers.length] : cfg.accounts.teacher;
+    const sess = await signInAccount(entry);
+    if (sess) {
       teacherTargets.push({
         token: sess.token,
         userId: sess.userId,
-        classId: entry.classId || cfg.fixtures.classId,
-        sessionId: entry.sessionId || cfg.fixtures.sessionId,
-        studentId: entry.studentId || cfg.fixtures.studentId,
-      });
-    } else {
-      const sess = await signInAccount(cfg.accounts.teacher);
-      teacherTargets.push({
-        token: sess.token,
-        userId: sess.userId,
-        classId: cfg.fixtures.classId,
-        sessionId: cfg.fixtures.sessionId,
-        studentId: cfg.fixtures.studentId,
+        classId: (poolTeachers ? entry.classId : null) || cfg.fixtures.classId,
+        sessionId: (poolTeachers ? entry.sessionId : null) || cfg.fixtures.sessionId,
+        studentId: (poolTeachers ? entry.studentId : null) || cfg.fixtures.studentId,
       });
     }
   }
 
   const parentTargets = [];
   for (let i = 0; i < numParents; i++) {
-    if (poolFamilies) {
-      const entry = poolFamilies[i % poolFamilies.length];
-      const sess = await signInAccount(entry);
+    const entry = poolFamilies ? poolFamilies[i % poolFamilies.length] : cfg.accounts.family;
+    const sess = await signInAccount(entry);
+    if (sess) {
       parentTargets.push({
         token: sess.token,
         userId: sess.userId,
-        studentId: entry.studentId || cfg.fixtures.studentId,
-        calendarToken: entry.calendarToken || cfg.fixtures.calendarToken || "",
-      });
-    } else {
-      const sess = await signInAccount(cfg.accounts.family);
-      parentTargets.push({
-        token: sess.token,
-        userId: sess.userId,
-        studentId: cfg.fixtures.studentId,
-        calendarToken: cfg.fixtures.calendarToken || "",
+        studentId: (poolFamilies ? entry.studentId : null) || cfg.fixtures.studentId,
+        calendarToken: (poolFamilies ? entry.calendarToken : null) || cfg.fixtures.calendarToken || "",
       });
     }
   }
@@ -428,29 +493,40 @@ export async function runRehearsalLoad(
           ? poolTeachers[recCfg.teacherIndex]
           : cfg.accounts.teacher;
       const sess = await signInAccount(teacherEntry);
-      recordingTargets.push({
-        token: sess.token,
-        classId: recCfg.classId || cfg.fixtures.classId,
-        sessionId: recCfg.sessionId,
-      });
+      if (sess) {
+        recordingTargets.push({
+          workerIndex: rIdx,
+          token: sess.token,
+          classId: recCfg.classId || cfg.fixtures.classId,
+          sessionId: recCfg.sessionId,
+        });
+      }
     } else if (rIdx === 0) {
       const sess = await signInAccount(cfg.accounts.teacher);
-      recordingTargets.push({
-        token: sess.token,
-        classId: cfg.fixtures.classId,
-        sessionId: cfg.fixtures.sessionId,
-      });
+      if (sess) {
+        recordingTargets.push({
+          workerIndex: rIdx,
+          token: sess.token,
+          classId: cfg.fixtures.classId,
+          sessionId: cfg.fixtures.sessionId,
+        });
+      }
     } else if (rIdx === 1 && cfg.fixtures.secondSessionId) {
       const sess = await signInAccount(cfg.accounts.teacher);
-      recordingTargets.push({
-        token: sess.token,
-        classId: cfg.fixtures.classId,
-        sessionId: cfg.fixtures.secondSessionId,
-      });
+      if (sess) {
+        recordingTargets.push({
+          workerIndex: rIdx,
+          token: sess.token,
+          classId: cfg.fixtures.classId,
+          sessionId: cfg.fixtures.secondSessionId,
+        });
+      }
     } else {
-      // Provision an extra synthetic Scheduled session starting 5 minutes in the future (inside pre-roll capture_opens_at
-      // and ahead of now() so zz_session_insert_guard allows person-lane admin creation).
       const sess = await signInAccount(cfg.accounts.teacher);
+      if (!sess || !adminSession) {
+        recordSample("recorder.lifecycle", false, 0);
+        continue;
+      }
       const clsRes = await fetchImpl(
         `${cfg.supabaseBaseUrl}/rest/v1/classes?id=eq.${encodeURIComponent(cfg.fixtures.classId)}&select=default_teacher_id`,
         {
@@ -475,23 +551,27 @@ export async function runRehearsalLoad(
         status: "Scheduled",
         ...(teacherRowId ? { teacher_id: teacherRowId } : {}),
       };
-      const createRes = await fetchImpl(`${cfg.supabaseBaseUrl}/rest/v1/sessions`, {
-        method: "POST",
-        headers: {
-          apikey: cfg.anonKey,
-          Authorization: `Bearer ${adminSession.token}`,
-          "Content-Type": "application/json",
-          Prefer: "return=representation",
+      const createRes = await timedRequest(
+        "recorder.lifecycle",
+        `${cfg.supabaseBaseUrl}/rest/v1/sessions`,
+        {
+          method: "POST",
+          headers: {
+            apikey: cfg.anonKey,
+            Authorization: `Bearer ${adminSession.token}`,
+            "Content-Type": "application/json",
+            Prefer: "return=representation",
+          },
+          body: JSON.stringify(body),
         },
-        body: JSON.stringify(body),
-      });
+        async (r) => r.status === 200 || r.status === 201,
+      );
       if (!createRes.ok) {
-        throw new Error(
-          `Could not create extra synthetic session for recording #${rIdx + 1} (HTTP ${createRes.status}); run rehearsal_setup.py --load to pre-seed multiple recording sessions`,
-        );
+        continue;
       }
       createdExtraSessionIds.push(extraSessionId);
       recordingTargets.push({
+        workerIndex: rIdx,
         token: sess.token,
         classId: cfg.fixtures.classId,
         sessionId: extraSessionId,
@@ -500,8 +580,11 @@ export async function runRehearsalLoad(
   }
 
   const durationMsTarget = Math.max(100, Math.round(durationSeconds * 1000));
-  const chunkMs = Math.max(50, Math.round(chunkSeconds * 1000));
-  const totalChunksPerRecording = Math.max(1, Math.floor(durationSeconds / chunkSeconds));
+  const chunkMs = Math.max(10, Math.round(chunkSeconds * 1000));
+  const totalChunksPerRecording = Math.max(1, Math.round(durationSeconds / chunkSeconds));
+
+  const confirmedPartsByRecording = new Array(numRecordings).fill(0);
+  const completedByRecording = new Array(numRecordings).fill(false);
 
   const startedWall = performance.now();
   const deadline = startedWall + durationMsTarget;
@@ -534,6 +617,7 @@ export async function runRehearsalLoad(
           return false;
         }
         const { url: putUrl } = await signWrite.json();
+        assertAllowedRehearsalUrl(new URL(putUrl).origin, "signed write URL");
         const putRes = await fetchImpl(`${putUrl}${putUrl.includes("?") ? "&" : "?"}sha256=${wantSha}`, {
           method: "PUT",
           headers: { "Content-Type": contentType, "Content-Length": String(bytes.byteLength) },
@@ -553,7 +637,9 @@ export async function runRehearsalLoad(
           return false;
         }
         const { urls } = await signRead.json();
-        const getRes = await fetchImpl(urls?.[storagePath]);
+        const readUrl = urls?.[storagePath];
+        assertAllowedRehearsalUrl(new URL(readUrl).origin, "signed read URL");
+        const getRes = await fetchImpl(readUrl);
         if (!getRes.ok) {
           recordSample(kind, false, performance.now() - t0);
           return false;
@@ -586,9 +672,10 @@ export async function runRehearsalLoad(
         recordSample(kind, false, performance.now() - t0);
         return false;
       }
+      const syntheticMs = typeof upRes?.__syntheticDurationMs === "number" ? upRes.__syntheticDurationMs : null;
       const gotSha = sha256Hex(new Uint8Array(await downRes.arrayBuffer()));
       const ok = gotSha === wantSha;
-      recordSample(kind, ok, performance.now() - t0);
+      recordSample(kind, ok, syntheticMs !== null ? syntheticMs : performance.now() - t0);
       return ok;
     } catch {
       recordSample(kind, false, performance.now() - t0);
@@ -600,8 +687,8 @@ export async function runRehearsalLoad(
   const runChildWorker = async (idx, target) => {
     enterWorker();
     try {
+      await Promise.resolve();
       const { month } = hanoiNowParts();
-      // Small initial stagger across the first cycle so 30 children browse naturally
       await sleepAbortable((idx % 10) * Math.min(40, Math.max(1, Math.floor(thinkMs / 10))), shouldStop);
       let step = idx % 5;
       while (!shouldStop()) {
@@ -649,6 +736,7 @@ export async function runRehearsalLoad(
   const runTeacherWorker = async (idx, target) => {
     enterWorker();
     try {
+      await Promise.resolve();
       await sleepAbortable(idx * Math.min(50, Math.max(1, Math.floor(thinkMs / 6))), shouldStop);
       while (!shouldStop()) {
         const { date, month } = hanoiNowParts();
@@ -746,57 +834,76 @@ export async function runRehearsalLoad(
   };
 
   // 3. Recording worker (2 concurrent recordings sending one 10-second part every 10 seconds)
-  const runRecordingWorker = async (idx, target) => {
+  const runRecordingWorker = async (target) => {
+    const idx = target.workerIndex;
     enterWorker();
     try {
+      await Promise.resolve();
       const recordingId = randomUUID();
       const srvTime = await apiCall("recorder.lifecycle", "/rest/v1/rpc/recorder_server_time", {
         method: "POST",
         token: target.token,
         body: {},
       });
-      const srvIso = srvTime.ok && srvTime.res ? await srvTime.res.json().catch(() => null) : null;
+      if (!srvTime.ok) return;
+      const srvIso = srvTime.res ? await srvTime.res.json().catch(() => null) : null;
       const startedIso = typeof srvIso === "string" && srvIso ? srvIso : new Date().toISOString();
 
-      const arm = await apiCall("recorder.lifecycle", "/rest/v1/class_recordings", {
-        method: "POST",
-        token: target.token,
-        headers: { Prefer: "return=representation" },
-        body: {
-          id: recordingId,
-          session_id: target.sessionId,
-          format: "opus-webm",
-          chunk_ms: Math.max(10_000, chunkMs),
-          purpose: "evaluation",
-          client_info: { rehearsal: true, synthetic: true, loadWorker: idx },
+      const arm = await apiCall(
+        "recorder.lifecycle",
+        "/rest/v1/class_recordings",
+        {
+          method: "POST",
+          token: target.token,
+          headers: { Prefer: "return=representation" },
+          body: {
+            id: recordingId,
+            session_id: target.sessionId,
+            format: "opus-webm",
+            chunk_ms: Math.max(10_000, chunkMs),
+            purpose: "evaluation",
+            client_info: { rehearsal: true, synthetic: true, loadWorker: idx },
+          },
         },
-      });
+        async (r) => r.status === 200 || r.status === 201,
+      );
       if (!arm.ok) return;
 
-      const startRec = await apiCall("recorder.lifecycle", `/rest/v1/class_recordings?id=eq.${recordingId}`, {
-        method: "PATCH",
-        token: target.token,
-        headers: { Prefer: "return=representation" },
-        body: { status: "recording", client_started_at: startedIso },
-      });
+      const startRec = await apiCall(
+        "recorder.lifecycle",
+        `/rest/v1/class_recordings?id=eq.${recordingId}`,
+        {
+          method: "PATCH",
+          token: target.token,
+          headers: { Prefer: "return=representation" },
+          body: { status: "recording", client_started_at: startedIso },
+        },
+        async (r) => r.status === 200,
+      );
       if (!startRec.ok) return;
 
-      await apiCall("recorder.lifecycle", "/rest/v1/class_recording_tracks", {
-        method: "POST",
-        token: target.token,
-        headers: { Prefer: "return=minimal" },
-        body: {
-          recording_id: recordingId,
-          track: "teacher",
-          device_label: `Synthetic Load Mic ${idx + 1}`,
-          device_hash: `synthetic-load-mic-000${idx + 1}`,
-          sample_rate: 48000,
-          channel_count: 1,
-          codec: "opus",
-          bitrate: 32000,
-          applied_settings: { synthetic: true },
+      const trackRes = await apiCall(
+        "recorder.lifecycle",
+        "/rest/v1/class_recording_tracks",
+        {
+          method: "POST",
+          token: target.token,
+          headers: { Prefer: "return=minimal" },
+          body: {
+            recording_id: recordingId,
+            track: "teacher",
+            device_label: `Synthetic Load Mic ${idx + 1}`,
+            device_hash: `synthetic-load-mic-000${idx + 1}`,
+            sample_rate: 48000,
+            channel_count: 1,
+            codec: "opus",
+            bitrate: 32000,
+            applied_settings: { synthetic: true },
+          },
         },
-      });
+        async (r) => r.status === 200 || r.status === 201 || r.status === 204,
+      );
+      if (!trackRes.ok) return;
 
       const nominalChunkMs = Math.max(10_000, chunkMs);
       const recordingStartMono = performance.now();
@@ -816,22 +923,30 @@ export async function runRehearsalLoad(
         const tStartMs = seq * nominalChunkMs;
         const tEndMs = (seq + 1) * nominalChunkMs;
 
-        const reg = await apiCall("recorder.register_chunk", "/rest/v1/rpc/recorder_register_chunk", {
-          method: "POST",
-          token: target.token,
-          body: {
-            p_recording: recordingId,
-            p_track: "teacher",
-            p_seq: seq,
-            p_byte_size: bytes.byteLength,
-            p_sha256: sha,
-            p_t_start_ms: tStartMs,
-            p_t_end_ms: tEndMs,
+        let regPayload = null;
+        const reg = await apiCall(
+          "recorder.register_chunk",
+          "/rest/v1/rpc/recorder_register_chunk",
+          {
+            method: "POST",
+            token: target.token,
+            body: {
+              p_recording: recordingId,
+              p_track: "teacher",
+              p_seq: seq,
+              p_byte_size: bytes.byteLength,
+              p_sha256: sha,
+              p_t_start_ms: tStartMs,
+              p_t_end_ms: tEndMs,
+            },
           },
-        });
-        if (!reg.ok || !reg.res) continue;
-        const regPayload = await reg.res.json().catch(() => null);
-        if (!regPayload?.chunk_id || !regPayload?.storage_path) continue;
+          async (r) => {
+            if (r.status !== 200) return false;
+            regPayload = await r.clone().json().catch(() => null);
+            return Boolean(regPayload?.chunk_id && regPayload?.storage_path);
+          },
+        );
+        if (!reg.ok || !regPayload) continue;
 
         const uploaded = await uploadRecordingBytes(
           "recorder.upload_chunk",
@@ -856,19 +971,27 @@ export async function runRehearsalLoad(
         if (conf.ok) {
           sentChunks++;
           sentBytes += bytes.byteLength;
+          confirmedPartsByRecording[idx] = sentChunks;
         }
       }
 
       if (sentChunks > 0) {
         const totalMs = sentChunks * nominalChunkMs;
         const endedIso = new Date(Date.parse(startedIso) + totalMs).toISOString();
-        await apiCall("recorder.lifecycle", `/rest/v1/class_recordings?id=eq.${recordingId}`, {
-          method: "PATCH",
-          token: target.token,
-          headers: { Prefer: "return=representation" },
-          body: { status: "uploading", stop_reason: "manual", client_ended_at: endedIso },
-        });
-        await apiCall(
+        const stopRec = await apiCall(
+          "recorder.lifecycle",
+          `/rest/v1/class_recordings?id=eq.${recordingId}`,
+          {
+            method: "PATCH",
+            token: target.token,
+            headers: { Prefer: "return=representation" },
+            body: { status: "uploading", stop_reason: "manual", client_ended_at: endedIso },
+          },
+          async (r) => r.status === 200,
+        );
+        if (!stopRec.ok) return;
+
+        const countsRec = await apiCall(
           "recorder.lifecycle",
           `/rest/v1/class_recording_tracks?recording_id=eq.${recordingId}&track=eq.teacher`,
           {
@@ -877,7 +1000,10 @@ export async function runRehearsalLoad(
             headers: { Prefer: "return=minimal" },
             body: { chunk_count: sentChunks, total_bytes: sentBytes, total_ms: totalMs },
           },
+          async (r) => r.status === 200 || r.status === 204,
         );
+        if (!countsRec.ok) return;
+
         const manifestBytes = new TextEncoder().encode(
           JSON.stringify({ recording_id: recordingId, synthetic: true, chunks: sentChunks, total_ms: totalMs }),
         );
@@ -891,13 +1017,26 @@ export async function runRehearsalLoad(
           manifestBytes,
           "application/json",
         );
-        if (manOk) {
-          await apiCall("recorder.lifecycle", `/rest/v1/class_recordings?id=eq.${recordingId}`, {
+        if (!manOk) return;
+
+        const completeRec = await apiCall(
+          "recorder.lifecycle",
+          `/rest/v1/class_recordings?id=eq.${recordingId}`,
+          {
             method: "PATCH",
             token: target.token,
             headers: { Prefer: "return=representation" },
             body: { status: "complete", manifest_path: manifestPath, manifest_sha256: manifestSha },
-          });
+          },
+          async (r) => {
+            if (r.status !== 200) return false;
+            const body = await r.clone().json().catch(() => null);
+            const row = Array.isArray(body) ? body[0] : body;
+            return row?.status === "complete";
+          },
+        );
+        if (completeRec.ok && sentChunks === totalChunksPerRecording) {
+          completedByRecording[idx] = true;
         }
       }
     } finally {
@@ -909,10 +1048,11 @@ export async function runRehearsalLoad(
   const runParentWorker = async (idx, target) => {
     enterWorker();
     try {
+      await Promise.resolve();
       await sleepAbortable(idx * Math.min(50, Math.max(1, Math.floor(thinkMs / 6))), shouldStop);
       let step = idx % 5;
       while (!shouldStop()) {
-        const hasCal = Boolean(cfg.calendarBaseUrl && target.calendarToken);
+        const hasCal = Boolean(target.calendarToken);
         const mod = hasCal ? 5 : 4;
         const which = step % mod;
         step++;
@@ -937,10 +1077,13 @@ export async function runRehearsalLoad(
             body: { p_students: [target.studentId] },
           });
         } else if (hasCal) {
-          await timedRequest(
+          await apiCall(
             "parent.calendar_feed",
-            `${cfg.calendarBaseUrl}/cal/${target.calendarToken}.ics`,
-            { method: "GET" },
+            "/functions/v1/calendar-feed?plain=1",
+            {
+              method: "GET",
+              headers: { "X-Calendar-Token": target.calendarToken },
+            },
             async (r) => r.status === 200 && (await r.text()).startsWith("BEGIN:VCALENDAR"),
           );
         }
@@ -952,29 +1095,31 @@ export async function runRehearsalLoad(
   };
 
   safeSay(
-    `Starting ${totalPeople} concurrent users (${numChildren} children, ${numTeachers} teachers, ${numRecordings} recordings, ${numParents} parents) for ${durationSeconds}s...`,
+    `Starting ${totalPeople} concurrent users (${numChildren} children, ${numTeachers} teachers, ${numRecordings} recordings, ${numParents} parents) against ${ALLOWED_REHEARSAL_URL} for ${durationSeconds}s...`,
   );
 
   try {
     await Promise.all([
       ...childTargets.map((t, i) => runChildWorker(i, t)),
       ...teacherTargets.map((t, i) => runTeacherWorker(i, t)),
-      ...recordingTargets.map((t, i) => runRecordingWorker(i, t)),
+      ...recordingTargets.map((t) => runRecordingWorker(t)),
       ...parentTargets.map((t, i) => runParentWorker(i, t)),
     ]);
   } finally {
     stopFlag = true;
-    for (const extraId of createdExtraSessionIds) {
-      try {
-        await fetchImpl(`${cfg.supabaseBaseUrl}/rest/v1/sessions?id=eq.${encodeURIComponent(extraId)}`, {
-          method: "DELETE",
-          headers: {
-            apikey: cfg.anonKey,
-            Authorization: `Bearer ${adminSession.token}`,
-          },
-        });
-      } catch {
-        // rehearsal DB is throwaway
+    if (adminSession) {
+      for (const extraId of createdExtraSessionIds) {
+        try {
+          await fetchImpl(`${cfg.supabaseBaseUrl}/rest/v1/sessions?id=eq.${encodeURIComponent(extraId)}`, {
+            method: "DELETE",
+            headers: {
+              apikey: cfg.anonKey,
+              Authorization: `Bearer ${adminSession.token}`,
+            },
+          });
+        } catch {
+          // rehearsal DB is throwaway
+        }
       }
     }
   }
@@ -987,10 +1132,34 @@ export async function runRehearsalLoad(
   }));
   const totals = computeLatencyStats(allSamples);
 
+  const recordingsSummary = {
+    expectedRecordings: numRecordings,
+    completedRecordings: completedByRecording.filter(Boolean).length,
+    expectedPartsPerRecording: totalChunksPerRecording,
+    confirmedPartsPerRecording: confirmedPartsByRecording,
+  };
+  const signInSummary = {
+    attempted: signInAttempted,
+    succeeded: signInSucceeded,
+    failed: signInFailed,
+    statusCounts: signInStatusCounts,
+  };
+
+  const passMark = evaluateLoadPassMark({
+    peakActiveWorkers,
+    expectedActiveWorkers: totalPeople,
+    recordingsSummary,
+    totals,
+    kinds,
+  });
+
   const report = {
-    ok: totals.count > 0 && totals.failed === 0,
+    ok: passMark.ok,
+    verdict: passMark.verdict,
+    failureReasons: passMark.reasons,
     durationMs: Math.round(elapsedMs),
     peakActiveWorkers,
+    expectedActiveWorkers: totalPeople,
     concurrency: {
       total: totalPeople,
       children: numChildren,
@@ -998,6 +1167,8 @@ export async function runRehearsalLoad(
       recordings: numRecordings,
       parents: numParents,
     },
+    recordingsSummary,
+    signInSummary,
     kinds,
     totals,
   };
